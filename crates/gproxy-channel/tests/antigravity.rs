@@ -315,6 +315,60 @@ fn the_gemini_body_is_wrapped_in_the_envelope() {
     assert!(body["request"].get("generationConfig").is_none());
 }
 
+#[test]
+fn a_family_with_its_tier_in_the_body_is_sent_as_that_tiers_model() {
+    let config = json!({});
+    let secret = secret();
+    let metadata = json!({"project_id": "proj-metadata"});
+    let sent = |path: &str, level: &str| {
+        let prepared = prepare(
+            &config,
+            credential(&secret, &metadata),
+            Operation::StreamGenerateContent,
+            request(
+                HeaderMap::new(),
+                path,
+                json!({
+                    "contents": [{"parts": [{"text": "hi"}]}],
+                    "generationConfig": {"thinkingConfig": {"thinkingLevel": level}},
+                }),
+            ),
+        )
+        .expect("prepared");
+        body_json(&prepared)["model"].clone()
+    };
+    // As Antigravity's ACP server names `gemini-4-hydrogen-high` to a gateway.
+    assert_eq!(
+        sent(
+            "/v1beta/models/gemini-4-hydrogen:streamGenerateContent",
+            "high"
+        ),
+        "gemini-4-hydrogen-high"
+    );
+    assert_eq!(
+        sent(
+            "/v1beta/models/gemini-4-hydrogen:streamGenerateContent",
+            "XHIGH"
+        ),
+        "gemini-4-hydrogen-xhigh"
+    );
+    // A model of its own keeps its name: the level is a Gemini client's to send.
+    assert_eq!(
+        sent(
+            "/v1beta/models/gemini-3-flash:streamGenerateContent",
+            "high"
+        ),
+        "gemini-3-flash"
+    );
+    assert_eq!(
+        sent(
+            "/v1beta/models/gemini-4-hydrogen-low:streamGenerateContent",
+            "high"
+        ),
+        "gemini-4-hydrogen-low"
+    );
+}
+
 fn claude_request(body: Value) -> Value {
     let config = json!({});
     let secret = secret();
