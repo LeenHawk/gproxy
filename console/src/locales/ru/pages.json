@@ -925,6 +925,10 @@
     "queryResetEligibility": "Обновить доступность",
     "resetEligibility": "Доступность сброса",
     "resetText": {
+      "Gemini models 5h window": "Модели Gemini · 5-часовое окно",
+      "Gemini models weekly window": "Модели Gemini · недельное окно",
+      "Claude and GPT models 5h window": "Модели Claude и GPT · 5-часовое окно",
+      "Claude and GPT models weekly window": "Модели Claude и GPT · недельное окно",
       "5-hour reset": "Сброс 5-часового лимита",
       "Weekly reset": "Сброс недельного лимита",
       "Full reset": "Полный сброс",
@@ -949,6 +953,7 @@
     "expiresAt": "Истекает",
     "scopedWeeklyQuota": "{{scope}} · квота на 7 дней",
     "resetReasons": {
+      "usage_below_threshold": "Использование ещё не достигло порога для этого сброса.",
       "no_fable_usage": "За эту неделю нет использования Fable, которое можно вернуть.",
       "cli_version": "Версия клиента не подходит; число доступных сбросов неизвестно.",
       "no_grant": "Нет доступных разрешений на сброс.",
