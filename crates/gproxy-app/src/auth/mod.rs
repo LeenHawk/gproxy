@@ -264,9 +264,14 @@ pub fn bearer_token(headers: &HeaderMap) -> Option<&str> {
         (!token.is_empty()).then_some(token)
     };
     own("x-api-key")
-        .or_else(|| own("x-goog-api-key"))
+        .or_else(|| own("x-goog-api-key").filter(|key| *key != ANTIGRAVITY_PLACEHOLDER))
         .or_else(bearer)
 }
+
+/// What Antigravity's ACP server puts in `x-goog-api-key` when it talks to
+/// a custom gateway: its Gemini client will not start without a key, and the
+/// gateway's own key travels as `Authorization: Bearer`. It is no credential.
+const ANTIGRAVITY_PLACEHOLDER: &str = "dummy_api_key";
 
 /// Remove caller credentials at the gateway boundary, before any channel
 /// sees the query. Decode names just as authentication does, while retaining
@@ -346,6 +351,17 @@ mod tests {
                 ("x-api-key", " "),
             ])),
             Some("sk-three")
+        );
+    }
+
+    #[test]
+    fn antigravitys_placeholder_key_yields_to_its_bearer() {
+        assert_eq!(
+            bearer_token(&headers(&[
+                ("authorization", "Bearer sk-one"),
+                ("x-goog-api-key", "dummy_api_key"),
+            ])),
+            Some("sk-one")
         );
     }
 
