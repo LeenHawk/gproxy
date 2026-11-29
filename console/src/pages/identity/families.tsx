@@ -2,6 +2,7 @@ import { KeyCreateDialog } from "@/components/keys/create-dialog"
 import { KeySettingsDialog } from "@/components/keys/settings-dialog"
 import { RecordDialog, type FormField } from "@/components/record-form"
 import { providers } from "@/api/configuration"
+import type { ProviderDto } from "@/generated/sdk"
 import { modelSource, optionSource } from "@/api/options"
 import { useConsoleContext } from "@/capability/session"
 import { ScopedBudgetObjects } from "./scoped-budgets"
@@ -24,7 +25,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import * as admin from "@/api/admin"
 import { mcpScopes } from "@/api/mcp"
-import { BoolCell, InstantCell, MaybeCell } from "@/components/cells"
+import { BoolCell, InstantCell, MaybeCell, RefCell } from "@/components/cells"
 import { ConfirmButton } from "@/components/confirm"
 import { IdCell } from "@/components/data-table"
 import { KeySecretCell } from "@/components/key-secret-cell"
@@ -40,6 +41,9 @@ import { operationChoices } from "@/pages/providers/operation-options"
 
 const ROLES = ["user", "admin"] as const
 const ACTIONS = ["allow", "deny"] as const
+
+/** A provider by its route name, with the display name beside it when it differs. */
+const providerLabel = (provider: ProviderDto) => provider.displayName && provider.displayName !== provider.name ? `${provider.name} (${provider.displayName})` : provider.name
 
 // ----------------------------------------------------------------- users --
 
@@ -241,9 +245,9 @@ export function PermissionsPage() {
   const fields: FormField[] = [
     { name: "action", label: t("fields.permissionEffect"), kind: "select", options: ACTIONS, required: true },
     { name: "modelPattern", kind: "searchable", allowCustom: true, emptyValue: "*", emptyLabel: t("form.all"), source: values => modelSource(context.has, values.providerId ? String(values.providerId) : undefined) },
-    { name: "userId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.users, row => ({ value: row.id, label: `${row.name} (${row.id})` })) },
+    { name: "userId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
     { name: "apiKeyId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
-    { name: "providerId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(providers, row => ({ value: row.id, label: `${row.name} (${row.id})` })) },
+    { name: "providerId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(providers, row => ({ value: row.id, label: providerLabel(row) })) },
     { name: "operation", kind: "searchable", nullable: true, emptyLabel: t("form.all"), choices: operationChoices.map(({ value }) => ({ value, label: t(`operation.${value}`, { defaultValue: value }) })) },
     { name: "priority", kind: "number" },
   ]
@@ -257,9 +261,9 @@ export function PermissionsPage() {
       columns={[
         { key: "action", header: t("fields.permissionEffect"), cell: (row) => t(`values.${row.action}`) },
         { key: "modelPattern", cell: (row) => <IdCell value={row.modelPattern} /> },
-        { key: "userId", cell: (row) => <MaybeCell value={row.userId} mono /> },
-        { key: "apiKeyId", cell: (row) => <MaybeCell value={row.apiKeyId} mono /> },
-        { key: "providerId", cell: (row) => <MaybeCell value={row.providerId} mono /> },
+        { key: "userId", cell: (row) => <RefCell id={row.userId} family={admin.users} name={(user: UserDto) => user.name} /> },
+        { key: "apiKeyId", cell: (row) => <RefCell id={row.apiKeyId} family={admin.apiKeys} name={(key: ApiKeyDto) => `${key.name} (${key.prefix})`} /> },
+        { key: "providerId", cell: (row) => <RefCell id={row.providerId} family={providers} name={providerLabel} /> },
         { key: "operation", cell: (row) => <MaybeCell value={row.operation} /> },
         { key: "priority", cell: (row) => row.priority },
       ]}
@@ -285,13 +289,13 @@ export function McpScopesPage() {
       columns={[
         { key: "action", header: t("fields.permissionEffect"), cell: (row) => t(`values.${row.action}`) },
         { key: "scope", header: t("mcp.scope"), cell: (row) => <IdCell value={row.scope} /> },
-        { key: "userId", cell: (row) => <MaybeCell value={row.userId} mono /> },
-        { key: "apiKeyId", cell: (row) => <MaybeCell value={row.apiKeyId} mono /> },
+        { key: "userId", cell: (row) => <RefCell id={row.userId} family={admin.users} name={(user: UserDto) => user.name} /> },
+        { key: "apiKeyId", cell: (row) => <RefCell id={row.apiKeyId} family={admin.apiKeys} name={(key: ApiKeyDto) => `${key.name} (${key.prefix})`} /> },
         { key: "priority", cell: (row) => row.priority },
       ]}
       fields={[
         // A rule names one user or one key, and keeps naming it.
-        { name: "userId", kind: "searchable", createOnly: true, emptyLabel: t("form.choose"), source: optionSource(admin.users, row => ({ value: row.id, label: `${row.name} (${row.id})` })) },
+        { name: "userId", kind: "searchable", createOnly: true, emptyLabel: t("form.choose"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
         { name: "apiKeyId", kind: "searchable", createOnly: true, emptyLabel: t("form.choose"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
         { name: "scope", label: t("mcp.scope"), kind: "text", required: true },
         { name: "action", label: t("fields.permissionEffect"), kind: "select", options: ACTIONS, required: true },
@@ -319,8 +323,8 @@ export function RateLimitsPage() {
         { key: "metric", cell: (row) => row.metric },
         { key: "limitValue", cell: (row) => <IdCell value={row.limitValue} /> },
         { key: "periodSeconds", cell: (row) => row.periodSeconds },
-        { key: "userId", cell: (row) => <MaybeCell value={row.userId} mono /> },
-        { key: "apiKeyId", cell: (row) => <MaybeCell value={row.apiKeyId} mono /> },
+        { key: "userId", cell: (row) => <RefCell id={row.userId} family={admin.users} name={(user: UserDto) => user.name} /> },
+        { key: "apiKeyId", cell: (row) => <RefCell id={row.apiKeyId} family={admin.apiKeys} name={(key: ApiKeyDto) => `${key.name} (${key.prefix})`} /> },
         { key: "scope", cell: (row) => t(`values.rateScope.${row.scope}`, { defaultValue: row.scope }) },
         { key: "modelPattern", cell: (row) => <MaybeCell value={row.modelPattern} mono /> },
         { key: "enabled", cell: (row) => <BoolCell value={row.enabled} /> },
@@ -329,7 +333,7 @@ export function RateLimitsPage() {
         { name: "metric", kind: "text", required: true },
         { name: "limitValue", kind: "text", required: true },
         { name: "periodSeconds", kind: "number", required: true },
-        { name: "userId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.users, row => ({ value: row.id, label: `${row.name} (${row.id})` })) },
+        { name: "userId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
         { name: "apiKeyId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
         { name: "scope", kind: "select", choices: RATE_SCOPES.map(scope => ({ value: scope, label: t(`values.rateScope.${scope}`) })) },
         { name: "modelPattern", kind: "text", nullable: true },
