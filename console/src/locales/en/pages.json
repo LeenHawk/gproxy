@@ -901,6 +901,10 @@
     "queryResetEligibility": "Refresh eligibility",
     "resetEligibility": "Reset eligibility",
     "resetText": {
+      "Gemini models 5h window": "Gemini models 5h window",
+      "Gemini models weekly window": "Gemini models weekly window",
+      "Claude and GPT models 5h window": "Claude and GPT models 5h window",
+      "Claude and GPT models weekly window": "Claude and GPT models weekly window",
       "5-hour reset": "5-hour reset",
       "Weekly reset": "Weekly reset",
       "Full reset": "Full reset",
@@ -925,6 +929,7 @@
     "expiresAt": "Expires",
     "scopedWeeklyQuota": "{{scope}} · 7-day quota",
     "resetReasons": {
+      "usage_below_threshold": "Usage has not reached the threshold for this reset yet.",
       "no_fable_usage": "There is no Fable usage this week to give back.",
       "cli_version": "The client version is not eligible; the number of grants is unknown.",
       "no_grant": "No reset grants available.",
