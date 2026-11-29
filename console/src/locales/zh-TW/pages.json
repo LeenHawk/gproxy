@@ -901,6 +901,10 @@
     "queryResetEligibility": "查詢重置資格",
     "resetEligibility": "重置資格",
     "resetText": {
+      "Gemini models 5h window": "Gemini 模型 · 5小時額度",
+      "Gemini models weekly window": "Gemini 模型 · 每週額度",
+      "Claude and GPT models 5h window": "Claude 與 GPT 模型 · 5小時額度",
+      "Claude and GPT models weekly window": "Claude 與 GPT 模型 · 每週額度",
       "5-hour reset": "5 小時重置",
       "Weekly reset": "週額度重置",
       "Full reset": "完整重置",
@@ -925,6 +929,7 @@
     "expiresAt": "到期",
     "scopedWeeklyQuota": "{{scope}} · 7天額度",
     "resetReasons": {
+      "usage_below_threshold": "用量尚未達到這張重置卡的使用門檻。",
       "no_fable_usage": "本週沒有可返還的 Fable 用量。",
       "cli_version": "用戶端版本不符合資格，尚無法確定重置卡數量。",
       "no_grant": "沒有可用的贈送重置卡。",

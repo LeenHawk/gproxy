@@ -122,6 +122,15 @@ fn label(family: Family, span: Span) -> String {
     format!("{} {}", family.label(), span.label())
 }
 
+/// The display label of a summary bucket id gproxy knows, e.g. `gemini-5h`.
+pub(super) fn bucket_label(id: &str) -> Option<String> {
+    Family::ALL
+        .into_iter()
+        .flat_map(|family| Span::ALL.map(|span| (family, span)))
+        .find(|(family, span)| bucket_id(*family, *span) == id)
+        .map(|(family, span)| label(family, span))
+}
+
 impl QuotaModel for Antigravity {
     fn allows_paid_usage(&self, credential: CredentialView<'_>, dimension: &str) -> bool {
         credential
