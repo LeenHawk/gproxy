@@ -446,6 +446,34 @@ const MODEL_ENUMS: &[(&str, &str)] = &[
     ("gpt-oss-120b-medium", "MODEL_OPENAI_GPT_OSS_120B_MEDIUM"),
 ];
 
+/// The tiers Code Assist serves a model family in, each as a model of its own.
+const TIERS: [&str; 4] = ["low", "medium", "high", "xhigh"];
+
+/// The model a request means. Antigravity's ACP server behind a custom
+/// gateway names a tiered family and puts the tier in `thinkingLevel`
+/// (`gemini-4-hydrogen` with `high`), where Code Assist serves the tier as a
+/// model of its own (`gemini-4-hydrogen-high`). A model that is not such a
+/// family keeps its name, and its `thinkingLevel` is the client's to send.
+fn tiered(model: String, request: Option<&Value>) -> String {
+    let Some(tier) = request
+        .and_then(|request| request.pointer("/generationConfig/thinkingConfig/thinkingLevel"))
+        .and_then(Value::as_str)
+        .map(str::to_ascii_lowercase)
+        .filter(|tier| TIERS.contains(&tier.as_str()))
+    else {
+        return model;
+    };
+    let family = MODEL_ENUMS.iter().any(|(id, _)| {
+        id.strip_prefix(model.as_str())
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|rest| TIERS.contains(&rest))
+    });
+    match family {
+        true => format!("{model}-{tier}"),
+        false => model,
+    }
+}
+
 /// The `requestId`, `request.labels` and `request.sessionId` of an agent
 /// call, from the conversation so far.
 fn agent_labels(
@@ -635,6 +663,7 @@ impl Antigravity {
         };
         let parsed = serde_json::from_slice::<Value>(&buffered).ok();
         let model = code_assist::request_model(&path, parsed.as_ref()).unwrap_or_default();
+        let model = tiered(model, parsed.as_ref());
 
         let (body, stream) = match operation {
             Operation::ListModels | Operation::GetModel => (catalog_body(&ctx.credential), false),
