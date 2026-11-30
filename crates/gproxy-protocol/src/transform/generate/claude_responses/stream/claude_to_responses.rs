@@ -30,7 +30,7 @@ pub(super) struct Block {
 
 pub struct ClaudeToResponsesStream {
     source: Option<ClaudeStreamCollector>,
-    context: ClaudeToResponsesContext,
+    pub(super) context: ClaudeToResponsesContext,
     pub(super) events: ResponseEvents,
     pub(super) flow: IdentityFlow,
     pub(super) policy: TargetIdPolicy,

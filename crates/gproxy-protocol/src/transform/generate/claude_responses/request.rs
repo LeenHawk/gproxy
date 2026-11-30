@@ -49,7 +49,7 @@ pub fn claude_to_responses_request(
     });
     out.tools = input
         .tools
-        .map(|v| tools::to_responses(v, &mut report))
+        .map(|v| tools::to_responses(v, &input.messages, &mut report))
         .map(crate::transform::optional)
         .transpose()?
         .flatten();
@@ -68,6 +68,7 @@ pub fn claude_to_responses_request(
     let system = input.system.take();
     out.input = Some(r::Input::Items(messages::to_responses(
         input.messages,
+        out.tools.as_deref().unwrap_or_default(),
         &mut ids,
         policy,
         &mut report,

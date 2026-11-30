@@ -12,8 +12,11 @@ fn easy(role: r::MessageRole, content: r::MessageContent) -> r::InputItem {
     r::InputItem::Easy(r::EasyInputMessage::builder(content, role).build())
 }
 
+/// A Claude history as Responses input. `tools` are the request's tools as
+/// Responses declares them, where a tool search result finds its definitions.
 pub(crate) fn to_responses(
     messages: Vec<c::Message>,
+    tools: &[r::Tool],
     flow: &mut IdentityFlow,
     policy: &TargetIdPolicy,
     report: &mut Report,
@@ -21,6 +24,7 @@ pub(crate) fn to_responses(
     let mut out = Vec::new();
     let mut calls = std::collections::BTreeMap::new();
     let mut mcp = std::collections::BTreeMap::new();
+    let mut searches = std::collections::BTreeMap::new();
     let mut ordinal = 0;
     let mut used = std::collections::BTreeSet::new();
     for message in messages {
@@ -354,6 +358,74 @@ pub(crate) fn to_responses(
                         "redacted Claude reasoning has no Responses form",
                     ));
                 }
+                c::ContentBlock::ServerToolUse(call)
+                    if matches!(
+                        call.name,
+                        c::ServerToolName::ToolSearchToolRegex
+                            | c::ServerToolName::ToolSearchToolBm25
+                    ) =>
+                {
+                    if call.id.is_empty() || !used.insert(call.id.clone()) {
+                        return Err(TransformError::shape(
+                            "server_tool_use.id",
+                            "empty or duplicate tool search call",
+                        ));
+                    }
+                    let id = flow
+                        .resolve_as(
+                            IdentityRole::ToolCall,
+                            IdentityRole::ToolCall,
+                            SourceIdentity::new(
+                                crate::Dialect::Claude,
+                                Some(call.id.clone()),
+                                ordinal,
+                            ),
+                            policy,
+                        )
+                        .map_err(|e| TransformError::shape("tool_search.identity", e.to_string()))?
+                        .emitted_id;
+                    ordinal += 1;
+                    searches.insert(call.id, id.clone());
+                    let mut item = r::ToolSearchCall::builder(
+                        r::ToolSearchCallType::ToolSearchCall,
+                        call.input,
+                    )
+                    .build();
+                    item.call_id = Some(Some(id));
+                    item.execution = Some(r::ToolExecution::Server);
+                    item.status = Some(Some(r::ItemStatus::Completed));
+                    out.push(r::InputItem::ToolSearchCall(item));
+                }
+                c::ContentBlock::ToolSearchToolResult(result) => {
+                    let id = searches.get(&result.tool_use_id).cloned().ok_or_else(|| {
+                        TransformError::missing_metadata("tool search result paired call")
+                    })?;
+                    let found = match result.content {
+                        c::ToolSearchResultContent::Search(found) => found.tool_references,
+                        c::ToolSearchResultContent::Error(_) => {
+                            report.changed(
+                                "tool_search_tool_result.error",
+                                "a failed search is a search that found no tools",
+                            );
+                            Vec::new()
+                        }
+                    };
+                    // What it found are tools the request declares, deferred.
+                    let found = found.iter().filter_map(|reference| {
+                        tools.iter().find(|tool| {
+                            matches!(tool, r::Tool::Function(tool) if tool.name == reference.tool_name)
+                        })
+                    });
+                    let mut item = r::ToolSearchOutput::builder(
+                        r::ToolSearchOutputType::ToolSearchOutput,
+                        found.cloned().collect(),
+                    )
+                    .build();
+                    item.call_id = Some(Some(id));
+                    item.execution = Some(r::ToolExecution::Server);
+                    item.status = Some(Some(r::ItemStatus::Completed));
+                    out.push(r::InputItem::ToolSearchOutput(item));
+                }
                 c::ContentBlock::ServerToolUse(_)
                 | c::ContentBlock::SearchResult(_)
                 | c::ContentBlock::WebSearchToolResult(_)
@@ -362,7 +434,6 @@ pub(crate) fn to_responses(
                 | c::ContentBlock::CodeExecutionToolResult(_)
                 | c::ContentBlock::BashCodeExecutionToolResult(_)
                 | c::ContentBlock::TextEditorCodeExecutionToolResult(_)
-                | c::ContentBlock::ToolSearchToolResult(_)
                 | c::ContentBlock::ContainerUpload(_)
                 | c::ContentBlock::McpToolListing(_)
                 | c::ContentBlock::Compaction(_)

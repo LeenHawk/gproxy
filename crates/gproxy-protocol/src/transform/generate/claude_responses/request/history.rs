@@ -1,6 +1,9 @@
 use crate::{
     transform::{Report, TransformError},
-    wire::{claude::content as c, openai::responses::input as r},
+    wire::{
+        claude::content as c,
+        openai::responses::{input as r, tools as t},
+    },
 };
 
 fn text(value: String) -> c::ContentBlock {
@@ -173,6 +176,62 @@ pub(crate) fn to_claude(
                 }
                 (r::MessageRole::Assistant, blocks)
             }
+            // A search the upstream ran is one Claude runs; a search the
+            // client ran was made a function call before this.
+            r::InputItem::ToolSearchCall(call) => {
+                let id = call
+                    .call_id
+                    .flatten()
+                    .or(call.id.flatten())
+                    .ok_or_else(|| TransformError::missing_metadata("tool_search_call.call_id"))?;
+                (
+                    r::MessageRole::Assistant,
+                    vec![c::ContentBlock::ServerToolUse(
+                        c::ServerToolUseBlock::builder(
+                            c::ServerToolUseBlockType::Tag,
+                            id,
+                            call.arguments,
+                            c::ServerToolName::ToolSearchToolBm25,
+                        )
+                        .build(),
+                    )],
+                )
+            }
+            r::InputItem::ToolSearchOutput(found) => {
+                let id = found
+                    .call_id
+                    .flatten()
+                    .or(found.id.flatten())
+                    .ok_or_else(|| {
+                        TransformError::missing_metadata("tool_search_output.call_id")
+                    })?;
+                let references = found
+                    .tools
+                    .iter()
+                    .filter_map(|tool| match tool {
+                        t::Tool::Function(tool) => Some(tool.name.clone()),
+                        t::Tool::Custom(tool) => Some(tool.name.clone()),
+                        _ => None,
+                    })
+                    .map(|name| {
+                        c::ToolReferenceBlock::builder(c::ToolReferenceBlockType::Tag, name).build()
+                    })
+                    .collect();
+                let found =
+                    c::ToolSearchResults::builder(c::ToolSearchResultsType::Tag, references)
+                        .build();
+                (
+                    r::MessageRole::Assistant,
+                    vec![c::ContentBlock::ToolSearchToolResult(
+                        c::ToolSearchToolResultBlock::builder(
+                            c::ToolSearchToolResultType::Tag,
+                            c::ToolSearchResultContent::Search(found),
+                            id,
+                        )
+                        .build(),
+                    )],
+                )
+            }
             r::InputItem::Reasoning(reasoning) => {
                 let Some(block) = super::thinking(reasoning, report) else {
                     continue;
@@ -200,8 +259,6 @@ pub(crate) fn to_claude(
             | r::InputItem::CodeInterpreterCall(_)
             | r::InputItem::CustomToolCall(_)
             | r::InputItem::CustomToolCallOutput(_)
-            | r::InputItem::ToolSearchCall(_)
-            | r::InputItem::ToolSearchOutput(_)
             | r::InputItem::AdditionalTools(_)
             | r::InputItem::LocalShellCall(_)
             | r::InputItem::LocalShellCallOutput(_)
