@@ -140,7 +140,7 @@ pub(super) fn to_responses(
                             })?,
                         )
                         .build();
-                        value.description = format.json_schema.description.clone();
+                        value.description = format.json_schema.description.clone().map(Some);
                         value.strict = format.json_schema.strict;
                         i::TextFormat::JsonSchema(value)
                     }
@@ -281,7 +281,7 @@ pub(super) fn to_chat(
                 let mut value = c::JsonSchemaFormat::builder(schema.name.clone()).build();
                 value.schema = Some(schema.schema.clone());
                 value.strict = schema.strict;
-                value.description = schema.description.clone();
+                value.description = schema.description.clone().flatten();
                 c::ResponseFormat::JsonSchema(
                     c::JsonSchemaResponseFormat::builder(
                         c::JsonSchemaResponseType::JsonSchema,
