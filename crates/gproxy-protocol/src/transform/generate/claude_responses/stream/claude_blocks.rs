@@ -153,6 +153,33 @@ impl ClaudeToResponsesStream {
                 }
                 (None, None)
             }
+            // The search's input arrives in pieces; the finished item comes
+            // from the whole message (`finish`), so it starts out empty.
+            block @ (c::ResponseContentBlock::ServerToolUse(_)
+            | c::ResponseContentBlock::ToolSearchToolResult(_)) => {
+                let declared = self
+                    .context
+                    .response
+                    .request
+                    .tools
+                    .as_deref()
+                    .unwrap_or_default();
+                let item = super::super::response::content::search_to_responses(
+                    block,
+                    source_index,
+                    &mut self.flow,
+                    &self.policy,
+                    declared,
+                )?;
+                let item = item.map(|mut item| {
+                    if let r::ResponseOutputItem::ToolSearchCall(call) = &mut item {
+                        call.arguments = serde_json::json!({});
+                        call.status = i::ItemStatus::InProgress;
+                    }
+                    item
+                });
+                (item, None)
+            }
             c::ResponseContentBlock::RedactedThinking(_) => (None, None),
             _ => (None, None),
         };
@@ -235,6 +262,7 @@ impl ClaudeToResponsesStream {
             r::ResponseOutputItem::McpCall(v) => (Some(&mut v.arguments), true, false),
             r::ResponseOutputItem::Reasoning(_) => (None, false, true),
             r::ResponseOutputItem::Message(_) => (None, false, false),
+            r::ResponseOutputItem::ToolSearchCall(_) => return Ok(()),
             _ => return Err(invalid("unsupported payload")),
         };
         if let Some(args) = arguments {

@@ -163,6 +163,34 @@ impl ResponsesToClaudeStream {
                         false
                     }
                 }
+                Kind::Search {
+                    final_item,
+                    projected,
+                } => {
+                    if item.done {
+                        if !*projected {
+                            let found = final_item
+                                .take()
+                                .ok_or_else(|| invalid("missing completed tool search"))?;
+                            self.held_bytes -= item.held;
+                            item.held = 0;
+                            let block = super::super::response::content::search(
+                                found,
+                                index as u64,
+                                &mut self.flow,
+                                &self.policy,
+                                &mut self.report,
+                            )?;
+                            if let Some(block) = block {
+                                self.complete_block(out, block)?;
+                            }
+                            *projected = true;
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
                 Kind::Mcp {
                     final_item,
                     projected,
