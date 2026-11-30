@@ -428,7 +428,6 @@ impl Codex {
         if ctx.operation.operation == Operation::CreateRealtimeCall {
             realtime::prepare_buffered(&mut ctx)?;
         }
-        let config = CodexConfig::from_view(ctx.provider)?;
         let source_body = match &ctx.request.body {
             HttpBody::Bytes(bytes) => Some(bytes.as_ref()),
             _ => None,
@@ -438,9 +437,6 @@ impl Codex {
                 ctx.operation.operation,
                 Operation::GenerateContent | Operation::StreamGenerateContent
             );
-        let rules = config
-            .enable_openai_magic_cache
-            .then_some(cache::Rules::OpenAiResponses);
         let operation = ctx.operation.operation;
         let responses = request_kind(operation).is_some();
         let account_identity =
@@ -449,7 +445,7 @@ impl Codex {
         let mut aliases = None;
         let body = match request.body {
             HttpBody::Bytes(bytes) if responses => {
-                let bytes = cache::shape(bytes, rules);
+                let bytes = drop_breakpoints(cache::shape(bytes, None));
                 let bytes = if shape {
                     let headers = builder
                         .headers_ref()
@@ -627,11 +623,6 @@ impl BaseChannel for Codex {
                     "Static headers added to every backend request.",
                 ),
                 ConfigKey::optional(
-                    "enable_openai_magic_cache",
-                    ConfigKeyKind::Bool,
-                    "Turn a client's magic cache string in a Responses body into prompt_cache_breakpoint.",
-                ),
-                ConfigKey::optional(
                     "synthesize_cli_identity",
                     ConfigKeyKind::Bool,
                     "Give non-CLI clients the CLI's session, thread, window and turn identity headers. On by default.",
@@ -679,7 +670,8 @@ impl BaseChannel for Codex {
         }
     }
 
-    /// Buffered Responses bodies are shaped for the magic cache strings.
+    /// Buffered Responses bodies lose the magic cache strings and their
+    /// cache breakpoints.
     /// Plain preparation replaces device identity without reading state;
     /// the asynchronous Responses operations also buffer streamed JSON. The
     /// Responses operations below read and write channel state around it.
@@ -777,4 +769,28 @@ impl BaseChannel for Codex {
     fn services(&self) -> Option<&dyn ChannelServices> {
         Some(self)
     }
+}
+
+/// The backend refuses `prompt_cache_breakpoint` on every model it serves
+/// ("not supported on this model", 2026-11-30); it caches by prefix itself.
+fn drop_breakpoints(bytes: Bytes) -> Bytes {
+    const FIELD: &str = "prompt_cache_breakpoint";
+    if !bytes.windows(FIELD.len()).any(|window| window == FIELD.as_bytes()) {
+        return bytes;
+    }
+    let Ok(mut body) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return bytes;
+    };
+    fn strip(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Object(object) => {
+                object.remove(FIELD);
+                object.values_mut().for_each(strip);
+            }
+            serde_json::Value::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    strip(&mut body);
+    Bytes::from(body.to_string())
 }
