@@ -1444,12 +1444,14 @@ const MAGIC_1H: &str =
 const MAGIC_PREFIX: &str = "GPROXY_MAGIC_STRING_TRIGGER_CACHING_CREATE_";
 
 #[test]
-fn magic_cache_strings_shape_responses_bodies_only_when_enabled() {
+fn magic_cache_strings_and_breakpoints_leave_responses_bodies() {
     let secret = secret("at-1");
-    let shaped = |config: &Value, operation: Operation, body: Vec<u8>| -> Vec<u8> {
+    let shaped = |operation: Operation, body: Vec<u8>| -> Vec<u8> {
+        // The backend refuses breakpoints, so asking for them changes nothing.
+        let config = json!({"enable_openai_magic_cache": true});
         let request = Codex
             .prepare(PrepareContext {
-                provider: provider(config, None),
+                provider: provider(&config, None),
                 credential: credential(&secret, &Value::Null),
                 operation: OperationKey {
                     operation,
@@ -1470,78 +1472,63 @@ fn magic_cache_strings_shape_responses_bodies_only_when_enabled() {
         };
         bytes.to_vec()
     };
-    let body = |instruction_token: &str, user_token: &str| {
-        json!({
-            "model": "gpt-5.3-codex",
-            "instructions": format!("rules {instruction_token}"),
-            "input": [
-                {"type": "message", "role": "user", "content": format!("hi {user_token}")},
-                {"type": "message", "role": "user", "content": [
-                    {"type": "input_text", "text": "pinned", "prompt_cache_breakpoint": {"mode": "explicit"}}
-                ]}
-            ]
-        })
-    };
-    let enabled = json!({"enable_openai_magic_cache": true});
-    let disabled = json!({});
+    let body = json!({
+        "model": "gpt-5.3-codex",
+        "instructions": format!("rules {MAGIC_1H}"),
+        "input": [
+            {"type": "message", "role": "user", "content": format!("hi {MAGIC_AUTO}")},
+            {"type": "message", "role": "user", "content": [
+                {"type": "input_text", "text": "pinned", "prompt_cache_breakpoint": {"mode": "explicit"}}
+            ]},
+            {"type": "function_call_output", "call_id": "c", "output": [
+                {"type": "input_text", "text": "out", "prompt_cache_breakpoint": {"mode": "explicit", "ttl": "12h"}}
+            ]}
+        ]
+    });
 
     for operation in [
         Operation::GenerateContent,
         Operation::StreamGenerateContent,
         Operation::CompactContent,
     ] {
-        let bytes = shaped(
-            &enabled,
-            operation,
-            body(MAGIC_1H, MAGIC_AUTO).to_string().into_bytes(),
-        );
-        assert!(!String::from_utf8_lossy(&bytes).contains(MAGIC_PREFIX));
+        let bytes = shaped(operation, body.to_string().into_bytes());
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains(MAGIC_PREFIX), "{operation:?}");
+        assert!(!text.contains("prompt_cache_breakpoint"), "{operation:?}");
         let value: Value = serde_json::from_slice(&bytes).unwrap();
-        assert!(value.get("instructions").is_none());
         let input = value["input"].as_array().unwrap();
-        assert_eq!(input.len(), 3, "{operation:?}: instructions lead input");
+        // Generation has instructions lead input; compaction keeps them apart.
+        let at = if operation == Operation::CompactContent {
+            assert_eq!(value["instructions"], "rules ");
+            0
+        } else {
+            assert_eq!(
+                input[0],
+                json!({"type": "message", "role": "developer", "content": "rules "}),
+                "{operation:?}"
+            );
+            1
+        };
+        assert_eq!(input[at]["content"], "hi ");
         assert_eq!(
-            input[0],
-            json!({"type": "message", "role": "developer", "content": [
-                {"type": "input_text", "text": "rules ", "prompt_cache_breakpoint": {"mode": "explicit", "ttl": "12h"}}
-            ]})
+            input[at + 1]["content"],
+            json!([{"type": "input_text", "text": "pinned"}])
         );
         assert_eq!(
-            input[1]["content"],
-            json!([{"type": "input_text", "text": "hi ", "prompt_cache_breakpoint": {"mode": "explicit"}}])
+            input[at + 2]["output"],
+            json!([{"type": "input_text", "text": "out"}])
         );
-        assert_eq!(input[2], body("", "")["input"][1]);
     }
 
-    let with_tokens = shaped(
-        &disabled,
-        Operation::GenerateContent,
-        body(MAGIC_1H, MAGIC_AUTO).to_string().into_bytes(),
-    );
-    assert!(!String::from_utf8_lossy(&with_tokens).contains(MAGIC_PREFIX));
-    let mut expected = body("", "");
-    expected["stream"] = json!(true);
-    expected["store"] = json!(false);
-    let instructions = expected.as_object_mut().unwrap().remove("instructions");
-    expected["input"].as_array_mut().unwrap().insert(
-        0,
-        json!({"type": "message", "role": "developer", "content": instructions}),
-    );
-    assert_eq!(
-        serde_json::from_slice::<Value>(&with_tokens).unwrap(),
-        expected,
-        "disabled magic cache preserves client breakpoints while backend shaping still applies"
-    );
     let plain = br#"{"model":"gpt-5.3-codex",  "input":"x"}"#.to_vec();
     assert_eq!(
-        serde_json::from_slice::<Value>(&shaped(&enabled, Operation::GenerateContent, plain))
-            .unwrap(),
+        serde_json::from_slice::<Value>(&shaped(Operation::GenerateContent, plain)).unwrap(),
         json!({"model":"gpt-5.3-codex","stream":true,"store":false,"input":[{"type":"message","role":"user","content":"x"}]}),
-        "backend shaping is independent of magic cache markers"
+        "backend shaping applies without any cache markers"
     );
     let other = format!(r#"{{"input":"{MAGIC_AUTO}"}}"#).into_bytes();
     assert_eq!(
-        shaped(&enabled, Operation::SummarizeMemory, other.clone()),
+        shaped(Operation::SummarizeMemory, other.clone()),
         other,
         "only Responses operations are shaped"
     );
@@ -2933,7 +2920,7 @@ async fn reset_refuses_a_selection_from_another_channel_without_sending() {
 }
 
 #[test]
-fn cached_system_prefix_keeps_its_breakpoint_in_codex_input() {
+fn a_cached_system_prefix_reaches_codex_as_developer_input_without_its_breakpoint() {
     let body = prepared_body(
         json!({}),
         Operation::GenerateContent,
@@ -2948,7 +2935,7 @@ fn cached_system_prefix_keeps_its_breakpoint_in_codex_input() {
     assert_eq!(body["input"][0]["content"], "base");
     assert_eq!(body["input"][1]["role"], "developer");
     assert_eq!(
-        body["input"][1]["content"][0]["prompt_cache_breakpoint"]["ttl"],
-        "12h"
+        body["input"][1]["content"],
+        json!([{"type":"input_text", "text":"shared"}])
     );
 }

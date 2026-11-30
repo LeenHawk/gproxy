@@ -20,10 +20,6 @@ pub struct CodexConfig {
     pub originator: String,
     /// Static headers added to every backend request.
     pub headers: BTreeMap<String, String>,
-    /// Place `prompt_cache_breakpoint` where a client embeds a magic cache
-    /// string in Responses bodies (`channels::shared::cache`). Off by
-    /// default; the strings are stripped either way.
-    pub enable_openai_magic_cache: bool,
     /// Give Responses calls from clients that are not the Codex CLI the
     /// CLI's session, thread, window and turn identity headers, and replay
     /// the backend's `x-codex-turn-state` within a turn (`identity.rs`).
@@ -38,7 +34,6 @@ impl Default for CodexConfig {
             issuer: DEFAULT_ISSUER.into(),
             originator: DEFAULT_ORIGINATOR.into(),
             headers: BTreeMap::new(),
-            enable_openai_magic_cache: false,
             synthesize_cli_identity: true,
         }
     }
