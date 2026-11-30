@@ -22,12 +22,19 @@ export type FormField = {
   choices?: ReadonlyArray<{ value: string; label: string }>
   /** A function when the options depend on another field, such as a provider. */
   source?: OptionSource | ((values: FormValues) => OptionSource)
+  /** Shown but locked, and emptied, while this holds. */
+  disabled?: (values: FormValues) => boolean
   /** Left out of the form and of the body while this holds. */
   hidden?: (values: FormValues) => boolean
   /** Refuse an empty value on a create. */
   required?: boolean
   /** Offered when creating and not when editing: the column is immutable. */
   createOnly?: boolean
+  /**
+   * A `searchable` that picks several on a create, written as an array for the
+   * page's `expand` to fan out into one row each; an edit still picks one.
+   */
+  multiple?: boolean
   /** The patch clears this column with `null` rather than omitting it. */
   nullable?: boolean
   /** Parse an input using the form's current values. */
@@ -49,7 +56,7 @@ export function readValue(field: FormField, row: Record<string, unknown> | undef
 function writeValue(field: FormField, value: string | boolean, values: FormValues): unknown {
   if (field.kind === "switch") return Boolean(value)
   const text = String(value)
-  if (field.kind === "lines") {
+  if (field.kind === "lines" || field.multiple) {
     const entries = text.split("\n").map((line) => line.trim()).filter(Boolean)
     return entries.length ? entries : null
   }
@@ -85,11 +92,29 @@ export function buildPatch(
     if (field.createOnly) continue
     const before = readValue(field, original)
     if (values[field.name] === before) continue
-    const value = writeValue(field, values[field.name], values)
+    // An edit picks one value even from a field that picks several on a create.
+    const value = writeValue({ ...field, multiple: false }, values[field.name], values)
     // A non-nullable column has nothing to say about an emptied input; the
     // server would reject `null` anyway, so it is left alone.
     if (value === null && !field.nullable) continue
     body[field.name] = value
   }
   return body
+}
+
+/** One create per combination of the named array fields; an absent one stays absent. */
+export function expandProduct(body: Record<string, unknown>, names: ReadonlyArray<string>) {
+  return names.reduce<Record<string, unknown>[]>((bodies, name) => {
+    const picked = body[name]
+    if (!Array.isArray(picked)) return bodies
+    return bodies.flatMap(row => picked.map(value => ({ ...row, [name]: value })))
+  }, [body])
+}
+
+/** One create per picked value, naming only that field: a rule with one subject. */
+export function expandEach(body: Record<string, unknown>, names: ReadonlyArray<string>) {
+  const base = { ...body }
+  for (const name of names) delete base[name]
+  const bodies = names.flatMap(name => Array.isArray(body[name]) ? body[name].map(value => ({ ...base, [name]: value })) : [])
+  return bodies.length ? bodies : [base]
 }
