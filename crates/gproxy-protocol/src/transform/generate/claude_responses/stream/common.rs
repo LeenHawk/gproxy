@@ -139,6 +139,7 @@ pub(super) fn item_id(item: &r::ResponseOutputItem) -> Option<&str> {
         r::ResponseOutputItem::ShellCall(v) => Some(&v.id),
         r::ResponseOutputItem::ApplyPatchCall(v) => Some(&v.id),
         r::ResponseOutputItem::ToolSearchCall(v) => Some(&v.id),
+        r::ResponseOutputItem::ToolSearchOutput(v) => Some(&v.id),
         _ => None,
     }
 }

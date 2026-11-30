@@ -904,3 +904,85 @@ fn fixed_input_conflicts_source_failures_and_premature_eof_cannot_finish() {
     assert!(error.detail().contains("actual native failure"));
     assert!(stream.finish().is_err());
 }
+#[test]
+fn a_responses_tool_search_streams_as_a_claude_server_tool_search_and_its_result() {
+    let source = response(
+        json!([
+            {"type":"tool_search_call","id":"ts-1","call_id":"call-s","arguments":{"query":"weather"},"execution":"server","status":"completed"},
+            {"type":"tool_search_output","id":"tso-1","call_id":"call-s","execution":"server","status":"completed",
+             "tools":[{"type":"function","name":"weather","parameters":{"type":"object"},"strict":null}]},
+            message("m", json!([text("sunny")]), "completed")
+        ]),
+        "completed",
+        None,
+    );
+    let actual = r_to_c(r_events(source));
+    let c::ResponseContentBlock::ServerToolUse(call) = &actual.content[0] else {
+        panic!("{:?}", actual.content[0])
+    };
+    assert_eq!(
+        call.name,
+        gproxy_protocol::wire::claude::content::ServerToolName::ToolSearchToolBm25
+    );
+    assert_eq!(call.input["query"], "weather");
+    let c::ResponseContentBlock::ToolSearchToolResult(found) = &actual.content[1] else {
+        panic!("{:?}", actual.content[1])
+    };
+    assert_eq!(found.tool_use_id, call.id);
+    let c::ResponseToolSearchResultContent::Search(found) = &found.content else {
+        panic!("a search result")
+    };
+    assert_eq!(found.tool_references[0].tool_name, "weather");
+    assert_eq!(actual.stop_reason, c::StopReason::EndTurn);
+}
+#[test]
+fn a_claude_tool_search_streams_as_responses_tool_search_items_with_the_found_definitions() {
+    let declared = || {
+        let mut context = context();
+        context.request.tools = Some(
+            serde_json::from_value(json!([
+                {"type":"tool_search"},
+                {"type":"function","name":"weather","parameters":{"type":"object"},"strict":null,"defer_loading":true}
+            ]))
+            .unwrap(),
+        );
+        context
+    };
+    let events = vec![
+        cstart(),
+        cblock(0, json!({"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_bm25","input":{}})),
+        cdelta(0, json!({"type":"input_json_delta","partial_json":"{\"query\":\"weather\"}"})),
+        cstop(0),
+        cblock(1, json!({"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{
+            "type":"tool_search_tool_search_result",
+            "tool_references":[{"type":"tool_reference","tool_name":"weather"}]
+        }})),
+        cstop(1),
+        cblock(2, json!({"type":"text","text":"sunny"})),
+        cstop(2),
+    ]
+    .into_iter()
+    .chain(cend("end_turn", Some(0)))
+    .collect::<Vec<_>>();
+    let source = collect_c(events.clone());
+    let mut stream = ClaudeToResponsesStream::new(declared(), flow(), Default::default()).unwrap();
+    let mut output = Vec::new();
+    for event in events {
+        output.extend(stream.push(event).unwrap().value);
+    }
+    let end = stream.finish().unwrap();
+    output.extend(end.chunks);
+    let actual = collect_r(output);
+    let expected =
+        pair::claude_to_responses_response(source, declared(), &mut end.identities.clone(), &rp())
+            .unwrap()
+            .value;
+    assert_eq!(normalize(actual.clone()), normalize(expected));
+    let wire = serde_json::to_value(&actual.output).unwrap();
+    assert_eq!(wire[0]["type"], "tool_search_call");
+    assert_eq!(wire[0]["arguments"], json!({"query":"weather"}));
+    assert_eq!(wire[1]["type"], "tool_search_output");
+    assert_eq!(wire[1]["call_id"], wire[0]["call_id"]);
+    assert_eq!(wire[1]["tools"][0]["name"], "weather");
+    assert_eq!(wire[2]["type"], "message");
+}

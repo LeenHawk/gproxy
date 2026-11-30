@@ -222,3 +222,145 @@ fn request_cache_lifetime_is_inherited_unless_a_breakpoint_overrides_it() {
         }
     }
 }
+
+#[test]
+fn tools_a_client_search_loaded_are_declared_and_the_rest_wait_for_tool_search() {
+    // As Claude Code sends it: its own search tool, deferred tools, and a
+    // search result that loaded one of them by reference.
+    let input: c::GenerateContentRequestBody = serde_json::from_value(json!({
+        "model":"claude","max_tokens":32,
+        "tools":[
+            {"name":"ToolSearch","input_schema":{"type":"object","properties":{"query":{"type":"string"}}}},
+            {"name":"mcp_fetch","input_schema":{"type":"object"},"defer_loading":true},
+            {"name":"mcp_later","input_schema":{"type":"object"},"defer_loading":true}
+        ],
+        "messages":[
+            {"role":"user","content":"fetch it"},
+            {"role":"assistant","content":[{"type":"tool_use","id":"call","name":"ToolSearch","input":{"query":"fetch"}}]},
+            {"role":"user","content":[{"type":"tool_result","tool_use_id":"call","content":[{"type":"tool_reference","tool_name":"mcp_fetch"}]}]}
+        ]
+    }))
+    .unwrap();
+    let wire = serde_json::to_value(
+        claude_to_responses_request(input, "target", &mut flow(), &policy())
+            .unwrap()
+            .value,
+    )
+    .unwrap();
+    let tools = wire["tools"].as_array().unwrap();
+    let named = |name: &str| tools.iter().find(|tool| tool["name"] == name).unwrap();
+    assert!(named("mcp_fetch").get("defer_loading").is_none());
+    assert_eq!(named("mcp_later")["defer_loading"], true);
+    assert_eq!(
+        tools
+            .iter()
+            .filter(|tool| tool["type"] == "tool_search")
+            .count(),
+        1
+    );
+    let output = wire["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["type"] == "function_call_output")
+        .unwrap();
+    assert_eq!(output["output"][0]["text"], "Tool loaded: mcp_fetch");
+}
+
+#[test]
+fn a_claude_server_tool_search_and_what_it_found_become_responses_tool_search_items() {
+    let input: c::GenerateContentRequestBody = serde_json::from_value(json!({
+        "model":"claude","max_tokens":32,
+        "tools":[
+            {"type":"tool_search_tool_regex_20251119","name":"tool_search_tool_regex"},
+            {"name":"weather","description":"Weather now","input_schema":{"type":"object"},"defer_loading":true}
+        ],
+        "messages":[
+            {"role":"user","content":"weather?"},
+            {"role":"assistant","content":[
+                {"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"weather"}},
+                {"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{
+                    "type":"tool_search_tool_search_result",
+                    "tool_references":[{"type":"tool_reference","tool_name":"weather"}]
+                }}
+            ]}
+        ]
+    }))
+    .unwrap();
+    let wire = serde_json::to_value(
+        claude_to_responses_request(input, "target", &mut flow(), &policy())
+            .unwrap()
+            .value,
+    )
+    .unwrap();
+    let tools = wire["tools"].as_array().unwrap();
+    assert_eq!(
+        tools
+            .iter()
+            .filter(|tool| tool["type"] == "tool_search")
+            .count(),
+        1
+    );
+    let items = wire["input"].as_array().unwrap();
+    let call = items
+        .iter()
+        .find(|item| item["type"] == "tool_search_call")
+        .unwrap();
+    let found = items
+        .iter()
+        .find(|item| item["type"] == "tool_search_output")
+        .unwrap();
+    assert_eq!(call["arguments"], json!({"pattern":"weather"}));
+    assert_eq!(call["execution"], "server");
+    assert_eq!(found["call_id"], call["call_id"]);
+    assert_eq!(found["tools"][0]["name"], "weather");
+    assert_eq!(found["tools"][0]["description"], "Weather now");
+}
+
+#[test]
+fn a_responses_server_tool_search_reaches_claude_as_its_own_with_deferred_tools_kept() {
+    let input: r::GenerateContentRequestBody = serde_json::from_value(json!({
+        "model":"source","max_output_tokens":32,
+        "tools":[
+            {"type":"tool_search"},
+            {"type":"function","name":"weather","parameters":{"type":"object"},"strict":null,"defer_loading":true}
+        ],
+        "input":[
+            {"type":"message","role":"user","content":"weather?"},
+            {"type":"tool_search_call","call_id":"call-s","arguments":{"query":"weather"},"execution":"server","status":"completed"},
+            {"type":"tool_search_output","call_id":"call-s","execution":"server","status":"completed",
+             "tools":[{"type":"function","name":"weather","parameters":{"type":"object"},"strict":null}]}
+        ]
+    }))
+    .unwrap();
+    let wire = serde_json::to_value(
+        responses_to_claude_request(input, "claude", ClaudeRequestContext::default())
+            .unwrap()
+            .value,
+    )
+    .unwrap();
+    let tools = wire["tools"].as_array().unwrap();
+    assert!(
+        tools
+            .iter()
+            .any(|tool| tool["type"] == "tool_search_tool_bm25_20251119")
+    );
+    let weather = tools.iter().find(|tool| tool["name"] == "weather").unwrap();
+    assert_eq!(weather["defer_loading"], true);
+    let blocks: Vec<_> = wire["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|message| message["role"] == "assistant")
+        .flat_map(|message| message["content"].as_array().unwrap().clone())
+        .collect();
+    assert_eq!(blocks[0]["type"], "server_tool_use");
+    assert_eq!(blocks[0]["name"], "tool_search_tool_bm25");
+    assert_eq!(blocks[0]["input"], json!({"query":"weather"}));
+    assert_eq!(blocks[1]["type"], "tool_search_tool_result");
+    assert_eq!(blocks[1]["tool_use_id"], blocks[0]["id"]);
+    assert_eq!(
+        blocks[1]["content"]["tool_references"][0]["tool_name"],
+        "weather"
+    );
+}

@@ -214,11 +214,21 @@ pub(super) fn result_to_responses(
                                 .map(Some);
                             return Ok(r::FunctionOutputContent::Text(target));
                         }
+                        // The tool it names is declared undeferred (`tools::to_responses`),
+                        // so the model is told it is now there to call.
+                        c::ToolResultContentBlock::ToolReference(reference) => {
+                            return Ok(r::FunctionOutputContent::Text(
+                                r::FunctionOutputText::builder(
+                                    r::ResponseInputTextType::ResponseInputText,
+                                    format!("Tool loaded: {}", reference.tool_name),
+                                )
+                                .build(),
+                            ));
+                        }
                         c::ToolResultContentBlock::Image(block) => image(block)?,
                         c::ToolResultContentBlock::Document(doc) => document(doc)?,
                         c::ToolResultContentBlock::SearchResult(_)
-                        | c::ToolResultContentBlock::BrowserState(_)
-                        | c::ToolResultContentBlock::ToolReference(_) => {
+                        | c::ToolResultContentBlock::BrowserState(_) => {
                             return Err(TransformError::unsupported(
                                 "tool_result",
                                 "search/tool-reference result needs target metadata mapping",

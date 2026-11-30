@@ -45,6 +45,11 @@ pub(super) enum Kind {
         final_item: Option<i::McpCall>,
         projected: bool,
     },
+    /// A tool search the upstream ran, a whole Claude block once done.
+    Search {
+        final_item: Option<r::ResponseOutputItem>,
+        projected: bool,
+    },
 }
 
 pub(super) struct Item {
@@ -158,6 +163,22 @@ impl ResponsesToClaudeStream {
                     0,
                 )
             }
+            r::ResponseOutputItem::ToolSearchCall(v) => (
+                Some(v.id),
+                Kind::Search {
+                    final_item: None,
+                    projected: false,
+                },
+                0,
+            ),
+            r::ResponseOutputItem::ToolSearchOutput(v) => (
+                Some(v.id),
+                Kind::Search {
+                    final_item: None,
+                    projected: false,
+                },
+                0,
+            ),
             _ => (None, Kind::Excluded, 0),
         };
         self.reserve_held(held)?;
@@ -482,6 +503,17 @@ impl ResponsesToClaudeStream {
                 item.held += bytes;
                 let Kind::Mcp { final_item, .. } = &mut item.kind else {
                     return Err(invalid("MCP kind mismatch"));
+                };
+                *final_item = Some(v);
+            }
+            v @ (r::ResponseOutputItem::ToolSearchCall(_)
+            | r::ResponseOutputItem::ToolSearchOutput(_)) => {
+                let bytes = measure(&v, self.limits.max_pending)?;
+                self.reserve_held(bytes)?;
+                let item = self.items.get_mut(&index).unwrap();
+                item.held += bytes;
+                let Kind::Search { final_item, .. } = &mut item.kind else {
+                    return Err(invalid("tool search kind mismatch"));
                 };
                 *final_item = Some(v);
             }

@@ -164,6 +164,13 @@ impl Bindings {
                             json!({"status":item.status,"output":item.output}),
                         )?
                     }
+                    // One Claude ran stays what it is (`history::to_claude`).
+                    item
+                    @ (r::InputItem::ToolSearchCall(_) | r::InputItem::ToolSearchOutput(_))
+                        if self.target == Some(crate::Dialect::Claude) && !client_search(&item) =>
+                    {
+                        item
+                    }
                     r::InputItem::ToolSearchCall(item) => {
                         if item.execution != Some(r::ToolExecution::Client) {
                             return Err(unsupported(
@@ -210,4 +217,14 @@ impl Bindings {
         *items = lowered;
         Ok(())
     }
+}
+
+/// Whether a tool search item is one the client ran.
+fn client_search(item: &r::InputItem) -> bool {
+    let execution = match item {
+        r::InputItem::ToolSearchCall(call) => &call.execution,
+        r::InputItem::ToolSearchOutput(found) => &found.execution,
+        _ => return false,
+    };
+    *execution == Some(r::ToolExecution::Client)
 }

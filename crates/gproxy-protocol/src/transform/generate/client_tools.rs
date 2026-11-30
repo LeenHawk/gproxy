@@ -113,7 +113,7 @@ impl Bindings {
         target: crate::Dialect,
     ) -> Result<Self, TransformError> {
         let discovery = tools.iter().flatten().any(|tool| matches!(tool, r::Tool::ToolSearch(tool) if tool.execution == Some(r::ToolExecution::Client)))
-            || matches!(history, Some(r::Input::Items(items)) if items.iter().any(|item| matches!(item, r::InputItem::ToolSearchOutput(_) | r::InputItem::AdditionalTools(_))));
+            || matches!(history, Some(r::Input::Items(items)) if items.iter().any(|item| matches!(item, r::InputItem::AdditionalTools(_)) || matches!(item, r::InputItem::ToolSearchOutput(item) if item.execution == Some(r::ToolExecution::Client))));
         let mut out = Self {
             target: Some(target),
             keep_deferred: target != crate::Dialect::OpenAiChat && !discovery,
@@ -340,6 +340,13 @@ impl Bindings {
                 direct(&tool.allowed_callers)?;
                 self.bind(PATCH.into(), Kind::Patch)?;
                 self.tools.push(function(PATCH, "Apply a file operation on the client. Return a create_file, update_file or delete_file operation; create/update use the apply_patch diff format.", json!({"type":"object","properties":{"type":{"type":"string","enum":["create_file","update_file","delete_file"]},"path":{"type":"string"},"diff":{"type":"string"}},"required":["type","path"],"additionalProperties":false}))?);
+            }
+            // Claude runs a search itself, over the tools it keeps deferred.
+            r::Tool::ToolSearch(tool)
+                if tool.execution != Some(r::ToolExecution::Client)
+                    && self.target == Some(crate::Dialect::Claude) =>
+            {
+                self.tools.push(r::Tool::ToolSearch(tool));
             }
             r::Tool::ToolSearch(tool) => {
                 if tool.execution != Some(r::ToolExecution::Client) {

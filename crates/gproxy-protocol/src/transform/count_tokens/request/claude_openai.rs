@@ -29,7 +29,7 @@ pub fn claude_to_openai(
     super::controls::claude_to_openai(&input, &mut out, &mut report)?;
     out.tools = input
         .tools
-        .map(|tools| pair::tools::to_responses(tools, &mut report))
+        .map(|tools| pair::tools::to_responses(tools, &input.messages, &mut report))
         .map(crate::transform::optional)
         .transpose()?
         .flatten()
@@ -62,6 +62,10 @@ pub fn claude_to_openai(
     });
     out.input = Some(Some(o::Input::Items(pair::messages::to_responses(
         input.messages,
+        out.tools
+            .as_ref()
+            .and_then(|tools| tools.as_deref())
+            .unwrap_or_default(),
         &mut ids,
         policy,
         &mut report,
