@@ -1,21 +1,30 @@
 use crate::{
     transform::{Report, TransformError},
     wire::{
-        claude::{count_tokens as cc, tools as c},
+        claude::{content as cm, count_tokens as cc, tools as c},
         openai::responses::{input as i, tools as r},
     },
 };
 
+/// The tools a Claude request declares, as Responses tools. `messages` is its
+/// history: a tool a client's own search already loaded there, by a
+/// `tool_reference` in a tool result, is no longer deferred.
 pub(crate) fn to_responses(
     input: Vec<c::ToolUnion>,
+    messages: &[cm::Message],
     report: &mut Report,
 ) -> Result<Vec<r::Tool>, TransformError> {
-    input
+    let loaded = loaded(messages);
+    let mut tools = input
         .into_iter()
         .map(|tool| {
             if matches!(tool, c::ToolUnion::WebSearch20250305(_) | c::ToolUnion::WebSearch20260209(_) | c::ToolUnion::WebSearch20260318(_)) {
                 report.changed("tools.web_search", "executed by Responses web search; provider-specific search controls are omitted");
                 return Ok(r::Tool::WebSearchLegacy(r::WebSearchTool::builder().build()));
+            }
+            if matches!(tool, c::ToolUnion::ToolSearchBm2520251119(_) | c::ToolUnion::ToolSearchRegex20251119(_)) {
+                report.changed("tools.tool_search", "executed by Responses tool search, which matches in its own way rather than by regex or BM25");
+                return Ok(r::Tool::ToolSearch(r::ToolSearchTool::builder().build()));
             }
             let c::ToolUnion::Custom(tool) = tool else {
                 return Err(TransformError::unsupported(
@@ -34,9 +43,10 @@ pub(crate) fn to_responses(
                 );
             }
             let schema = super::schema::to_chat(&tool.input_schema)?;
+            let deferred = tool.defer_loading.filter(|_| !loaded.contains(&tool.name));
             let mut target = r::FunctionTool::builder(tool.name, Some(schema), tool.strict).build();
             target.description = Some(tool.description);
-            target.defer_loading = tool.defer_loading;
+            target.defer_loading = deferred;
             if tool.cache_control.is_some()
                 || tool.eager_input_streaming.is_some()
                 || tool.input_examples.is_some()
@@ -49,6 +59,49 @@ pub(crate) fn to_responses(
             Ok(r::Tool::Function(target))
         })
         .filter_map(|value| crate::transform::optional(value).transpose())
+        .collect::<Result<Vec<_>, TransformError>>()?;
+    // Responses takes deferred tools only beside a tool search that finds them.
+    let deferred = tools
+        .iter()
+        .any(|tool| matches!(tool, r::Tool::Function(tool) if tool.defer_loading == Some(true)));
+    if deferred
+        && !tools
+            .iter()
+            .any(|tool| matches!(tool, r::Tool::ToolSearch(_)))
+    {
+        report.changed(
+            "tools.defer_loading",
+            "deferred tools are found through a Responses tool search added for them",
+        );
+        tools.push(r::Tool::ToolSearch(r::ToolSearchTool::builder().build()));
+    }
+    Ok(tools)
+}
+
+/// The tools a client's own search loaded in a history: those named by a
+/// `tool_reference` in a tool result.
+fn loaded(messages: &[cm::Message]) -> std::collections::BTreeSet<String> {
+    let blocks = messages
+        .iter()
+        .filter_map(|message| match &message.content {
+            cm::MessageContent::Blocks(blocks) => Some(blocks),
+            _ => None,
+        });
+    let results = blocks.flatten().filter_map(|block| match block {
+        cm::ContentBlock::ToolResult(result) => match &result.content {
+            Some(cm::ToolResultContent::Blocks(blocks)) => Some(blocks),
+            _ => None,
+        },
+        _ => None,
+    });
+    results
+        .flatten()
+        .filter_map(|block| match block {
+            cm::ToolResultContentBlock::ToolReference(reference) => {
+                Some(reference.tool_name.clone())
+            }
+            _ => None,
+        })
         .collect()
 }
 
@@ -56,6 +109,16 @@ pub(crate) fn to_claude(input: Vec<r::Tool>) -> Result<Vec<c::ToolUnion>, Transf
     let mut tools: Vec<c::ToolUnion> = input
         .into_iter()
         .map(|tool| {
+            // A client's own search was made a function before this.
+            if matches!(tool, r::Tool::ToolSearch(_)) {
+                return Ok(c::ToolUnion::ToolSearchBm2520251119(
+                    c::ToolSearchBm25Tool20251119::builder(
+                        c::ToolSearchBm25Tool20251119Name::Name,
+                        c::ToolSearchBm25Tool20251119Type::Tag,
+                    )
+                    .build(),
+                ));
+            }
             if matches!(
                 tool,
                 r::Tool::WebSearch(_)

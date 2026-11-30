@@ -64,6 +64,7 @@ pub fn claude_to_responses_response(
         policy,
         &mut report,
         &bindings,
+        context.request.tools.as_deref().unwrap_or_default(),
     )?;
     let tier = input
         .usage

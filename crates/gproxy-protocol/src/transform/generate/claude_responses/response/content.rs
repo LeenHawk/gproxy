@@ -79,6 +79,9 @@ pub(super) fn id(
     .map_err(|e| TransformError::shape("identity", e.to_string()))
 }
 
+/// `declared` are the tools the Responses request declared, where a tool
+/// search result finds the definitions of what it found.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn to_responses(
     content: Vec<c::ResponseContentBlock>,
     incomplete: bool,
@@ -87,6 +90,7 @@ pub(super) fn to_responses(
     policy: &TargetIdPolicy,
     report: &mut Report,
     bindings: &crate::transform::generate::client_tools::Bindings,
+    declared: &[r::Tool],
 ) -> Result<Vec<r::ResponseOutputItem>, TransformError> {
     let mut output = Vec::new();
     let mut calls = std::collections::BTreeSet::new();
@@ -277,14 +281,19 @@ pub(super) fn to_responses(
                 super::mcp::result(block, call, report)?;
                 continue;
             }
-            c::ResponseContentBlock::ServerToolUse(_)
-            | c::ResponseContentBlock::WebSearchToolResult(_)
+            block @ (c::ResponseContentBlock::ServerToolUse(_)
+            | c::ResponseContentBlock::ToolSearchToolResult(_)) => {
+                let Some(item) = search_to_responses(block, index, flow, policy, declared)? else {
+                    continue;
+                };
+                item
+            }
+            c::ResponseContentBlock::WebSearchToolResult(_)
             | c::ResponseContentBlock::WebFetchToolResult(_)
             | c::ResponseContentBlock::AdvisorToolResult(_)
             | c::ResponseContentBlock::CodeExecutionToolResult(_)
             | c::ResponseContentBlock::BashCodeExecutionToolResult(_)
             | c::ResponseContentBlock::TextEditorCodeExecutionToolResult(_)
-            | c::ResponseContentBlock::ToolSearchToolResult(_)
             | c::ResponseContentBlock::ContainerUpload(_)
             | c::ResponseContentBlock::McpToolListing(_)
             | c::ResponseContentBlock::Compaction(_)
@@ -471,6 +480,12 @@ pub(super) fn to_claude(
                     report,
                 )?);
             }
+            item @ (r::ResponseOutputItem::ToolSearchCall(_)
+            | r::ResponseOutputItem::ToolSearchOutput(_)) => {
+                result
+                    .blocks
+                    .extend(search(item, index as u64, flow, policy, report)?);
+            }
             r::ResponseOutputItem::FunctionCallOutput(_)
             | r::ResponseOutputItem::FileSearchCall(_)
             | r::ResponseOutputItem::WebSearchCall(_)
@@ -478,8 +493,6 @@ pub(super) fn to_claude(
             | r::ResponseOutputItem::ComputerCallOutput(_)
             | r::ResponseOutputItem::Program(_)
             | r::ResponseOutputItem::ProgramOutput(_)
-            | r::ResponseOutputItem::ToolSearchCall(_)
-            | r::ResponseOutputItem::ToolSearchOutput(_)
             | r::ResponseOutputItem::AdditionalTools(_)
             | r::ResponseOutputItem::MultiAgentCall(_)
             | r::ResponseOutputItem::MultiAgentCallOutput(_)
@@ -504,4 +517,181 @@ pub(super) fn to_claude(
         }
     }
     Ok(result)
+}
+
+/// A tool search the upstream ran, as the Claude block that is one Claude
+/// runs: a server tool use for the call, a tool search result for what it
+/// found. A search run by the client has no Claude form.
+pub(crate) fn search(
+    item: r::ResponseOutputItem,
+    index: u64,
+    flow: &mut IdentityFlow,
+    policy: &TargetIdPolicy,
+    report: &mut Report,
+) -> Result<Option<c::ResponseContentBlock>, TransformError> {
+    // What it found answers the call, under the id that call was given.
+    let mut id = |source: String| {
+        let known = SourceIdentity::new(Dialect::OpenAi, Some(source.clone()), 0);
+        match flow.lookup_source(&known, IdentityRole::ToolCall) {
+            Some(handle) => Ok(handle.emitted_id),
+            None => id(
+                flow,
+                policy,
+                Dialect::OpenAi,
+                IdentityRole::ToolCall,
+                IdentityRole::ToolCall,
+                Some(source),
+                index,
+            ),
+        }
+    };
+    Ok(Some(match item {
+        r::ResponseOutputItem::ToolSearchCall(call)
+            if call.execution == r::ToolExecution::Server =>
+        {
+            let serde_json::Value::Object(input) = call.arguments else {
+                return Err(TransformError::invalid_result(
+                    "tool_search_call.arguments",
+                    "arguments are not an object",
+                ));
+            };
+            report.changed(
+                "tool_search_call",
+                "Responses tool search is shown as Claude's BM25 tool search",
+            );
+            c::ResponseContentBlock::ServerToolUse(c::ResponseServerToolUseBlock {
+                type_: c::ResponseServerToolUseBlockType::Tag,
+                id: id(call.call_id.unwrap_or(call.id))?,
+                input,
+                name: cc::ServerToolName::ToolSearchToolBm25,
+                caller: None,
+                rest: Default::default(),
+            })
+        }
+        r::ResponseOutputItem::ToolSearchOutput(found)
+            if found.execution == r::ToolExecution::Server =>
+        {
+            let tool_references = found
+                .tools
+                .iter()
+                .filter_map(|tool| match tool {
+                    r::Tool::Function(tool) => Some(tool.name.clone()),
+                    r::Tool::Custom(tool) => Some(tool.name.clone()),
+                    _ => None,
+                })
+                .map(|tool_name| c::ResponseToolReferenceBlock {
+                    type_: c::ResponseToolReferenceBlockType::Tag,
+                    tool_name,
+                    rest: Default::default(),
+                })
+                .collect();
+            c::ResponseContentBlock::ToolSearchToolResult(c::ResponseToolSearchToolResultBlock {
+                type_: c::ResponseToolSearchToolResultBlockType::Tag,
+                content: c::ResponseToolSearchResultContent::Search(c::ResponseToolSearchResults {
+                    type_: c::ResponseToolSearchResultsType::Tag,
+                    tool_references,
+                    rest: Default::default(),
+                }),
+                tool_use_id: id(found.call_id.unwrap_or(found.id))?,
+                rest: Default::default(),
+            })
+        }
+        _ => {
+            report.omitted("tool_search", "a search the client ran has no Claude form");
+            return Ok(None);
+        }
+    }))
+}
+
+/// A tool search Claude ran, as the Responses items of one the upstream ran:
+/// a tool search call, and its output with the definitions of the tools it
+/// found from those `declared`. Other server tools have no item here.
+pub(crate) fn search_to_responses(
+    block: c::ResponseContentBlock,
+    index: u64,
+    flow: &mut IdentityFlow,
+    policy: &TargetIdPolicy,
+    declared: &[r::Tool],
+) -> Result<Option<r::ResponseOutputItem>, TransformError> {
+    Ok(Some(match block {
+        c::ResponseContentBlock::ServerToolUse(call)
+            if matches!(
+                call.name,
+                cc::ServerToolName::ToolSearchToolRegex | cc::ServerToolName::ToolSearchToolBm25
+            ) =>
+        {
+            let call_id = id(
+                flow,
+                policy,
+                Dialect::Claude,
+                IdentityRole::ToolCall,
+                IdentityRole::ToolCall,
+                Some(call.id.clone()),
+                index,
+            )?;
+            let item_id = id(
+                flow,
+                policy,
+                Dialect::Claude,
+                IdentityRole::ToolCall,
+                IdentityRole::OutputItem(OutputItemKind::ToolSearchCall),
+                Some(call.id),
+                index,
+            )?;
+            r::ResponseOutputItem::ToolSearchCall(r::ResponseToolSearchCall {
+                agent: None,
+                id: item_id,
+                arguments: serde_json::Value::Object(call.input),
+                call_id: Some(call_id),
+                execution: r::ToolExecution::Server,
+                status: r::ItemStatus::Completed,
+                type_: r::ToolSearchCallType::ToolSearchCall,
+                created_by: None,
+                rest: Default::default(),
+            })
+        }
+        c::ResponseContentBlock::ToolSearchToolResult(found) => {
+            let known = SourceIdentity::new(Dialect::Claude, Some(found.tool_use_id.clone()), 0);
+            let call_id = flow
+                .lookup_source(&known, IdentityRole::ToolCall)
+                .ok_or_else(|| TransformError::missing_metadata("tool search result paired call"))?
+                .emitted_id;
+            let item_id = id(
+                flow,
+                policy,
+                Dialect::Claude,
+                IdentityRole::ToolCall,
+                IdentityRole::OutputItem(OutputItemKind::ToolSearchOutput),
+                Some(found.tool_use_id),
+                index,
+            )?;
+            let names = match found.content {
+                c::ResponseToolSearchResultContent::Search(found) => found.tool_references,
+                c::ResponseToolSearchResultContent::Error(_) => Vec::new(),
+            };
+            let tools = names
+                .iter()
+                .filter_map(|reference| {
+                    declared.iter().find(|tool| match tool {
+                        r::Tool::Function(tool) => tool.name == reference.tool_name,
+                        r::Tool::Custom(tool) => tool.name == reference.tool_name,
+                        _ => false,
+                    })
+                })
+                .cloned()
+                .collect();
+            r::ResponseOutputItem::ToolSearchOutput(r::ResponseToolSearchOutput {
+                agent: None,
+                id: item_id,
+                call_id: Some(call_id),
+                execution: r::ToolExecution::Server,
+                status: r::ItemStatus::Completed,
+                tools,
+                type_: r::ToolSearchOutputType::ToolSearchOutput,
+                created_by: None,
+                rest: Default::default(),
+            })
+        }
+        _ => return Ok(None),
+    }))
 }
