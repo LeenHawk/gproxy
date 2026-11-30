@@ -24,6 +24,8 @@ type Props = Pick<AriaAttributes, "aria-describedby" | "aria-required" | "aria-i
   wrap?: boolean
   emptyValue?: string
   emptyLabel?: string
+  /** Pick several: `value` holds them one per line, and empty means none. */
+  multiple?: boolean
   onChange: (value: string) => void
 }
 type RemoteState = { open: boolean; search: string; onOpen: (open: boolean) => void; onSearch: (search: string) => void; items: SelectOption[]; loading: boolean; footer: ReactNode }
@@ -41,7 +43,7 @@ function RemoteSelect(props: Props & { source: OptionSource }) {
   }} />
 }
 
-function SelectControl({ id, label, value, options = [], allowCustom, wrap, emptyLabel, emptyValue = "", disabled, onChange, remote, ...aria }: Props & { remote?: RemoteState }) {
+function SelectControl({ id, label, value, options = [], allowCustom, wrap, emptyLabel, emptyValue = "", multiple, disabled, onChange, remote, ...aria }: Props & { remote?: RemoteState }) {
   const { t } = useTranslation()
   const listId = useId()
   const [localOpen, setLocalOpen] = useState(false), [localSearch, setLocalSearch] = useState("")
@@ -51,12 +53,25 @@ function SelectControl({ id, label, value, options = [], allowCustom, wrap, empt
   const setSearch = remote?.onSearch ?? setLocalSearch
   const visible = [...new Map((remote?.items ?? options).map(option => [option.value, option])).values()]
   const custom = search.trim()
-  const select = (next: string) => { setChosen(visible.find(option => option.value === next) ?? null); onChange(next); setOpen(false) }
+  // A remote page forgets the options it showed, so the picked labels are kept here.
+  const [labels, setLabels] = useState<ReadonlyMap<string, string>>(new Map())
+  const picked = multiple ? value.split("\n").filter(Boolean) : []
+  const select = (next: string) => {
+    if (multiple) {
+      const option = visible.find(item => item.value === next)
+      if (option) setLabels(current => new Map(current).set(option.value, option.label))
+      onChange(next === emptyValue ? "" : (picked.includes(next) ? picked.filter(item => item !== next) : [...picked, next]).join("\n"))
+      return
+    }
+    setChosen(visible.find(option => option.value === next) ?? null); onChange(next); setOpen(false)
+  }
+  const isChecked = (option: string) => multiple ? picked.includes(option) : option === value
+  const pickedLabel = picked.map(item => labels.get(item) ?? options.find(option => option.value === item)?.label ?? item).join(", ")
   const labelClass = cn("min-w-0", wrap ? "whitespace-normal wrap-anywhere text-left" : "truncate")
   return <Popover modal open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       <Button id={id} disabled={disabled} type="button" variant="outline" role="combobox" aria-haspopup="dialog" aria-label={label} aria-expanded={open} aria-controls={open ? listId : undefined} aria-describedby={aria["aria-describedby"]} aria-required={aria["aria-required"]} aria-invalid={aria["aria-invalid"]} className={cn("w-full min-w-0 justify-between", wrap && "h-auto min-h-8 py-1.5")}>
-        <span className={labelClass}>{(chosen?.value === value ? chosen.label : undefined) ?? options.find(option => option.value === value)?.label ?? visible.find(option => option.value === value)?.label ?? (value === emptyValue ? emptyLabel || t("form.choose") : value || emptyLabel || t("form.choose"))}</span>
+        <span className={labelClass}>{multiple ? pickedLabel || emptyLabel || t("form.choose") : (chosen?.value === value ? chosen.label : undefined) ?? options.find(option => option.value === value)?.label ?? visible.find(option => option.value === value)?.label ?? (value === emptyValue ? emptyLabel || t("form.choose") : value || emptyLabel || t("form.choose"))}</span>
         <ChevronsUpDown data-icon="inline-end" />
       </Button>
     </PopoverTrigger>
@@ -66,8 +81,8 @@ function SelectControl({ id, label, value, options = [], allowCustom, wrap, empt
         <CommandList>
           <CommandEmpty>{t(remote?.loading ? "state.loading" : "state.emptyTitle")}</CommandEmpty>
           <CommandGroup>
-            {emptyLabel ? <CommandItem value="__empty" keywords={[emptyLabel]} onSelect={() => select(emptyValue)} data-checked={value === emptyValue || !value}>{emptyLabel}</CommandItem> : null}
-            {visible.map(option => <CommandItem key={option.value} value={option.value} keywords={[option.label]} onSelect={() => select(option.value)} data-checked={option.value === value}><span className={labelClass}>{option.label}</span></CommandItem>)}
+            {emptyLabel ? <CommandItem value="__empty" keywords={[emptyLabel]} onSelect={() => select(emptyValue)} data-checked={multiple ? !picked.length : value === emptyValue || !value}>{emptyLabel}</CommandItem> : null}
+            {visible.map(option => <CommandItem key={option.value} value={option.value} keywords={[option.label]} onSelect={() => select(option.value)} data-checked={isChecked(option.value)}><span className={labelClass}>{option.label}</span></CommandItem>)}
             {allowCustom && custom && !visible.some(option => option.value === custom) ? <CommandItem value={custom} onSelect={() => select(custom)}><span className={labelClass}>{t("form.useCustom", { value: custom })}</span></CommandItem> : null}
           </CommandGroup>
         </CommandList>

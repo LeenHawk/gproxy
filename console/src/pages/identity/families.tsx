@@ -1,6 +1,7 @@
 import { KeyCreateDialog } from "@/components/keys/create-dialog"
 import { KeySettingsDialog } from "@/components/keys/settings-dialog"
 import { RecordDialog, type FormField } from "@/components/record-form"
+import { expandEach, expandProduct } from "@/components/record-form-values"
 import { providers } from "@/api/configuration"
 import type { ProviderDto } from "@/generated/sdk"
 import { modelSource, optionSource } from "@/api/options"
@@ -244,11 +245,11 @@ export function PermissionsPage() {
   const context = useConsoleContext()
   const fields: FormField[] = [
     { name: "action", label: t("fields.permissionEffect"), kind: "select", options: ACTIONS, required: true },
-    { name: "modelPattern", kind: "searchable", allowCustom: true, emptyValue: "*", emptyLabel: t("form.all"), source: values => modelSource(context.has, values.providerId ? String(values.providerId) : undefined) },
-    { name: "userId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
-    { name: "apiKeyId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
-    { name: "providerId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(providers, row => ({ value: row.id, label: providerLabel(row) })) },
-    { name: "operation", kind: "searchable", nullable: true, emptyLabel: t("form.all"), choices: operationChoices.map(({ value }) => ({ value, label: t(`operation.${value}`, { defaultValue: value }) })) },
+    { name: "modelPattern", kind: "searchable", allowCustom: true, emptyValue: "*", emptyLabel: t("form.all"), source: values => modelSource(context.has, values.providerId && !String(values.providerId).includes("\n") ? String(values.providerId) : undefined) },
+    { name: "userId", kind: "searchable", multiple: true, nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
+    { name: "apiKeyId", kind: "searchable", multiple: true, disabled: values => String(values.userId ?? "").includes("\n"), nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
+    { name: "providerId", kind: "searchable", multiple: true, nullable: true, emptyLabel: t("form.all"), source: optionSource(providers, row => ({ value: row.id, label: providerLabel(row) })) },
+    { name: "operation", kind: "searchable", multiple: true, nullable: true, emptyLabel: t("form.all"), choices: operationChoices.map(({ value }) => ({ value, label: t(`operation.${value}`, { defaultValue: value }) })) },
     { name: "priority", kind: "number" },
   ]
   return (
@@ -268,6 +269,7 @@ export function PermissionsPage() {
         { key: "priority", cell: (row) => row.priority },
       ]}
       fields={fields}
+      expand={body => expandProduct(body, ["userId", "apiKeyId", "providerId", "operation"])}
       renderForm={props => <RecordDialog {...props} mode={props.original ? "edit" : "create"} title={t(props.original ? "edit.permissions" : "create.permissions")} fields={fields} error={props.error} /> }
     />
   )
@@ -284,6 +286,8 @@ export function McpScopesPage() {
       family={mcpScopes}
       groupByOwner={context.has("identity.users") ? "ownerUserId" : undefined}
       subjectRequired
+      // Each picked user and each picked key gets a rule of its own.
+      expand={body => expandEach(body, ["userId", "apiKeyId"])}
       rowId={(row: McpScopeDto) => row.id}
       rowLabel={(row) => row.scope}
       columns={[
@@ -295,8 +299,8 @@ export function McpScopesPage() {
       ]}
       fields={[
         // A rule names one user or one key, and keeps naming it.
-        { name: "userId", kind: "searchable", createOnly: true, emptyLabel: t("form.choose"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
-        { name: "apiKeyId", kind: "searchable", createOnly: true, emptyLabel: t("form.choose"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
+        { name: "userId", kind: "searchable", createOnly: true, multiple: true, emptyLabel: t("form.choose"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
+        { name: "apiKeyId", kind: "searchable", createOnly: true, multiple: true, emptyLabel: t("form.choose"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
         { name: "scope", label: t("mcp.scope"), kind: "text", required: true },
         { name: "action", label: t("fields.permissionEffect"), kind: "select", options: ACTIONS, required: true },
         { name: "priority", kind: "number" },
@@ -317,6 +321,7 @@ export function RateLimitsPage() {
       id="rate-limits"
       family={admin.rateLimits}
       groupByOwner={context.has("identity.users") ? "ownerUserId" : undefined}
+      expand={body => expandProduct(body, ["userId", "apiKeyId"])}
       rowId={(row: RateLimitDto) => row.id}
       rowLabel={(row) => row.metric}
       columns={[
@@ -333,8 +338,8 @@ export function RateLimitsPage() {
         { name: "metric", kind: "text", required: true },
         { name: "limitValue", kind: "text", required: true },
         { name: "periodSeconds", kind: "number", required: true },
-        { name: "userId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
-        { name: "apiKeyId", kind: "searchable", nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
+        { name: "userId", kind: "searchable", multiple: true, nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.users, row => ({ value: row.id, label: row.name })) },
+        { name: "apiKeyId", kind: "searchable", multiple: true, disabled: values => String(values.userId ?? "").includes("\n"), nullable: true, emptyLabel: t("form.all"), source: optionSource(admin.apiKeys, row => ({ value: row.id, label: `${row.name} (${row.prefix})` })) },
         { name: "scope", kind: "select", choices: RATE_SCOPES.map(scope => ({ value: scope, label: t(`values.rateScope.${scope}`) })) },
         { name: "modelPattern", kind: "text", nullable: true },
         { name: "enabled", kind: "switch" },

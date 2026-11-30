@@ -41,7 +41,9 @@ const GROUP_SIZE = 500
 export type CollectionProps<D, W, P> = {
   /** The nav id: `nav.<id>` names it, `description.<id>` explains it. */
   id: string
-  renderForm?: (props: { open: boolean; onOpenChange: (open: boolean) => void; original?: D; onSubmit: (body: Record<string, unknown>) => void; pending: boolean; error: unknown }) => ReactNode
+  renderForm?: (props: { open: boolean; onOpenChange: (open: boolean) => void; original?: D; onSubmit: (body: Record<string, unknown>) => void; pending: boolean; error: unknown; expand?: CollectionProps<D, W, P>["expand"] }) => ReactNode
+  /** A create that picks several values becomes these rows, written in one batch. */
+  expand?: (body: Record<string, unknown>) => ReadonlyArray<Record<string, unknown>>
   embedded?: boolean
   paginate?: boolean
   family: Family<D, W, P> & { batch?: (items: BatchItem<W, P>[]) => Promise<(D | null)[]> }
@@ -78,7 +80,7 @@ export type CollectionProps<D, W, P> = {
 
 export function CollectionPage<D, W, P>({
   id, family, columns, fields, rowId, rowLabel, searchable, groupByOwner, subjectRequired = false, filter, embedded = false,
-  rowActions, onOpen, onEdit, deletable = true, batchRemoval, rowDeletable = deletable, creatable = true, onCreated, create, renderForm, createLabel, paginate = true, batchEnabled = fields.some(field => field.name === "enabled"),
+  rowActions, onOpen, onEdit, deletable = true, batchRemoval, rowDeletable = deletable, creatable = true, onCreated, create, expand, renderForm, createLabel, paginate = true, batchEnabled = fields.some(field => field.name === "enabled"),
 }: CollectionProps<D, W, P>) {
   const { t } = useTranslation()
   const client = useQueryClient()
@@ -114,7 +116,9 @@ export function CollectionPage<D, W, P>({
   const invalidate = () => invalidateConfiguration(client, family.path)
 
   const created = useMutation({
-    mutationFn: (body: Record<string, unknown>) => (create ?? ((value) => family.create(value as W)))(body),
+    mutationFn: (body: Record<string, unknown>) => expand && family.batch
+      ? family.batch(expand(body).map(row => ({ create: row as W })))
+      : (create ?? ((value) => family.create(value as W)))(body),
     onSuccess: (value) => {
       setCreating(false)
       void invalidate()
@@ -214,10 +218,11 @@ export function CollectionPage<D, W, P>({
         </div>
       </QueryState>
 
-      {creating ? (renderForm ? renderForm({ open: creating, onOpenChange: setCreating, onSubmit: (body) => created.mutate(body), pending: created.isPending, error: created.error }) : <RecordDialog
+      {creating ? (renderForm ? renderForm({ open: creating, onOpenChange: setCreating, onSubmit: (body) => created.mutate(body), pending: created.isPending, error: created.error, expand }) : <RecordDialog
         open={creating}
         onOpenChange={setCreating}
         mode="create"
+        expand={expand}
         title={createLabel ?? t(`create.${id}`)}
         fields={fields}
         onSubmit={(body) => created.mutate(body)}
