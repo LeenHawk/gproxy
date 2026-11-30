@@ -667,6 +667,8 @@ fn count_configuration_and_tool_choice_contracts_preserve_null_and_tags() {
         json!({"type":"text"}),
         json!({"type":"json_object"}),
         json!({"type":"json_schema","name":"n","schema":{"arbitrary":[true]},"description":"d","strict":null}),
+        // As a response echoes a format given without a description.
+        json!({"type":"json_schema","name":"n","schema":{},"description":null,"strict":true}),
     ] {
         let wire = json!({"format":format,"verbosity":null});
         let config: TextConfig = serde_json::from_value(wire.clone()).unwrap();

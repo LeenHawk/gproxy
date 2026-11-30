@@ -1867,12 +1867,13 @@ pub struct TextFormatJsonSchema {
     pub name: String,
     // Get input token counts.md:4246: user-provided map[unknown] JSON Schema.
     pub schema: Rest,
+    // A response echoes the format with `description: null` when none was given.
     #[serde(
         default,
-        deserialize_with = "present_optional",
+        deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub description: Option<String>,
+    pub description: Option<Option<String>>,
     #[serde(
         default,
         deserialize_with = "present_nullable",
