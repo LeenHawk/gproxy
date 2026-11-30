@@ -122,7 +122,7 @@ fn unresolvable(item: &InputItem) -> bool {
 }
 
 // The backend rejects the system role; developer is its instruction role, in
-// place so the message keeps its position and cache breakpoints.
+// place so the message keeps its position.
 fn developer_role(item: &mut InputItem) {
     match item {
         InputItem::Message(message) if message.role == InputMessageRole::System => {
@@ -139,7 +139,8 @@ fn developer_role(item: &mut InputItem) {
 /// lifetime of new cache entries (codex-api `PromptCacheOptions`, openai/codex
 /// 41cbd5b9b2), on HTTP and WebSocket requests alike. The public API's mode,
 /// prewarm and comparison options are not part of the backend's CLI wire;
-/// without a `ttl` the field is left out. Block breakpoints stay as sent.
+/// without a `ttl` the field is left out. Block breakpoints the backend
+/// refuses are dropped before this (`request::drop_breakpoints`).
 fn cli_prompt_cache_options(options: PromptCacheOptions) -> Option<PromptCacheOptions> {
     Some(PromptCacheOptions {
         comparison_response_id: None,
