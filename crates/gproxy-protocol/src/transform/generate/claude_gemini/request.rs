@@ -168,10 +168,7 @@ pub fn gemini_to_claude_request(
             }));
             continue;
         }
-        if !blocks.is_empty() {
-            out.messages
-                .push(c::Message::builder(role, c::MessageContent::Blocks(blocks)).build());
-        }
+        super::history::push(&mut out.messages, role, blocks, &mut report);
     }
     if !system.is_empty() {
         out.system = Some(ct::SystemPrompt::Text(system.join("\n")));

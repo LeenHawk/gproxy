@@ -147,8 +147,7 @@ pub fn gemini_to_claude(
             }));
             continue;
         }
-        out.messages
-            .push(cc::Message::builder(role, cc::MessageContent::Blocks(blocks)).build());
+        pair::history::push(&mut out.messages, role, blocks, &mut report);
     }
     if !system.is_empty() {
         out.system = Some(c::SystemPrompt::Blocks(system));
