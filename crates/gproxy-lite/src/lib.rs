@@ -45,6 +45,7 @@
 mod auth;
 mod config;
 mod credential;
+mod directory;
 mod engine;
 mod exec;
 mod login;
