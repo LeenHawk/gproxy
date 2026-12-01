@@ -176,6 +176,7 @@ impl ResponsesToClaudeStream {
                             item.held = 0;
                             let block = super::super::response::content::search(
                                 found,
+                                self.search,
                                 index as u64,
                                 &mut self.flow,
                                 &self.policy,

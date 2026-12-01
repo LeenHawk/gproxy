@@ -199,6 +199,7 @@ fn failed_response_or_late_context_error_never_commits_identity_flow() {
         assert!(
             responses_to_claude_response(
                 response(json!([]), status),
+                None,
                 &mut ids,
                 &TargetIdPolicy::new(Dialect::Claude)
             )
@@ -216,10 +217,14 @@ fn responses_function_calls_use_call_id_and_preserve_mixed_refusal_text() {
         ]),
         "completed",
     );
-    let result =
-        responses_to_claude_response(source, &mut flow(), &TargetIdPolicy::new(Dialect::Claude))
-            .unwrap()
-            .value;
+    let result = responses_to_claude_response(
+        source,
+        None,
+        &mut flow(),
+        &TargetIdPolicy::new(Dialect::Claude),
+    )
+    .unwrap()
+    .value;
     assert_eq!(result.stop_reason, c::StopReason::ToolUse);
     assert_eq!(result.content.len(), 3);
     let c::ResponseContentBlock::ToolUse(call) = &result.content[2] else {
@@ -235,9 +240,14 @@ fn missing_or_inconsistent_usage_and_nonterminal_items_are_errors() {
     let mut source = response(json!([]), "completed");
     source.usage = None;
     assert_eq!(
-        responses_to_claude_response(source, &mut flow(), &TargetIdPolicy::new(Dialect::Claude))
-            .unwrap_err()
-            .kind(),
+        responses_to_claude_response(
+            source,
+            None,
+            &mut flow(),
+            &TargetIdPolicy::new(Dialect::Claude)
+        )
+        .unwrap_err()
+        .kind(),
         TransformErrorKind::MissingMetadata
     );
     let mut source = response(json!([]), "completed");
@@ -249,16 +259,26 @@ fn missing_or_inconsistent_usage_and_nonterminal_items_are_errors() {
         .unwrap()
         .total_tokens = 99;
     assert!(
-        responses_to_claude_response(source, &mut flow(), &TargetIdPolicy::new(Dialect::Claude))
-            .is_ok()
+        responses_to_claude_response(
+            source,
+            None,
+            &mut flow(),
+            &TargetIdPolicy::new(Dialect::Claude)
+        )
+        .is_ok()
     );
     let source = response(
         json!([{"type":"message","id":"msg","role":"assistant","status":"in_progress","content":[]}]),
         "completed",
     );
     assert!(
-        responses_to_claude_response(source, &mut flow(), &TargetIdPolicy::new(Dialect::Claude))
-            .is_err()
+        responses_to_claude_response(
+            source,
+            None,
+            &mut flow(),
+            &TargetIdPolicy::new(Dialect::Claude)
+        )
+        .is_err()
     );
 }
 #[test]
@@ -292,6 +312,7 @@ fn mcp_native_execution_maps_call_and_success_or_failure_result_both_ways() {
         );
         let back = responses_to_claude_response(
             mapped,
+            None,
             &mut flow(),
             &TargetIdPolicy::new(Dialect::Claude),
         )
@@ -333,13 +354,51 @@ fn claude_thinking_carries_its_signature_in_encrypted_content() {
     );
     assert_eq!(item.content.as_ref().unwrap()[0].text, "original thought");
     // The carried Claude signature comes back as the native thinking block.
-    let back =
-        responses_to_claude_response(mapped, &mut flow(), &TargetIdPolicy::new(Dialect::Claude))
-            .unwrap()
-            .value;
+    let back = responses_to_claude_response(
+        mapped,
+        None,
+        &mut flow(),
+        &TargetIdPolicy::new(Dialect::Claude),
+    )
+    .unwrap()
+    .value;
     let c::ResponseContentBlock::Thinking(thinking) = &back.content[0] else {
         panic!()
     };
     assert_eq!(thinking.signature, "native-signature");
     assert_eq!(thinking.thinking, "original thought");
+}
+
+#[test]
+fn a_search_the_upstream_ran_is_shown_as_the_tool_search_the_claude_request_declared() {
+    let request: c::GenerateContentRequestBody = serde_json::from_value(json!({
+        "model":"claude","max_tokens":8,"messages":[{"role":"user","content":"x"}],
+        "tools":[{"type":"tool_search_tool_regex_20251119","name":"tool_search_tool_regex"}]
+    }))
+    .unwrap();
+    let declared = search_tool(&request);
+    let source = response(
+        json!([
+            {"type":"tool_search_call","id":"ts-1","call_id":"call-s","arguments":{"pattern":"weather"},"execution":"server","status":"completed"},
+            {"type":"tool_search_output","id":"tso-1","call_id":"call-s","execution":"server","status":"completed","tools":[]}
+        ]),
+        "completed",
+    );
+    let converted = responses_to_claude_response(
+        source,
+        declared,
+        &mut flow(),
+        &TargetIdPolicy::new(Dialect::Claude),
+    )
+    .unwrap();
+    let wire = serde_json::to_value(&converted.value.content).unwrap();
+    assert_eq!(wire[0]["name"], "tool_search_tool_regex");
+    assert!(
+        converted
+            .report
+            .diagnostics
+            .iter()
+            .all(|d| d.field != "tool_search_call"),
+        "nothing to report when the declared search is shown"
+    );
 }

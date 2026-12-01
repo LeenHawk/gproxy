@@ -67,6 +67,10 @@ impl ClaudeViaResponses {
         prepare: impl FnOnce(c::GenerateContentRequestBody, Endpoint, GenerationIdentity) -> Fut,
     ) -> Result<StreamInvocation<p::ResponsesToClaudeStream>, TransformError> {
         let original = input.into_declared();
+        let context = p::ResponsesToClaudeContext {
+            search: pair::search_tool(&original),
+            ..context
+        };
         let prepared = prepare(
             original.clone().buffered(),
             target.endpoint.clone(),
