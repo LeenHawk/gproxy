@@ -305,7 +305,11 @@ pub(super) fn to_claude(
                     report.omitted("text.format", "Claude has no matching format");
                 }
                 i::TextFormat::JsonSchema(schema) => {
-                    out.output_format = Some(
+                    // `output_format` is retired; the format goes with the effort.
+                    let config = out
+                        .output_config
+                        .get_or_insert_with(|| cc::OutputConfig::builder().build());
+                    config.format = Some(
                         cc::JsonOutputFormat::builder(
                             cc::JsonOutputFormatType::JsonSchema,
                             serde_json::Value::Object(schema.schema.clone()),

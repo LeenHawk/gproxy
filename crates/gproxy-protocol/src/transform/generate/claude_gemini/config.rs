@@ -299,7 +299,10 @@ pub(super) fn to_claude(
         }
     }
     if let Some(schema) = schema {
-        out.output_format = Some(
+        let config = out
+            .output_config
+            .get_or_insert_with(|| cc::OutputConfig::builder().build());
+        config.format = Some(
             cc::JsonOutputFormat::builder(cc::JsonOutputFormatType::JsonSchema, schema).build(),
         );
     }
