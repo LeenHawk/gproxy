@@ -4,7 +4,11 @@ use crate::{
         Converted, Report, TransformError,
         identity::{IdentityFlow, IdentityRole, TargetIdPolicy},
     },
-    wire::{DeclaredFields, claude::generate_content as c, openai::responses as r},
+    wire::{
+        DeclaredFields,
+        claude::{content as cc, generate_content as c, tools as ct},
+        openai::responses as r,
+    },
 };
 pub(crate) mod content;
 mod facts;
@@ -117,16 +121,29 @@ pub fn claude_to_responses_response(
 
 /// Convert a successful terminal Responses result; pending/failed/cancelled
 /// objects remain failures instead of becoming Claude end_turn messages.
+/// `search` is the tool search the Claude request declared (`search_tool`):
+/// a search the upstream ran is shown as that one.
 pub fn responses_to_claude_response(
     input: r::GenerateContentResponseBody,
+    search: Option<cc::ServerToolName>,
     flow: &mut IdentityFlow,
     policy: &TargetIdPolicy,
 ) -> Result<Converted<c::GenerateContentResponseBody>, TransformError> {
-    convert_to_claude(input, flow, policy)
+    convert_to_claude(input, search, flow, policy)
+}
+
+/// The tool search a Claude request declares, if it declares one.
+pub fn search_tool(request: &c::GenerateContentRequestBody) -> Option<cc::ServerToolName> {
+    request.tools.iter().flatten().find_map(|tool| match tool {
+        ct::ToolUnion::ToolSearchRegex20251119(_) => Some(cc::ServerToolName::ToolSearchToolRegex),
+        ct::ToolUnion::ToolSearchBm2520251119(_) => Some(cc::ServerToolName::ToolSearchToolBm25),
+        _ => None,
+    })
 }
 
 fn convert_to_claude(
     input: r::GenerateContentResponseBody,
+    search: Option<cc::ServerToolName>,
     flow: &mut IdentityFlow,
     policy: &TargetIdPolicy,
 ) -> Result<Converted<c::GenerateContentResponseBody>, TransformError> {
@@ -184,7 +201,14 @@ fn convert_to_claude(
     };
     let mut ids = flow.clone();
     let mut report = Report::default();
-    let content = content::to_claude(input.output, completed, &mut ids, policy, &mut report)?;
+    let content = content::to_claude(
+        input.output,
+        completed,
+        search,
+        &mut ids,
+        policy,
+        &mut report,
+    )?;
     let id = content::id(
         &mut ids,
         policy,

@@ -42,6 +42,7 @@ fn context() -> ClaudeResponseContext {
 }
 fn rc() -> ResponsesToClaudeContext {
     ResponsesToClaudeContext {
+        search: None,
         usage: Some(initial()),
     }
 }
@@ -157,9 +158,10 @@ fn r_to_c(events: Vec<rs::StreamEvent>) -> c::GenerateContentResponseBody {
     let end = stream.finish().unwrap();
     output.extend(end.chunks);
     let actual = collect_c(output);
-    let expected = pair::responses_to_claude_response(source, &mut end.identities.clone(), &cp())
-        .unwrap()
-        .value;
+    let expected =
+        pair::responses_to_claude_response(source, None, &mut end.identities.clone(), &cp())
+            .unwrap()
+            .value;
     assert_eq!(actual, expected);
     actual
 }
@@ -545,6 +547,7 @@ fn responses_reasoning_with_a_carried_claude_signature_becomes_claude_thinking()
     );
     let mut stream = ResponsesToClaudeStream::new(
         ResponsesToClaudeContext {
+            search: None,
             usage: Some(initial()),
         },
         flow(),
@@ -558,9 +561,10 @@ fn responses_reasoning_with_a_carried_claude_signature_becomes_claude_thinking()
     let end = stream.finish().unwrap();
     output.extend(end.chunks);
     let actual = collect_c(output);
-    let expected = pair::responses_to_claude_response(body, &mut end.identities.clone(), &cp())
-        .unwrap()
-        .value;
+    let expected =
+        pair::responses_to_claude_response(body, None, &mut end.identities.clone(), &cp())
+            .unwrap()
+            .value;
     assert_eq!(actual, expected);
     let c::ResponseContentBlock::Thinking(thinking) = &actual.content[0] else {
         panic!()

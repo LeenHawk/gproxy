@@ -111,6 +111,7 @@ impl ClaudeViaResponses {
         let native = native.into_declared();
         p::responses_to_claude_response(
             native,
+            p::search_tool(&self.original_request),
             &mut self.identities.response,
             &self.identities.response_policy,
         )
