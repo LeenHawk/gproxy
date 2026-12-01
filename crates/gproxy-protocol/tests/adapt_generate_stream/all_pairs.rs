@@ -401,6 +401,7 @@ case!(
     Dialect::Claude,
     Dialect::OpenAi,
     p::claude_responses::stream::ResponsesToClaudeContext {
+        search: None,
         usage: Some(initial()),
     }
 );
