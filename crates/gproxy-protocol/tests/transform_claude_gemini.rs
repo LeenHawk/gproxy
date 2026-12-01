@@ -522,3 +522,32 @@ fn a_passthrough_claude_body_loses_only_gemini_signed_thinking() {
     let plain = json!({"messages": [{"role": "user", "content": "hi"}]});
     assert!(without_gemini_thinking(&serde_json::to_vec(&plain).unwrap()).is_none());
 }
+
+#[test]
+fn a_function_response_a_client_sends_as_the_model_reaches_claude_from_the_user() {
+    // As the Antigravity CLI sends it: the result under the model role.
+    let input: g::GenerateContentRequestBody = serde_json::from_value(json!({
+        "contents":[
+            {"role":"user","parts":[{"text":"read it"}]},
+            {"role":"model","parts":[{"functionCall":{"id":"call-1","name":"read","args":{"path":"a"}}}]},
+            {"role":"model","parts":[{"functionResponse":{"id":"call-1","name":"read","response":{"output":"otter-42"}}}]},
+            {"role":"user","parts":[{"text":"and?"}]}
+        ],
+        "tools":[{"functionDeclarations":[{"name":"read","description":"Read a file","parameters":{"type":"OBJECT"}}]}]
+    }))
+    .unwrap();
+    let out =
+        gemini_to_claude_request(input, "c", Some(100), &mut flow(), &policy(Dialect::Claude))
+            .unwrap()
+            .value;
+    let wire = serde_json::to_value(&out.messages).unwrap();
+    for message in wire.as_array().unwrap() {
+        let results = message["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|block| block["type"] == "tool_result");
+        assert!(!results || message["role"] == "user", "{message}");
+    }
+    assert!(wire.to_string().contains("otter-42"));
+}
