@@ -55,16 +55,21 @@
 //!
 //! Envelope fields: the hub does not send the Gemini CLI's
 //! `user_prompt_id`. It names itself (`userAgent: "antigravity"`) and the
-//! kind of call (`requestType: "agent"`, `"image_gen"` for an image model).
-//! An agent call (captured from the hub and CLI 1.4.10 on 2026-10-29, and
+//! kind of call (`requestType`: `"agent"` for its built-in agent,
+//! `"custom_agent"` for a Markdown custom agent, `"image_gen"` for an image
+//! model). By default the channel presents a client as a custom agent; see
+//! `AgentKind`. An agent call (captured from the hub and CLI 1.4.10 on 2026-10-29, and
 //! rechecked with CLI 1.5.12 on 2026-11-19 and against the CLI 1.5.18
 //! binary on 2026-11-27) carries
-//! `requestId: agent/<cascade>/<ms>/<trajectory>/<step>`, where the cascade
+//! `requestId: agent/<cascade>/<ms>/<trajectory>/<step>` (`custom_agent/…`
+//! for a custom agent, otherwise identical: CLI 1.5.20 capture 2026-12-01),
+//! where the cascade
 //! and trajectory ids stay put across a conversation and the step is the
 //! number of `contents`; `request.labels` repeating those ids
 //! (`last_step_index` one less than the step, `request_id`
-//! `<trajectory>-<model turns so far>`) and saying whether the model is
-//! Claude or not Gemini; and `request.sessionId`, the signed FNV-1a 64 of
+//! `<trajectory>-<model turns so far>`), saying whether the model is
+//! Claude or not Gemini, and the caller surface `trajectory_source`
+//! (`CASCADE_CLIENT`, the editor driving the hub); and `request.sessionId`, the signed FNV-1a 64 of
 //! the conversation (cascade) id in decimal (CLI 1.5.18 `ccpa.BuildRequest`
 //! hashes `GenerateStreamRequest.ConversationID`; up to 1.5.12 it hashed an
 //! empty string, which gave the constant `-3750763034362895579`). Without the hub's
@@ -79,8 +84,15 @@
 //! sends no `safetySettings` and keeps
 //! `toolConfig` inside `request`
 //! (`antigravity_executor_request.go::geminiToAntigravity`).
+//!
+//! Body: `hygiene` gives the nested request the hub's spelling (system
+//! instruction role, upper-case proto schema types, no Claude Code billing
+//! line) and the prompt framing of the agent kind the call names: a custom
+//! agent's system prompt in `<System Prompt>` tags, or the built-in agent's
+//! identity block, and the user's turns in `<USER_REQUEST>` tags either way.
 
 mod claude;
+mod hygiene;
 mod models;
 mod oauth;
 mod quota;
@@ -88,7 +100,8 @@ mod reset;
 
 use crate::channel::{
     BaseChannel, ChannelCapabilities, ChannelDescriptor, ChannelHeaders, HOST_CONFIG_KEYS,
-    HeaderAllowlist, OperationContext, PrepareContext, QuotaModel, QuotaQuery, QuotaReset, forwardable,
+    HeaderAllowlist, OperationContext, PrepareContext, QuotaModel, QuotaQuery, QuotaReset,
+    forwardable,
 };
 use crate::channels::shared::code_assist;
 use gproxy_client::{Alpn, ConnectionConfig, EmulationConfig, Fingerprint};
@@ -176,6 +189,35 @@ pub struct AntigravityConfig {
     pub token_url: String,
     /// Static headers added to every Code Assist request.
     pub headers: std::collections::BTreeMap<String, String>,
+    /// Which of the hub's agents a generation call presents as.
+    pub agent_kind: AgentKind,
+}
+
+/// The hub agent a client's generation call presents as, when the client did
+/// not name a `requestType` itself. Captured from CLI 1.5.20 on 2026-12-01
+/// (`samples/antigravity-cli-1.5.20/capture-custom-agent-2026-12-01.jsonl`).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentKind {
+    /// A Markdown custom agent with `excludeDefaultComponents: true`:
+    /// `requestType: "custom_agent"` and a system instruction that is the
+    /// agent's own prompt in `<System Prompt>` tags, with no Antigravity
+    /// identity. The CLI imports Claude Code subagents this way, body kept
+    /// as the prompt, so any client prompt fits it.
+    #[default]
+    CustomAgent,
+    /// The built-in agent: `requestType: "agent"` and the hub's identity
+    /// block opening the system instruction.
+    Antigravity,
+}
+
+impl AgentKind {
+    fn request_type(self) -> &'static str {
+        match self {
+            Self::CustomAgent => "custom_agent",
+            Self::Antigravity => "agent",
+        }
+    }
 }
 
 impl Default for AntigravityConfig {
@@ -184,6 +226,7 @@ impl Default for AntigravityConfig {
             authorize_url: DEFAULT_AUTHORIZE_URL.into(),
             token_url: DEFAULT_TOKEN_URL.into(),
             headers: std::collections::BTreeMap::new(),
+            agent_kind: AgentKind::CustomAgent,
         }
     }
 }
@@ -478,6 +521,7 @@ fn tiered(model: String, request: Option<&Value>) -> String {
 /// The `requestId`, `request.labels` and `request.sessionId` of an agent
 /// call, from the conversation so far.
 fn agent_labels(
+    kind: &str,
     request: &Value,
     model: &str,
     ms: i64,
@@ -521,6 +565,16 @@ fn agent_labels(
         ("request_id", format!("{trajectory}-{model_turns}")),
         ("root_cascade_id", cascade.clone()),
         ("trajectory_id", trajectory.clone()),
+        // The caller surface: the hub stamps every generation call with it,
+        // and the editor driving the hub this channel presents as sends
+        // `CASCADE_CLIENT` (IDE 2.9.0 `startCascade`: `source:F||CASCADE_CLIENT`;
+        // CLI 1.5.20 hub capture 2026-12-01). The standalone CLI's `CLI` and a
+        // script's `AGENT_API` ride their own user agents, which this channel
+        // does not send.
+        (
+            "trajectory_source",
+            "CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT".to_owned(),
+        ),
         ("used_claude", claude.to_string()),
         ("used_claude_conservative", claude.to_string()),
         ("used_non_gemini_model", (!gemini).to_string()),
@@ -528,7 +582,7 @@ fn agent_labels(
         labels.insert(name.into(), Value::from(value));
     }
     Ok((
-        format!("agent/{cascade}/{ms}/{trajectory}/{step}"),
+        format!("{kind}/{cascade}/{ms}/{trajectory}/{step}"),
         labels,
         session_id(&cascade),
     ))
@@ -536,7 +590,11 @@ fn agent_labels(
 
 /// The envelope fields the hub sends in place of the Gemini CLI's; a value
 /// the client already put in the envelope is kept.
-fn agent_envelope(envelope: &mut Value, model: &str) -> Result<(), UpstreamError> {
+fn agent_envelope(
+    envelope: &mut Value,
+    model: &str,
+    agent: AgentKind,
+) -> Result<(), UpstreamError> {
     let Some(object) = envelope.as_object_mut() else {
         return Ok(());
     };
@@ -548,13 +606,20 @@ fn agent_envelope(envelope: &mut Value, model: &str) -> Result<(), UpstreamError
         .and_then(Value::as_str)
         .filter(|kind| !kind.trim().is_empty())
         .map(str::to_owned)
-        .unwrap_or_else(|| if image { "image_gen" } else { "agent" }.to_owned());
+        .unwrap_or_else(|| {
+            if image {
+                "image_gen"
+            } else {
+                agent.request_type()
+            }
+            .to_owned()
+        });
     let ms = code_assist::unix_now_ms();
     let (request_id, labels, session) = match kind.as_str() {
         "image_gen" => (format!("image_gen/{ms}/{}/12", uuid()?), None, None),
-        "agent" => {
+        "agent" | "custom_agent" => {
             let request = object.get("request").unwrap_or(&Value::Null);
-            let (id, labels, session) = agent_labels(request, model, ms)?;
+            let (id, labels, session) = agent_labels(&kind, request, model, ms)?;
             (id, Some(labels), Some(session))
         }
         other => (format!("{other}/{}", uuid()?), None, None),
@@ -583,62 +648,6 @@ fn agent_envelope(envelope: &mut Value, model: &str) -> Result<(), UpstreamError
         request.insert("sessionId".into(), Value::from(session));
     }
     Ok(())
-}
-
-/// Claude Code's `x-anthropic-billing-header:` system line, matched
-/// case-insensitively at the start of a line.
-const BILLING_LINE: &str = "x-anthropic-billing-header:";
-
-/// Drop Claude Code's billing line from the system instruction. Code Assist
-/// answers every model 429 `RESOURCE_EXHAUSTED` "Resource has been exhausted
-/// (e.g. check quota)", whatever quota is left, to a system instruction that
-/// carries it (`samples/magpie/internal/gateway/codeassist.go`
-/// `agTurnedAway`, #666); the line is Anthropic billing metadata that means
-/// nothing to Google. Every other line is sent as written, and a part the
-/// line was alone in is dropped rather than sent empty.
-fn strip_billing_line(request: &mut Value) {
-    let Some(request) = request.as_object_mut() else {
-        return;
-    };
-    for key in ["systemInstruction", "system_instruction"] {
-        let Some(parts) = request
-            .get_mut(key)
-            .and_then(|system| system.get_mut("parts"))
-            .and_then(Value::as_array_mut)
-        else {
-            continue;
-        };
-        let mut touched = false;
-        for part in parts.iter_mut() {
-            let Some(text) = part.get("text").and_then(Value::as_str) else {
-                continue;
-            };
-            let is_billing = |line: &str| {
-                line.trim_start()
-                    .get(..BILLING_LINE.len())
-                    .is_some_and(|head| head.eq_ignore_ascii_case(BILLING_LINE))
-            };
-            if !text.split_inclusive('\n').any(is_billing) {
-                continue;
-            }
-            let kept: String = text
-                .split_inclusive('\n')
-                .filter(|line| !is_billing(line))
-                .collect();
-            part["text"] = Value::String(kept);
-            touched = true;
-        }
-        if !touched {
-            continue;
-        }
-        parts.retain(|part| {
-            !(part.get("text").and_then(Value::as_str) == Some("")
-                && part.as_object().is_some_and(|object| object.len() == 1))
-        });
-        if parts.is_empty() {
-            request.remove(key);
-        }
-    }
 }
 
 impl Antigravity {
@@ -675,16 +684,24 @@ impl Antigravity {
                 let mut envelope: Value = serde_json::from_slice(&bytes)
                     .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))?;
                 if let Some(request) = envelope.get_mut("request") {
-                    strip_billing_line(request);
+                    if claude::is_claude(&model) {
+                        claude::declare_tools(request);
+                        claude::tidy_history(request);
+                        claude::apply_limits(
+                            request,
+                            parsed.as_ref().and_then(claude::output_limit),
+                        );
+                    }
+                    hygiene::request(request);
                 }
-                if claude::is_claude(&model)
-                    && let Some(request) = envelope.get_mut("request")
-                {
-                    claude::declare_tools(request);
-                    claude::tidy_history(request);
-                    claude::apply_limits(request, parsed.as_ref().and_then(claude::output_limit));
+                agent_envelope(&mut envelope, &model, config.agent_kind)?;
+                let kind = envelope
+                    .get("requestType")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                if let (Some(kind), Some(request)) = (kind, envelope.get_mut("request")) {
+                    hygiene::frame(&kind, request);
                 }
-                agent_envelope(&mut envelope, &model)?;
                 (
                     code_assist::encode(&envelope, UpstreamError::InvalidConfig)?,
                     operation == Operation::StreamGenerateContent,
@@ -817,6 +834,11 @@ impl BaseChannel for Antigravity {
                     "headers",
                     ConfigKeyKind::HeaderList,
                     "Static headers added to every Code Assist request.",
+                ),
+                ConfigKey::optional(
+                    "agent_kind",
+                    ConfigKeyKind::String,
+                    "Hub agent to present as: custom_agent (default; the client's system prompt in <System Prompt> tags, no Antigravity identity) or antigravity (the built-in agent with Antigravity's identity block). User turns get <USER_REQUEST> tags either way.",
                 ),
             ]
             .into_iter()

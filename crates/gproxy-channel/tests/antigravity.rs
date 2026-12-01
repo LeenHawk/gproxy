@@ -420,17 +420,17 @@ fn claude_tools_use_the_proto_parameters_both_sides_accept() {
     assert_eq!(
         declaration["parameters"],
         json!({
-            "type": "object",
+            "type": "OBJECT",
             "additionalProperties": false,
             "required": ["path"],
             "properties": {
-                "path": {"type": "string", "minLength": 1},
-                "mode": {"type": "string", "enum": ["a", "b"], "description": "how"},
+                "path": {"type": "STRING", "minLength": 1},
+                "mode": {"type": "STRING", "enum": ["a", "b"], "description": "how"},
                 "kind": {"enum": ["file"]},
-                "count": {"type": "integer", "nullable": true},
-                "target": {"type": "string", "nullable": true},
-                "level": {"type": "string", "enum": ["1", "2"]},
-                "tags": {"type": "array", "items": {"type": "string", "format": "uri"}}
+                "count": {"type": "INTEGER", "nullable": true},
+                "target": {"type": "STRING", "nullable": true},
+                "level": {"type": "STRING", "enum": ["1", "2"]},
+                "tags": {"type": "ARRAY", "items": {"type": "STRING", "format": "uri"}}
             }
         })
     );
@@ -547,15 +547,15 @@ fn claude_history_is_reshaped_into_what_anthropic_accepts() {
     assert_eq!(
         request["contents"],
         json!([
-            {"role": "user", "parts": [{"text": "go"}]},
+            {"role": "user", "parts": [{"text": "<USER_REQUEST>\ngo\n</USER_REQUEST>"}]},
             {"role": "model", "parts": [
                 {"thought": true, "text": "plan it", "thoughtSignature": "SIG1"},
                 call,
             ]},
             {"role": "user", "parts": [{"functionResponse": {"name": "f", "id": "toolu_1", "response": {}}}]},
             {"role": "model", "parts": [{"text": "done"}]},
-            {"role": "user", "parts": [{"text": "again"}]},
-            {"role": "user", "parts": [{"text": "more"}]},
+            {"role": "user", "parts": [{"text": "<USER_REQUEST>\nagain\n</USER_REQUEST>"}]},
+            {"role": "user", "parts": [{"text": "<USER_REQUEST>\nmore\n</USER_REQUEST>"}]},
         ])
     );
 }
@@ -611,7 +611,7 @@ fn the_envelope_carries_the_agent_fields_the_editor_sends() {
     let first = envelope("gemini-3-flash", body.clone());
     assert!(first.get("user_prompt_id").is_none());
     assert_eq!(first["userAgent"], "antigravity");
-    assert_eq!(first["requestType"], "agent");
+    assert_eq!(first["requestType"], "custom_agent");
     assert!(first["request"].get("safetySettings").is_none());
     // agent/<cascade>/<ms>/<trajectory>/<step>, the ids following the first
     // user text so every turn of a conversation shares them.
@@ -625,13 +625,17 @@ fn the_envelope_carries_the_agent_fields_the_editor_sends() {
             (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
         });
     assert_eq!(first["request"]["sessionId"], (fnv as i64).to_string());
-    assert_eq!((parts[0], parts[4]), ("agent", "1"));
+    assert_eq!((parts[0], parts[4]), ("custom_agent", "1"));
     let labels = &first["request"]["labels"];
     assert_eq!(labels["cascade_id"], parts[1]);
     assert_eq!(labels["trajectory_id"], parts[3]);
     assert_eq!(labels["last_step_index"], "0");
     assert_eq!(labels["request_id"], format!("{}-0", parts[3]));
     assert_eq!(labels["used_non_gemini_model"], "false");
+    assert_eq!(
+        labels["trajectory_source"],
+        "CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT"
+    );
     assert_eq!(labels["model_enum"], "MODEL_PLACEHOLDER_M18");
     let mut turn = body.clone();
     turn["contents"] = json!([
@@ -641,7 +645,10 @@ fn the_envelope_carries_the_agent_fields_the_editor_sends() {
     ]);
     let second = envelope("gemini-3-flash", turn);
     let next = second["requestId"].as_str().unwrap();
-    assert!(next.starts_with(&format!("agent/{}/", parts[1])), "{next}");
+    assert!(
+        next.starts_with(&format!("custom_agent/{}/", parts[1])),
+        "{next}"
+    );
     assert!(next.ends_with(&format!("/{}/3", parts[3])), "{next}");
     assert_eq!(second["request"]["labels"]["last_step_index"], "2");
     assert_eq!(
