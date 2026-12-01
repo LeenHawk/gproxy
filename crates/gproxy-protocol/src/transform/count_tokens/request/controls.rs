@@ -144,7 +144,10 @@ pub(super) fn openai_to_claude(
                     report.omitted("text.format", "target has no matching format");
                 }
                 o::TextFormat::JsonSchema(schema) => {
-                    out.output_format = Some(
+                    let config = out
+                        .output_config
+                        .get_or_insert_with(|| c::OutputConfig::builder().build());
+                    config.format = Some(
                         c::JsonOutputFormat::builder(
                             c::JsonOutputFormatType::JsonSchema,
                             serde_json::Value::Object(schema.schema.clone()),
