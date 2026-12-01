@@ -94,7 +94,10 @@ struct Host {
     virtual_add: Cell<f64>,
     timers: RefCell<Vec<Timer>>,
     realm_ctxs: RefCell<Vec<*mut qjs::JSContext>>,
-    frame_ctxs: RefCell<Vec<*mut qjs::JSContext>>,
+    /// Iframe realms. Wrapped as `Context`s so rquickjs installs the per-context
+    /// opaque its function and class code reads; a bare `JS_NewContext` has none.
+    frame_ctxs: RefCell<Vec<Context>>,
+    runtime: Runtime,
     dispatch: RefCell<Vec<Persistent<Function<'static>>>>,
     order_global: RefCell<Option<Persistent<Function<'static>>>>,
     shared: RefCell<Option<Persistent<Object<'static>>>>,
@@ -247,9 +250,11 @@ fn catch_text(ctx: &Ctx<'_>, what: &str) -> WaaError {
 unsafe fn new_frame_ctx<'js>(ctx: &Ctx<'js>) -> Ctx<'js> {
     unsafe {
         let rt = qjs::JS_GetRuntime(ctx.as_raw().as_ptr());
-        let raw = qjs::JS_NewContext(rt);
-        host().frame_ctxs.borrow_mut().push(raw);
-        Ctx::from_raw(NonNull::new(raw).expect("JS_NewContext"))
+        let raw = NonNull::new(qjs::JS_NewContext(rt)).expect("JS_NewContext");
+        // Takes over the new context's reference and installs its opaque.
+        let frame = Context::from_raw(raw, host().runtime.clone());
+        host().frame_ctxs.borrow_mut().push(frame);
+        Ctx::from_raw(raw)
     }
 }
 
@@ -591,6 +596,9 @@ impl Session {
             serde_json::from_str(&input.top_profile_json).map_err(|_| WaaError("parse profile".into()))?;
         let frame_profile = build_frame_profile(&top_profile_val);
 
+        let rt = Runtime::new().map_err(|e| WaaError(format!("runtime: {e}")))?;
+        rt.set_memory_limit(1 << 30);
+
         let host = Rc::new(Host {
             real_start: Instant::now(),
             virtual_add: Cell::new(0.0),
@@ -609,10 +617,9 @@ impl Session {
             frame_profile,
             fresh_keys_json,
             source_name: input.source_name.clone(),
+            runtime: rt.clone(),
         });
 
-        let rt = Runtime::new().map_err(|e| WaaError(format!("runtime: {e}")))?;
-        rt.set_memory_limit(1 << 30);
         let ctx = Context::full(&rt).map_err(|e| WaaError(format!("context: {e}")))?;
 
         CURRENT_HOST.with(|c| c.set(Rc::as_ptr(&host)));
@@ -636,10 +643,8 @@ impl Drop for Session {
         // The fields (context, then runtime) drop after this.
         self.host.clear_persistents();
         self.host.timers.borrow_mut().clear();
-        for p in self.host.frame_ctxs.borrow_mut().drain(..) {
-            // ---- unsafe point 3: free the iframe realm contexts ----
-            unsafe { qjs::JS_FreeContext(p) };
-        }
+        // Free the iframe realm contexts.
+        self.host.frame_ctxs.borrow_mut().clear();
         CURRENT_HOST.with(|c| c.set(std::ptr::null()));
     }
 }
