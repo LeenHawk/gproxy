@@ -120,7 +120,10 @@ impl Config {
                 RawCredential::Secret { kind, secret } => Pasted { kind, secret },
             });
             if let Some(pasted) = &pasted
-                && (!channel.credential_kinds().contains(&pasted.kind.as_str())
+                && (!channel
+                    .descriptor()
+                    .credential_kinds
+                    .contains(&pasted.kind.as_str())
                     || channel.validate_credential_secret(&pasted.secret).is_err())
             {
                 return Err(ConfigError::Credential(name));
