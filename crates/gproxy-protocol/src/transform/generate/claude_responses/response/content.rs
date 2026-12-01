@@ -315,6 +315,7 @@ pub(super) struct ClaudeContent {
 pub(super) fn to_claude(
     output: Vec<r::ResponseOutputItem>,
     completed: bool,
+    searching: Option<cc::ServerToolName>,
     flow: &mut IdentityFlow,
     policy: &TargetIdPolicy,
     report: &mut Report,
@@ -484,7 +485,7 @@ pub(super) fn to_claude(
             | r::ResponseOutputItem::ToolSearchOutput(_)) => {
                 result
                     .blocks
-                    .extend(search(item, index as u64, flow, policy, report)?);
+                    .extend(search(item, searching, index as u64, flow, policy, report)?);
             }
             r::ResponseOutputItem::FunctionCallOutput(_)
             | r::ResponseOutputItem::FileSearchCall(_)
@@ -524,6 +525,7 @@ pub(super) fn to_claude(
 /// found. A search run by the client has no Claude form.
 pub(crate) fn search(
     item: r::ResponseOutputItem,
+    declared: Option<cc::ServerToolName>,
     index: u64,
     flow: &mut IdentityFlow,
     policy: &TargetIdPolicy,
@@ -555,15 +557,17 @@ pub(crate) fn search(
                     "arguments are not an object",
                 ));
             };
-            report.changed(
-                "tool_search_call",
-                "Responses tool search is shown as Claude's BM25 tool search",
-            );
+            if declared.is_none() {
+                report.changed(
+                    "tool_search_call",
+                    "a search the request declared none for is shown as Claude's BM25 tool search",
+                );
+            }
             c::ResponseContentBlock::ServerToolUse(c::ResponseServerToolUseBlock {
                 type_: c::ResponseServerToolUseBlockType::Tag,
                 id: id(call.call_id.unwrap_or(call.id))?,
                 input,
-                name: cc::ServerToolName::ToolSearchToolBm25,
+                name: declared.unwrap_or(cc::ServerToolName::ToolSearchToolBm25),
                 caller: None,
                 rest: Default::default(),
             })

@@ -24,6 +24,8 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub struct ResponsesToClaudeContext {
     pub usage: Option<c::Usage>,
+    /// The tool search the Claude request declared (`search_tool`).
+    pub search: Option<crate::wire::claude::content::ServerToolName>,
 }
 
 pub struct ResponsesToClaudeStream {
@@ -34,6 +36,7 @@ pub struct ResponsesToClaudeStream {
     pub(super) limits: StreamLimits,
     budget: Budget,
     usage: Option<c::Usage>,
+    pub(super) search: Option<crate::wire::claude::content::ServerToolName>,
     observed_usage: Option<r::ResponseUsage>,
     pub(super) model: Option<String>,
     response_id: Option<String>,
@@ -95,6 +98,7 @@ impl ResponsesToClaudeStream {
             limits,
             budget: Budget::new(limits),
             usage: context.usage,
+            search: context.search,
             observed_usage: None,
             model: None,
             response_id: None,
@@ -402,6 +406,7 @@ impl ResponsesToClaudeStream {
         let part_refusal = source.output.iter().any(|item| matches!(item, r::ResponseOutputItem::Message(message) if message.content.iter().any(|part| matches!(part, crate::wire::openai::responses::input::OutputContent::Refusal(_)))));
         let converted = super::super::responses_to_claude_response(
             source,
+            self.search,
             &mut self.flow.clone(),
             &self.policy,
         )?;
