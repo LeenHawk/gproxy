@@ -235,7 +235,9 @@ fn forced_tool_parallel_schema_and_reasoning_fields_map_explicitly() {
         .unwrap()
         .value;
     assert!(matches!(claude.tool_choice, Some(cc::ToolChoice::Tool(_))));
-    assert!(claude.output_format.is_some());
+    // The retired top-level `output_format` is left out.
+    assert!(claude.output_format.is_none());
+    assert!(claude.output_config.as_ref().unwrap().format.is_some());
     assert_eq!(
         claude.output_config.as_ref().unwrap().effort,
         Some(cc::Effort::Medium)

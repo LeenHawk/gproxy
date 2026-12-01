@@ -111,7 +111,8 @@ fn claude_tools_images_schema_thinking_and_results_are_counted_as_native_fields(
         .unwrap()
         .value;
     assert!(back.tools.is_some());
-    assert!(back.output_format.is_some());
+    assert!(back.output_format.is_none());
+    assert!(back.output_config.as_ref().unwrap().format.is_some());
     assert!(back.thinking.is_some());
     let output = claude_to_gemini(
         input,
@@ -155,7 +156,8 @@ fn embedded_gemini_tools_system_schema_and_missing_call_ids_convert() {
         .value;
     assert!(output.system.is_some());
     assert!(output.tools.is_some());
-    assert!(output.output_format.is_some());
+    assert!(output.output_format.is_none());
+    assert!(output.output_config.as_ref().unwrap().format.is_some());
 }
 #[test]
 fn a_gemini_system_part_without_text_is_refused_for_claude() {
