@@ -17,7 +17,7 @@
 //!   and `internal/api/handlers/management/auth_files_provider_oauth.go`).
 //! - Since 2.6.0 the IDE ships no language server: its bundled `agy`
 //!   extension downloads the Antigravity CLI and runs it as
-//!   `antigravity --hub` (CLI 1.5.20, hub server 2.36.0), and that Go
+//!   `antigravity --hub` (CLI 1.5.21, hub server 2.37.0), and that Go
 //!   process makes the model calls: `POST /v1internal:generateContent`,
 //!   `:streamGenerateContent?alt=sse` and `:countTokens` carrying the Code
 //!   Assist envelope, the catalogue from `POST /v1internal:fetchAvailableModels`
@@ -167,19 +167,19 @@ pub const EDITOR_USER_AGENT: &str = concat!(
     " linux/amd64 google-api-nodejs-client/10.3.0"
 );
 /// The user agent of the hub the IDE runs (`antigravity --hub`, CLI
-/// 1.5.20), which makes the catalogue, quota and generation calls
+/// 1.5.21), which makes the catalogue, quota and generation calls
 /// (`codeassistclient.UserAgent`): `%s/%s/%s (%s)` of the agent name
 /// (`antigravity`), the subclient type (`hub` under `--hub`, `cli`
-/// otherwise), the hub server's version (2.36.0; the CLI's own version under
+/// otherwise), the hub server's version (2.37.0; the CLI's own version under
 /// `cli`), and `aidev_client`, `os_type=<GOOS>`, `arch=<GOARCH>` and the
 /// build's `cl=<changelist>` joined by `; `. The hub's sign-in records no
 /// `auth_method` (the standalone CLI's adds `auth_method=consumer`). Captured
 /// from the Linux amd64 build of CLI 1.5.12 on 2026-11-19; the version and
-/// changelist come from the CLI 1.5.20 binary (2026-11-30): `main.hubVersion`
-/// reads the first entry of the embedded hub release list (2.36.0), and the
-/// build stamp is changelist 1031873201.
+/// changelist come from the CLI 1.5.21 binary (2026-12-01): `main.hubVersion`
+/// reads the first entry of the embedded hub release list (2.37.0), and the
+/// build stamp is changelist 1033148117.
 pub const USER_AGENT: &str =
-    "antigravity/hub/2.36.0 (aidev_client; os_type=linux; arch=amd64; cl=1031873201)";
+    "antigravity/hub/2.37.0 (aidev_client; os_type=linux; arch=amd64; cl=1033148117)";
 
 /// Provider `config` JSON understood by this channel. Unknown keys ignored.
 #[derive(Debug, Deserialize)]
