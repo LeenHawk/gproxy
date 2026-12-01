@@ -52,6 +52,8 @@ pub type GetModelResponse = WireResponse<Model>;
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Model {
     pub name: String,
+    /// Documented as required, but the live API leaves it out of every model.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     #[serde(alias = "base_model_id")]
     pub base_model_id: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
