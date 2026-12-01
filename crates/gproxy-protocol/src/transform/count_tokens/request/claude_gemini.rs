@@ -277,7 +277,10 @@ fn to_claude_config(
         .cloned()
         .or_else(|| typed.map(|v| serde_json::Value::Object(v.value)));
     if let Some(schema) = schema {
-        out.output_format =
+        let config = out
+            .output_config
+            .get_or_insert_with(|| c::OutputConfig::builder().build());
+        config.format =
             Some(c::JsonOutputFormat::builder(c::JsonOutputFormatType::JsonSchema, schema).build());
     }
     report.omitted(

@@ -307,13 +307,15 @@ pub fn openai_to_claude(
                 metadata.user_id = Some(user.clone());
                 metadata
             }),
-            output_config: output_effort.map(|effort| cc::OutputConfig {
-                effort: Some(effort),
-                format: None,
-                task_budget: None,
-                rest: Rest::new(),
+            output_config: (output_effort.is_some() || output_format.is_some()).then(|| {
+                cc::OutputConfig {
+                    effort: output_effort,
+                    format: output_format,
+                    task_budget: None,
+                    rest: Rest::new(),
+                }
             }),
-            output_format,
+            output_format: None,
             service_tier: match input.service_tier.flatten() {
                 None => None,
                 Some(chat::ServiceTier::Auto) => Some(cg::ServiceTier::Auto),
