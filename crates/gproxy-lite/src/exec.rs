@@ -239,6 +239,21 @@ pub(crate) async fn run(
         prepare::drop_thinking_handles(operation, &mut wire);
         return Ok(bound.native(operation, wire).await?);
     };
+    if matches!(
+        operation.operation,
+        gproxy_protocol::Operation::ListModels | gproxy_protocol::Operation::GetModel
+    ) {
+        return crate::directory::answer(
+            &bound,
+            operation,
+            target.dialect,
+            model,
+            &wire.path,
+            wire.query.as_deref(),
+            &wire.headers,
+        )
+        .await;
+    }
     let state = ProtocolState(inner.store.clone());
     let scope = format!("protocol/{}/", provider.name);
     // No sessions here: every request is its own conversation.
