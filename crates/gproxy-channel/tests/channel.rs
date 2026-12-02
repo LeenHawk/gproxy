@@ -387,10 +387,6 @@ fn claudecode_describes_pkce_and_oauth_credentials() {
     assert!(descriptor.capabilities.services);
     assert!(!descriptor.capabilities.websocket);
     assert_eq!(
-        descriptor.config_key("claude_ai_url").unwrap().kind,
-        ConfigKeyKind::String
-    );
-    assert_eq!(
         descriptor.config_key("headers").unwrap().kind,
         ConfigKeyKind::HeaderList
     );

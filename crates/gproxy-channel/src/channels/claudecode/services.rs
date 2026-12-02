@@ -6,9 +6,8 @@
 //! limits, account settings, file upload/download, organization connectors,
 //! plugins and skills, onboarding and billing controls, desktop update
 //! redirects and the Claude Design (`frame`) surface. `ANALYSIS.md` records
-//! that all of them resolve against `BASE_API_URL` (`api.anthropic.com`);
-//! `claude.ai` only serves the cookie initialization, so `claude_ai_url` is not
-//! consulted here. MCP discovery and public directory routes were verified
+//! that all of them resolve against `BASE_API_URL` (`api.anthropic.com`).
+//! MCP discovery and public directory routes were verified
 //! against `samples/claude-code-2.1.294/readable/`; the public URL directory
 //! follows CLI 2.1.326 `chunk-1hgtv11e.js`.
 //!
