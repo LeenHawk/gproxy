@@ -148,6 +148,18 @@ geminicli = [
     "dep:tokio",
     "dep:gloo-timers",
 ]
+# Google AI plan (Google AI Ultra through the Gemini API's per-user quota
+# endpoint): PKCE + OpenID login with a DPoP-bound refresh token (P-256 device
+# key), Interactions over `interactions:createPerUserQuota`, the plan's fixed
+# model list answered locally.
+google_ai_plan = [
+    "dep:base64",
+    "dep:getrandom",
+    "dep:getrandom_v02",
+    "dep:p256",
+    "dep:sha2",
+    "dep:web-time",
+]
 # Grok Build (grok-shell): an xAI account granted through the CLI's device
 # login and used against the Grok Build chat proxy rather than api.x.ai. The
 # Responses body is narrowed to what that proxy accepts, xAI's own media paths

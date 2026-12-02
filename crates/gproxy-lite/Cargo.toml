@@ -41,6 +41,7 @@ all-channels = [
     "gproxy-channel/devin",
     "gproxy-channel/factory",
     "gproxy-channel/geminicli",
+    "gproxy-channel/google_ai_plan",
     "gproxy-channel/grokbuild",
     "gproxy-channel/kimi",
     "gproxy-channel/kiro",
