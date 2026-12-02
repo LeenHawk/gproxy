@@ -1741,7 +1741,7 @@ async fn converted_bodies_get_the_cli_session_window_and_turn_identity() {
     assert_ne!(header(fifth, "session-id").unwrap(), session);
     assert_eq!(
         header(fifth, "x-codex-routing-hint").unwrap(),
-        "model=gpt-5.3-codex;tier=fast"
+        "model=gpt-5.3-codex;tier=priority"
     );
 }
 
