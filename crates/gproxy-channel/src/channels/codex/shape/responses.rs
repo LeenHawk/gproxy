@@ -28,6 +28,11 @@ pub(super) fn request(
     {
         request.service_tier = None;
     }
+    // The backend names the fast tier `priority`; the CLI only reads `fast`
+    // as an alias (openai/codex ServiceTier::request_value).
+    if request.service_tier == Some(Some(ServiceTier::Fast)) {
+        request.service_tier = Some(Some(ServiceTier::Priority));
+    }
     if let Some(Input::Text(text)) = request
         .input
         .take_if(|input| matches!(input, Input::Text(_)))
