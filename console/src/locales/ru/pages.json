@@ -145,7 +145,6 @@
     "auth_header": "Заголовок аутентификации",
     "auth_prefix": "Префикс аутентификации",
     "authorize_url": "URL авторизации",
-    "claude_ai_url": "URL Claude AI",
     "cli_version": "Версия CLI",
     "client_name": "Имя клиента",
     "client_version": "Версия клиента",
