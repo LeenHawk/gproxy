@@ -145,7 +145,6 @@
     "auth_header": "驗證請求標頭",
     "auth_prefix": "驗證前缀",
     "authorize_url": "授權位址",
-    "claude_ai_url": "Claude 帳號服務位址",
     "cli_version": "CLI 版本",
     "client_name": "用戶端名稱",
     "client_version": "用戶端版本",
