@@ -14,7 +14,7 @@ export function MemberAdder({ idPrefix, onAdd }: { idPrefix: string; onAdd: (pro
   const [providerId, setProviderId] = useState("")
   const [model, setModel] = useState("")
   const provider = useQuery({ queryKey: ["admin", "/providers", "detail", providerId], queryFn: () => providers.get(providerId), enabled: !!providerId })
-  const refresh = (provider.data?.config as { auto_refresh_models?: boolean } | null)?.auto_refresh_models !== false
+  const refresh = (provider.data?.config as { auto_refresh_models?: boolean } | null)?.auto_refresh_models === true
   const discovered = useQuery({
     queryKey: ["route-member-models", providerId, refresh],
     queryFn: () => discoverModels(providerId),
