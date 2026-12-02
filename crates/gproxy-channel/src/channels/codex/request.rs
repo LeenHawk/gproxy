@@ -68,6 +68,33 @@ fn client_managed(headers: &HeaderMap, body: Option<&[u8]>) -> bool {
     headers.contains_key("x-codex-turn-metadata") || body.is_some_and(identity::has_turn_metadata)
 }
 
+/// The CLI sends `x-codex-routing-hint` on turns only, never for the
+/// Guardian reviewer, built from the model and tier it sends. Ours comes
+/// from the final body, so a client's hint naming its own model or `fast`
+/// is replaced; without a synthesized identity or a client hint, none is
+/// added.
+fn routing_hint(headers: &mut HeaderMap, synthesized: bool, operation: Operation, body: &[u8]) {
+    const NAME: HeaderName = HeaderName::from_static("x-codex-routing-hint");
+    let turn = matches!(
+        operation,
+        Operation::GenerateContent | Operation::StreamGenerateContent
+    );
+    let reviewer = headers
+        .get("x-codex-guardian")
+        .is_some_and(|v| v == "reviewer");
+    if !(synthesized || headers.contains_key(&NAME)) {
+        return;
+    }
+    headers.remove(&NAME);
+    if turn
+        && !reviewer
+        && let Some(hint) = shape::routing_hint(body)
+        && let Ok(value) = HeaderValue::from_str(&hint)
+    {
+        headers.insert(NAME, value);
+    }
+}
+
 fn client_header(headers: &HeaderMap, name: &'static str) -> Option<String> {
     headers
         .get(name)?
@@ -176,7 +203,6 @@ impl Codex {
                 installation_id,
                 window_number,
                 turn_state: token,
-                routing_hint: facts.routing_hint,
                 kind,
                 streaming,
             },
@@ -395,7 +421,7 @@ impl Codex {
                 let outgoing = socket.outgoing.with(move |frame| {
                     future::ready(
                         account_identity
-                            .frame(frame)
+                            .frame(shape::priority_tier_frame(frame))
                             .map_err(|error| Box::new(error) as TransportError),
                     )
                 });
@@ -454,8 +480,11 @@ impl Codex {
                     aliases = Some(mapping);
                     bytes
                 } else {
-                    bytes
+                    shape::priority_tier_body(bytes)
                 };
+                if let Some(headers) = builder.headers_mut() {
+                    routing_hint(headers, identity.is_some(), operation, &bytes);
+                }
                 HttpBody::Bytes(account_identity.body(bytes)?)
             }
             HttpBody::Bytes(bytes)

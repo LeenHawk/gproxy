@@ -66,7 +66,6 @@ pub(super) struct Identity {
     pub installation_id: String,
     pub window_number: u64,
     pub turn_state: Option<String>,
-    pub routing_hint: Option<String>,
     pub kind: Option<RequestKind>,
     pub streaming: bool,
 }
@@ -326,8 +325,6 @@ pub(super) struct BodyFacts {
     /// per-credential key.
     pub session_key: String,
     pub user_text_turns: usize,
-    /// `model=<model>` or `model=<model>;tier=<service_tier>`.
-    pub routing_hint: Option<String>,
 }
 
 pub(super) fn body_facts(body: &[u8]) -> BodyFacts {
@@ -358,14 +355,9 @@ pub(super) fn body_facts(body: &[u8]) -> BodyFacts {
     } else {
         "none".into()
     };
-    let routing_hint = string("model").map(|model| match string("service_tier") {
-        Some(tier) => format!("model={model};tier={tier}"),
-        None => format!("model={model}"),
-    });
     BodyFacts {
         session_key,
         user_text_turns: texts.len(),
-        routing_hint,
     }
 }
 
@@ -492,9 +484,6 @@ fn ascii(text: &str) -> String {
 /// Add the identity headers a client did not send itself. Client-supplied
 /// values always win: a header present in `headers` is left alone.
 pub(super) fn apply(headers: &mut HeaderMap, identity: &Identity) {
-    let guardian_reviewer = headers
-        .get("x-codex-guardian")
-        .is_some_and(|v| v == "reviewer");
     let mut put = |name: &'static str, value: &str| {
         let name = HeaderName::from_static(name);
         if headers.contains_key(&name) {
@@ -516,9 +505,6 @@ pub(super) fn apply(headers: &mut HeaderMap, identity: &Identity) {
         put("x-codex-turn-metadata", &metadata);
     }
     if identity.kind.is_some() {
-        if !guardian_reviewer && let Some(hint) = &identity.routing_hint {
-            put("x-codex-routing-hint", hint);
-        }
         if let Some(state) = &identity.turn_state {
             put("x-codex-turn-state", state);
         }
@@ -558,23 +544,6 @@ mod tests {
         );
         assert_eq!(body_facts(br#"{}"#).session_key, "none");
         assert_eq!(body_facts(b"not json").session_key, "none");
-    }
-
-    #[test]
-    fn routing_hint_follows_model_and_tier() {
-        assert_eq!(
-            body_facts(br#"{"model":"gpt-5.3-codex"}"#)
-                .routing_hint
-                .as_deref(),
-            Some("model=gpt-5.3-codex")
-        );
-        assert_eq!(
-            body_facts(br#"{"model":"gpt-5.3-codex","service_tier":"fast"}"#)
-                .routing_hint
-                .as_deref(),
-            Some("model=gpt-5.3-codex;tier=fast")
-        );
-        assert_eq!(body_facts(br#"{}"#).routing_hint, None);
     }
 
     #[test]
