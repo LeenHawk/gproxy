@@ -118,7 +118,7 @@ export function ProviderForm({ catalog, provider, onSubmit, pending, error, onCa
         <Field data-field-span="full"><FieldLabel htmlFor={`${id}-proxy`}>{t("proxy.provider")}</FieldLabel><ProxyControl id={`${id}-proxy`} value={proxy} onChange={setProxy} scope={provider ? { scope: "provider", provider_id: provider.id } : { scope: "global", parent: true }} /></Field>
         {mcp ? null : <Field>
           <FieldLabel htmlFor={`${id}-auto-refresh-models`}>{t("providerForm.autoRefreshModels")}</FieldLabel>
-          <Switch id={`${id}-auto-refresh-models`} checked={config.auto_refresh_models !== false} onCheckedChange={value => change("auto_refresh_models", value)} />
+          <Switch id={`${id}-auto-refresh-models`} checked={config.auto_refresh_models === true} onCheckedChange={value => change("auto_refresh_models", value)} />
         </Field>}
       </FieldGroup>
       <FieldGroup key={channel} className="grid gap-5 border-t pt-6 sm:grid-cols-2">

@@ -9,9 +9,14 @@ use crate::{
     admission::{credential, permission},
 };
 
+/// How long a listing waits on any one provider's upstream: Codex gives the
+/// whole listing five seconds.
+const REFRESH_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
 impl<C: BatchConnectionTrait + Send + Sync + 'static> App<C> {
-    /// Refresh only providers and credentials this caller may reach. A failed
-    /// upstream refresh leaves the saved catalog available.
+    /// Refresh, at once, the providers this caller may reach that ask to be
+    /// refreshed on listing. One failed or slow upstream leaves its saved
+    /// catalog in use and holds up no other.
     pub async fn refresh_model_catalog(
         &self,
         caller: &Caller,
@@ -40,36 +45,44 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> App<C> {
             caller,
             &core.credentials.keys().cloned().collect(),
         );
-        for id in allowed {
-            let Some(provider) = core.providers.get(&id) else {
-                continue;
-            };
-            if provider
-                .entity
-                .config
-                .get("auto_refresh_models")
-                .and_then(serde_json::Value::as_bool)
-                == Some(false)
-                || !provider
-                    .credential_ids
-                    .iter()
-                    .any(|id| credentials.contains(id))
-                || provider.channel().is_none_or(|channel| {
-                    channel.local_operations().contains(&Operation::ListModels)
-                })
-            {
-                continue;
+        // Only a provider that asks for it is refreshed from its upstream;
+        // the rest are listed as saved.
+        let refreshed = allowed.into_iter().filter(|id| {
+            core.providers.get(id).is_some_and(|provider| {
+                provider
+                    .entity
+                    .config
+                    .get("auto_refresh_models")
+                    .and_then(serde_json::Value::as_bool)
+                    == Some(true)
+                    && provider
+                        .credential_ids
+                        .iter()
+                        .any(|id| credentials.contains(id))
+                    && provider.channel().is_some_and(|channel| {
+                        !channel.local_operations().contains(&Operation::ListModels)
+                    })
+            })
+        });
+        let connectivity = self.gproxy().manage().connectivity();
+        let refreshing = refreshed.map(|id| {
+            let (connectivity, credentials) = (&connectivity, &credentials);
+            async move {
+                let refresh = connectivity.refresh_models(&id, credentials);
+                match crate::rt::timeout(REFRESH_WITHIN, refresh).await {
+                    Some(Ok(_)) => {}
+                    Some(Err(error)) => tracing::warn!(
+                        provider_id = %id, %error,
+                        "model catalog refresh failed; using saved models"
+                    ),
+                    None => tracing::warn!(
+                        provider_id = %id,
+                        "model catalog refresh timed out; using saved models"
+                    ),
+                }
             }
-            if let Err(error) = self
-                .gproxy()
-                .manage()
-                .connectivity()
-                .refresh_models(&id, &credentials)
-                .await
-            {
-                tracing::warn!(provider_id = %id, %error, "model catalog refresh failed; using saved models");
-            }
-        }
+        });
+        futures_util::future::join_all(refreshing).await;
         Ok(())
     }
 }
