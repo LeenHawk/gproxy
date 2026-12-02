@@ -34,6 +34,7 @@ minimax = ["gproxy-channel/minimax"]
 devin = ["gproxy-channel/devin"]
 factory = ["gproxy-channel/factory"]
 geminicli = ["gproxy-channel/geminicli", "gproxy-client/wreq"]
+google_ai_plan = ["gproxy-channel/google_ai_plan"]
 grokbuild = ["gproxy-channel/grokbuild"]
 kimi = ["gproxy-channel/kimi"]
 kiro = ["gproxy-channel/kiro", "gproxy-client/wreq"]
@@ -73,6 +74,7 @@ channels = [
     "devin",
     "factory",
     "geminicli",
+    "google_ai_plan",
     "grokbuild",
     "kimi",
     "kiro",

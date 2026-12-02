@@ -61,6 +61,7 @@ channels! {
     "devin" => devin, devin::Devin;
     "factory" => factory, factory::Factory;
     "geminicli" => geminicli, geminicli::GeminiCli;
+    "google_ai_plan" => google_ai_plan, google_ai_plan::GoogleAiPlan;
     "grokbuild" => grokbuild, grokbuild::GrokBuild;
     "kimi" => kimi, kimi::Kimi;
     "kiro" => kiro, kiro::Kiro;
