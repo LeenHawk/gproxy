@@ -150,7 +150,7 @@ pub enum ClientIdentity {
     /// user agent and billing entrypoint are kept.
     #[default]
     Cli,
-    /// The Claude Agent SDK (`sdk-ts`). Only an Agent SDK user agent from
+    /// The Claude Agent SDK (`sdk-*`). Only an Agent SDK user agent from
     /// the client is kept; the billing block follows it.
     AgentSdk,
 }
@@ -176,7 +176,9 @@ impl ClientIdentity {
             .filter(|value| {
                 parse_cli_user_agent(value).is_some_and(|ua| match self {
                     Self::Cli => true,
-                    Self::AgentSdk => ua.agent_sdk && matches!(ua.entrypoint, "sdk-ts" | "sdk-py"),
+                    Self::AgentSdk => {
+                        ua.agent_sdk && matches!(ua.entrypoint, "sdk-ts" | "sdk-py" | "sdk-cli")
+                    }
                 })
             })
             .unwrap_or(self.default_user_agent())
@@ -763,7 +765,7 @@ impl BaseChannel for Claudecode {
                 ConfigKey::optional(
                     "client_identity",
                     ConfigKeyKind::String,
-                    "Client to present as: cli (default, interactive Claude Code) or agent_sdk (Claude Agent SDK: sdk-ts user agent and SDK billing turn fields).",
+                    "Client to present as: cli (default, interactive Claude Code) or agent_sdk (Claude Agent SDK: an sdk-* user agent and SDK billing turn fields).",
                 ),
                 ConfigKey::optional(
                     "identity_system_block",
