@@ -1548,8 +1548,12 @@ impl CredentialRefresh for Claudecode {
         reason != ACCOUNT_ON_HOLD
     }
 
+    /// A row left from the removed cookie login (a claude.ai `cookie` and no
+    /// refresh token) still counts, so `refresh` can retire it with a reason
+    /// the operator sees instead of letting it 401 silently at expiry.
     fn supports(&self, credential: &CredentialView<'_>) -> bool {
         non_empty(credential.secret.get("refresh_token")).is_some()
+            || non_empty(credential.secret.get("cookie")).is_some()
     }
 
     /// JSON `refresh_token` grant with the default scope plus any optional
@@ -1560,6 +1564,11 @@ impl CredentialRefresh for Claudecode {
             let secret = context.credential.secret;
             let refresh_token = match non_empty(secret.get("refresh_token")) {
                 Some(token) => token,
+                None if non_empty(secret.get("cookie")).is_some() => {
+                    return Err(UpstreamError::RefreshRejected(
+                        "claude.ai cookie login was removed (client attestation); sign in again with the OAuth login".into(),
+                    ));
+                }
                 None => {
                     return Err(UpstreamError::RefreshRejected(
                         "credential has no refresh token".into(),
