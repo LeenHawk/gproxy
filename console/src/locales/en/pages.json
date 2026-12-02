@@ -145,7 +145,6 @@
     "auth_header": "Auth header",
     "auth_prefix": "Auth prefix",
     "authorize_url": "Authorize url",
-    "claude_ai_url": "Claude ai url",
     "cli_version": "Cli version",
     "client_name": "Client name",
     "client_version": "Client version",
