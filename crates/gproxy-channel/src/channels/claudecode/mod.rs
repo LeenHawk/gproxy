@@ -3,9 +3,7 @@
 //!
 //! Wire facts follow Claude Code 2.1.332 (release binary and native captures):
 //! PKCE authorization at `claude.com/cai/oauth/authorize`, token exchange and
-//! refresh at `platform.claude.com/v1/oauth/token` (JSON bodies), a cookie
-//! login that mints the same OAuth tokens through `claude.ai/api/bootstrap`
-//! and `api.anthropic.com/v1/oauth/{org}/authorize`, Messages at
+//! refresh at `platform.claude.com/v1/oauth/token` (JSON bodies), Messages at
 //! `{base}/v1/messages?beta=true` with the `oauth-2025-04-20` beta, the
 //! CLI's identity headers and its request hygiene (billing system block,
 //! `metadata.user_id`, cache-control repair, sampling and prefill fixes),
@@ -17,12 +15,9 @@
 //! The credential secret is an `OAuthCredential`; account facts a login
 //! discovers (`account_uuid`, `device_id`, plan tiers, email) travel in
 //! `provider_fields` and, once the host persists them, in the credential's
-//! metadata. A cookie initialization additionally keeps the normalized `cookie` at the
-//! top level of the secret so a refresh can re-mint tokens without a refresh
-//! token.
+//! metadata.
 
 mod cch;
-mod cookie;
 mod hygiene;
 mod quota;
 mod reset;
@@ -58,8 +53,6 @@ use std::collections::BTreeMap;
 
 pub const ID: &str = "claudecode";
 pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
-/// The claude.ai origin the cookie initialization bootstraps against (v3 `auth.rs`).
-pub const DEFAULT_CLAUDE_AI_URL: &str = "https://claude.ai";
 /// v3 `login.rs` and the CLI's `AUTHORIZE_URL`.
 pub const DEFAULT_AUTHORIZE_URL: &str = "https://claude.com/cai/oauth/authorize";
 /// v3 `auth.rs` `TOKEN_URL`; the CLI moved here from api.anthropic.com.
@@ -120,8 +113,6 @@ const SESSION_WINDOW_MS: i64 = 20 * 60 * 1000;
 pub struct ClaudecodeConfig {
     pub authorize_url: String,
     pub token_url: String,
-    /// The claude.ai origin the cookie initialization talks to.
-    pub claude_ai_url: String,
     /// Static headers added to every backend request.
     pub headers: BTreeMap<String, String>,
     /// Place `cache_control` where a client embeds a magic cache string in
@@ -206,7 +197,6 @@ impl Default for ClaudecodeConfig {
         Self {
             authorize_url: DEFAULT_AUTHORIZE_URL.into(),
             token_url: DEFAULT_TOKEN_URL.into(),
-            claude_ai_url: DEFAULT_CLAUDE_AI_URL.into(),
             headers: BTreeMap::new(),
             enable_claude_magic_cache: false,
             fallback_mode: FallbackMode::Off,
@@ -678,22 +668,9 @@ impl UpstreamKind for Claudecode {
         Some(default_connection())
     }
 
-    fn default_connection_for(
-        &self,
-        purpose: gproxy_upstream::ConnectionPurpose,
-    ) -> Option<ConnectionConfig> {
-        Some(match purpose {
-            gproxy_upstream::ConnectionPurpose::Request => default_connection(),
-            gproxy_upstream::ConnectionPurpose::Browser => super::shared::browser_connection(),
-        })
-    }
-
     fn validate_credential_secret(&self, secret: &Value) -> Result<(), UpstreamError> {
         if non_empty(secret.get("access_token")).is_some()
             || non_empty(secret.get("refresh_token")).is_some()
-            || non_empty(secret.get("cookie"))
-                .and_then(cookie::normalize)
-                .is_some()
         {
             Ok(())
         } else {
@@ -719,9 +696,9 @@ impl UpstreamKind for Claudecode {
 }
 
 impl BaseChannel for Claudecode {
-    /// A Claude.ai subscription through the CLI: PKCE or a claude.ai cookie to
-    /// log in, a refreshable token, unified rate-limit windows, and the CLI's
-    /// own non-protocol endpoints.
+    /// A Claude.ai subscription through the CLI: PKCE login, a refreshable
+    /// token, unified rate-limit windows, and the CLI's own non-protocol
+    /// endpoints.
     fn descriptor(&self) -> ChannelDescriptor {
         ChannelDescriptor {
             id: ID,
@@ -753,11 +730,6 @@ impl BaseChannel for Claudecode {
                     ConfigKeyKind::String,
                     "OAuth token endpoint used by the code exchange and by refresh.",
                 ).with_placeholder(DEFAULT_TOKEN_URL),
-                ConfigKey::optional(
-                    "claude_ai_url",
-                    ConfigKeyKind::String,
-                    "The claude.ai origin the cookie initialization talks to.",
-                ).with_placeholder(DEFAULT_CLAUDE_AI_URL),
                 ConfigKey::optional(
                     "headers",
                     ConfigKeyKind::HeaderList,
@@ -1273,18 +1245,9 @@ pub(super) fn credential_from_tokens(
     })
 }
 
-/// The secret persisted for this channel: the OAuth credential plus, after a
-/// cookie initialization, the normalized claude.ai cookie.
-pub(super) fn secret_json(
-    credential: &OAuthCredential,
-    cookie: Option<&str>,
-) -> Result<Value, UpstreamError> {
-    let mut secret =
-        serde_json::to_value(credential).map_err(|e| invalid_response(e.to_string()))?;
-    if let (Some(cookie), Some(object)) = (cookie, secret.as_object_mut()) {
-        object.insert("cookie".into(), Value::String(cookie.to_owned()));
-    }
-    Ok(secret)
+/// The secret persisted for this channel: the OAuth credential.
+pub(super) fn secret_json(credential: &OAuthCredential) -> Result<Value, UpstreamError> {
+    serde_json::to_value(credential).map_err(|e| invalid_response(e.to_string()))
 }
 
 /// Public account facts from `GET {base}/api/oauth/profile` (v3
@@ -1587,35 +1550,16 @@ impl CredentialRefresh for Claudecode {
 
     fn supports(&self, credential: &CredentialView<'_>) -> bool {
         non_empty(credential.secret.get("refresh_token")).is_some()
-            || non_empty(credential.secret.get("cookie")).is_some()
-    }
-
-    fn connection_purpose(
-        &self,
-        credential: &CredentialView<'_>,
-    ) -> gproxy_upstream::ConnectionPurpose {
-        if non_empty(credential.secret.get("refresh_token")).is_none()
-            && non_empty(credential.secret.get("cookie")).is_some()
-        {
-            gproxy_upstream::ConnectionPurpose::Browser
-        } else {
-            gproxy_upstream::ConnectionPurpose::Request
-        }
     }
 
     /// JSON `refresh_token` grant with the default scope plus any optional
-    /// scopes the credential already holds (v3 `auth.rs`). A credential that
-    /// only has a claude.ai cookie re-mints its tokens through the cookie.
+    /// scopes the credential already holds (v3 `auth.rs`).
     fn refresh<'a>(&'a self, context: RefreshContext<'a>) -> UpstreamFuture<'a, CredentialUpdate> {
         Box::pin(async move {
             let config = ClaudecodeConfig::from_view(context.provider)?;
             let secret = context.credential.secret;
-            let cookie = non_empty(secret.get("cookie"));
             let refresh_token = match non_empty(secret.get("refresh_token")) {
                 Some(token) => token,
-                None if cookie.is_some() => {
-                    return cookie::refresh(context, &config, cookie.unwrap_or_default()).await;
-                }
                 None => {
                     return Err(UpstreamError::RefreshRejected(
                         "credential has no refresh token".into(),
@@ -1679,7 +1623,7 @@ impl CredentialRefresh for Claudecode {
                     Value::Object(metadata)
                 }),
                 expires_at_ms: credential.expires_at_ms,
-                secret: secret_json(&credential, cookie)?,
+                secret: secret_json(&credential)?,
             })
         })
     }

@@ -148,20 +148,11 @@ fn messages_request(headers: HeaderMap, body: Value) -> WireRequest {
 }
 
 #[test]
-fn default_connections_separate_api_requests_and_browser_initialization() {
-    use gproxy_client::{Backend, EmulationConfig};
-    use gproxy_upstream::ConnectionPurpose;
+fn default_connection_uses_wreq_without_emulation() {
+    use gproxy_client::Backend;
     let api = Claudecode.default_connection().expect("channel default");
     assert_eq!(api.backend, Backend::Wreq);
     assert!(api.emulation.is_none());
-    let cookie = Claudecode
-        .default_connection_for(ConnectionPurpose::Browser)
-        .unwrap();
-    assert_eq!(cookie.backend, Backend::Wreq);
-    assert!(matches!(
-        cookie.emulation,
-        Some(EmulationConfig::Preset { .. })
-    ));
 }
 
 // Billing assertions compare attribution separately from the final-body checksum.
@@ -822,133 +813,6 @@ async fn authorize_url_and_code_exchange_follow_the_cli() {
         matches!(result, Err(UpstreamError::InvalidResponse(message)) if message.contains("user:inference"))
     );
     assert_eq!(settings_client.sent().len(), 1);
-}
-
-#[tokio::test]
-async fn cookie_import_bootstraps_authorizes_and_exchanges() {
-    let config = json!({});
-    let client = ScriptClient::new(vec![
-        raw_reply(StatusCode::FORBIDDEN, "<title>Just a moment...</title>"),
-        raw_reply(
-            StatusCode::OK,
-            r#"{"usage":{}} {"account":{"memberships":[{"organization":{"uuid":"org-api","capabilities":["api"]}},{"organization":{"uuid":"org-sub","capabilities":["claude_max"]}}]}}"#,
-        ),
-        reply(
-            StatusCode::OK,
-            json!({"redirect_uri": "https://platform.claude.com/oauth/code/callback?code=code-1&state=state"}),
-        ),
-        reply(
-            StatusCode::OK,
-            json!({"access_token": "fresh", "expires_in": 3600, "scope": "user:inference user:file_upload"}),
-        ),
-        reply(
-            StatusCode::OK,
-            json!({"account": {"uuid": "account-1", "email": "user@example.com"},
-                   "organization": {"uuid": "org-sub", "organization_type": "claude_max"}}),
-        ),
-    ]);
-    let imported = json!({"cookie": "Cookie: cf_clearance=clear; sessionKey=sk-ant-sid01-example"});
-    let acquired = Claudecode
-        .credential_refresh()
-        .unwrap()
-        .refresh(CredentialContext {
-            provider: provider(&config, None),
-            credential: credential(&imported, &Value::Null),
-            client: &client,
-        })
-        .await
-        .unwrap();
-    let metadata = acquired.metadata.as_ref().unwrap();
-    assert_eq!(acquired.secret["access_token"], "fresh");
-    assert!(acquired.secret.get("refresh_token").unwrap().is_null());
-    assert_eq!(
-        acquired.secret["cookie"],
-        "cf_clearance=clear; sessionKey=sk-ant-sid01-example"
-    );
-    assert!(acquired.expires_at_ms.unwrap() > now_ms());
-    assert_eq!(metadata["account_uuid"], "account-1");
-    assert_eq!(metadata["organization_uuid"], "org-sub");
-    assert_eq!(metadata["user_email"], "user@example.com");
-    assert!(metadata.get("cookie").is_none(), "the cookie is secret");
-    let sent = client.sent();
-    assert_eq!(sent.len(), 5);
-    assert_eq!(sent[0].1, "https://claude.ai/api/bootstrap");
-    assert_eq!(
-        sent[1].1, "https://claude.ai/api/bootstrap",
-        "challenge retried"
-    );
-    assert_eq!(
-        sent[1].2["cookie"],
-        "cf_clearance=clear; sessionKey=sk-ant-sid01-example"
-    );
-    assert_eq!(sent[1].2["origin"], "https://claude.ai");
-    assert_eq!(
-        sent[2].1,
-        "https://api.anthropic.com/v1/oauth/org-sub/authorize"
-    );
-    let authorize: Value = serde_json::from_slice(&sent[2].3).unwrap();
-    assert_eq!(authorize["organization_uuid"], "org-sub");
-    assert_eq!(authorize["code_challenge_method"], "S256");
-    assert_eq!(sent[2].2["anthropic-beta"], "oauth-2025-04-20");
-    assert_eq!(sent[3].1, "https://api.anthropic.com/v1/oauth/token");
-    assert_eq!(
-        sent[3].2["content-type"],
-        "application/x-www-form-urlencoded"
-    );
-    let form = String::from_utf8(sent[3].3.clone()).unwrap();
-    assert!(form.contains("grant_type=authorization_code"), "{form}");
-    assert!(form.contains("code=code-1"), "{form}");
-    assert!(form.contains("state="), "{form}");
-    assert_eq!(sent[4].1, "https://api.anthropic.com/api/oauth/profile");
-
-    // A cookie-only credential refreshes by minting again and keeps the
-    // facts the earlier login recorded.
-    let client = ScriptClient::new(vec![
-        raw_reply(
-            StatusCode::OK,
-            r#"{"account":{"memberships":[{"organization":{"uuid":"org-sub","capabilities":["claude_pro"]}}]}}"#,
-        ),
-        reply(
-            StatusCode::OK,
-            json!({"redirect_uri": "https://platform.claude.com/oauth/code/callback?code=code-2"}),
-        ),
-        reply(
-            StatusCode::OK,
-            json!({"access_token": "fresher", "expires_in": 60}),
-        ),
-        reply(StatusCode::NOT_FOUND, json!({})),
-    ]);
-    let metadata = Value::Null;
-    let update = Claudecode
-        .credential_refresh()
-        .unwrap()
-        .refresh(CredentialContext {
-            provider: provider(&config, None),
-            credential: credential(&acquired.secret, &metadata),
-            client: &client,
-        })
-        .await
-        .unwrap();
-    assert_eq!(update.secret["access_token"], "fresher");
-    assert_eq!(
-        update.secret["cookie"],
-        "cf_clearance=clear; sessionKey=sk-ant-sid01-example"
-    );
-    assert_eq!(
-        update.secret["provider_fields"]["user_email"],
-        "user@example.com"
-    );
-    assert_eq!(
-        update.secret["scopes"],
-        json!(["user:inference", "user:file_upload"])
-    );
-    assert!(update.expires_at_ms.unwrap() > now_ms());
-    assert_eq!(client.sent().len(), 4);
-
-    assert!(matches!(
-        Claudecode.validate_credential_secret(&json!({"cookie": "not a cookie"})),
-        Err(UpstreamError::InvalidCredential)
-    ));
 }
 
 #[tokio::test]
