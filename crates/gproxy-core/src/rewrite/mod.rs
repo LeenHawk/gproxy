@@ -23,6 +23,15 @@ pub use select::{Phase, RewriteContext, SelectedRules, select_rules};
 pub use stream::StreamRewriter;
 pub(crate) use stream::event_type_for;
 
+/// Whether an operator's pattern matches. One that gives up at run time (a
+/// lookaround or backreference past the backtrack limit) counts as no match.
+pub(crate) fn is_match(pattern: &fancy_regex::Regex, text: &str) -> bool {
+    pattern.is_match(text).unwrap_or_else(|error| {
+        tracing::warn!(pattern = pattern.as_str(), %error, "pattern gave up; treated as no match");
+        false
+    })
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum RewriteError {
     #[error("invalid JSON for rule: {0}")]

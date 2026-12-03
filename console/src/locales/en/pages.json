@@ -281,6 +281,8 @@
   "providerForm": {
     "inheritGlobalTimeout": "Leave blank to inherit the global setting",
     "autoRefreshModels": "Refresh model suggestions from upstream",
+    "autoRefreshModelsPattern": "Only pull models matching",
+    "autoRefreshModelsPatternHint": "Regex tested against each upstream model name; lookarounds are supported. Leave blank to pull every model. Models already saved are kept.",
     "dynamicAddress": "Chosen automatically from channel settings or credentials",
     "displayName": "Display name",
     "routeName": "Route name",

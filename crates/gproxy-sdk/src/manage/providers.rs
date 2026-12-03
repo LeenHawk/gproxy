@@ -171,7 +171,7 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Providers<'_,
                 "streamIdleTimeoutMs",
             )?),
             proxy: Set(crud::proxy(write.proxy)?),
-            config: Set(crud::object(write.config, "config")?),
+            config: Set(config(write.config)?),
             enabled: Set(write.enabled.unwrap_or(true)),
             created_at_ms: Set(crate::rt::now_ms()),
         };
@@ -258,7 +258,7 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Providers<'_,
                 Set(crud::timeout_override(value, "streamIdleTimeoutMs")?);
         }
         if let Some(config) = patch.config {
-            model.config = Set(crud::object(Some(config), "config")?);
+            model.config = Set(self::config(Some(config))?);
         }
         if let Some(enabled) = patch.enabled {
             model.enabled = Set(enabled);
@@ -266,3 +266,30 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Providers<'_,
         Ok(model)
     }
 }
+
+/// A provider's configuration object. The pattern that narrows what a listing
+/// pulls from upstream is checked here, so a bad one is refused on save
+/// instead of failing every later refresh.
+fn config(value: Option<serde_json::Value>) -> SdkResult<serde_json::Value> {
+    let config = crud::object(value, "config")?;
+    match config.get(AUTO_REFRESH_MODELS_PATTERN) {
+        None | Some(serde_json::Value::Null) => {}
+        Some(serde_json::Value::String(pattern)) => {
+            fancy_regex::Regex::new(pattern).map_err(|error| {
+                SdkError::invalid(format!(
+                    "config.{AUTO_REFRESH_MODELS_PATTERN} is not a valid regex: {error}"
+                ))
+            })?;
+        }
+        Some(_) => {
+            return Err(SdkError::invalid(format!(
+                "config.{AUTO_REFRESH_MODELS_PATTERN} must be a string"
+            )));
+        }
+    }
+    Ok(config)
+}
+
+/// Provider config key: a regex an upstream model name must match for a
+/// listing to pull it into the catalog. Unset or empty pulls every model.
+pub(crate) const AUTO_REFRESH_MODELS_PATTERN: &str = "auto_refresh_models_pattern";

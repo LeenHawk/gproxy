@@ -161,6 +161,7 @@ quote = "1"
 redis = { version = "1.8", default-features = false, features = ["connection-manager", "tokio-rustls-comp"] }
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 regex = "1"
+fancy-regex = "0.19"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "stream", "socks", "cookies"] }
 # reqwest 0.12 over the platform's native TLS (OpenSSL on Linux): what the
 # Codex CLI's HTTP client is built on.
