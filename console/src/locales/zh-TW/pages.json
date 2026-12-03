@@ -281,6 +281,8 @@
   "providerForm": {
     "inheritGlobalTimeout": "留空繼承全域設定",
     "autoRefreshModels": "從上游重新整理模型候選",
+    "autoRefreshModelsPattern": "僅拉取符合的模型",
+    "autoRefreshModelsPatternHint": "正規表示式，逐一比對上游模型名稱，支援前瞻/後顧。留空則拉取全部模型。已儲存的模型不會被刪除。",
     "dynamicAddress": "依渠道設定或憑證自動選擇",
     "displayName": "顯示名稱",
     "routeName": "路由名稱",
