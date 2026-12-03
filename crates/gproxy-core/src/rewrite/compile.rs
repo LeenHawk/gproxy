@@ -112,7 +112,7 @@ pub fn compile_rule(
         phase,
         entity.filter_event_pattern.is_some(),
     )?;
-    let pattern = Regex::new(&entity.pattern)
+    let pattern = fancy_regex::Regex::new(&entity.pattern)
         .map_err(|error| RewriteCompileError::InvalidPattern(error.to_string()))?;
     let operation_keys = entity
         .filter_operation_keys
@@ -128,7 +128,7 @@ pub fn compile_rule(
         .filter_header_pattern
         .as_deref()
         .map(|pattern| {
-            Regex::new(&format!("(?i){pattern}"))
+            fancy_regex::Regex::new(&format!("(?i){pattern}"))
                 .map_err(|error| RewriteCompileError::InvalidHeaderPattern(error.to_string()))
         })
         .transpose()?;
@@ -136,7 +136,7 @@ pub fn compile_rule(
         .filter_event_pattern
         .as_deref()
         .map(|pattern| {
-            Regex::new(pattern)
+            fancy_regex::Regex::new(pattern)
                 .map_err(|error| RewriteCompileError::InvalidEventPattern(error.to_string()))
         })
         .transpose()?;

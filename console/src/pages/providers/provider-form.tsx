@@ -9,7 +9,7 @@ import { connectionProfiles } from "@/api/configuration"
 import { ProxyControl, type ProxySettings } from "@/components/proxy-control"
 import { ErrorNotice } from "@/components/state"
 import { Button } from "@/components/ui/button"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -119,6 +119,14 @@ export function ProviderForm({ catalog, provider, onSubmit, pending, error, onCa
         {mcp ? null : <Field>
           <FieldLabel htmlFor={`${id}-auto-refresh-models`}>{t("providerForm.autoRefreshModels")}</FieldLabel>
           <Switch id={`${id}-auto-refresh-models`} checked={config.auto_refresh_models === true} onCheckedChange={value => change("auto_refresh_models", value)} />
+        </Field>}
+        {mcp || config.auto_refresh_models !== true ? null : <Field>
+          <FieldLabel htmlFor={`${id}-auto-refresh-models-pattern`}>{t("providerForm.autoRefreshModelsPattern")}</FieldLabel>
+          <Input id={`${id}-auto-refresh-models-pattern`} className="font-mono" spellCheck={false}
+            value={typeof config.auto_refresh_models_pattern === "string" ? config.auto_refresh_models_pattern : ""}
+            placeholder="^(?!.*preview)claude-"
+            onChange={event => change("auto_refresh_models_pattern", event.target.value || undefined)} />
+          <FieldDescription>{t("providerForm.autoRefreshModelsPatternHint")}</FieldDescription>
         </Field>}
       </FieldGroup>
       <FieldGroup key={channel} className="grid gap-5 border-t pt-6 sm:grid-cols-2">

@@ -245,13 +245,13 @@ pub enum RewriteTarget {
 pub struct RewriteRuleData {
     pub entity: Arc<upstream::rewrite_rule::Model>,
     pub phase: RewritePhase,
-    pub pattern: Regex,
+    pub pattern: fancy_regex::Regex,
     pub action: crate::rewrite::RuleAction,
     pub target: RewriteTarget,
     pub operation_keys: Option<HashSet<OperationKey>>,
     pub model_matcher: Option<Regex>,
-    pub header_matcher: Option<Regex>,
-    pub event_matcher: Option<Regex>,
+    pub header_matcher: Option<fancy_regex::Regex>,
+    pub event_matcher: Option<fancy_regex::Regex>,
     pub body_condition: Option<crate::rewrite::BodyCondition>,
     pub header_condition: Option<crate::rewrite::HeaderCondition>,
 }

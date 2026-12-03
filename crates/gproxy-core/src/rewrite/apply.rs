@@ -64,10 +64,7 @@ pub fn apply_headers(
             let text = value
                 .to_str()
                 .map_err(|_| RewriteError::NonTextHeader(name.to_string()))?;
-            match rule
-                .pattern
-                .replace_all(text, rule.entity.replacement.as_str())
-            {
+            match replace_all(rule, text) {
                 Cow::Borrowed(_) => values.push(value.clone()),
                 Cow::Owned(replaced) => {
                     changed = true;
@@ -87,6 +84,22 @@ pub fn apply_headers(
         }
     }
     Ok(changed_any)
+}
+
+/// Replace every match of the rule's pattern. A pattern that gives up at
+/// run time (a lookaround or backreference past the backtrack limit) leaves
+/// the text as it was.
+fn replace_all<'t>(rule: &RewriteRuleData, text: &'t str) -> Cow<'t, str> {
+    match rule
+        .pattern
+        .try_replacen(text, 0, rule.entity.replacement.as_str())
+    {
+        Ok(replaced) => replaced,
+        Err(error) => {
+            tracing::warn!(rule = %rule.entity.id, %error, "rewrite pattern gave up; text left unchanged");
+            Cow::Borrowed(text)
+        }
+    }
 }
 
 /// Replace within every value of each rule's parameter. Order, repeats and
@@ -113,10 +126,7 @@ pub fn apply_query(
                 continue;
             }
             let value = form_decode(raw_value);
-            if let Cow::Owned(replaced) = rule
-                .pattern
-                .replace_all(&value, rule.entity.replacement.as_str())
-            {
+            if let Cow::Owned(replaced) = replace_all(rule, &value) {
                 let encoded: String =
                     form_urlencoded::byte_serialize(replaced.as_bytes()).collect();
                 *segment = Cow::Owned(format!("{raw_name}={encoded}"));
@@ -164,7 +174,7 @@ pub fn apply_unit(
         })
         .filter(|rule| match &rule.event_matcher {
             None => true,
-            Some(matcher) => event_type.is_some_and(|event| matcher.is_match(event)),
+            Some(matcher) => event_type.is_some_and(|event| super::is_match(matcher, event)),
         })
         .map(Arc::as_ref);
     apply_text(applicable, data)
@@ -250,17 +260,13 @@ fn apply_text<'a>(
         }
         payload.flush();
         let next = match paths {
-            None => match rule
-                .pattern
-                .replace_all(&payload.text, rule.entity.replacement.as_str())
-            {
+            None => match replace_all(rule, &payload.text) {
                 Cow::Borrowed(_) => None,
                 Cow::Owned(replaced) => Some(replaced),
             },
-            Some(paths) => rewrite_at_paths(&payload.text, paths, &mut |text| match rule
-                .pattern
-                .replace_all(text, rule.entity.replacement.as_str())
-            {
+            Some(paths) => rewrite_at_paths(&payload.text, paths, &mut |text| match replace_all(
+                rule, text,
+            ) {
                 Cow::Borrowed(_) => None,
                 Cow::Owned(replaced) => Some(replaced),
             }),

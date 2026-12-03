@@ -30,6 +30,7 @@ gproxy-store = { workspace = true }
 http = { workspace = true }
 percent-encoding = { workspace = true }
 regex = { workspace = true }
+fancy-regex = { workspace = true }
 rust_decimal = { workspace = true }
 sea-orm = { workspace = true }
 serde = { workspace = true }
