@@ -354,11 +354,26 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Connectivity<'_, C> {
 
     /// Refresh the stored catalog using only credentials visible to the caller.
     /// Existing rows, including disabled models and operator metadata, are preserved.
+    /// When the provider sets `auto_refresh_models_pattern`, only upstream names
+    /// the regex matches are added; rows already stored are never removed.
     pub async fn refresh_models(
         &self,
         provider_id: &str,
         allowed_credentials: &BTreeSet<String>,
     ) -> SdkResult<()> {
+        let wanted = provider(&self.writer.core().snapshot(), provider_id)?
+            .entity
+            .config
+            .get(super::providers::AUTO_REFRESH_MODELS_PATTERN)
+            .and_then(Value::as_str)
+            .filter(|pattern| !pattern.is_empty())
+            .map(fancy_regex::Regex::new)
+            .transpose()
+            .map_err(|error| {
+                SdkError::invalid(format!(
+                    "auto_refresh_models_pattern is not a valid regex: {error}"
+                ))
+            })?;
         let discovered = self
             .discover_models_with_credentials(provider_id, None, Some(allowed_credentials))
             .await?;
@@ -377,6 +392,18 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Connectivity<'_, C> {
         let statements = discovered
             .into_iter()
             .filter(|row| !existing.contains(&row.upstream_name))
+            .filter(|row| {
+                wanted.as_ref().is_none_or(|wanted| {
+                    // A pattern that gives up on a name (backtrack limit) does not pull it.
+                    wanted.is_match(&row.upstream_name).unwrap_or_else(|error| {
+                        tracing::warn!(
+                            provider_id, model = %row.upstream_name, %error,
+                            "auto_refresh_models_pattern gave up; model not pulled"
+                        );
+                        false
+                    })
+                })
+            })
             .map(|row| {
                 BatchStatement::Execute(
                     provider_model::Entity::insert(provider_model::ActiveModel {

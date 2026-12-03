@@ -106,7 +106,7 @@ fn applies(rule: &RewriteRuleData, phase: Phase, context: &RewriteContext<'_>) -
         let hit = context.request_headers.iter().any(|(name, value)| {
             value
                 .to_str()
-                .is_ok_and(|value| matcher.is_match(&format!("{name}: {value}")))
+                .is_ok_and(|value| super::is_match(matcher, &format!("{name}: {value}")))
         });
         if !hit {
             return false;

@@ -150,6 +150,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time", "rt"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
+fancy-regex = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 url = { workspace = true }
 web-time = { workspace = true }
