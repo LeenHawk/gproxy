@@ -105,7 +105,7 @@ pub(super) fn body(
         return Ok(body);
     };
     let rules = cache::rules_for(
-        dialect,
+        gproxy_protocol::OperationKey { operation, dialect },
         config.enable_claude_magic_cache,
         config.enable_openai_magic_cache,
     );

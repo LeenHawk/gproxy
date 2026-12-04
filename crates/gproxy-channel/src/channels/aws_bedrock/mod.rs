@@ -147,7 +147,7 @@ impl AwsBedrock {
                 )?;
                 let body = cache::shape(
                     inputs.body,
-                    cache::rules_for(Dialect::Claude, config.enable_claude_magic_cache, false),
+                    cache::rules_for(inputs.operation, config.enable_claude_magic_cache, false),
                 );
                 let body = request::invoke_body(&body, &config, inputs.headers)?;
                 (Plane::Runtime, url, body)
@@ -168,7 +168,7 @@ impl AwsBedrock {
                 )?;
                 let body = cache::shape(
                     inputs.body,
-                    cache::rules_for(Dialect::OpenAiChat, false, config.enable_openai_magic_cache),
+                    cache::rules_for(inputs.operation, false, config.enable_openai_magic_cache),
                 );
                 (Plane::Runtime, url, body)
             }
