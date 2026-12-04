@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod content;
 pub mod count_tokens;
+pub mod decisions;
 pub mod generate_content;
 pub mod generation;
 pub mod models;

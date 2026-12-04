@@ -174,6 +174,10 @@ pub fn payloads(s: &mut Schemas, key: OperationKey, path: &str) -> Payloads {
             o::decisions::CreateDecisionRequestBody,
             o::decisions::CreateDecisionResponseBody
         ),
+        (CreateDecision, Gemini) => pair!(
+            g::decisions::CreateDecisionRequestBody,
+            g::decisions::CreateDecisionResponseBody
+        ),
         (CompactContent, OpenAi) => pair!(
             o::compact::CompactRequestBody,
             o::compact::CompactResponseBody

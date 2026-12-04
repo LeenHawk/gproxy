@@ -14,6 +14,7 @@ pub async fn dispatch<H: Host>(call: &Call<'_, H>) -> Result<Converted, Transfor
             Operation::StreamGenerateContent => crate::generate::streamed(call).await,
             Operation::ListModels | Operation::GetModel => crate::models::run(call).await,
             Operation::CountTokens => crate::count_tokens::run(call).await,
+            Operation::CreateDecision => crate::decisions::run(call).await,
             Operation::CreateEmbedding | Operation::BatchCreateEmbedding => {
                 crate::embeddings::run(call).await
             }

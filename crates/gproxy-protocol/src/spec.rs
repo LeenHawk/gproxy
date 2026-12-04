@@ -104,6 +104,7 @@ pub const OPERATION_SPECS: &[OperationSpec] = {
         ),
         http(CreateModeration, OpenAi, &[Json], &[Json]),
         http(CreateDecision, OpenAi, &[Json], &[Json]),
+        http(CreateDecision, Gemini, &[Json], &[Json]),
         http(CompactContent, OpenAi, &[Json], &[Json]),
         http(SummarizeMemory, OpenAi, &[Json], &[Json]),
         http(CreateConversation, OpenAi, &[Json], &[Json]),
