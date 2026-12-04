@@ -67,6 +67,13 @@ fn settled(status: Option<&str>) -> bool {
     )
 }
 
+/// A Gemini Decisions reply: the same usage object, always final. It names
+/// no model and has no status.
+pub(super) fn decision(body: &[u8]) -> Option<NormalizedUsage> {
+    let value: Value = serde_json::from_slice(body).ok()?;
+    usage(&value["usage"], true)
+}
+
 pub(super) fn whole(body: &[u8]) -> Option<NormalizedUsage> {
     let value: Value = serde_json::from_slice(body).ok()?;
     let mut result = usage(&value["usage"], settled(value["status"].as_str()))?;

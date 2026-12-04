@@ -9,6 +9,7 @@
 mod call;
 mod compact;
 mod count_tokens;
+mod decisions;
 mod dispatch;
 mod embeddings;
 mod endpoints;

@@ -70,6 +70,7 @@ enum Reader {
     Live,
     OpenAiEmbedding,
     GeminiEmbedding,
+    GeminiDecision,
     Image,
     Transcription,
     Rerank,
@@ -92,6 +93,7 @@ fn reader(operation: Operation, dialect: Dialect) -> Option<Reader> {
         | Operation::StreamGenerateContent
         | Operation::CompactContent => generate,
         Operation::CreateDecision if dialect == Dialect::OpenAi => Reader::Responses,
+        Operation::CreateDecision if dialect == Dialect::Gemini => Reader::GeminiDecision,
         Operation::CountTokens => Reader::CountTokens(match generate {
             Reader::Claude => &Reader::Claude,
             Reader::Chat => &Reader::Chat,
@@ -137,6 +139,7 @@ fn read(reader: Reader, body: &[u8]) -> Option<NormalizedUsage> {
         Reader::Interactions => interactions::whole(body),
         Reader::OpenAiEmbedding => media::openai_embedding(body),
         Reader::GeminiEmbedding => gemini::embedding(body),
+        Reader::GeminiDecision => interactions::decision(body),
         Reader::Image => media::image(body),
         Reader::Transcription => media::transcription(body),
         Reader::Rerank => media::rerank(body),
@@ -264,6 +267,7 @@ impl UsageReader {
             Reader::Transcription => Watch::Transcription(media::TranscriptionStream::default()),
             Reader::OpenAiEmbedding
             | Reader::GeminiEmbedding
+            | Reader::GeminiDecision
             | Reader::Rerank
             | Reader::CountTokens(_) => return None,
         };

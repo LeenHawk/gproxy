@@ -64,6 +64,18 @@ pub fn count_tokens_endpoint(dialect: Dialect, model: &str) -> Result<Endpoint, 
     }
 }
 
+/// The Decisions endpoint for `dialect`. Both carry the model in the body.
+pub fn decisions_endpoint(dialect: Dialect) -> Result<Endpoint, TransformError> {
+    match dialect {
+        Dialect::OpenAi => Endpoint::new("/v1/decisions"),
+        Dialect::Gemini => Endpoint::new("/v1beta/decisions"),
+        other => Err(TransformError::unsupported(
+            "endpoint",
+            format!("{other:?} has no Decisions endpoint"),
+        )),
+    }
+}
+
 /// The model directory path for `dialect`.
 pub fn list_models_path(dialect: Dialect) -> Result<&'static str, TransformError> {
     match dialect {

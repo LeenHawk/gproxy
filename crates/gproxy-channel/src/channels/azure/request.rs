@@ -185,7 +185,7 @@ impl BaseChannel for Azure {
                 let bytes = cache::shape(
                     bytes,
                     cache::rules_for(
-                        ctx.operation.dialect,
+                        ctx.operation,
                         config.enable_claude_magic_cache,
                         config.enable_openai_magic_cache,
                     ),

@@ -221,7 +221,7 @@ impl BaseChannel for Vercel {
         let body = match ctx.request.body {
             HttpBody::Bytes(bytes) => {
                 let rules = cache::rules_for(
-                    ctx.operation.dialect,
+                    ctx.operation,
                     config.enable_claude_magic_cache,
                     config.enable_openai_magic_cache,
                 );

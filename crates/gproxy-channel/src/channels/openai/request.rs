@@ -302,11 +302,7 @@ impl BaseChannel for OpenAi {
     /// a Chat Completions stream for its closing usage chunk.
     fn prepare(&self, ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, UpstreamError> {
         let config = OpenAiConfig::from_view(ctx.provider)?;
-        let rules = cache::rules_for(
-            ctx.operation.dialect,
-            false,
-            config.enable_openai_magic_cache,
-        );
+        let rules = cache::rules_for(ctx.operation, false, config.enable_openai_magic_cache);
         let (builder, request) = self.build(ctx, false)?;
         let body = match request.body {
             HttpBody::Bytes(bytes) => HttpBody::Bytes(cache::shape(bytes, rules)),

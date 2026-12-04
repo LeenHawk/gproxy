@@ -169,7 +169,7 @@ pub(super) fn build(
                     .entry(header::CONTENT_TYPE)
                     .or_insert_with(|| HeaderValue::from_static("application/json"));
             }
-            HttpBody::Bytes(shape(bytes, &config, ctx.operation.dialect))
+            HttpBody::Bytes(shape(bytes, &config, ctx.operation))
         }
         other => other,
     };
@@ -190,18 +190,18 @@ pub(super) fn build(
 /// breakpoints centrally, after the per-provider pass. v4 has no central
 /// pass, so both families are the channel's to place and both switches are
 /// offered (v3 `opencode/shape.rs`).
-fn shape(bytes: Bytes, config: &OpenCodeConfig, dialect: Dialect) -> Bytes {
+fn shape(bytes: Bytes, config: &OpenCodeConfig, operation: OperationKey) -> Bytes {
     let bytes = cache::shape(
         bytes,
         cache::rules_for(
-            dialect,
+            operation,
             config.enable_claude_magic_cache,
             config.enable_openai_magic_cache,
         ),
     );
     // Only conversation bodies reach here with the Claude dialect; Zen may
     // serve them from Bedrock or Vertex, where documents count too.
-    if dialect == Dialect::Claude {
+    if operation.dialect == Dialect::Claude {
         claude_images::fit_bytes(bytes, true)
     } else {
         bytes
