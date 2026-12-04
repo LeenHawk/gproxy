@@ -6,6 +6,7 @@
 
 pub mod compact;
 pub mod count_tokens;
+pub mod decisions;
 pub mod embeddings;
 mod error;
 pub mod files;

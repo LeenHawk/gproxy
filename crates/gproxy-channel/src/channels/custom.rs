@@ -236,7 +236,7 @@ impl BaseChannel for Custom {
     fn prepare(&self, ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, UpstreamError> {
         let config = CustomConfig::from_view(ctx.provider)?;
         let rules = cache::rules_for(
-            ctx.operation.dialect,
+            ctx.operation,
             config.enable_claude_magic_cache,
             config.enable_openai_magic_cache,
         );

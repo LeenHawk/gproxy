@@ -162,6 +162,9 @@ pub const CONVERSION_EDGES: &[ConversionEdge] = {
         edge((WebSearch, R), (Generate, R)),
         edge((WebSearch, R), (Generate, C)),
         edge((WebSearch, R), (Generate, G)),
+        // CreateDecision
+        edge((CreateDecision, R), (CreateDecision, G)),
+        edge((CreateDecision, G), (CreateDecision, R)),
         // CreateEmbedding
         edge((CreateEmbedding, R), (CreateEmbedding, G)),
         edge((CreateEmbedding, G), (CreateEmbedding, R)),

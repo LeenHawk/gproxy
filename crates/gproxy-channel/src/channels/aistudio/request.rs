@@ -211,6 +211,7 @@ impl BaseChannel for Aistudio {
             | Operation::CancelInteraction
             | Operation::DeleteInteraction => vec![Dialect::GeminiInteractions],
             Operation::CountTokens
+            | Operation::CreateDecision
             | Operation::ConnectRealtime
             | Operation::BatchCreateEmbedding
             | Operation::CreateImage

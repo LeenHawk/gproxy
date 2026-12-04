@@ -129,7 +129,6 @@ pub(crate) use rules::*;
 ))]
 mod rules {
     use super::*;
-    use gproxy_protocol::Dialect;
     #[cfg(any(
         feature = "vercel",
         feature = "azure",
@@ -142,6 +141,7 @@ mod rules {
         feature = "opencode"
     ))]
     use gproxy_protocol::connection::Bytes;
+    use gproxy_protocol::{Dialect, Operation, OperationKey};
     use serde_json::{Map, json};
 
     /// Breakpoints a body may carry in total, the client's own included.
@@ -158,10 +158,17 @@ mod rules {
         OpenAiResponses,
     }
 
-    /// The rules a dialect follows when its family's magic cache is enabled;
-    /// `None` when it is disabled or the dialect has no cache breakpoints.
-    pub(crate) fn rules_for(dialect: Dialect, claude: bool, openai: bool) -> Option<Rules> {
-        match dialect {
+    /// The rules an operation's body follows when its family's magic cache
+    /// is enabled; `None` when it is disabled or the body takes no placed
+    /// breakpoint, which leaves the tokens to be stripped.
+    ///
+    /// A Decisions body shares the OpenAI dialect but not the Responses
+    /// shape, and upstream already caches its shared `input` implicitly.
+    pub(crate) fn rules_for(key: OperationKey, claude: bool, openai: bool) -> Option<Rules> {
+        if key.operation == Operation::CreateDecision {
+            return None;
+        }
+        match key.dialect {
             Dialect::Claude if claude => Some(Rules::Claude),
             Dialect::OpenAiChat if openai => Some(Rules::OpenAiChat),
             Dialect::OpenAi | Dialect::OpenAiResponsesWebSocket if openai => {
