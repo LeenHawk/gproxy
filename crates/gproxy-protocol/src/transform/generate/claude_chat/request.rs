@@ -287,6 +287,7 @@ pub fn openai_to_claude(
     let mut converted = Converted {
         value: cg::GenerateContentRequestBody {
             compaction: None,
+            billing_policy: None,
             thread: None,
             max_tokens,
             messages,

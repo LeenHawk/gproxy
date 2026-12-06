@@ -18,6 +18,8 @@ use super::{
 pub struct GenerateContentRequestBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compaction: Option<CompactionConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing_policy: Option<BillingPolicy>,
 
     pub max_tokens: i64,
     pub messages: Vec<Message>,
@@ -2227,6 +2229,63 @@ pub struct FallbackRefusalTrigger {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CompactionConfigType {
     Summarize,
+}
+
+/// Which organization is billed for the request. `user_profile` bills the
+/// customer behind the profile named in `anthropic-user-profile-id`.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::WireBuilder,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BillingPolicy {
+    #[serde(rename = "type")]
+    pub type_: BillingPolicyType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bill_to: Option<BillTo>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum BillingPolicyType {
+    #[serde(rename = "billing_policy")]
+    BillingPolicy,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum BillTo {
+    #[serde(rename = "self")]
+    Organization,
+    #[serde(rename = "user_profile")]
+    UserProfile,
 }
 
 #[derive(
