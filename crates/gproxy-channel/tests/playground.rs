@@ -146,6 +146,11 @@ async fn imported_cookies_are_validated_and_rpc_permission_errors_remain_respons
     let client = Script::new([
         (StatusCode::OK, String::new()),
         (StatusCode::OK, "[1]".into()),
+        (
+            StatusCode::OK,
+            r#"{"oPEP7c":"first@example.com"}"#.into(),
+        ),
+        (StatusCode::FOUND, String::new()),
     ]);
     let update = Playground
         .credential_refresh()
@@ -157,7 +162,9 @@ async fn imported_cookies_are_validated_and_rpc_permission_errors_remain_respons
         })
         .await
         .unwrap();
-    assert_eq!(update.metadata.unwrap()["plan"], "Pro");
+    let metadata = update.metadata.unwrap();
+    assert_eq!(metadata["plan"], "Pro");
+    assert_eq!(metadata["user_email"], "first@example.com");
     assert!(update.secret.get("cookies").is_none());
     assert!(
         !update.secret["cookie"]
