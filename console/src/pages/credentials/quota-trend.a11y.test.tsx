@@ -12,7 +12,7 @@ vi.mock("@/api/credentials", () => ({ credentialQuotaObservations: async () => (
 }) }))
 
 it("provides the recorded values as a keyboard-reachable table", async () => {
-  const cycle: CredentialCycleDto = { id: "cycle", credentialId: "credential", windowId: "weekly", dimensionId: null, scope: {}, startsAtMs: 1790812800000, endsAtMs: null, boundary: "observed", openedBy: "first_use", closedAtMs: null, costUsd: "1", sample: null, estimatedAllowanceUsd: null }
+  const cycle: CredentialCycleDto = { id: "cycle", credentialId: "credential", windowId: "weekly", dimensionId: null, scope: {}, startsAtMs: 1790812800000, endsAtMs: null, boundary: "observed", openedBy: "first_use", closedAtMs: null, costUsd: "1", sample: null, estimatedAllowanceUsd: null, balance: null }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const { container } = render(<QueryClientProvider client={client}><QuotaTrend id="credential" windowId="weekly" title="Weekly allowance" cycle={cycle} /></QueryClientProvider>)
   await screen.findByRole("group", { name: "Weekly allowance · Usage trend" })

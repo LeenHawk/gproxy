@@ -254,6 +254,9 @@ pub(crate) struct Facts {
     pub periodic: bool,
     /// Balances only link to the cycle: they carry no period and no share.
     pub link_only: bool,
+    /// For a balance, the bounds a cycle opened for it now would take: the
+    /// same local cycle a first charge opens.
+    pub local: Option<(i64, Option<i64>)>,
     /// The observation log persists this reading, so the cycle takes it as
     /// its sample.
     pub written: bool,
@@ -274,6 +277,7 @@ impl Facts {
                 dimension_id: dimension.id.clone(),
                 scope,
                 link_only: true,
+                local: Some(local_bounds(Some(dimension), now_ms)),
                 written,
                 ..Self::default()
             };
@@ -299,6 +303,7 @@ impl Facts {
             idle: super::dedupe::idle_window(a, window_ms, now_ms),
             periodic: a.reset_behavior == QuotaResetBehavior::Periodic,
             link_only: false,
+            local: None,
             written,
         }
     }
@@ -333,6 +338,11 @@ pub(crate) enum Decision {
     },
     /// Close the open cycle and open nothing.
     Close { id: String, at_ms: i64 },
+    /// Open the window's local cycle, as a first charge would.
+    OpenLocal {
+        starts_at_ms: i64,
+        ends_at_ms: Option<i64>,
+    },
     /// Open a cycle for the window, closing `close` first.
     Open {
         close: Option<(String, i64)>,
@@ -357,11 +367,17 @@ pub(crate) fn decide(open: Option<&OpenCycle>, facts: &Facts, now_ms: i64) -> De
         // sample, and an upstream that stopped reporting the boundary no
         // longer vouches for it (`observe` marks the cycle local again).
         _ => {
-            return match open {
-                Some(c) if facts.written && !facts.link_only => Decision::Observe {
+            return match (open, facts.local) {
+                (Some(c), _) if facts.written && !facts.link_only => Decision::Observe {
                     id: c.id.clone(),
                     starts_at_ms: c.starts_at_ms,
                     ends_at_ms: c.ends_at_ms,
+                },
+                // A balance read before any charge opens the window's local
+                // cycle, so the reading has a cycle to name.
+                (None, Some((starts_at_ms, ends_at_ms))) if facts.written => Decision::OpenLocal {
+                    starts_at_ms,
+                    ends_at_ms,
                 },
                 _ => keep,
             };
@@ -665,6 +681,26 @@ impl<C: BatchConnectionTrait> Cycles<'_, C> {
                         moved: FixedDecimal::ZERO,
                     });
                     links.push(None);
+                }
+                Decision::OpenLocal {
+                    starts_at_ms,
+                    ends_at_ms,
+                } => {
+                    let id = ids::random_id();
+                    changes.push(CycleChange::Open(NewCycle {
+                        id: id.clone(),
+                        credential_id: credential_id.to_owned(),
+                        window_id: facts.window_id.clone(),
+                        dimension_id: Some(facts.dimension_id.clone()),
+                        scope: scope_json(&facts.scope),
+                        starts_at_ms,
+                        ends_at_ms,
+                        boundary: CycleBoundary::Local,
+                        opened_by: CycleOpening::FirstUse,
+                        cost_usd: FixedDecimal::ZERO,
+                        sample: None,
+                    }));
+                    links.push(Some((id, true)));
                 }
                 Decision::Open {
                     close,

@@ -140,6 +140,7 @@ exported!(
     CredentialLimitStatusDto,
     CredentialQuotaDto,
     CredentialUsageDto,
+    CycleBalanceDto,
     CycleSampleDto,
     QuotaAllowanceDto,
     QuotaBalanceDto,
