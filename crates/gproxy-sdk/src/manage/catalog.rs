@@ -546,7 +546,7 @@ fn tls_presets() -> Vec<TlsPresetDto> {
             // from ALPN; telemetry still uses Go's separate HTTP/2 transport.
             // CLI 1.5.18 (hub 2.35.2) and 1.5.20 (hub 2.36.0) have the same
             // transport code; only the user agent changed. The user agent is
-            // CLI 1.5.21's (hub 2.37.0, changelist 1033148117).
+            // CLI 1.5.25's (hub 2.38.0, changelist 1036773067).
             emulation: json!({
                 "kind": "custom",
                 "alpn": ["http1"],
@@ -577,7 +577,7 @@ fn tls_presets() -> Vec<TlsPresetDto> {
                 "psk_dhe_ke": false,
                 "headers": [[
                     "user-agent",
-                    "antigravity/hub/2.37.0 (aidev_client; os_type=linux; arch=amd64; cl=1033148117)"
+                    "antigravity/hub/2.38.0 (aidev_client; os_type=linux; arch=amd64; cl=1036773067)"
                 ]],
             }),
         },
