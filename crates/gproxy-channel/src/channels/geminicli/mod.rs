@@ -34,7 +34,7 @@ use crate::channel::{
     BaseChannel, ChannelCapabilities, ChannelDescriptor, ChannelHeaders, HOST_CONFIG_KEYS,
     HeaderAllowlist, OperationContext, PrepareContext, QuotaQuery, forwardable,
 };
-use crate::channels::shared::code_assist;
+use crate::channels::shared::{code_assist, tool_delivery};
 use gproxy_client::ConnectionConfig;
 use gproxy_protocol::{
     Dialect, HttpBody, Operation, OperationKey, WireRequest, WireResponse, connection::Bytes,
@@ -338,15 +338,21 @@ impl GeminiCli {
             provider,
             credential,
             dialect,
-            request,
+            mut request,
             client,
             endpoint_override,
             ..
         } = ctx;
+        let key = OperationKey { operation, dialect };
+        // The delivery function is declared on the client's Gemini body,
+        // before it is put into the Code Assist envelope.
+        let (body, delivered) =
+            tool_delivery::shape(request.body, key, tool_delivery::enabled(provider));
+        request.body = body;
         let prepared = self.build(PrepareContext {
             provider,
             credential,
-            operation: OperationKey { operation, dialect },
+            operation: key,
             request,
             endpoint_override,
         })?;
@@ -354,16 +360,19 @@ impl GeminiCli {
         if !response.status.is_success() {
             return Ok(response);
         }
-        if operation == Operation::StreamGenerateContent {
-            response.headers.remove(header::CONTENT_LENGTH);
-            response.body = code_assist::stream::unwrap_sse(response.body);
-            return Ok(response);
-        }
-        let bytes = code_assist::read_body(response.body).await?;
-        let unwrapped = code_assist::unwrap_body(&bytes)?;
         response.headers.remove(header::CONTENT_LENGTH);
-        response.body = HttpBody::Bytes(unwrapped);
-        Ok(response)
+        if operation == Operation::StreamGenerateContent {
+            response.body = code_assist::stream::unwrap_sse(response.body);
+        } else {
+            let bytes = code_assist::read_body(response.body).await?;
+            response.body = HttpBody::Bytes(code_assist::unwrap_body(&bytes)?);
+        }
+        // The unwrapped body is a bare Gemini response again.
+        if delivered {
+            tool_delivery::restore(response).await
+        } else {
+            Ok(response)
+        }
     }
 }
 
@@ -424,6 +433,7 @@ impl BaseChannel for GeminiCli {
                     ConfigKeyKind::HeaderList,
                     "Static headers added to every Code Assist request.",
                 ),
+                crate::channels::shared::tool_delivery::config_key(),
             ]
             .into_iter()
             .chain(HOST_CONFIG_KEYS)

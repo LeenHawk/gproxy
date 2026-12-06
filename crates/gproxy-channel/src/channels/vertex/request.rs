@@ -9,8 +9,10 @@ use crate::channel::{
     BaseChannel, ChannelCapabilities, ChannelDescriptor, HOST_CONFIG_KEYS, HeaderAllowlist,
     OperationContext, PrepareContext, forwardable,
 };
-use crate::channels::shared::{claude_images, google_model};
-use gproxy_protocol::{Dialect, HttpBody, Operation, OperationKey, WireRequest, connection::Bytes};
+use crate::channels::shared::{claude_images, google_model, tool_delivery};
+use gproxy_protocol::{
+    Dialect, HttpBody, Operation, OperationKey, WireRequest, WireResponse, connection::Bytes,
+};
 use gproxy_upstream::{
     ConfigKey, ConfigKeyKind, CredentialRefresh, ProviderView, UpstreamError, UpstreamFuture,
     UpstreamKind,
@@ -81,6 +83,7 @@ impl BaseChannel for Vertex {
                     ConfigKeyKind::String,
                     "Complete origin, replacing the regional https://{location}-aiplatform.googleapis.com. Provider column, not config JSON.",
                 ).with_placeholder("https://{location}-aiplatform.googleapis.com"),
+                crate::channels::shared::tool_delivery::config_key(),
             ]
             .into_iter()
             .chain(crate::channel::CLAUDE_FALLBACK_KEYS)
@@ -193,6 +196,28 @@ impl BaseChannel for Vertex {
         builder
             .body(body)
             .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))
+    }
+
+    fn generate_content<'a>(
+        &'a self,
+        context: OperationContext<'a>,
+    ) -> UpstreamFuture<'a, WireResponse<HttpBody>> {
+        Box::pin(tool_delivery::http(
+            self,
+            Operation::GenerateContent,
+            context,
+        ))
+    }
+
+    fn stream_generate_content<'a>(
+        &'a self,
+        context: OperationContext<'a>,
+    ) -> UpstreamFuture<'a, WireResponse<HttpBody>> {
+        Box::pin(tool_delivery::http(
+            self,
+            Operation::StreamGenerateContent,
+            context,
+        ))
     }
 }
 

@@ -3,11 +3,12 @@
 use super::{Aistudio, AistudioConfig, DEFAULT_BASE_URL, ID, OPENAI_PREFIX};
 use crate::channel::{
     BaseChannel, ChannelCapabilities, ChannelDescriptor, ChannelHeaders, HOST_CONFIG_KEYS,
-    HeaderAllowlist, PrepareContext, UsageExtras, forwardable,
+    HeaderAllowlist, OperationContext, PrepareContext, UsageExtras, forwardable,
 };
-use gproxy_protocol::{Dialect, HttpBody, Operation, WireFamily, WireRequest};
+use crate::channels::shared::tool_delivery;
+use gproxy_protocol::{Dialect, HttpBody, Operation, WireFamily, WireRequest, WireResponse};
 use gproxy_upstream::{
-    ConfigKey, ConfigKeyKind, LoginMode, ProviderView, UpstreamError, UpstreamKind,
+    ConfigKey, ConfigKeyKind, LoginMode, ProviderView, UpstreamError, UpstreamFuture, UpstreamKind,
 };
 use http::{HeaderName, HeaderValue, header};
 
@@ -185,6 +186,7 @@ impl BaseChannel for Aistudio {
                     ConfigKeyKind::HeaderList,
                     "Static headers added to every upstream request.",
                 ),
+                crate::channels::shared::tool_delivery::config_key(),
             ]
             .into_iter()
             .chain(HOST_CONFIG_KEYS)
@@ -227,13 +229,36 @@ impl BaseChannel for Aistudio {
         }
     }
 
-    /// Every body is forwarded as it came. Core has already asked a Chat
-    /// Completions stream for its closing usage chunk.
+    /// Every body is forwarded as it came, generation with a magic tool
+    /// delivery string aside. Core has already asked a Chat Completions
+    /// stream for its closing usage chunk.
     fn prepare(&self, ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, UpstreamError> {
         let (builder, request) = self.build(ctx)?;
         builder
             .body(request.body)
             .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))
+    }
+
+    fn generate_content<'a>(
+        &'a self,
+        context: OperationContext<'a>,
+    ) -> UpstreamFuture<'a, WireResponse<HttpBody>> {
+        Box::pin(tool_delivery::http(
+            self,
+            Operation::GenerateContent,
+            context,
+        ))
+    }
+
+    fn stream_generate_content<'a>(
+        &'a self,
+        context: OperationContext<'a>,
+    ) -> UpstreamFuture<'a, WireResponse<HttpBody>> {
+        Box::pin(tool_delivery::http(
+            self,
+            Operation::StreamGenerateContent,
+            context,
+        ))
     }
 
     fn usage_extras(&self) -> Option<&dyn UsageExtras> {
