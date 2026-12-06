@@ -14,6 +14,12 @@ use serde::{Deserialize, Serialize};
 pub struct CountTokensRequestBody {
     #[serde(
         default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub access_programs: Option<generate::AccessPrograms>,
+    #[serde(
+        default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]

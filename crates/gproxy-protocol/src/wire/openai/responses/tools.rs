@@ -533,6 +533,10 @@ pub struct ImageGenerationTool {
     pub frame_count: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame_duration_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub complexity: Option<ImageComplexity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub svg: Option<SvgOptions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<ImageAction>,
     #[serde(
@@ -619,6 +623,46 @@ pub enum ImageOutputFormat {
     Webp,
     Jpeg,
     Gif,
+    Svg,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ImageComplexity {
+    Low,
+    Medium,
+    High,
+}
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[serde(rename_all = "snake_case")]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SvgOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reasoning: Option<Option<SvgReasoning>>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[serde(rename_all = "snake_case")]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SvgReasoning {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<super::input::ReasoningEffort>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

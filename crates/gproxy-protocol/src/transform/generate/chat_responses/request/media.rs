@@ -40,6 +40,9 @@ pub(super) fn user_message(
                                     chat::content::ImageDetail::High => {
                                         responses::input::ImageDetail::High
                                     }
+                                    chat::content::ImageDetail::Original => {
+                                        responses::input::ImageDetail::Original
+                                    }
                                 },
                                 file_id: None,
                                 image_url: Some(Some(part.image_url.url)),
@@ -121,12 +124,7 @@ pub(super) fn to_chat(
                                 r::ImageDetail::Auto => chat::ImageDetail::Auto,
                                 r::ImageDetail::Low => chat::ImageDetail::Low,
                                 r::ImageDetail::High => chat::ImageDetail::High,
-                                r::ImageDetail::Original => {
-                                    return Err(TransformError::unsupported(
-                                        "input_image.detail",
-                                        "Chat has no original-resolution mode",
-                                    ));
-                                }
+                                r::ImageDetail::Original => chat::ImageDetail::Original,
                             });
                             let mut target =
                                 chat::ImagePart::builder(chat::ImagePartType::ImageUrl, image)
