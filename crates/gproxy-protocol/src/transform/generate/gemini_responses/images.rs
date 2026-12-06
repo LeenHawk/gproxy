@@ -55,6 +55,7 @@ pub(super) fn requested_format(
                 ImageOutputFormat::Jpeg => "image/jpeg",
                 ImageOutputFormat::Webp => "image/webp",
                 ImageOutputFormat::Gif => "image/gif",
+                ImageOutputFormat::Svg => "image/svg+xml",
             };
             if blob.mime_type != mime {
                 return Err(TransformError::invalid_result(

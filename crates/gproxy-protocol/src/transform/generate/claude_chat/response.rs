@@ -135,6 +135,7 @@ pub fn claude_response_to_openai(
             system_fingerprint: None,
             usage: Some(usage),
             moderation: None,
+            metadata: None,
             rest: Rest::new(),
         },
         report,
@@ -175,6 +176,10 @@ pub fn openai_response_to_claude(
         (input.service_tier.is_some(), "service_tier"),
         (input.system_fingerprint.is_some(), "system_fingerprint"),
         (input.moderation.is_some(), "moderation"),
+        (
+            input.metadata.as_ref().and_then(Option::as_ref).is_some(),
+            "metadata",
+        ),
     ] {
         if present {
             report.omitted(field, "Claude response has no equivalent metadata field");

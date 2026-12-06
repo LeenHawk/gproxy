@@ -57,6 +57,18 @@ pub struct CompactRequestBody {
     pub prompt_cache_key: Option<Option<String>>,
     #[serde(
         default,
+        deserialize_with = "super::responses::input::present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image: Option<super::responses::generate::ImageOptions>,
+    #[serde(
+        default,
+        deserialize_with = "super::responses::input::present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub safety_identifier: Option<Option<String>>,
+    #[serde(
+        default,
         deserialize_with = "super::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
@@ -90,6 +102,24 @@ pub struct CompactResponseBody {
     pub created_at: i64,
     pub object: CompactObject,
     pub output: Vec<ResponseOutputItem>,
+    #[serde(
+        default,
+        deserialize_with = "super::responses::input::present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image: Option<super::responses::response::ResponseImageOptions>,
+    #[serde(
+        default,
+        deserialize_with = "super::responses::input::present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub safety_identifier: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "super::responses::input::present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub service_tier: Option<String>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

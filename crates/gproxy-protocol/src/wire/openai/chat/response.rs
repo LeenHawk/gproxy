@@ -30,6 +30,12 @@ pub struct GenerateContentResponseBody {
         skip_serializing_if = "Option::is_none"
     )]
     pub moderation: Option<Option<ModerationResponse>>,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub metadata: Option<Option<std::collections::BTreeMap<String, String>>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

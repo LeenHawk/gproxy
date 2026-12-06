@@ -22,6 +22,7 @@ impl ImageMetadata {
             o::ImageOutputFormat::Jpeg => "image/jpeg",
             o::ImageOutputFormat::Webp => "image/webp",
             o::ImageOutputFormat::Gif => "image/gif",
+            o::ImageOutputFormat::Svg => "image/svg+xml",
         }
     }
 }
