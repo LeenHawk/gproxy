@@ -934,6 +934,7 @@
     "scopedWeeklyQuota": "{{scope}} · 7天額度",
     "resetReasons": {
       "usage_below_threshold": "用量尚未達到這張重置卡的使用門檻。",
+      "plan_manager_only": "只有方案管理員可以使用這張重置卡。",
       "no_fable_usage": "本週沒有可返還的 Fable 用量。",
       "cli_version": "用戶端版本不符合資格，尚無法確定重置卡數量。",
       "no_grant": "沒有可用的贈送重置卡。",

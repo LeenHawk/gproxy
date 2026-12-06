@@ -934,6 +934,7 @@
     "scopedWeeklyQuota": "{{scope}} · 7-day quota",
     "resetReasons": {
       "usage_below_threshold": "Usage has not reached the threshold for this reset yet.",
+      "plan_manager_only": "Only the plan manager can use this reset.",
       "no_fable_usage": "There is no Fable usage this week to give back.",
       "cli_version": "The client version is not eligible; the number of grants is unknown.",
       "no_grant": "No reset grants available.",
