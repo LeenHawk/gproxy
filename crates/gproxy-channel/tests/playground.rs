@@ -146,10 +146,7 @@ async fn imported_cookies_are_validated_and_rpc_permission_errors_remain_respons
     let client = Script::new([
         (StatusCode::OK, String::new()),
         (StatusCode::OK, "[1]".into()),
-        (
-            StatusCode::OK,
-            r#"{"oPEP7c":"first@example.com"}"#.into(),
-        ),
+        (StatusCode::OK, r#"{"oPEP7c":"first@example.com"}"#.into()),
         (StatusCode::FOUND, String::new()),
     ]);
     let update = Playground
