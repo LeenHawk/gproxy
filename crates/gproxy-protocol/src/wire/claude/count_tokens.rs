@@ -13,6 +13,10 @@ use serde::{Deserialize, Serialize};
 pub struct CountTokensRequestBody {
     pub messages: Vec<Message>,
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing_policy: Option<super::generate_content::BillingPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<super::generate_content::CompactionConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl>,
     #[serde(skip_serializing_if = "Option::is_none")]
