@@ -28,7 +28,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use rquickjs::function::Opt;
-use rquickjs::{qjs, Array, Context, Ctx, Function, Object, Persistent, Runtime, Value};
+use rquickjs::{Array, Context, Ctx, Function, Object, Persistent, Runtime, Value, qjs};
 
 const DOM_JS: &str = include_str!("assets/dom.js");
 const SMHOST_JS: &str = include_str!("assets/smhost.js");
@@ -45,8 +45,10 @@ const PROFILE_TEMPLATE: &str = include_str!("assets/profile.template.json");
 /// The Firefox release the WAA environment and proof attest. wreq-util emulates
 /// up to 151; this UA (152) is what the embedded profile reports, and is sent as
 /// the `User-Agent` header so the request matches the proof.
-pub const FIREFOX_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:152.0) Gecko/20100101 Firefox/152.0";
-pub const WAA_CREATE_URL: &str = "https://waa-pa.clients6.google.com/$rpc/google.internal.waa.v1.Waa/Create";
+pub const FIREFOX_UA: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:152.0) Gecko/20100101 Firefox/152.0";
+pub const WAA_CREATE_URL: &str =
+    "https://waa-pa.clients6.google.com/$rpc/google.internal.waa.v1.Waa/Create";
 pub const WAA_API_KEY: &str = "AIzaSyBGb5fGAyC-pRcRU6MUHb__b_vKha71HRE";
 pub const WAA_REQUEST_KEY: &str = "lmnUSbltwc5ULv48iKLX";
 
@@ -153,7 +155,10 @@ fn unix_ms() -> f64 {
 
 fn sha256_hex(data: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(data).iter().map(|b| format!("{:02x}", b)).collect()
+    Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{:02x}", b))
+        .collect()
 }
 
 fn random_bytes(n: usize) -> Vec<u8> {
@@ -172,8 +177,14 @@ fn inflate_shape() -> Result<String, WaaError> {
 
 fn build_frame_profile(top: &serde_json::Value) -> String {
     const FRAME_WINDOW_NAMES: &[&str] = &[
-        "outerWidth", "outerHeight", "screenX", "screenY", "screenLeft", "screenTop",
-        "devicePixelRatio", "mozInnerScreenX",
+        "outerWidth",
+        "outerHeight",
+        "screenX",
+        "screenY",
+        "screenLeft",
+        "screenTop",
+        "devicePixelRatio",
+        "mozInnerScreenX",
     ];
     let mut w = serde_json::Map::new();
     if let Some(win) = top.get("window").and_then(|v| v.as_object()) {
@@ -206,7 +217,11 @@ fn build_frame_profile(top: &serde_json::Value) -> String {
     let mut result = serde_json::Map::new();
     result.insert(
         "hasFocus".into(),
-        serde_json::Value::Bool(top.get("hasFocus").and_then(|v| v.as_bool()).unwrap_or(false)),
+        serde_json::Value::Bool(
+            top.get("hasFocus")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        ),
     );
     result.insert("window".into(), serde_json::Value::Object(w));
     result.insert("values".into(), serde_json::Value::Object(values));
@@ -241,7 +256,9 @@ fn catch_text(ctx: &Ctx<'_>, what: &str) -> WaaError {
     let msg = if let Some(ex) = e.as_exception() {
         format!("{}", ex)
     } else {
-        e.as_string().and_then(|s| s.to_string().ok()).unwrap_or_else(|| "unknown".into())
+        e.as_string()
+            .and_then(|s| s.to_string().ok())
+            .unwrap_or_else(|| "unknown".into())
     };
     WaaError(format!("{what}: {msg}"))
 }
@@ -264,11 +281,21 @@ fn n_now() -> f64 {
 }
 fn n_schedule(ctx: Ctx<'_>, d: f64, id: f64) {
     let realm = find_realm(&ctx);
-    host().timers.borrow_mut().push(Timer { fire_at: host().now() + d.max(0.0), id, realm, arg: None });
+    host().timers.borrow_mut().push(Timer {
+        fire_at: host().now() + d.max(0.0),
+        id,
+        realm,
+        arg: None,
+    });
 }
 fn n_load_image(ctx: Ctx<'_>, _addr: String, id: f64) {
     let realm = find_realm(&ctx);
-    host().timers.borrow_mut().push(Timer { fire_at: host().now() + 1.0, id, realm, arg: Some(true) });
+    host().timers.borrow_mut().push(Timer {
+        fire_at: host().now() + 1.0,
+        id,
+        realm,
+        arg: Some(true),
+    });
 }
 fn n_random_uuid() -> String {
     let mut b = random_bytes(16);
@@ -276,7 +303,22 @@ fn n_random_uuid() -> String {
     b[8] = (b[8] & 0x3f) | 0x80;
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        b[0],b[1],b[2],b[3],b[4],b[5],b[6],b[7],b[8],b[9],b[10],b[11],b[12],b[13],b[14],b[15]
+        b[0],
+        b[1],
+        b[2],
+        b[3],
+        b[4],
+        b[5],
+        b[6],
+        b[7],
+        b[8],
+        b[9],
+        b[10],
+        b[11],
+        b[12],
+        b[13],
+        b[14],
+        b[15]
     )
 }
 fn n_random_bytes<'js>(ctx: Ctx<'js>, n: f64) -> rquickjs::Result<rquickjs::ArrayBuffer<'js>> {
@@ -286,9 +328,15 @@ fn n_random_bytes<'js>(ctx: Ctx<'js>, n: f64) -> rquickjs::Result<rquickjs::Arra
 fn buffer_bytes(data: &rquickjs::ArrayBuffer<'_>) -> Vec<u8> {
     // SAFETY: the engine-owned slice is copied out before this returns, and no
     // JavaScript runs while it is borrowed.
-    unsafe { data.as_bytes() }.map(<[u8]>::to_vec).unwrap_or_default()
+    unsafe { data.as_bytes() }
+        .map(<[u8]>::to_vec)
+        .unwrap_or_default()
 }
-fn n_digest<'js>(ctx: Ctx<'js>, name: String, data: rquickjs::ArrayBuffer<'js>) -> rquickjs::Result<rquickjs::ArrayBuffer<'js>> {
+fn n_digest<'js>(
+    ctx: Ctx<'js>,
+    name: String,
+    data: rquickjs::ArrayBuffer<'js>,
+) -> rquickjs::Result<rquickjs::ArrayBuffer<'js>> {
     use sha1::Sha1;
     use sha2::{Digest, Sha256, Sha384, Sha512};
     let bytes = buffer_bytes(&data);
@@ -306,15 +354,27 @@ fn n_encoding_name(label: String) -> String {
         "" | "utf-8" | "utf8" | "unicode-1-1-utf-8" => "utf-8".to_string(),
         "utf-16le" | "utf-16" => "utf-16le".to_string(),
         "utf-16be" => "utf-16be".to_string(),
-        "iso-8859-1" | "latin1" | "windows-1252" | "ascii" | "us-ascii" => "windows-1252".to_string(),
+        "iso-8859-1" | "latin1" | "windows-1252" | "ascii" | "us-ascii" => {
+            "windows-1252".to_string()
+        }
         _ => String::new(),
     }
 }
-fn n_decode_text<'js>(ctx: Ctx<'js>, name: String, data: rquickjs::ArrayBuffer<'js>, fatal: bool) -> rquickjs::Result<Value<'js>> {
+fn n_decode_text<'js>(
+    ctx: Ctx<'js>,
+    name: String,
+    data: rquickjs::ArrayBuffer<'js>,
+    fatal: bool,
+) -> rquickjs::Result<Value<'js>> {
     let n = name.to_ascii_lowercase();
     let bytes = buffer_bytes(&data);
     let s: Option<String> = if n.contains("16le") || n == "utf-16" {
-        let u: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let u: Vec<u16> = bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
         String::from_utf16(&u).ok()
     } else if n.contains("1252") || n.contains("8859") || n.contains("latin") {
         Some(bytes.iter().map(|&b| b as char).collect())
@@ -325,14 +385,21 @@ fn n_decode_text<'js>(ctx: Ctx<'js>, name: String, data: rquickjs::ArrayBuffer<'
     };
     match s {
         Some(txt) => Ok(rquickjs::String::from_str(ctx, &txt)?.into_value()),
-        None => Err(ctx.throw(rquickjs::String::from_str(ctx.clone(), "TextDecoder.decode: Decoding failed.")?.into_value())),
+        None => Err(ctx.throw(
+            rquickjs::String::from_str(ctx.clone(), "TextDecoder.decode: Decoding failed.")?
+                .into_value(),
+        )),
     }
 }
 fn url_record(u: &url::Url) -> String {
     let proto = format!("{}:", u.scheme());
     let hostname = u.host_str().unwrap_or("").to_string();
     let port = u.port().map(|p| p.to_string()).unwrap_or_default();
-    let host = if port.is_empty() { hostname.clone() } else { format!("{hostname}:{port}") };
+    let host = if port.is_empty() {
+        hostname.clone()
+    } else {
+        format!("{hostname}:{port}")
+    };
     let origin = match u.scheme() {
         "http" | "https" | "ws" | "wss" | "ftp" => format!("{proto}//{host}"),
         _ => "null".to_string(),
@@ -349,7 +416,9 @@ fn url_record(u: &url::Url) -> String {
 }
 fn n_parse_url<'js>(ctx: Ctx<'js>, t: String, base: Opt<String>) -> rquickjs::Result<Value<'js>> {
     let parsed = match base.0 {
-        Some(b) => url::Url::options().base_url(url::Url::parse(&b).ok().as_ref()).parse(&t),
+        Some(b) => url::Url::options()
+            .base_url(url::Url::parse(&b).ok().as_ref())
+            .parse(&t),
         None => url::Url::parse(&t),
     };
     match parsed {
@@ -357,7 +426,12 @@ fn n_parse_url<'js>(ctx: Ctx<'js>, t: String, base: Opt<String>) -> rquickjs::Re
         Err(_) => Ok(Value::new_null(ctx)),
     }
 }
-fn n_update_url<'js>(ctx: Ctx<'js>, href: String, field: String, value: String) -> rquickjs::Result<Value<'js>> {
+fn n_update_url<'js>(
+    ctx: Ctx<'js>,
+    href: String,
+    field: String,
+    value: String,
+) -> rquickjs::Result<Value<'js>> {
     let mut u = match url::Url::parse(&href) {
         Ok(u) => u,
         Err(_) => return Ok(Value::new_null(ctx)),
@@ -367,14 +441,32 @@ fn n_update_url<'js>(ctx: Ctx<'js>, href: String, field: String, value: String) 
             Ok(n) => return Ok(rquickjs::String::from_str(ctx, &url_record(&n))?.into_value()),
             Err(_) => return Ok(Value::new_null(ctx)),
         },
-        "protocol" => { let _ = u.set_scheme(value.trim_end_matches(':')); }
-        "username" => { let _ = u.set_username(&value); }
-        "password" => { let _ = u.set_password(if value.is_empty() { None } else { Some(&value) }); }
-        "host" | "hostname" => { let _ = u.set_host(Some(&value)); }
-        "port" => { let _ = u.set_port(value.parse().ok()); }
+        "protocol" => {
+            let _ = u.set_scheme(value.trim_end_matches(':'));
+        }
+        "username" => {
+            let _ = u.set_username(&value);
+        }
+        "password" => {
+            let _ = u.set_password(if value.is_empty() { None } else { Some(&value) });
+        }
+        "host" | "hostname" => {
+            let _ = u.set_host(Some(&value));
+        }
+        "port" => {
+            let _ = u.set_port(value.parse().ok());
+        }
         "pathname" => u.set_path(&value),
-        "search" => u.set_query(if value.is_empty() { None } else { Some(value.trim_start_matches('?')) }),
-        "hash" => u.set_fragment(if value.is_empty() { None } else { Some(value.trim_start_matches('#')) }),
+        "search" => u.set_query(if value.is_empty() {
+            None
+        } else {
+            Some(value.trim_start_matches('?'))
+        }),
+        "hash" => u.set_fragment(if value.is_empty() {
+            None
+        } else {
+            Some(value.trim_start_matches('#'))
+        }),
         _ => {}
     }
     Ok(rquickjs::String::from_str(ctx, &url_record(&u))?.into_value())
@@ -415,7 +507,8 @@ fn build_realm(ctx: &Ctx<'_>, is_top: bool) -> Result<(), WaaError> {
                 .map_err(|e| WaaError(format!("native {}: {e}", $name)))?
                 .with_name($name)
                 .map_err(|e| WaaError(format!("{e}")))?;
-            hobj.set($name, f).map_err(|e| WaaError(format!("set {}: {e}", $name)))?;
+            hobj.set($name, f)
+                .map_err(|e| WaaError(format!("set {}: {e}", $name)))?;
         }};
     }
     native!("now", n_now);
@@ -431,9 +524,15 @@ fn build_realm(ctx: &Ctx<'_>, is_top: bool) -> Result<(), WaaError> {
     if is_top {
         native!("createIframeWindow", n_create_iframe);
     }
-    globals.set("__host", hobj).map_err(|e| WaaError(format!("set __host: {e}")))?;
+    globals
+        .set("__host", hobj)
+        .map_err(|e| WaaError(format!("set __host: {e}")))?;
 
-    let iframe_line = if is_top { "natives.createIframeWindow = () => H.createIframeWindow();" } else { "" };
+    let iframe_line = if is_top {
+        "natives.createIframeWindow = () => H.createIframeWindow();"
+    } else {
+        ""
+    };
     let boot = BOOTSTRAP.replace("__IFRAME_LINE__", iframe_line);
     eval_named(ctx, &boot, "waa-bootstrap")?;
 
@@ -442,22 +541,41 @@ fn build_realm(ctx: &Ctx<'_>, is_top: bool) -> Result<(), WaaError> {
     let build_host = eval_named(ctx, SMHOST_JS, "waa-smhost")?;
 
     let config = Object::new(ctx.clone()).map_err(|e| WaaError(format!("config: {e}")))?;
-    config.set("realm", if is_top { "top" } else { "frame" }).ok();
+    config
+        .set("realm", if is_top { "top" } else { "frame" })
+        .ok();
     config.set("trustedTypes", false).ok();
-    config.set("profileJSON", if is_top { h.top_profile.as_str() } else { h.frame_profile.as_str() }).ok();
+    config
+        .set(
+            "profileJSON",
+            if is_top {
+                h.top_profile.as_str()
+            } else {
+                h.frame_profile.as_str()
+            },
+        )
+        .ok();
     config.set("timeOrigin", unix_ms()).ok();
     config.set("started", h.now()).ok();
     if is_top {
         config.set("shapeJSON", h.shape_json.as_str()).ok();
     }
 
-    let natives_obj: Value = globals.get("__natives").map_err(|e| WaaError(format!("get __natives: {e}")))?;
-    let build_fn = build_host.into_function().ok_or_else(|| WaaError("buildHost not a function".into()))?;
+    let natives_obj: Value = globals
+        .get("__natives")
+        .map_err(|e| WaaError(format!("get __natives: {e}")))?;
+    let build_fn = build_host
+        .into_function()
+        .ok_or_else(|| WaaError("buildHost not a function".into()))?;
     let shared_arg: Value = if is_top {
         Value::new_undefined(ctx.clone())
     } else {
         match &*h.shared.borrow() {
-            Some(p) => p.clone().restore(ctx).map_err(|e| WaaError(format!("restore shared: {e}")))?.into_value(),
+            Some(p) => p
+                .clone()
+                .restore(ctx)
+                .map_err(|e| WaaError(format!("restore shared: {e}")))?
+                .into_value(),
             None => Value::new_undefined(ctx.clone()),
         }
     };
@@ -465,13 +583,21 @@ fn build_realm(ctx: &Ctx<'_>, is_top: bool) -> Result<(), WaaError> {
         .call((natives_obj, install_dom, install, config, shared_arg))
         .map_err(|_| catch_text(ctx, "buildHost"))?;
 
-    let dispatch: Function = result.get("dispatch").map_err(|e| WaaError(format!("get dispatch: {e}")))?;
+    let dispatch: Function = result
+        .get("dispatch")
+        .map_err(|e| WaaError(format!("get dispatch: {e}")))?;
     debug_assert_eq!(h.dispatch.borrow().len(), idx);
-    h.dispatch.borrow_mut().push(Persistent::save(ctx, dispatch));
+    h.dispatch
+        .borrow_mut()
+        .push(Persistent::save(ctx, dispatch));
     if is_top {
-        let order: Function = result.get("orderGlobal").map_err(|e| WaaError(format!("get orderGlobal: {e}")))?;
+        let order: Function = result
+            .get("orderGlobal")
+            .map_err(|e| WaaError(format!("get orderGlobal: {e}")))?;
         *h.order_global.borrow_mut() = Some(Persistent::save(ctx, order));
-        let shared: Object = result.get("shared").map_err(|e| WaaError(format!("get shared: {e}")))?;
+        let shared: Object = result
+            .get("shared")
+            .map_err(|e| WaaError(format!("get shared: {e}")))?;
         *h.shared.borrow_mut() = Some(Persistent::save(ctx, shared));
     } else {
         let code = format!(
@@ -500,7 +626,10 @@ fn dispatch_timer(ctx: &Ctx<'_>, realm: usize, id: f64, arg: Option<bool>) -> Re
     let disp = {
         let d = host().dispatch.borrow();
         match d.get(realm) {
-            Some(p) => p.clone().restore(ctx).map_err(|e| WaaError(format!("restore dispatch: {e}")))?,
+            Some(p) => p
+                .clone()
+                .restore(ctx)
+                .map_err(|e| WaaError(format!("restore dispatch: {e}")))?,
             None => return Ok(()),
         }
     };
@@ -508,7 +637,8 @@ fn dispatch_timer(ctx: &Ctx<'_>, realm: usize, id: f64, arg: Option<bool>) -> Re
         Some(b) => Value::new_bool(ctx.clone(), b),
         None => Value::new_undefined(ctx.clone()),
     };
-    disp.call::<_, Value>((id, arg_v)).map_err(|_| catch_text(ctx, "dispatch"))?;
+    disp.call::<_, Value>((id, arg_v))
+        .map_err(|_| catch_text(ctx, "dispatch"))?;
     Ok(())
 }
 
@@ -554,7 +684,9 @@ fn pump<F: Fn() -> bool>(
         }
         if advance {
             if fire_at > host().now() {
-                host().virtual_add.set(host().virtual_add.get() + (fire_at - host().now()));
+                host()
+                    .virtual_add
+                    .set(host().virtual_add.get() + (fire_at - host().now()));
             }
             if host().now() - start_v > max_virtual_ms {
                 return err("event-loop virtual-time budget exceeded");
@@ -592,8 +724,8 @@ impl Session {
             .and_then(|f| f.get("freshKeys"))
             .map(|v| v.to_string())
             .ok_or_else(|| WaaError("shape.frame.freshKeys missing".into()))?;
-        let top_profile_val: serde_json::Value =
-            serde_json::from_str(&input.top_profile_json).map_err(|_| WaaError("parse profile".into()))?;
+        let top_profile_val: serde_json::Value = serde_json::from_str(&input.top_profile_json)
+            .map_err(|_| WaaError("parse profile".into()))?;
         let frame_profile = build_frame_profile(&top_profile_val);
 
         let rt = Runtime::new().map_err(|e| WaaError(format!("runtime: {e}")))?;
@@ -657,36 +789,64 @@ fn initialize(ctx: &Ctx<'_>, input: &SessionInput) -> Result<(), WaaError> {
 
     let globals = ctx.globals();
     let helpers = eval_named(ctx, HELPER_JS, "waa-helper")?;
-    let helpers = helpers.as_object().ok_or_else(|| WaaError("helpers".into()))?;
-    let array_fn: Function = helpers.get("array").map_err(|_| WaaError("helpers.array".into()))?;
-    let options_fn: Function = helpers.get("options").map_err(|_| WaaError("helpers.options".into()))?;
-    let bind_fn: Function = helpers.get("bind").map_err(|_| WaaError("helpers.bind".into()))?;
-    let prompt_fn = eval_named(ctx, PROMPT_JS, "waa-prompt")?.into_function().ok_or_else(|| WaaError("prompt fn".into()))?;
-    let clear_fn = eval_named(ctx, CLEAR_PROMPT_JS, "waa-prompt")?.into_function().ok_or_else(|| WaaError("clear fn".into()))?;
+    let helpers = helpers
+        .as_object()
+        .ok_or_else(|| WaaError("helpers".into()))?;
+    let array_fn: Function = helpers
+        .get("array")
+        .map_err(|_| WaaError("helpers.array".into()))?;
+    let options_fn: Function = helpers
+        .get("options")
+        .map_err(|_| WaaError("helpers.options".into()))?;
+    let bind_fn: Function = helpers
+        .get("bind")
+        .map_err(|_| WaaError("helpers.bind".into()))?;
+    let prompt_fn = eval_named(ctx, PROMPT_JS, "waa-prompt")?
+        .into_function()
+        .ok_or_else(|| WaaError("prompt fn".into()))?;
+    let clear_fn = eval_named(ctx, CLEAR_PROMPT_JS, "waa-prompt")?
+        .into_function()
+        .ok_or_else(|| WaaError("clear fn".into()))?;
 
     eval_named(ctx, &input.interpreter, &host().source_name)?;
     pump(ctx, false, || false, 20_000, 120_000.0).ok();
 
     if let Some(order) = host().order_global.borrow().clone() {
-        let order = order.restore(ctx).map_err(|e| WaaError(format!("restore orderGlobal: {e}")))?;
-        order.call::<_, Value>(()).map_err(|_| catch_text(ctx, "orderGlobal"))?;
+        let order = order
+            .restore(ctx)
+            .map_err(|e| WaaError(format!("restore orderGlobal: {e}")))?;
+        order
+            .call::<_, Value>(())
+            .map_err(|_| catch_text(ctx, "orderGlobal"))?;
         pump(ctx, false, || false, 20_000, 120_000.0).ok();
     }
 
-    let botguard: Object = globals.get(input.global_name.as_str()).map_err(|_| WaaError("botguard undefined".into()))?;
-    let initialize: Function = botguard.get("a").map_err(|_| WaaError("botguard.a".into()))?;
+    let botguard: Object = globals
+        .get(input.global_name.as_str())
+        .map_err(|_| WaaError("botguard undefined".into()))?;
+    let initialize: Function = botguard
+        .get("a")
+        .map_err(|_| WaaError("botguard.a".into()))?;
     let signals = eval_named(ctx, "[[],[]]", "waa-signals")?;
-    let cb_ready = Function::new(ctx.clone(), n_cb_ready).map_err(|e| WaaError(format!("cb_ready: {e}")))?;
-    let deliver = Function::new(ctx.clone(), n_deliver).map_err(|e| WaaError(format!("deliver: {e}")))?.with_name("deliver").map_err(|e| WaaError(format!("{e}")))?;
+    let cb_ready =
+        Function::new(ctx.clone(), n_cb_ready).map_err(|e| WaaError(format!("cb_ready: {e}")))?;
+    let deliver = Function::new(ctx.clone(), n_deliver)
+        .map_err(|e| WaaError(format!("deliver: {e}")))?
+        .with_name("deliver")
+        .map_err(|e| WaaError(format!("{e}")))?;
 
     let noop = eval_named(ctx, NOOP_JS, "waa-noop")?;
-    let noop = noop.as_array().ok_or_else(|| WaaError("noop array".into()))?;
+    let noop = noop
+        .as_array()
+        .ok_or_else(|| WaaError("noop array".into()))?;
     let cb0: Value = noop.get(0).map_err(|_| WaaError("noop0".into()))?;
     let cb1: Value = noop.get(1).map_err(|_| WaaError("noop1".into()))?;
     let cb2: Value = noop.get(2).map_err(|_| WaaError("noop2".into()))?;
     let cb3: Value = noop.get(3).map_err(|_| WaaError("noop3".into()))?;
     let cb4: Value = noop.get(4).map_err(|_| WaaError("noop4".into()))?;
-    let loggers: Array = array_fn.call((cb1, cb2, cb3, cb4)).map_err(|_| catch_text(ctx, "array(loggers)"))?;
+    let loggers: Array = array_fn
+        .call((cb1, cb2, cb3, cb4))
+        .map_err(|_| catch_text(ctx, "array(loggers)"))?;
 
     // initialize(program, cbReady, true, undefined, cb0, signals, undefined, false, loggers) — 9 args.
     let mut args = rquickjs::function::Args::new(ctx.clone(), 9);
@@ -700,9 +860,16 @@ fn initialize(ctx: &Ctx<'_>, input: &SessionInput) -> Result<(), WaaError> {
     args.push_arg(false).ok();
     args.push_arg(loggers).ok();
     args.this(botguard).ok();
-    args.apply::<Value>(&initialize).map_err(|_| catch_text(ctx, "initialize"))?;
+    args.apply::<Value>(&initialize)
+        .map_err(|_| catch_text(ctx, "initialize"))?;
 
-    pump(ctx, true, || host().snapshot.borrow().is_some(), 200_000, 120_000.0)?;
+    pump(
+        ctx,
+        true,
+        || host().snapshot.borrow().is_some(),
+        200_000,
+        120_000.0,
+    )?;
     if host().snapshot.borrow().is_none() {
         return err("no snapshot produced");
     }
@@ -721,7 +888,9 @@ fn initialize(ctx: &Ctx<'_>, input: &SessionInput) -> Result<(), WaaError> {
 fn run_prove(ctx: &Ctx<'_>, digest: &str, page: &str) -> Result<String, WaaError> {
     let h = host();
     let restore = |f: &Persistent<Function<'static>>, what: &str| {
-        f.clone().restore(ctx).map_err(|e| WaaError(format!("restore {what}: {e}")))
+        f.clone()
+            .restore(ctx)
+            .map_err(|e| WaaError(format!("restore {what}: {e}")))
     };
     let snapshot = match &*h.snapshot.borrow() {
         Some(p) => restore(p, "snapshot")?,
@@ -741,13 +910,27 @@ fn run_prove(ctx: &Ctx<'_>, digest: &str, page: &str) -> Result<String, WaaError
     h.proof_id.set(id);
     *h.proof.borrow_mut() = None;
 
-    prompt_fn.call::<_, Value>((page, false)).map_err(|_| catch_text(ctx, "fillPrompt"))?;
+    prompt_fn
+        .call::<_, Value>((page, false))
+        .map_err(|_| catch_text(ctx, "fillPrompt"))?;
     pump(ctx, false, || false, 20_000, 120_000.0).ok();
 
-    let bound_cb: Function = bind_fn.call((deliver, id)).map_err(|_| catch_text(ctx, "bind"))?;
-    let opts: Value = options_fn.call((digest,)).map_err(|_| catch_text(ctx, "options"))?;
-    snapshot.call::<_, Value>((bound_cb, opts)).map_err(|_| catch_text(ctx, "snapshot"))?;
-    pump(ctx, true, || host().proof.borrow().is_some(), 200_000, 120_000.0)?;
+    let bound_cb: Function = bind_fn
+        .call((deliver, id))
+        .map_err(|_| catch_text(ctx, "bind"))?;
+    let opts: Value = options_fn
+        .call((digest,))
+        .map_err(|_| catch_text(ctx, "options"))?;
+    snapshot
+        .call::<_, Value>((bound_cb, opts))
+        .map_err(|_| catch_text(ctx, "snapshot"))?;
+    pump(
+        ctx,
+        true,
+        || host().proof.borrow().is_some(),
+        200_000,
+        120_000.0,
+    )?;
 
     let proof = h.proof.borrow_mut().take();
     if clear_fn.call::<_, Value>(()).is_err() {
@@ -791,9 +974,14 @@ pub fn parse_challenge(raw: &[u8]) -> Result<Challenge, WaaError> {
         for b in decoded.iter_mut() {
             *b = b.wrapping_add(97);
         }
-        serde_json::from_slice(&decoded).map_err(|_| WaaError("Waa/Create: bad challenge json".into()))?
+        serde_json::from_slice(&decoded)
+            .map_err(|_| WaaError("Waa/Create: bad challenge json".into()))?
     } else {
-        outer.first().and_then(|v| v.as_array()).cloned().unwrap_or_default()
+        outer
+            .first()
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default()
     };
     if fields.len() < 8 {
         return err("Waa/Create: too few challenge fields");
@@ -810,7 +998,10 @@ pub fn parse_challenge(raw: &[u8]) -> Result<Challenge, WaaError> {
         global_name: jspb_str(&fields[5]),
         interpreter_url,
     };
-    if challenge.program.is_empty() || challenge.global_name.is_empty() || interpreter_hash.is_empty() {
+    if challenge.program.is_empty()
+        || challenge.global_name.is_empty()
+        || interpreter_hash.is_empty()
+    {
         return err("Waa/Create: missing program/globalName/interpreter");
     }
     Ok(challenge)
@@ -821,13 +1012,22 @@ pub fn parse_challenge(raw: &[u8]) -> Result<Challenge, WaaError> {
 pub fn build_top_profile(cookie: &str, model_short: &str) -> Result<String, WaaError> {
     let mut p: serde_json::Value =
         serde_json::from_str(PROFILE_TEMPLATE).map_err(|_| WaaError("profile template".into()))?;
-    if let Some(doc) = p.pointer_mut("/values/document").and_then(|v| v.as_object_mut()) {
-        doc.insert("cookie".into(), serde_json::Value::String(cookie.to_string()));
+    if let Some(doc) = p
+        .pointer_mut("/values/document")
+        .and_then(|v| v.as_object_mut())
+    {
+        doc.insert(
+            "cookie".into(),
+            serde_json::Value::String(cookie.to_string()),
+        );
     }
     let href = format!("https://aistudio.google.com/prompts/new_chat?model={model_short}");
     if let Some(loc) = p.get_mut("location").and_then(|v| v.as_object_mut()) {
         loc.insert("href".into(), serde_json::Value::String(href));
-        loc.insert("search".into(), serde_json::Value::String(format!("?model={model_short}")));
+        loc.insert(
+            "search".into(),
+            serde_json::Value::String(format!("?model={model_short}")),
+        );
     }
     Ok(p.to_string())
 }
@@ -843,7 +1043,11 @@ pub fn extract_prompts(contents: &serde_json::Value, fallback: &str) -> (String,
     let mut last_turn_text: Vec<String> = Vec::new();
     let last = turns.len() - 1;
     for (i, turn) in turns.iter().enumerate() {
-        let parts = match turn.as_array().and_then(|a| a.first()).and_then(|v| v.as_array()) {
+        let parts = match turn
+            .as_array()
+            .and_then(|a| a.first())
+            .and_then(|v| v.as_array())
+        {
             Some(p) => p,
             None => continue,
         };
@@ -865,15 +1069,17 @@ pub fn extract_prompts(contents: &serde_json::Value, fallback: &str) -> (String,
                 continue;
             }
             if let Some(inline) = pa.get(2).and_then(|v| v.as_array())
-                && let Some(b64) = inline.get(1).and_then(|v| v.as_str()) {
-                    binding_parts.push(b64.to_string());
-                    continue;
-                }
+                && let Some(b64) = inline.get(1).and_then(|v| v.as_str())
+            {
+                binding_parts.push(b64.to_string());
+                continue;
+            }
             if let Some(file) = pa.get(5).and_then(|v| v.as_array())
-                && let Some(id) = file.first().and_then(|v| v.as_str()) {
-                    binding_parts.push(id.to_string());
-                    continue;
-                }
+                && let Some(id) = file.first().and_then(|v| v.as_str())
+            {
+                binding_parts.push(id.to_string());
+                continue;
+            }
             binding_parts.push(String::new());
         }
     }
