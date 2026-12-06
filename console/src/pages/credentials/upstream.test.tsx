@@ -108,7 +108,7 @@ it("shows each window's cycle spend, estimate and recent cycles from saved cycle
   vi.mocked(probeQuota).mockRejectedValue(new Error("Offline"))
   const cycle = (id: string, windowId: string, extra: Partial<CredentialCycleDto>): CredentialCycleDto => ({
     id, credentialId: "c", windowId, dimensionId: windowId, scope: "all", startsAtMs: 1_790_300_000_000, endsAtMs: 1_790_318_000_000,
-    boundary: "observed", openedBy: "rollover", closedAtMs: null, costUsd: "0", sample: null, estimatedAllowanceUsd: null, ...extra,
+    boundary: "observed", openedBy: "rollover", closedAtMs: null, costUsd: "0", sample: null, estimatedAllowanceUsd: null, balance: null, ...extra,
   })
   vi.mocked(credentialQuota).mockResolvedValue({ blocks: [], cycles: [
     cycle("open-5h", "codex_primary", { costUsd: "2.5", estimatedAllowanceUsd: "5", sample: { usedPercent: "40", used: null, limit: null, costUsd: "2", atMs: 1_790_310_000_000 } }),
