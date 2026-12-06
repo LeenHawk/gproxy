@@ -28,6 +28,33 @@ pub(super) fn project(
             "target has no Claude on-demand compaction operation",
         );
     }
+    if let Some(policy) = &input.billing_policy {
+        // Dropping the policy would bill the caller for a request it asked to
+        // have billed to the customer behind a user profile.
+        if policy.bill_to == Some(g::BillTo::UserProfile) {
+            return Err(TransformError::unsupported(
+                "billing_policy.bill_to",
+                "target cannot bill the customer behind a Claude user profile",
+            ));
+        }
+        report.omitted(
+            "billing_policy",
+            "target bills the calling organization, as the policy asks",
+        );
+    }
+    if input.messages.iter().any(|message| {
+        match &message.content {
+        c::MessageContent::Blocks(blocks) => blocks.iter().any(|block| {
+            matches!(block, c::ContentBlock::Image(image) if image.transformations.is_some())
+        }),
+        _ => false,
+    }
+    }) {
+        report.omitted(
+            "image.transformations",
+            "target applies its own handling to oversized images",
+        );
+    }
     let binding = match &input.thinking {
         Some(cc::ThinkingConfig::Adaptive(v)) => v.block_binding.as_ref(),
         Some(cc::ThinkingConfig::Enabled(v)) => v.block_binding.as_ref(),

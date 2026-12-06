@@ -8,6 +8,14 @@ pub(super) fn claude_to_openai(
     out: &mut o::CountTokensRequestBody,
     report: &mut Report,
 ) -> Result<(), TransformError> {
+    for (present, field) in [
+        (input.billing_policy.is_some(), "billing_policy"),
+        (input.compaction.is_some(), "compaction"),
+    ] {
+        if present {
+            report.omitted(field, "field has no target representation");
+        }
+    }
     if input
         .context_management
         .as_ref()

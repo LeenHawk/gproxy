@@ -88,6 +88,14 @@ pub fn claude_to_gemini(
     if input.cache_control.is_some() {
         report.omitted("cache_control", "Gemini count has no Claude cache marker");
     }
+    for (present, field) in [
+        (input.billing_policy.is_some(), "billing_policy"),
+        (input.compaction.is_some(), "compaction"),
+    ] {
+        if present {
+            report.omitted(field, "field has no target representation");
+        }
+    }
     let system = (!system.is_empty()).then(|| g::Content::builder().parts(system).build());
     let output = super::gemini_target(model, contents, system, tools, choice, config);
     *flow = ids;

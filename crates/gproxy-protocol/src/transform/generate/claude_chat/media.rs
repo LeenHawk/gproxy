@@ -70,6 +70,7 @@ pub(super) fn openai_user_blocks(
                 };
                 output.push(c::ContentBlock::Image(c::ImageBlock {
                     type_: c::ImageBlockType::Tag,
+                    transformations: None,
                     source,
                     cache_control: image
                         .prompt_cache_breakpoint
@@ -93,6 +94,7 @@ pub(super) fn openai_user_blocks(
                     };
                     output.push(c::ContentBlock::Image(c::ImageBlock {
                         type_: c::ImageBlockType::Tag,
+                        transformations: None,
                         source,
                         cache_control: file
                             .prompt_cache_breakpoint
