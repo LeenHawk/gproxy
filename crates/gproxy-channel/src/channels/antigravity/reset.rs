@@ -5,13 +5,16 @@
 //! `{resetId, displayLabel, expireTime, claimable, ineligibleReason,
 //! remainingCount, bucketIds}`. `bucketIds` names the summary buckets the
 //! card refills (`gemini-5h`, `3p-weekly`, ...), the same ids gproxy uses for
-//! the quota dimensions. The only ineligible reason the client knows is
-//! `QUOTA_SUMMARY_BANKED_RESET_INELIGIBLE_REASON_USAGE_BELOW_THRESHOLD`.
+//! the quota dimensions. The ineligible reasons the client knows are
+//! `QUOTA_SUMMARY_BANKED_RESET_INELIGIBLE_REASON_USAGE_BELOW_THRESHOLD` and,
+//! since CLI 1.5.25, `..._PLAN_MANAGER_ONLY` (only the plan's manager may
+//! claim the card).
 //!
 //! A card is claimed with `POST {base}/v1internal:claimBankedQuotaReset`
 //! `{project, resetId, requestId}`, which answers `{quotaSummary}`, the
-//! summary after the claim. Read from CLI 1.5.18/1.5.20 and hub 2.36.0
-//! descriptors (`design/antigravity-1.5.20.md`); no live card has been seen.
+//! summary after the claim. Read from CLI 1.5.18 to 1.5.25 and hub 2.36.0 to
+//! 2.38.0 descriptors (`design/antigravity-1.5.25.md`); no live card has been
+//! seen.
 
 use super::{Antigravity, AntigravityConfig, apply_headers, base_url, fact, quota::bucket_label};
 use crate::channel::{
