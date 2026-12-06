@@ -214,8 +214,8 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Credentials<'_, C> {
     }
 
     /// Every credential `query` selects (unpaged; `page` and `pageSize` are
-    /// ignored), each with its open cycles, read in two queries rather than
-    /// one per credential. Ordered by provider, then label.
+    /// ignored), each with its open cycles and their balances, read in three
+    /// round trips rather than per credential. Ordered by provider, then label.
     pub async fn usage(&self, query: ListQuery) -> SdkResult<Vec<CredentialUsageDto>> {
         use sea_orm::QueryOrder;
         let rows = self
@@ -228,19 +228,23 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Credentials<'_, C> {
             )
             .await?;
         let ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
-        let mut cycles: std::collections::HashMap<String, Vec<CredentialCycleDto>> =
-            std::collections::HashMap::new();
-        for cycle in self
+        let mut open: Vec<CredentialCycleDto> = self
             .writer
             .store()
             .credential_cycles()
             .open_of(&ids)
             .await?
-        {
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        crate::query::quota::attach_balances(self.writer.store(), &mut open).await?;
+        let mut cycles: std::collections::HashMap<String, Vec<CredentialCycleDto>> =
+            std::collections::HashMap::new();
+        for cycle in open {
             cycles
                 .entry(cycle.credential_id.clone())
                 .or_default()
-                .push(cycle.into());
+                .push(cycle);
         }
         Ok(rows
             .into_iter()
