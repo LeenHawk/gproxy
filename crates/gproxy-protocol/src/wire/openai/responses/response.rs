@@ -81,6 +81,18 @@ pub struct GenerateContentResponseBody {
     pub conversation: Option<Option<input::ResponseConversationParam>>,
     #[serde(
         default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image: Option<ResponseImageOptions>,
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub input_transformations: Option<Vec<InputTransformation>>,
+    #[serde(
+        default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
@@ -165,6 +177,12 @@ pub struct GenerateContentResponseBody {
     pub text: Option<input::TextConfig>,
     #[serde(
         default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tool_usage: Option<ToolUsage>,
+    #[serde(
+        default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
@@ -205,6 +223,169 @@ pub struct GenerateContentResponseBody {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseAccessPrograms {
     pub cyber: generate::CyberAccessProgram,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+/// Effective image context optimization policy reported on a response.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ResponseImageOptions {
+    pub context_compression: ResponseImageContextCompression,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ResponseImageContextCompression {
+    Enabled,
+    Disabled,
+}
+
+/// A reasoning input withheld from the model, in input order.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InputTransformation {
+    pub id: String,
+    pub action: InputTransformationAction,
+    pub reason: InputTransformationReason,
+    #[serde(rename = "type")]
+    pub type_: InputTransformationType,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum InputTransformationAction {
+    Removed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum InputTransformationType {
+    Reasoning,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum InputTransformationReason {
+    #[serde(rename = "organization_mismatch")]
+    OrganizationMismatch,
+    #[serde(rename = "end_user_mismatch")]
+    EndUserMismatch,
+    #[serde(rename = "model_mismatch")]
+    ModelMismatch,
+    #[serde(rename = "prefix_mismatch")]
+    PrefixMismatch,
+    #[serde(rename = "turn_boundary")]
+    TurnBoundary,
+    /// Preserve a future reason verbatim.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Usage reported by hosted tools, separate from base model `usage`.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ToolUsage {
+    pub image_gen: ImageGenToolUsage,
+    pub web_search: WebSearchToolUsage,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ImageGenToolUsage {
+    pub input_tokens: i64,
+    pub input_tokens_details: ImageGenTokensDetails,
+    pub output_tokens: i64,
+    pub total_tokens: i64,
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cached_tokens: Option<i64>,
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cached_tokens_details: Option<ImageGenCachedTokensDetails>,
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub output_tokens_details: Option<ImageGenTokensDetails>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ImageGenTokensDetails {
+    pub image_tokens: i64,
+    pub text_tokens: i64,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ImageGenCachedTokensDetails {
+    pub cached_image_tokens: i64,
+    pub cached_text_tokens: i64,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WebSearchToolUsage {
+    pub num_requests: i64,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -253,6 +434,8 @@ pub enum ResponseErrorCode {
     DataResidencyMismatch,
     #[serde(rename = "bio_policy")]
     BioPolicy,
+    #[serde(rename = "misalignment_policy_violation")]
+    MisalignmentPolicyViolation,
     #[serde(rename = "vector_store_timeout")]
     VectorStoreTimeout,
     #[serde(rename = "invalid_image")]

@@ -204,7 +204,6 @@ pub fn responses_to_chat_response(
     )?;
     for (present, field) in [
         (input.instructions.is_some(), "instructions"),
-        (input.metadata.is_some(), "metadata"),
         (!input.tools.is_empty(), "tools"),
         (input.temperature.is_some(), "temperature"),
         (input.top_p.is_some(), "top_p"),
@@ -226,6 +225,12 @@ pub fn responses_to_chat_response(
         (input.top_logprobs.is_some(), "top_logprobs"),
         (input.truncation.is_some(), "truncation"),
         (input.user.is_some(), "user"),
+        (input.image.is_some(), "image"),
+        (
+            input.input_transformations.is_some(),
+            "input_transformations",
+        ),
+        (input.tool_usage.is_some(), "tool_usage"),
     ] {
         if present {
             report.omitted(
@@ -261,6 +266,8 @@ pub fn responses_to_chat_response(
             .map(crate::transform::optional)
             .transpose()?
             .flatten(),
+        // Chat reports the metadata a request attached; an empty echo adds nothing.
+        metadata: input.metadata.filter(|v| !v.is_empty()).map(Some),
         rest: Default::default(),
     };
     *flow = ids;

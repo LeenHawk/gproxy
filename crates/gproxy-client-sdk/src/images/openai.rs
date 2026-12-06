@@ -210,6 +210,7 @@ pub(super) fn mime(format: o::ImageOutputFormat) -> &'static str {
         o::ImageOutputFormat::Jpeg => "image/jpeg",
         o::ImageOutputFormat::Webp => "image/webp",
         o::ImageOutputFormat::Gif => "image/gif",
+        o::ImageOutputFormat::Svg => "image/svg+xml",
     }
 }
 pub fn parse(

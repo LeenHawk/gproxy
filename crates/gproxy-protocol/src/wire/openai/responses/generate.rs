@@ -37,6 +37,18 @@ pub struct GenerateContentRequestBody {
     pub background: Option<Option<bool>>,
     #[serde(
         default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub background_options: Option<BackgroundOptions>,
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image: Option<ImageOptions>,
+    #[serde(
+        default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
@@ -154,6 +166,12 @@ pub struct GenerateContentRequestBody {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
+    pub storage_routing: Option<Option<StorageRouting>>,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub store: Option<Option<bool>>,
     #[serde(
         default,
@@ -215,6 +233,124 @@ pub struct GenerateContentRequestBody {
         skip_serializing_if = "Option::is_none"
     )]
     pub user: Option<Option<String>>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+// Source: upstream_docs/openai/docs/Create a model response.md, background_options.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::WireBuilder,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BackgroundOptions {
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub completion_window: Option<CompletionWindow>,
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub continuation_id: Option<String>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum CompletionWindow {
+    #[serde(rename = "soonest")]
+    Soonest,
+    #[serde(rename = "2h")]
+    TwoHours,
+    #[serde(rename = "8h")]
+    EightHours,
+}
+
+// Source: upstream_docs/openai/docs/Create a model response.md, image.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::WireBuilder,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ImageOptions {
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub context_compression: Option<ImageContextCompression>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ImageContextCompression {
+    Auto,
+    Enabled,
+    Disabled,
+}
+
+// Source: upstream_docs/openai/docs/Create a model response.md, storage_routing.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::WireBuilder,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct StorageRouting {
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub routing_key: Option<Option<String>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -299,6 +435,8 @@ pub enum ResponseIncludable {
     ComputerImageUrl,
     #[serde(rename = "file_search_call.results")]
     FileSearchResults,
+    #[serde(rename = "web_search_call.results")]
+    WebSearchResults,
     #[serde(rename = "message.input_image.image_url")]
     InputImageUrl,
     #[serde(rename = "message.output_text.logprobs")]

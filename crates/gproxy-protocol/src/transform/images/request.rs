@@ -80,6 +80,7 @@ struct Options {
     images: Vec<ResourceReference>,
     mask: Option<ResourceReference>,
     user: Option<String>,
+    safety_identifier: Option<String>,
 }
 
 fn unsupported(field: &str) -> TransformError {
@@ -107,6 +108,26 @@ fn options(input: &ImageInput) -> Result<Options, TransformError> {
         || frame_duration_ms.is_some()
     {
         return Err(unsupported("image GIF output"));
+    }
+    let (svg, complexity, safety_identifier, markup) = match input {
+        ImageInput::Create(v) => (
+            v.svg.as_ref().and_then(Option::as_ref).is_some(),
+            v.complexity.flatten(),
+            v.safety_identifier.clone().flatten(),
+            false,
+        ),
+        ImageInput::Edit(v) => (
+            v.svg.as_ref().and_then(Option::as_ref).is_some(),
+            v.complexity.flatten(),
+            v.safety_identifier.clone().flatten(),
+            v.markup.is_some(),
+        ),
+    };
+    if output == Some(o::ImageOutputFormat::Svg) || svg {
+        return Err(unsupported("image SVG output"));
+    }
+    if markup {
+        return Err(unsupported("markup"));
     }
 
     let (
@@ -238,6 +259,12 @@ fn options(input: &ImageInput) -> Result<Options, TransformError> {
         o::ImageOutputFormat::Jpeg => rt::ImageOutputFormat::Jpeg,
         o::ImageOutputFormat::Webp => rt::ImageOutputFormat::Webp,
         o::ImageOutputFormat::Gif => rt::ImageOutputFormat::Gif,
+        o::ImageOutputFormat::Svg => rt::ImageOutputFormat::Svg,
+    });
+    tool.complexity = complexity.map(|v| match v {
+        o::ImageComplexity::Low => rt::ImageComplexity::Low,
+        o::ImageComplexity::Medium => rt::ImageComplexity::Medium,
+        o::ImageComplexity::High => rt::ImageComplexity::High,
     });
     tool.output_compression = compression.map(Into::into);
     tool.size = size.clone();
@@ -252,6 +279,7 @@ fn options(input: &ImageInput) -> Result<Options, TransformError> {
         images,
         mask,
         user,
+        safety_identifier,
     })
 }
 
@@ -280,6 +308,15 @@ pub fn preflight(
 
         if v.user.is_some() {
             report.omitted("user", "Gemini has no equivalent user attribution field");
+        }
+        if v.safety_identifier.is_some() {
+            report.omitted(
+                "safety_identifier",
+                "Gemini has no equivalent user attribution field",
+            );
+        }
+        if v.tool.complexity.is_some() {
+            report.omitted("complexity", "Gemini has no image planning effort control");
         }
         if v.model.is_some() {
             report.changed("model", "host selected the Gemini image generation model");
@@ -375,6 +412,7 @@ pub fn build_request(
                 ))
                 .build();
             body.user = v.user.map(Some);
+            body.safety_identifier = v.safety_identifier.map(Some);
             body.parallel_tool_calls = Some(Some(false));
             body.max_tool_calls = Some(Some(1));
             body.stream = Some(Some(false));

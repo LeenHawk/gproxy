@@ -57,6 +57,80 @@ pub enum ImageOutputFormat {
     Webp,
     #[serde(rename = "gif")]
     Gif,
+    #[serde(rename = "svg")]
+    Svg,
+}
+
+/// Computation spent planning the image, independent of rendering quality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ImageComplexity {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+}
+
+/// Model and reasoning effort used to author SVG output.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SvgOptions {
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reasoning: Option<Option<SvgReasoning>>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SvgReasoning {
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub effort: Option<Option<super::responses::input::ReasoningEffort>>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+/// Token usage for SVG authoring, separate from image rendering usage.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SvgUsage {
+    pub input_tokens: i64,
+    pub model: String,
+    pub output_tokens: i64,
+    pub reasoning_tokens: i64,
+    pub total_tokens: i64,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -260,6 +334,24 @@ pub struct CreateImageRequestBody {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
+    pub complexity: Option<Option<ImageComplexity>>,
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub svg: Option<Option<SvgOptions>>,
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub safety_identifier: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub background: Option<Option<ImageBackground>>,
     #[serde(
         default,
@@ -387,6 +479,24 @@ pub struct EditImageJsonBody {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
+    pub complexity: Option<Option<ImageComplexity>>,
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub svg: Option<Option<SvgOptions>>,
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub safety_identifier: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub background: Option<Option<ImageBackground>>,
     #[serde(
         default,
@@ -430,6 +540,12 @@ pub struct EditImageJsonBody {
         skip_serializing_if = "Option::is_none"
     )]
     pub input_fidelity: Option<Option<InputFidelity>>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub markup: Option<ImageReference>,
     #[serde(
         default,
         deserialize_with = "optional",
@@ -522,10 +638,22 @@ pub struct ImagesResponse {
     pub quality: Option<OutputImageQuality>,
     #[serde(
         default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub safety_identifier: Option<Option<String>>,
+    #[serde(
+        default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
     pub size: Option<OutputImageSize>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub svg_usage: Option<SvgUsage>,
     #[serde(
         default,
         deserialize_with = "optional",
@@ -561,6 +689,20 @@ pub struct GeneratedImage {
         skip_serializing_if = "Option::is_none"
     )]
     pub revised_prompt: Option<String>,
+    /// Codex Images responses identify each generation and may attach
+    /// arbitrary per-image metadata (codex-api `ImageData`).
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub generation_id: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image_metadata: Option<serde_json::Value>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
