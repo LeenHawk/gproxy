@@ -14,7 +14,7 @@ import type { TFunction } from "i18next"
 import { LoaderCircle, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { credentialDirectory, credentialUsage, probeQuota } from "@/api/credentials"
-import type { CredentialCycleDto, CredentialDto, CredentialUsageDto } from "@/generated/sdk"
+import type { CredentialCycleDto, CredentialDto, CredentialUsageDto, CycleBalanceDto } from "@/generated/sdk"
 import type { CredentialProviderDto } from "@/generated/app"
 import { Page, PageHeader } from "@/components/page"
 import { EmptyNotice, QueryState } from "@/components/state"
@@ -22,7 +22,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { formatCost, formatDurationMs, formatInstant, formatPercent } from "@/lib/format"
+import { formatCost, formatDurationMs, formatInstant, formatNumber, formatPercent } from "@/lib/format"
 import { CredentialDetails } from "@/pages/credentials/details"
 import { quotaWindowName } from "@/pages/credentials/upstream-label"
 
@@ -111,10 +111,10 @@ function CredentialRow({ row, provider, onOpen }: { row: CredentialUsageDto; pro
         const percent = cycle.sample?.usedPercent == null ? null : Number(cycle.sample.usedPercent)
         const tone = percent == null ? undefined : percent >= 100 ? "destructive" : percent >= 80 ? "warning" : "success"
         const name = windowTitle(cycle, provider?.channel, t, i18n.language)
-        return <li key={cycle.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(8rem,12rem)_minmax(4rem,1fr)_4rem_minmax(5rem,auto)_minmax(6rem,auto)]">
+        return <li key={cycle.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(8rem,12rem)_minmax(4rem,1fr)_minmax(4rem,auto)_minmax(5rem,auto)_minmax(6rem,auto)]">
           <span className="min-w-0 truncate text-muted-foreground" title={name}>{name}</span>
           {percent != null ? <Progress className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto" tone={tone} value={Math.min(100, Math.max(0, percent))} aria-label={`${label} · ${name}`} /> : <span className="hidden sm:block" />}
-          <span className="justify-self-end tabular-nums">{percent != null ? formatPercent(percent / 100, i18n.language) : "—"}</span>
+          <span className="justify-self-end whitespace-nowrap tabular-nums">{percent != null ? formatPercent(percent / 100, i18n.language) : cycle.balance ? balanceAmount(cycle.balance, i18n.language) : "—"}</span>
           <span className="justify-self-end whitespace-nowrap text-xs tabular-nums text-muted-foreground" title={t("limits.cycleSpent")}>{formatCost(cycle.costUsd, i18n.language)}</span>
           {cycle.endsAtMs != null ? <time className="justify-self-end whitespace-nowrap text-xs tabular-nums text-muted-foreground" dateTime={new Date(cycle.endsAtMs).toISOString()} title={`${t("limits.resetsAt")}: ${formatInstant(cycle.endsAtMs, i18n.language)}`}>{moment.format(cycle.endsAtMs)}</time> : <span className="hidden sm:block" />}
         </li>
@@ -133,5 +133,12 @@ function windowTitle(cycle: CredentialCycleDto, channel: string | undefined, t: 
     return period > 0 ? t("limits.periodQuota", { period: formatDurationMs(period, language) })
       : t(id.endsWith("_primary") ? "limits.primaryQuota" : "limits.secondaryQuota")
   }
-  return quotaWindowName(id, t)
+  const name = quotaWindowName(id, t, cycle.balance?.label)
+  return name === id ? cycle.balance?.label ?? id : name
+}
+
+function balanceAmount(balance: CycleBalanceDto, language: string) {
+  if (balance.remaining == null) return "—"
+  if (balance.unit === "USD") return formatCost(balance.remaining, language)
+  return `${formatNumber(balance.remaining, language)}${balance.unit ? ` ${balance.unit}` : ""}`
 }

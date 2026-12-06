@@ -15,15 +15,15 @@ use gproxy_store::Store;
 use gproxy_store::entity::limits::{
     counted_window, credential_block, credential_quota_cycle, quota, quota_settlement, quota_window,
 };
-use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 
 use super::{bounds, filter};
 use crate::{
     SdkResult,
     dto::{
         BudgetStatusDto, CountedWindowDto, CredentialBlockDto, CredentialCycleDto,
-        CredentialQuotaDto, ListQuery, Page, QuotaObservationDto, QuotaObservationQuery,
-        QuotaSettlementDto, QuotaWindowDto, QuotaWindowQuery,
+        CredentialQuotaDto, CycleBalanceDto, ListQuery, Page, QuotaObservationDto,
+        QuotaObservationQuery, QuotaSettlementDto, QuotaWindowDto, QuotaWindowQuery,
     },
     handle::Inner,
 };
@@ -276,8 +276,11 @@ pub(crate) async fn credential_quota<C: BatchConnectionTrait>(
                 .order_by_asc(credential_block::Column::UntilMs),
         )
         .await?;
+    let mut cycles: Vec<CredentialCycleDto> =
+        cycles.into_iter().map(CredentialCycleDto::from).collect();
+    attach_balances(store, &mut cycles).await?;
     Ok(CredentialQuotaDto {
-        cycles: cycles.into_iter().map(CredentialCycleDto::from).collect(),
+        cycles,
         blocks: blocks
             .into_iter()
             .filter(|block| {
@@ -293,6 +296,60 @@ pub(crate) async fn credential_quota<C: BatchConnectionTrait>(
             .map(CredentialBlockDto::from)
             .collect(),
     })
+}
+
+/// Fill `balance` on the open cycles that hold no sample from the latest
+/// reading linked to each: a balance window only links its readings to the
+/// cycle, so the cycle row itself never carries the amount. One round trip,
+/// one indexed `LIMIT 1` read per such cycle.
+pub(crate) async fn attach_balances<C: BatchConnectionTrait>(
+    store: &Store<C>,
+    cycles: &mut [CredentialCycleDto],
+) -> SdkResult<()> {
+    let wanted: Vec<usize> = cycles
+        .iter()
+        .enumerate()
+        .filter(|(_, cycle)| cycle.closed_at_ms.is_none() && cycle.sample.is_none())
+        .map(|(index, _)| index)
+        .collect();
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let queries = wanted
+        .iter()
+        .map(|&index| {
+            credential_quota_cycle::Entity::find()
+                .filter(
+                    credential_quota_cycle::Column::CredentialId.eq(&cycles[index].credential_id),
+                )
+                .filter(credential_quota_cycle::Column::CredentialCycleId.eq(&cycles[index].id))
+                .order_by_desc(credential_quota_cycle::Column::ObservedAtMs)
+                .limit(1)
+        })
+        .collect();
+    let readings = store.credential_quota_cycles().query_many(queries).await?;
+    for (index, rows) in wanted.into_iter().zip(readings) {
+        let Some(row) = rows.into_iter().next() else {
+            continue;
+        };
+        let snapshot = &row.snapshot;
+        if snapshot.get("kind").and_then(serde_json::Value::as_str) != Some("balance") {
+            continue;
+        }
+        let text = |key: &str| {
+            snapshot
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        };
+        cycles[index].balance = Some(CycleBalanceDto {
+            label: text("label"),
+            remaining: text("remaining"),
+            unit: text("unit"),
+            at_ms: row.observed_at_ms,
+        });
+    }
+    Ok(())
 }
 
 /// One page of one credential's observations in the query's range, newest

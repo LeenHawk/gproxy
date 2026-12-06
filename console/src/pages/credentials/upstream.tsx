@@ -48,9 +48,9 @@ export function UpstreamQuota({ id, provider }: { id: string; provider: Credenti
   // window; with one, a cycle the upstream does not report (a credential's
   // calendar-month cycle, say) still gets its own row.
   const entries = [...reported, ...openCycles.filter(cycle => !reported.some(entry => entry.id === cycle.windowId)).map(cycle => ({
-    id: cycle.windowId, label: null, kind: "window", breakdown: null as QuotaBreakdownRowDto[] | null,
-    startsAtMs: cycle.startsAtMs, used: cycle.sample?.used, limit: cycle.sample?.limit, remaining: undefined,
-    unlimited: false, unit: undefined, usedPercent: cycle.sample?.usedPercent, resetsAtMs: cycle.endsAtMs,
+    id: cycle.windowId, label: cycle.balance?.label ?? null, kind: cycle.balance ? "balance" : "window", breakdown: null as QuotaBreakdownRowDto[] | null,
+    startsAtMs: cycle.startsAtMs, used: cycle.sample?.used, limit: cycle.sample?.limit, remaining: cycle.balance?.remaining,
+    unlimited: false, unit: cycle.balance?.unit, usedPercent: cycle.sample?.usedPercent, resetsAtMs: cycle.endsAtMs,
     resetBehavior: "periodic",
   }))]
   const latest = entries.filter((entry, index) => entries.findIndex(other => other.id === entry.id) === index)

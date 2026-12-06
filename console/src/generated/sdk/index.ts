@@ -38,6 +38,7 @@ export * from "./CredentialQuotaDto";
 export * from "./CredentialSummaryDto";
 export * from "./CredentialUsageDto";
 export * from "./CredentialWrite";
+export * from "./CycleBalanceDto";
 export * from "./CycleSampleDto";
 export * from "./DefaultModelCatalogDto";
 export * from "./DefaultModelCatalogSourceDto";

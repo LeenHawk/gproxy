@@ -281,6 +281,24 @@ pub struct CredentialCycleDto {
     /// reports a positive percent. It only sees traffic through this
     /// deployment, so use elsewhere on the same account reads it low.
     pub estimated_allowance_usd: Option<String>,
+    /// The latest balance reading linked to the cycle, for a window that
+    /// reports a balance: balances carry no share, so they never become
+    /// the `sample`. Filled by the reads that list cycles from the
+    /// observation log; None everywhere else.
+    pub balance: Option<CycleBalanceDto>,
+}
+
+/// One balance reading behind a cycle.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", ts(rename_all = "camelCase"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CycleBalanceDto {
+    pub label: Option<String>,
+    pub remaining: Option<String>,
+    pub unit: Option<String>,
+    pub at_ms: i64,
 }
 
 /// One upstream reading, kept on a cycle as a set taken at `atMs`.
@@ -341,6 +359,7 @@ impl From<credential_cycle::Model> for CredentialCycleDto {
             cost_usd: decimal(row.cost_usd),
             sample,
             estimated_allowance_usd,
+            balance: None,
         }
     }
 }
