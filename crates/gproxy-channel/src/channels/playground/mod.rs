@@ -99,6 +99,7 @@ impl BaseChannel for Playground {
                     "IANA timezone sent with the Playground request.",
                 )
                 .with_placeholder("UTC"),
+                crate::channels::shared::tool_delivery::config_key(),
             ]
             .into_iter()
             .chain(HOST_CONFIG_KEYS)

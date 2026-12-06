@@ -158,6 +158,7 @@
     "device_name": "设备名称",
     "dialects": "支持的协议",
     "enable_claude_magic_cache": "Claude 魔法缓存",
+    "enable_gemini_magic_tool_delivery": "Gemini 魔法工具交付",
     "enable_openai_magic_cache": "OpenAI 魔法缓存",
     "endpoints": "端点地址映射",
     "fallback_mode": "模型回退方式",
