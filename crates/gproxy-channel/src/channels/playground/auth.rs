@@ -32,6 +32,21 @@ const ROTATE_INTERVAL_MS: i64 = 10 * 60 * 1000;
 const ROTATE_MIN_MS: i64 = 60 * 1000;
 const ROTATE_MAX_MS: i64 = 60 * 60 * 1000;
 
+/// One browser session holds every Google account signed in to it; the login
+/// index picks one. Bounds the probe for how many there are.
+const MAX_ACCOUNTS: usize = 10;
+
+/// The signed-in account's email in the AI Studio page (`WIZ_global_data`).
+fn page_email(page: &[u8]) -> Option<String> {
+    let page = std::str::from_utf8(page).ok()?;
+    let (_, rest) = page.split_once(r#""oPEP7c":"#)?;
+    serde_json::Deserializer::from_str(rest)
+        .into_iter::<String>()
+        .next()?
+        .ok()
+        .filter(|email| email.contains('@'))
+}
+
 /// Cookies Google replaces during a session's life. The others identify the
 /// session and change only on a new login.
 fn rotating(name: &str) -> bool {
@@ -289,6 +304,47 @@ impl Session {
         Ok(period.clamp(ROTATE_MIN_MS, ROTATE_MAX_MS))
     }
 
+    /// The email of the account at each login index of this session, read
+    /// from the AI Studio page as `/u/<index>/` serves it. An index past the
+    /// last account redirects to the first. Best effort: empty when the page
+    /// cannot be read.
+    async fn accounts(&self, client: &dyn OutboundClient) -> Vec<String> {
+        let mut accounts: Vec<String> = Vec::new();
+        for index in 0..MAX_ACCOUNTS {
+            let Ok(cookie) = header_value(&self.cookie()) else {
+                break;
+            };
+            let Ok(request) = http::Request::builder()
+                .method("GET")
+                .uri(format!("{ORIGIN}/u/{index}/prompts/new_chat"))
+                .header(header::USER_AGENT, USER_AGENT)
+                .header(header::COOKIE, cookie)
+                .body(HttpBody::Bytes(Default::default()))
+            else {
+                break;
+            };
+            let Ok(response) = client.send(request).await else {
+                break;
+            };
+            if response.status != StatusCode::OK {
+                break;
+            }
+            let Some(email) = crate::channel::read_body(response.body)
+                .await
+                .ok()
+                .and_then(|page| page_email(&page))
+            else {
+                break;
+            };
+            // A client that follows the redirect lands on the first account again.
+            if accounts.contains(&email) {
+                break;
+            }
+            accounts.push(email);
+        }
+        accounts
+    }
+
     /// The account and the cookies that identify its session, without the ones
     /// Google rotates. Stable for as long as the login lasts.
     #[cfg(not(target_arch = "wasm32"))]
@@ -388,7 +444,9 @@ pub(super) fn now_ms() -> Result<i64, UpstreamError> {
 /// Calls made by `refresh`, which reads their `Set-Cookie` and persists the
 /// result itself.
 fn refresh_call(uri: &http::Uri) -> bool {
-    uri.path().ends_with("/RotateCookies") || uri.path().ends_with("/GetAiStudioBenefitTier")
+    uri.path().ends_with("/RotateCookies")
+        || uri.path().ends_with("/GetAiStudioBenefitTier")
+        || uri.path().ends_with("/prompts/new_chat")
 }
 
 impl CredentialRefresh for Playground {
@@ -505,6 +563,18 @@ impl CredentialRefresh for Playground {
                 Some(header) => metadata.insert("benefit_tier".into(), header.into()),
                 None => metadata.remove("benefit_tier"),
             };
+            // Once per credential: the account does not change under a login.
+            if !metadata.contains_key("user_email") {
+                let accounts = session.accounts(context.client).await;
+                let index = session.auth_user.parse::<usize>().ok();
+                if let Some(email) = index.and_then(|index| accounts.get(index)) {
+                    metadata.insert("user_email".into(), email.clone().into());
+                    // What an import splits into one credential per account.
+                    if accounts.len() > 1 {
+                        metadata.insert("session_accounts".into(), accounts.into());
+                    }
+                }
+            }
             Ok(CredentialUpdate {
                 secret,
                 metadata: Some(metadata.into()),

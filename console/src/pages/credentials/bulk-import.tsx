@@ -12,7 +12,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ownerColumns, useOwnerChoices } from "./ownership"
-import { initializeCredentials } from "./initialize"
+import { expandSessionAccounts, initializeCredentials } from "./initialize"
 import { parseBulkCredentials, type BulkFormat } from "./bulk-parse"
 
 export function CredentialBulkImport({ provider, onClose }: { provider: CredentialProviderDto; onClose: () => void }) {
@@ -34,8 +34,9 @@ export function CredentialBulkImport({ provider, onClose }: { provider: Credenti
   } }))), onSuccess: async rows => {
     setInput("")
     await initializeCredentials(rows)
+    const added = provider.channel === "playground" ? await expandSessionAccounts(rows.map((row, index) => ({ row, secret: parsed.items[index].secret, labelled: parsed.items[index].label !== null }))) : []
     await invalidateConfiguration(client, credentials.path)
-    toast.success(t("credentialImport.imported", { count: rows.length }))
+    toast.success(t("credentialImport.imported", { count: rows.length + added.length }))
     onClose()
   } })
   const blocked = !authKind || !provider.enabled || save.isPending || !!ownership.error || !parsed.items.length || !!parsed.errors.length

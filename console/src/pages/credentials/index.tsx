@@ -18,7 +18,7 @@ import { CredentialForm } from "./form"
 import { CredentialExpiry } from "./expiry"
 import { CredentialBulkImport } from "./bulk-import"
 import { CredentialTest } from "./test"
-import { initializeCredentials } from "./initialize"
+import { expandSessionAccounts, initializeCredentials } from "./initialize"
 
 export function ProviderCredentials({ providerId }: { providerId: string }) {
   const providers = useQuery({ queryKey: ["credential-providers"], queryFn: credentialDirectory })
@@ -46,6 +46,7 @@ function CredentialCollection({ provider }: { provider: CredentialProviderDto })
       if (!provider.enabled) return Promise.reject(new Error(t("management.disabled")))
       const row = await credentials.create({ ...body, providerId: provider.id })
       await initializeCredentials([row])
+      if (provider.channel === "playground") await expandSessionAccounts([{ row, secret: body.secret, labelled: !!row.label }])
       return row
     }} rowId={row => row.id} rowLabel={row => row.label ?? row.id} searchable
       columns={[{ key: "label", cell: row => row.label ?? row.id }, { key: "authKind", cell: row => t(`credentialKinds.${row.authKind}`, { defaultValue: row.authKind }) }, { key: "connectionProfileId", cell: row => <ProfileName id={row.connectionProfileId} /> }, { key: "expiresAtMs", header: t("management.accessTokenExpiry"), cell: row => <CredentialExpiry value={row.expiresAtMs} pendingRefresh={provider.capabilities.refresh} /> }, { key: "refreshExpiresAtMs", header: t("management.refreshTokenExpiry"), cell: row => <InstantCell value={row.refreshExpiresAtMs} /> }, { key: "status", cell: row => <Button size="sm" variant={row.status === "dead" ? "destructive" : "secondary"} title={t("management.healthReset")} aria-label={`${t("management.healthReset")}: ${row.label ?? row.id}`} disabled={busy} onClick={() => health.mutate(row.id)}>{t(`values.${row.status}`)}</Button> }, { key: "enabled", cell: row => <Button size="sm" variant={row.enabled ? "secondary" : "outline"} aria-label={`${t("fields.enabled")}: ${row.label ?? row.id}`} aria-pressed={row.enabled} disabled={busy} onClick={() => toggle.mutate(row)}>{t(row.enabled ? "fields.enabled" : "management.disabled")}</Button> }]}
