@@ -158,6 +158,7 @@
     "device_name": "Имя устройства",
     "dialects": "Протоколы",
     "enable_claude_magic_cache": "Включить magic cache для Claude",
+    "enable_gemini_magic_tool_delivery": "Включить magic tool delivery для Gemini",
     "enable_openai_magic_cache": "Включить magic cache для OpenAI",
     "endpoints": "Конечные точки",
     "fallback_mode": "Режим резервирования",

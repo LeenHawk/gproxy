@@ -18,7 +18,7 @@ ts = ["dep:ts-rs", "gproxy-upstream/ts"]
 # Google AI Studio (Gemini API key) upstream: the native Gemini methods and
 # the /v1beta/openai compatibility layer off one origin, SSE and JSON-array
 # streams, usageMetadata metering.
-aistudio = []
+aistudio = ["dep:futures-util"]
 # AI Studio Playground: Google browser cookies, MakerSuite JSPB RPC and a
 # self-hosted WAA proof signer; Gemini generation and model discovery.
 playground = ["dep:base64", "dep:futures-util", "dep:sha1", "dep:sha2", "dep:web-time", "dep:rquickjs", "dep:miniz_oxide", "dep:url", "dep:getrandom", "dep:tokio"]
@@ -246,7 +246,7 @@ vertex = [
 ]
 # Google Vertex AI Express mode: the Gemini surface with an API key in the
 # query, no project and no region.
-vertexexpress = ["dep:percent-encoding"]
+vertexexpress = ["dep:futures-util", "dep:percent-encoding"]
 # Trae desktop (China and international): PKCE/device-bound refresh, native chat and quota.
 trae = ["dep:base64", "dep:futures-util", "dep:getrandom", "dep:getrandom_v02", "dep:p256", "dep:url", "dep:web-time"]
 # WorkBuddy (Tencent Copilot, `copilot.tencent.com`): a device login through
