@@ -68,6 +68,24 @@ fn client_managed(headers: &HeaderMap, body: Option<&[u8]>) -> bool {
     headers.contains_key("x-codex-turn-metadata") || body.is_some_and(identity::has_turn_metadata)
 }
 
+/// Whether the outgoing request asks the backend to leave the echoed tool
+/// catalog out of response objects.
+fn excludes_tools(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-codex-exclude")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.split(',').any(|field| field.trim() == "tools"))
+}
+
+/// The `tools` array of a Responses body, empty when it declares none.
+fn sent_tools(body: &[u8]) -> serde_json::Value {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|mut body| body.get_mut("tools").map(serde_json::Value::take))
+        .filter(serde_json::Value::is_array)
+        .unwrap_or_else(|| serde_json::Value::Array(Vec::new()))
+}
+
 /// The CLI sends `x-codex-routing-hint` on turns only, never for the
 /// Guardian reviewer, built from the model and tier it sends. Ours comes
 /// from the final body, so a client's hint naming its own model or `fast`
@@ -476,7 +494,10 @@ impl Codex {
                     let headers = builder
                         .headers_ref()
                         .ok_or_else(|| invalid_config("invalid request URI or headers"))?;
-                    let (bytes, mapping) = shape::request(&bytes, headers)?;
+                    let (bytes, mut mapping) = shape::request(&bytes, headers)?;
+                    if excludes_tools(headers) {
+                        mapping.echo_tools = Some(sent_tools(&bytes));
+                    }
                     aliases = Some(mapping);
                     bytes
                 } else {

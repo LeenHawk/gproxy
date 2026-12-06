@@ -22,6 +22,7 @@ struct Codec {
     decoder: SseDecoder,
     encoder: SseEncoder,
     lifecycle: lifecycle::Lifecycle,
+    echo_tools: Option<serde_json::Value>,
     started: bool,
     sequence: i64,
     pending: Vec<(Event, SseEvent)>,
@@ -32,6 +33,7 @@ impl Codec {
         Self {
             decoder: SseDecoder::new(crate::channel::UNBOUNDED),
             encoder: SseEncoder::new(crate::channel::UNBOUNDED),
+            echo_tools: aliases.echo_tools.clone(),
             lifecycle: lifecycle::Lifecycle::new(aliases),
             started: false,
             sequence: 0,
@@ -55,7 +57,18 @@ impl Codec {
                 }
                 SseFrame::Event(source) => source,
             };
-            let event: Event = serde_json::from_str(&source.data).map_err(invalid)?;
+            let mut event: Event = serde_json::from_str(&source.data).map_err(invalid)?;
+            // The backend was asked to leave the tool catalog out; a response
+            // object without it is not a complete Responses object.
+            if let Some(tools) = &self.echo_tools
+                && let Some(response) = event
+                    .response
+                    .as_mut()
+                    .and_then(serde_json::Value::as_object_mut)
+                && !response.contains_key("tools")
+            {
+                response.insert("tools".into(), tools.clone());
+            }
             if !self.started {
                 if event.kind == "response.created" {
                     self.started = true;
