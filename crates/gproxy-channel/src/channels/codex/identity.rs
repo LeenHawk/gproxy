@@ -511,6 +511,16 @@ pub(super) fn apply(headers: &mut HeaderMap, identity: &Identity) {
         if identity.streaming {
             put("accept", "text/event-stream");
         }
+        if identity.streaming && identity.kind == Some(RequestKind::Turn) {
+            // Since 0.174.0 (`core/src/client.rs` `build_responses_headers`,
+            // `with_default_stream_exclusions`). The SSE normalizer restores
+            // what these leave out: the echoed catalog and sequence numbers.
+            put("x-codex-exclude", "tools,usage.attribution");
+            put(
+                "x-codex-exclude-stream-fields",
+                "delta.sequence_number,reasoning.added.encrypted_content",
+            );
+        }
     }
 }
 

@@ -9,6 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(in crate::channels::codex) struct Aliases {
     pub tools: BTreeMap<String, NativeTool>,
     pub ids: BTreeMap<String, String>,
+    /// The tool catalog as sent, when the request asked the backend not to
+    /// echo it (`x-codex-exclude: tools`). Response objects get it back.
+    pub echo_tools: Option<Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
