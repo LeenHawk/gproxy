@@ -181,6 +181,16 @@ pub(super) fn to_claude(
     }
     for (present, name) in [
         (input.background.flatten() == Some(true), "background"),
+        (input.background_options.is_some(), "background_options"),
+        (input.image.is_some(), "image"),
+        (
+            input
+                .storage_routing
+                .as_ref()
+                .and_then(Option::as_ref)
+                .is_some(),
+            "storage_routing",
+        ),
         (
             input
                 .context_management

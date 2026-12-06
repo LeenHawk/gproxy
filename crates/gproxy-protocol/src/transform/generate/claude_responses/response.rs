@@ -270,6 +270,12 @@ fn convert_to_claude(
         (input.top_logprobs.is_some(), "top_logprobs"),
         (input.truncation.is_some(), "truncation"),
         (input.user.is_some(), "user"),
+        (input.image.is_some(), "image"),
+        (
+            input.input_transformations.is_some(),
+            "input_transformations",
+        ),
+        (input.tool_usage.is_some(), "tool_usage"),
         (input.moderation.is_some(), "moderation"),
         (input.background.is_some(), "background"),
     ] {

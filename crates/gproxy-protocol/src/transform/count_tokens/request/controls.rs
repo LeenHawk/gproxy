@@ -98,6 +98,9 @@ pub(super) fn openai_to_claude(
     out: &mut c::CountTokensRequestBody,
     report: &mut Report,
 ) -> Result<(), TransformError> {
+    if input.access_programs.is_some() {
+        report.omitted("access_programs", "field has no target representation");
+    }
     if let Some(config) = input.reasoning.as_ref().and_then(Option::as_ref)
         && let Some(effort) = config.effort.flatten()
     {
@@ -246,6 +249,9 @@ pub(super) fn openai_to_gemini(
     input: &o::CountTokensRequestBody,
     report: &mut Report,
 ) -> Result<Option<g::GenerationConfig>, TransformError> {
+    if input.access_programs.is_some() {
+        report.omitted("access_programs", "field has no target representation");
+    }
     if input.parallel_tool_calls.flatten() == Some(false) {
         report.omitted("parallel_tool_calls", "field has no target representation");
     }

@@ -357,6 +357,8 @@ pub enum ImageDetail {
     Low,
     #[serde(rename = "high")]
     High,
+    #[serde(rename = "original")]
+    Original,
 }
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,

@@ -241,6 +241,7 @@ fn parse_image(mut value: i::ImageGenerationCall) -> Result<Vec<Block>> {
                         t::ImageOutputFormat::Jpeg => "image/jpeg",
                         t::ImageOutputFormat::Webp => "image/webp",
                         t::ImageOutputFormat::Gif => "image/gif",
+                        t::ImageOutputFormat::Svg => "image/svg+xml",
                     }
                     .to_owned()
                 });

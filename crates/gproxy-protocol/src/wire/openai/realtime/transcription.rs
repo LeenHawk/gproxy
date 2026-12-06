@@ -176,6 +176,9 @@ pub struct RealtimeTranscriptionSessionAudioInputNoiseReduction {
         skip_serializing_if = "Option::is_none"
     )]
     pub type_: Option<Option<NoiseReductionType>>,
+    /// Input noise suppression strength, 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength: Option<serde_json::Number>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

@@ -178,6 +178,18 @@ pub(crate) fn to_gemini(
                 "Gemini image generation has no equivalent animation controls",
             ));
         }
+        if image.output_format == Some(t::ImageOutputFormat::Svg) || image.svg.is_some() {
+            return Err(TransformError::unsupported(
+                "tools.image_generation.svg",
+                "Gemini image generation has no vector output",
+            ));
+        }
+        if image.complexity.is_some() {
+            report.omitted(
+                "tools.image_generation.complexity",
+                "Gemini has no image planning effort control",
+            );
+        }
     } else {
         report.omitted(
             "tools.image_generation",
