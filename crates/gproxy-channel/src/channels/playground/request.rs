@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use super::{auth, config::PlaygroundConfig};
 use super::{auth::Session, config, stream, wire};
 use crate::channel::{OperationContext, read_body};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::channels::shared::tool_delivery;
 use gproxy_protocol::{Dialect, HttpBody, Operation, OperationKey, WireResponse};
 use gproxy_upstream::UpstreamError;
 
@@ -41,16 +43,18 @@ fn require_gemini(
 }
 
 fn model(path: &str) -> Result<String, UpstreamError> {
-    let (_, model) = path
-        .split_once("models/")
-        .ok_or_else(|| UpstreamError::InvalidRequest("Playground: missing model in request path".into()))?;
+    let (_, model) = path.split_once("models/").ok_or_else(|| {
+        UpstreamError::InvalidRequest("Playground: missing model in request path".into())
+    })?;
     let model = model
         .split(':')
         .next()
         .unwrap_or_default()
         .trim_matches('/');
     if model.is_empty() {
-        return Err(UpstreamError::InvalidRequest("Playground: empty model".into()));
+        return Err(UpstreamError::InvalidRequest(
+            "Playground: empty model".into(),
+        ));
     }
     Ok(format!("models/{model}"))
 }
@@ -186,7 +190,21 @@ async fn generate_native(
     let session = Session::parse(context.credential.secret)?;
     let model = model(&context.request.path)?;
     let model_short = model.strip_prefix("models/").unwrap_or(&model).to_string();
-    let body: Value = serde_json::from_slice(&read_body(context.request.body).await?)
+    // This wire has no slot for the calling mode, so the delivery function
+    // is declared but not forced: a prompt that wants it called says so.
+    let (body, delivered) = tool_delivery::shape(
+        HttpBody::Bytes(read_body(context.request.body).await?),
+        OperationKey {
+            operation: if streaming {
+                Operation::StreamGenerateContent
+            } else {
+                Operation::GenerateContent
+            },
+            dialect: context.dialect,
+        },
+        tool_delivery::enabled(context.provider),
+    );
+    let body: Value = serde_json::from_slice(&read_body(body).await?)
         .map_err(|_| UpstreamError::InvalidRequest("Playground request must be JSON".into()))?;
     let mut wire = wire::encode(&model, &body, &config.timezone)?;
     let tier = context
@@ -256,7 +274,11 @@ async fn generate_native(
                 .into(),
         )
     };
-    Ok(response)
+    if delivered {
+        tool_delivery::restore(response).await
+    } else {
+        Ok(response)
+    }
 }
 
 /// Call Waa/Create with the session's auth but the WAA API key and Firefox UA.

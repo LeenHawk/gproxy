@@ -447,7 +447,7 @@ behind its own feature. The steps, using `custom` (API key) and `codex`
    `OAuthCredential::provider_secrets`, which is sealed with the tokens and
    never published.
 
-7. Put reusable wire mechanics in `src/channels/shared/` (cache magic
+7. Put reusable wire mechanics in `src/channels/shared/` (cache and tool delivery magic
    strings, service caller helpers), gated on the features that use them.
    Policy stays in the channel; shared modules only execute what a channel
    asks for.

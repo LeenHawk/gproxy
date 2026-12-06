@@ -158,6 +158,7 @@
     "device_name": "Device name",
     "dialects": "Dialects",
     "enable_claude_magic_cache": "Enable claude magic cache",
+    "enable_gemini_magic_tool_delivery": "Enable Gemini magic tool delivery",
     "enable_openai_magic_cache": "Enable openai magic cache",
     "endpoints": "Endpoints",
     "fallback_mode": "Fallback mode",

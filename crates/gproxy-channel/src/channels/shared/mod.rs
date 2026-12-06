@@ -71,6 +71,16 @@ pub(crate) mod services_common;
     feature = "kimi"
 ))]
 pub(crate) mod timer;
+/// The magic tool delivery strings, for the channels that speak Gemini.
+#[cfg(any(
+    feature = "aistudio",
+    feature = "antigravity",
+    feature = "geminicli",
+    feature = "playground",
+    feature = "vertex",
+    feature = "vertexexpress"
+))]
+pub(crate) mod tool_delivery;
 
 #[cfg(feature = "claudeweb")]
 pub(crate) fn browser_connection() -> gproxy_client::ConnectionConfig {

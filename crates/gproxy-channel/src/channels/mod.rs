@@ -111,6 +111,7 @@ channels! {
     feature = "opencode",
     feature = "orcaterm",
     feature = "openrouter",
+    feature = "playground",
     feature = "vercel",
     feature = "volcengine",
     feature = "vertex",

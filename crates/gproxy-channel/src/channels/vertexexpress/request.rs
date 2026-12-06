@@ -1,15 +1,17 @@
 //! The `BaseChannel` implementation: the Gemini operations express mode
-//! serves, and how one request is built. Every operation uses the default
-//! HTTP flow; the body is Gemini's own and passes through untouched.
+//! serves, and how one request is built. Every operation is one HTTP
+//! exchange; the body is Gemini's own and passes through untouched, except
+//! for generation that carries a magic tool delivery string.
 
 use super::{ID, VertexExpress, endpoint};
 use crate::channel::{
     BaseChannel, ChannelCapabilities, ChannelDescriptor, HOST_CONFIG_KEYS, HeaderAllowlist,
-    PrepareContext, forwardable,
+    OperationContext, PrepareContext, forwardable,
 };
-use gproxy_protocol::{Dialect, HttpBody, Operation};
+use crate::channels::shared::tool_delivery;
+use gproxy_protocol::{Dialect, HttpBody, Operation, WireResponse};
 use gproxy_upstream::{
-    ConfigKey, ConfigKeyKind, LoginMode, ProviderView, UpstreamError, UpstreamKind,
+    ConfigKey, ConfigKeyKind, LoginMode, ProviderView, UpstreamError, UpstreamFuture, UpstreamKind,
 };
 
 impl UpstreamKind for VertexExpress {
@@ -49,7 +51,7 @@ impl BaseChannel for VertexExpress {
                 "base_url",
                 ConfigKeyKind::String,
                 "Complete origin, replacing https://aiplatform.googleapis.com. Provider column, not config JSON. Overrides the region-derived origin; Express mode requires no project.",
-            ).with_placeholder(endpoint::DEFAULT_ORIGIN)]
+            ).with_placeholder(endpoint::DEFAULT_ORIGIN), tool_delivery::config_key()]
             .into_iter()
             .chain(HOST_CONFIG_KEYS)
             .collect(),
@@ -108,5 +110,27 @@ impl BaseChannel for VertexExpress {
         builder
             .body(ctx.request.body)
             .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))
+    }
+
+    fn generate_content<'a>(
+        &'a self,
+        context: OperationContext<'a>,
+    ) -> UpstreamFuture<'a, WireResponse<HttpBody>> {
+        Box::pin(tool_delivery::http(
+            self,
+            Operation::GenerateContent,
+            context,
+        ))
+    }
+
+    fn stream_generate_content<'a>(
+        &'a self,
+        context: OperationContext<'a>,
+    ) -> UpstreamFuture<'a, WireResponse<HttpBody>> {
+        Box::pin(tool_delivery::http(
+            self,
+            Operation::StreamGenerateContent,
+            context,
+        ))
     }
 }
