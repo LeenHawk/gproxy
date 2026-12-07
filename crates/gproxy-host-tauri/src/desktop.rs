@@ -179,6 +179,14 @@ impl Desktop {
             crate::dataplane::serve(instance.app.clone(), &settings.config, Arc::clone(&stop))
                 .await?;
 
+        // Idle sessions are renewed on a timer, as the server does.
+        let keepalive = gproxy::runtime::keepalive(Arc::downgrade(&instance.app));
+        let stopped = Arc::clone(&stop);
+        tokio::spawn(async move {
+            stopped.notified().await;
+            keepalive.abort();
+        });
+
         let caller = local_administrator(&instance.app).await?;
         tracing::info!(
             %address,

@@ -22,8 +22,11 @@ impl Drop for RuntimeTask {
     }
 }
 
-/// A refresh waits on the upstream, so it runs apart from the settings loop.
-fn keepalive(app: std::sync::Weak<App<DatabaseConnection>>) -> tokio::task::JoinHandle<()> {
+/// Renew idle sessions on a timer until the instance is dropped. A refresh
+/// waits on the upstream, so it runs apart from the settings loop. Every host
+/// that stays running starts this; without it a session is renewed only when a
+/// request uses it, and one left idle is ended by its upstream.
+pub fn keepalive(app: std::sync::Weak<App<DatabaseConnection>>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(KEEPALIVE_INTERVAL).await;
