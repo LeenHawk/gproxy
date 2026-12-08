@@ -244,6 +244,7 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Connectivity<'_, C> {
     ) -> SdkResult<Vec<DiscoveredModelDto>> {
         let snapshot = self.writer.core().snapshot();
         let provider = provider(&snapshot, provider_id)?;
+        let wanted = wanted_models(provider)?;
         let mut credentials = credentials(&snapshot, provider, credential_id)?;
         credentials.retain(|credential| allowed.is_none_or(|ids| ids.contains(&credential.id)));
         if credentials.is_empty() {
@@ -336,6 +337,18 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Connectivity<'_, C> {
         let prices = super::pricing::ModelPriceRules::load(self.writer).await?;
         model_names(dialect, &document)
             .into_iter()
+            .filter(|upstream_name| {
+                wanted.as_ref().is_none_or(|wanted| {
+                    // A pattern that gives up on a name (backtrack limit) does not list it.
+                    wanted.is_match(upstream_name).unwrap_or_else(|error| {
+                        tracing::warn!(
+                            provider_id, model = %upstream_name, %error,
+                            "auto_refresh_models_pattern gave up; model not listed"
+                        );
+                        false
+                    })
+                })
+            })
             .map(|upstream_name| {
                 Ok(DiscoveredModelDto {
                     known: known.contains(upstream_name.as_str()),
@@ -354,26 +367,13 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Connectivity<'_, C> {
 
     /// Refresh the stored catalog using only credentials visible to the caller.
     /// Existing rows, including disabled models and operator metadata, are preserved.
-    /// When the provider sets `auto_refresh_models_pattern`, only upstream names
-    /// the regex matches are added; rows already stored are never removed.
+    /// Discovery already applies `auto_refresh_models_pattern`, so only matching
+    /// names are added; rows already stored are never removed.
     pub async fn refresh_models(
         &self,
         provider_id: &str,
         allowed_credentials: &BTreeSet<String>,
     ) -> SdkResult<()> {
-        let wanted = provider(&self.writer.core().snapshot(), provider_id)?
-            .entity
-            .config
-            .get(super::providers::AUTO_REFRESH_MODELS_PATTERN)
-            .and_then(Value::as_str)
-            .filter(|pattern| !pattern.is_empty())
-            .map(fancy_regex::Regex::new)
-            .transpose()
-            .map_err(|error| {
-                SdkError::invalid(format!(
-                    "auto_refresh_models_pattern is not a valid regex: {error}"
-                ))
-            })?;
         let discovered = self
             .discover_models_with_credentials(provider_id, None, Some(allowed_credentials))
             .await?;
@@ -392,18 +392,6 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Connectivity<'_, C> {
         let statements = discovered
             .into_iter()
             .filter(|row| !existing.contains(&row.upstream_name))
-            .filter(|row| {
-                wanted.as_ref().is_none_or(|wanted| {
-                    // A pattern that gives up on a name (backtrack limit) does not pull it.
-                    wanted.is_match(&row.upstream_name).unwrap_or_else(|error| {
-                        tracing::warn!(
-                            provider_id, model = %row.upstream_name, %error,
-                            "auto_refresh_models_pattern gave up; model not pulled"
-                        );
-                        false
-                    })
-                })
-            })
             .map(|row| {
                 BatchStatement::Execute(
                     provider_model::Entity::insert(provider_model::ActiveModel {
@@ -663,6 +651,26 @@ fn provider<'a>(snapshot: &'a CoreData, id: &str) -> SdkResult<&'a Arc<ProviderD
         .providers
         .get(id)
         .ok_or_else(|| SdkError::not_found("provider", id))
+}
+
+/// The regex an upstream model name must match to be discovered. The console
+/// shows the pattern only while upstream refresh is on, so it applies only then.
+fn wanted_models(provider: &ProviderData) -> SdkResult<Option<fancy_regex::Regex>> {
+    let config = &provider.entity.config;
+    if config.get("auto_refresh_models").and_then(Value::as_bool) != Some(true) {
+        return Ok(None);
+    }
+    config
+        .get(super::providers::AUTO_REFRESH_MODELS_PATTERN)
+        .and_then(Value::as_str)
+        .filter(|pattern| !pattern.is_empty())
+        .map(fancy_regex::Regex::new)
+        .transpose()
+        .map_err(|error| {
+            SdkError::invalid(format!(
+                "auto_refresh_models_pattern is not a valid regex: {error}"
+            ))
+        })
 }
 
 /// The credentials a probe may spend: the one that was named, or every one the
