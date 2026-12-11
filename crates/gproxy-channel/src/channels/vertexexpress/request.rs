@@ -3,7 +3,7 @@
 //! exchange; the body is Gemini's own and passes through untouched, except
 //! for generation that carries a magic tool delivery string.
 
-use super::{ID, VertexExpress, endpoint};
+use super::{ID, VertexExpress, endpoint, models};
 use crate::channel::{
     BaseChannel, ChannelCapabilities, ChannelDescriptor, HOST_CONFIG_KEYS, HeaderAllowlist,
     OperationContext, PrepareContext, forwardable,
@@ -58,12 +58,18 @@ impl BaseChannel for VertexExpress {
         }
     }
 
+    fn local_operations(&self) -> &'static [Operation] {
+        &[Operation::ListModels, Operation::GetModel]
+    }
+
     /// Express mode serves Google's own models only, through the Gemini wire.
     fn native_dialects(&self, _provider: ProviderView<'_>, operation: Operation) -> Vec<Dialect> {
         match operation {
             Operation::GenerateContent
             | Operation::StreamGenerateContent
-            | Operation::CountTokens => vec![Dialect::Gemini],
+            | Operation::CountTokens
+            | Operation::ListModels
+            | Operation::GetModel => vec![Dialect::Gemini],
             _ => Vec::new(),
         }
     }
@@ -110,6 +116,20 @@ impl BaseChannel for VertexExpress {
         builder
             .body(ctx.request.body)
             .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))
+    }
+
+    fn list_models<'a>(
+        &'a self,
+        context: OperationContext<'a>,
+    ) -> UpstreamFuture<'a, WireResponse<HttpBody>> {
+        Box::pin(async move { models::reply(Operation::ListModels, &context.request.path) })
+    }
+
+    fn get_model<'a>(
+        &'a self,
+        context: OperationContext<'a>,
+    ) -> UpstreamFuture<'a, WireResponse<HttpBody>> {
+        Box::pin(async move { models::reply(Operation::GetModel, &context.request.path) })
     }
 
     fn generate_content<'a>(
