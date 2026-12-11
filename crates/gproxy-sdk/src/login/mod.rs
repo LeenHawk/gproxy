@@ -207,8 +207,10 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Login<'_, C> {
         // Only now: a refused exchange leaves the session usable, so a caller
         // that mistyped a code or hit a flaky upstream can simply try again.
         session::delete(&self.inner.cache, &session_id).await?;
-        self.created(&provider, persist::OAUTH, label, owner, acquired.into())
-            .await
+        let acquired = provider
+            .upstream()
+            .acquired_credential(variant.as_deref(), acquired);
+        self.created(&provider, label, owner, acquired).await
     }
 
     /// Begin a device login. What comes back is what to show the person; the
@@ -325,9 +327,10 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Login<'_, C> {
             }
             DevicePoll::Ready(credential) => {
                 session::delete(&self.inner.cache, login_session_id).await?;
-                let created = self
-                    .created(&provider, persist::OAUTH, label, owner, credential.into())
-                    .await?;
+                let acquired = provider
+                    .upstream()
+                    .acquired_credential(variant.as_deref(), credential);
+                let created = self.created(&provider, label, owner, acquired).await?;
                 Ok(DevicePollOutcome::Ready {
                     credential_id: created.credential_id,
                 })
@@ -348,11 +351,23 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Login<'_, C> {
     async fn created(
         &self,
         provider: &ProviderData,
-        auth_kind: &str,
         label: Option<String>,
         owner: CredentialOwner,
         acquired: gproxy_upstream::AcquiredCredential,
     ) -> SdkResult<CredentialCreated> {
+        let auth_kind = acquired
+            .auth_kind
+            .clone()
+            .unwrap_or_else(|| persist::OAUTH.to_owned());
+        let accepted = match provider.channel() {
+            Some(channel) => channel.descriptor().credential_kinds,
+            None => provider.upstream().credential_kinds(),
+        };
+        if !accepted.contains(&auth_kind.as_str()) {
+            return Err(SdkError::invalid(format!(
+                "the login produced a credential type `{auth_kind}` this channel does not accept"
+            )));
+        }
         let credential_id = persist::credential(
             self.writer(),
             &provider.entity,
@@ -361,7 +376,7 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Login<'_, C> {
                 Some(channel) => channel.descriptor().display_name,
                 None => &provider.entity.name,
             },
-            auth_kind,
+            &auth_kind,
             label,
             owner,
             acquired,

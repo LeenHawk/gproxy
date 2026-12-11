@@ -46,6 +46,7 @@
     "batchCount": "将创建 {{count}} 条",
     "vertexSecretHint": "粘贴完整的 Google 服务账号 JSON，包含 client_email、private_key；供应商未配置项目时还需 project_id。首次请求会自动换取访问令牌。",
     "awsSecretHint": "API Key：粘贴 Bedrock API 密钥。访问密钥对：粘贴包含 access_key_id、secret_access_key 的 JSON，可选 session_token。",
+    "claudecodeSecretHint": "OAuth：粘贴 token JSON。API Key：粘贴 `claude setup-token` 生成的长期 token（sk-ant-oat01-…），有效期一年且不会刷新，建议填写到期时间。Console API 密钥（sk-ant-api…）请添加到 claudeapi 供应商。",
     "all": "全部",
     "useCustom": "使用“{{value}}”",
     "choose": "请选择…",

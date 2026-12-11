@@ -162,6 +162,12 @@ pub struct AcquiredCredential {
     pub expires_at_ms: Option<i64>,
     #[serde(default)]
     pub metadata: Value,
+    /// The `auth_kind` the row is stored as; `None` is `oauth`. A login that
+    /// mints a secret of another stored type (a non-refreshing token kept in
+    /// the kind's pasted-key shape) names it here. It must be one of the
+    /// kind's `credential_kinds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_kind: Option<String>,
 }
 
 impl From<OAuthCredential> for AcquiredCredential {
@@ -181,6 +187,7 @@ impl From<OAuthCredential> for AcquiredCredential {
             secret: serde_json::to_value(&credential).unwrap_or(Value::Null),
             expires_at_ms,
             metadata,
+            auth_kind: None,
         }
     }
 }
