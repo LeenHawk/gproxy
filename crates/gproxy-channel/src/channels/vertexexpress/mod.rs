@@ -22,10 +22,14 @@
 //!   header here, and an `endpoint_override` that already embeds a `key` is
 //!   refused rather than silently sending two.
 //!
+//! - Express mode has no model directory; `ListModels` and `GetModel` are
+//!   answered locally from [`models::MODELS`].
+//!
 //! Nothing here impersonates a vendor client, so there is no `ChannelHeaders`
 //! set and no `default_connection`.
 
 mod endpoint;
+pub mod models;
 mod request;
 
 pub const ID: &str = "vertexexpress";
