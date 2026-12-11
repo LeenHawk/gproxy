@@ -269,7 +269,9 @@ pub(super) fn to_claude(
                         cc::ThinkingDisabled::builder().build(),
                     ))
                 }
-                i::ReasoningEffort::Minimal | i::ReasoningEffort::Numeric(_) => {
+                i::ReasoningEffort::Minimal
+                | i::ReasoningEffort::Numeric(_)
+                | i::ReasoningEffort::Disabled => {
                     report.omitted("reasoning.effort", "Claude has no matching effort");
                 }
                 i::ReasoningEffort::Low
@@ -286,7 +288,8 @@ pub(super) fn to_claude(
                         // The enclosing arm includes only named Claude effort levels.
                         i::ReasoningEffort::None
                         | i::ReasoningEffort::Minimal
-                        | i::ReasoningEffort::Numeric(_) => unreachable!(),
+                        | i::ReasoningEffort::Numeric(_)
+                        | i::ReasoningEffort::Disabled => unreachable!(),
                     };
                     out.output_config = Some(cc::OutputConfig::builder().effort(effort).build());
                     let mut adaptive = cc::ThinkingAdaptive::builder().build();
