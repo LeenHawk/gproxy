@@ -475,6 +475,11 @@ impl QuotaQuery for Claudecode {
     /// endpoint serves an aggressively rate-limited bucket (v3 `quota.rs`).
     fn query<'a>(&'a self, context: CredentialContext<'a>) -> UpstreamFuture<'a, QuotaSnapshot> {
         Box::pin(async move {
+            // An inference-only token cannot read the usage endpoint; its
+            // windows come from the response headers alone.
+            if super::is_long_lived(&context.credential) {
+                return Err(UpstreamError::UnsupportedService);
+            }
             let account = account(&context.credential)?;
             let mut headers = HeaderMap::new();
             headers.insert(
