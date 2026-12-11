@@ -259,7 +259,9 @@ pub(super) fn to_gemini(
                 i::ReasoningEffort::Xhigh => {
                     thinking.thinking_level = Some(g::ThinkingLevel::Xhigh)
                 }
-                i::ReasoningEffort::Max | i::ReasoningEffort::Numeric(_) => {
+                i::ReasoningEffort::Max
+                | i::ReasoningEffort::Numeric(_)
+                | i::ReasoningEffort::Disabled => {
                     report.omitted("reasoning.effort", "Gemini has no matching effort");
                 }
             }

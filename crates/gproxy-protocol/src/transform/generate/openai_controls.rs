@@ -105,6 +105,7 @@ pub(crate) fn project_request(
 fn gpt6(model: &str) -> bool {
     let model = model.to_ascii_lowercase();
     [
+        "gpt-6.3-astra",
         "gpt-6.2-astra",
         "gpt-6.2-sol",
         "gpt-6-astra",
@@ -120,9 +121,16 @@ fn gpt6(model: &str) -> bool {
 fn requires_reasoning(model: &str) -> bool {
     // https://developers.openai.com/api/docs/guides/latest-model#migration-quickstart
     // Both 6.2 models, Astra and 6.1 Sol require reasoning; other listed models accept `none`.
-    ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol"]
-        .iter()
-        .any(|name| crate::transform::instructions::family(model, name))
+    // GPT-6.3 Astra's Codex catalogue entry (openai/codex 0.177.2) starts at `low`.
+    [
+        "gpt-6.3-astra",
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6-astra",
+        "gpt-6.1-sol",
+    ]
+    .iter()
+    .any(|name| crate::transform::instructions::family(model, name))
 }
 
 pub(crate) fn target_responses(out: &mut r::GenerateContentRequestBody, report: &mut Report) {

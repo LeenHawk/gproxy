@@ -118,7 +118,9 @@ pub(super) fn openai_to_claude(
                     c::ThinkingDisabled::builder().build(),
                 ))
             }
-            o::ReasoningEffort::Minimal | o::ReasoningEffort::Numeric(_) => {
+            o::ReasoningEffort::Minimal
+            | o::ReasoningEffort::Numeric(_)
+            | o::ReasoningEffort::Disabled => {
                 report.omitted("effort", "target has no matching effort");
             }
             o::ReasoningEffort::Low
@@ -135,7 +137,8 @@ pub(super) fn openai_to_claude(
                     // The enclosing arm includes only named Claude effort levels.
                     o::ReasoningEffort::None
                     | o::ReasoningEffort::Minimal
-                    | o::ReasoningEffort::Numeric(_) => unreachable!(),
+                    | o::ReasoningEffort::Numeric(_)
+                    | o::ReasoningEffort::Disabled => unreachable!(),
                 };
                 out.thinking = Some(c::ThinkingConfig::Adaptive(
                     c::ThinkingAdaptive::builder().build(),
@@ -278,7 +281,9 @@ pub(super) fn openai_to_gemini(
             o::ReasoningEffort::Medium => thinking.thinking_level = Some(g::ThinkingLevel::Medium),
             o::ReasoningEffort::High => thinking.thinking_level = Some(g::ThinkingLevel::High),
             o::ReasoningEffort::Xhigh => thinking.thinking_level = Some(g::ThinkingLevel::Xhigh),
-            o::ReasoningEffort::Max | o::ReasoningEffort::Numeric(_) => {
+            o::ReasoningEffort::Max
+            | o::ReasoningEffort::Numeric(_)
+            | o::ReasoningEffort::Disabled => {
                 report.omitted("reasoning.effort", "target has no matching effort");
             }
         }

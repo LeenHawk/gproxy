@@ -258,6 +258,13 @@ pub(super) fn to_chat(
                 report.omitted("reasoning.effort", "Chat has no numeric effort control");
                 None
             }
+            Some(i::ReasoningEffort::Disabled) => {
+                report.omitted(
+                    "reasoning.effort",
+                    "Chat has no disabled (persistent) effort",
+                );
+                None
+            }
             _ => config.effort.map(|v| {
                 v.map(|v| match v {
                     i::ReasoningEffort::None => c::ReasoningEffort::None,
@@ -267,7 +274,9 @@ pub(super) fn to_chat(
                     i::ReasoningEffort::High => c::ReasoningEffort::High,
                     i::ReasoningEffort::Xhigh => c::ReasoningEffort::XHigh,
                     i::ReasoningEffort::Max => c::ReasoningEffort::Max,
-                    i::ReasoningEffort::Numeric(_) => unreachable!(),
+                    i::ReasoningEffort::Numeric(_) | i::ReasoningEffort::Disabled => {
+                        unreachable!()
+                    }
                 })
             }),
         };
