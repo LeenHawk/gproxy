@@ -112,6 +112,17 @@ const ROUTE_TABLE: &[(&str, &str, ServiceTransport, bool, ServiceClass)] = &[
         true,
         Identity,
     ),
+    // Voice picker (0.177, `get_voice_settings` / `set_voice`): the voice
+    // list is the same for every caller; choosing one writes the shared
+    // account's setting.
+    ("GET", "/backend-api/settings/voices", Http, true, Catalog),
+    (
+        "PATCH",
+        "/backend-api/settings/account_user_setting",
+        Http,
+        true,
+        Restricted,
+    ),
     (
         "GET",
         "/backend-api/accounts/{account_id}/settings",
