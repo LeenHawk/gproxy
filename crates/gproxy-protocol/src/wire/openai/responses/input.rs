@@ -2656,6 +2656,10 @@ pub enum ReasoningEffort {
     High,
     Xhigh,
     Max,
+    /// The Codex CLI's `persistent` effort (offered by GPT-6.3 Astra), which
+    /// Responses calls `disabled` (`openai_models/reasoning_effort.rs`). It
+    /// does not turn reasoning off.
+    Disabled,
     /// Codex custom effort is serialized as an unsigned JSON integer.
     #[serde(untagged)]
     Numeric(u64),
