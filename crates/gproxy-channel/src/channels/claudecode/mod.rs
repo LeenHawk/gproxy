@@ -40,9 +40,9 @@ use gproxy_protocol::{
     connection::Bytes,
 };
 use gproxy_upstream::{
-    AuthorizationCode, AuthorizationRequest, AuthorizationStart, ConfigKey, ConfigKeyKind,
-    CredentialRefresh, CredentialUpdate, CredentialView, LoginContext, LoginMode,
-    OAuthAuthorizationCode, OAuthCredential, ProviderView, RefreshContext, RefreshReason,
+    AcquiredCredential, AuthorizationCode, AuthorizationRequest, AuthorizationStart, ConfigKey,
+    ConfigKeyKind, CredentialRefresh, CredentialUpdate, CredentialView, LoginContext, LoginMode,
+    LoginVariant, OAuthAuthorizationCode, OAuthCredential, ProviderView, RefreshContext, RefreshReason,
     UpstreamError, UpstreamFuture, UpstreamKind,
 };
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
@@ -103,6 +103,23 @@ const PRESERVED_SCOPES: &[&str] = &[
     "user:privacy_consents:write",
 ];
 const LOGIN_REFRESH_LIFETIME_SECS: i64 = 30 * 24 * 60 * 60;
+/// The login variant `claude setup-token` runs: an inference-only grant whose
+/// access token lives a year and comes without a refresh token.
+pub const SETUP_TOKEN_VARIANT: &str = "setup_token";
+/// The ordinary interactive login (`claude /login`), and the default.
+pub const CLAUDE_AI_VARIANT: &str = "claude_ai";
+/// The one scope `setup-token` asks for (CLI 2.1.337 `jD`).
+pub const SETUP_TOKEN_SCOPE: &str = "user:inference";
+/// The lifetime `setup-token` requests in the exchange (CLI 2.1.337 `tXe`).
+pub const SETUP_TOKEN_LIFETIME_SECS: i64 = 365 * 24 * 60 * 60;
+/// The stored type of a long-lived token, pasted or minted by the
+/// `setup_token` login: `{"api_key": "sk-ant-oat01-..."}`. It is still a
+/// subscription bearer, not a Console API key.
+pub const LONG_LIVED_KIND: &str = "api_key";
+/// The prefix of a Claude.ai OAuth access token.
+const OAUTH_TOKEN_PREFIX: &str = "sk-ant-oat";
+/// The prefix of a Console API key, which belongs to the `claudeapi` channel.
+const CONSOLE_KEY_PREFIX: &str = "sk-ant-api";
 const DEFAULT_EXPIRES_IN_SECS: i64 = 3600;
 /// Twenty-minute buckets for the derived session id (v3 `auth.rs`).
 const SESSION_WINDOW_MS: i64 = 20 * 60 * 1000;
@@ -301,6 +318,7 @@ fn derive_device_id(fields: &BTreeMap<String, Value>, secret: &Value) -> String 
         .or_else(|| non_empty(secret.get("account_uuid")))
         .or_else(|| non_empty(secret.get("refresh_token")))
         .or_else(|| non_empty(secret.get("access_token")))
+        .or_else(|| non_empty(secret.get("api_key")))
         .unwrap_or_default();
     hex(Sha256::digest(format!("claudecode-device:{seed}").as_bytes()).as_slice())
 }
@@ -313,8 +331,10 @@ struct Account<'a> {
 }
 
 fn account<'a>(credential: &CredentialView<'a>) -> Result<Account<'a>, UpstreamError> {
-    let access_token =
-        non_empty(credential.secret.get("access_token")).ok_or(UpstreamError::InvalidCredential)?;
+    // A long-lived token is stored as `api_key` and sent the same way.
+    let access_token = non_empty(credential.secret.get("access_token"))
+        .or_else(|| non_empty(credential.secret.get("api_key")))
+        .ok_or(UpstreamError::InvalidCredential)?;
     let account_uuid = fact(credential, "account_uuid").map(str::to_owned);
     let device_id = fact(credential, "device_id")
         .map(str::to_owned)
@@ -671,6 +691,9 @@ impl UpstreamKind for Claudecode {
     }
 
     fn validate_credential_secret(&self, secret: &Value) -> Result<(), UpstreamError> {
+        if let Some(key) = non_empty(secret.get("api_key")) {
+            return validate_long_lived(key);
+        }
         if non_empty(secret.get("access_token")).is_some()
             || non_empty(secret.get("refresh_token")).is_some()
         {
@@ -680,8 +703,12 @@ impl UpstreamKind for Claudecode {
         }
     }
 
+    /// A long-lived token's expiry is not readable from the token; the
+    /// operator's value (or none) stands.
     fn initial_credential_expiry(&self, secret: &Value) -> Option<i64> {
-        if non_empty(secret.get("access_token")).is_none() {
+        if non_empty(secret.get("api_key")).is_some() {
+            None
+        } else if non_empty(secret.get("access_token")).is_none() {
             Some(0)
         } else {
             secret.get("expires_at_ms").and_then(Value::as_i64)
@@ -695,6 +722,68 @@ impl UpstreamKind for Claudecode {
     fn oauth_authorization_code(&self) -> Option<&dyn OAuthAuthorizationCode> {
         Some(self)
     }
+
+    fn credential_kinds(&self) -> Vec<&'static str> {
+        vec!["oauth", LONG_LIVED_KIND]
+    }
+
+    /// `/login` and `setup-token`: the same PKCE flow, one refreshable and
+    /// one a year-long inference-only token.
+    fn login_variants(&self) -> Vec<LoginVariant> {
+        vec![
+            LoginVariant {
+                id: CLAUDE_AI_VARIANT,
+                label: "Claude account",
+                mode: LoginMode::AuthorizationCode,
+            },
+            LoginVariant {
+                id: SETUP_TOKEN_VARIANT,
+                label: "Long-lived token (1 year)",
+                mode: LoginMode::AuthorizationCode,
+            },
+        ]
+    }
+
+    /// A `setup_token` login is kept in the pasted shape, so both ways of
+    /// adding a long-lived token make the same row.
+    fn acquired_credential(
+        &self,
+        variant: Option<&str>,
+        credential: OAuthCredential,
+    ) -> AcquiredCredential {
+        if variant != Some(SETUP_TOKEN_VARIANT) {
+            return credential.into();
+        }
+        AcquiredCredential {
+            secret: json!({ "api_key": credential.access_token }),
+            expires_at_ms: credential.expires_at_ms,
+            metadata: Value::Object(credential.provider_fields.into_iter().collect()),
+            auth_kind: Some(LONG_LIVED_KIND.to_owned()),
+        }
+    }
+}
+
+/// A long-lived token is a Claude.ai OAuth access token. A Console key
+/// pasted here would 401 on every request, so it is refused with the
+/// channel it belongs to.
+fn validate_long_lived(key: &str) -> Result<(), UpstreamError> {
+    if key.starts_with(CONSOLE_KEY_PREFIX) {
+        return Err(UpstreamError::InvalidRequest(
+            "this is an Anthropic Console API key; add it to a claudeapi provider".into(),
+        ));
+    }
+    if !key.starts_with(OAUTH_TOKEN_PREFIX) || key.chars().any(char::is_whitespace) {
+        return Err(UpstreamError::InvalidRequest(
+            "expected a long-lived token from `claude setup-token` (sk-ant-oat...)".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the credential is a long-lived inference-only token, which has
+/// no refresh token and no access to the profile or usage endpoints.
+pub(super) fn is_long_lived(credential: &CredentialView<'_>) -> bool {
+    credential.auth_kind == LONG_LIVED_KIND
 }
 
 impl BaseChannel for Claudecode {
@@ -705,7 +794,7 @@ impl BaseChannel for Claudecode {
         ChannelDescriptor {
             id: ID,
             display_name: "Claude Code (Claude.ai)",
-            credential_kinds: vec!["oauth"],
+            credential_kinds: self.credential_kinds(),
             login_variants: self.login_variants(),
             login_modes: vec![LoginMode::AuthorizationCode],
             capabilities: ChannelCapabilities {
@@ -1450,12 +1539,17 @@ impl OAuthAuthorizationCode for Claudecode {
             } else {
                 request.redirect_uri
             };
+            let scope = if context.variant == Some(SETUP_TOKEN_VARIANT) {
+                SETUP_TOKEN_SCOPE
+            } else {
+                LOGIN_SCOPE
+            };
             let query = form_encode(&[
                 ("code", "true"),
                 ("client_id", DEFAULT_CLIENT_ID),
                 ("response_type", "code"),
                 ("redirect_uri", redirect_uri),
-                ("scope", LOGIN_SCOPE),
+                ("scope", scope),
                 ("code_challenge", request.code_challenge),
                 ("code_challenge_method", "S256"),
                 ("state", request.state),
@@ -1478,7 +1572,8 @@ impl OAuthAuthorizationCode for Claudecode {
     ) -> UpstreamFuture<'a, OAuthCredential> {
         Box::pin(async move {
             let config = ClaudecodeConfig::from_view(context.provider)?;
-            let body = ordered_json(&[
+            let long_lived = context.variant == Some(SETUP_TOKEN_VARIANT);
+            let mut body = ordered_json(&[
                 ("grant_type", "authorization_code"),
                 ("code", grant.code),
                 ("redirect_uri", grant.redirect_uri),
@@ -1486,6 +1581,13 @@ impl OAuthAuthorizationCode for Claudecode {
                 ("code_verifier", grant.code_verifier),
                 ("state", grant.state),
             ]);
+            if long_lived {
+                // `setup-token` appends the lifetime as a number, last.
+                body.pop();
+                body.extend_from_slice(
+                    format!(",\"expires_in\":{SETUP_TOKEN_LIFETIME_SECS}}}").as_bytes(),
+                );
+            }
             let (status, _, bytes) = send(
                 context.client,
                 Method::POST,
@@ -1502,7 +1604,12 @@ impl OAuthAuthorizationCode for Claudecode {
             }
             let mut tokens: TokenResponse =
                 serde_json::from_slice(&bytes).map_err(|e| invalid_response(e.to_string()))?;
-            if tokens.refresh_token.as_deref().is_none_or(str::is_empty) {
+            if long_lived {
+                // No refresh token and no grant deadline: the access token
+                // itself carries the year.
+                tokens.refresh_token = None;
+                tokens.refresh_token_expires_in = None;
+            } else if tokens.refresh_token.as_deref().is_none_or(str::is_empty) {
                 return Err(invalid_response("token response has no refresh_token"));
             }
             // A hybrid organization may return a settings grant that cannot run inference.
@@ -1514,9 +1621,11 @@ impl OAuthAuthorizationCode for Claudecode {
                     "organization settings login did not grant user:inference",
                 ));
             }
-            tokens
-                .refresh_token_expires_in
-                .get_or_insert(LOGIN_REFRESH_LIFETIME_SECS);
+            if !long_lived {
+                tokens
+                    .refresh_token_expires_in
+                    .get_or_insert(LOGIN_REFRESH_LIFETIME_SECS);
+            }
             let mut credential = credential_from_tokens(tokens, None, Vec::new(), BTreeMap::new())?;
             enrich_profile(
                 context.client,

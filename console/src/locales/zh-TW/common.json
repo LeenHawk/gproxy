@@ -46,6 +46,7 @@
     "batchCount": "將建立 {{count}} 條",
     "vertexSecretHint": "貼上完整的 Google 服務帳戶 JSON，包含 client_email、private_key；供應商未設定專案時還需 project_id。首次請求會自動換取存取權杖。",
     "awsSecretHint": "API Key：貼上 Bedrock API 金鑰。存取金鑰對：貼上包含 access_key_id、secret_access_key 的 JSON，session_token 為選填。",
+    "claudecodeSecretHint": "OAuth：貼上 token JSON。API Key：貼上 `claude setup-token` 產生的長期 token（sk-ant-oat01-…），有效期一年且不會刷新，建議填寫到期時間。Console API 金鑰（sk-ant-api…）請新增到 claudeapi 供應商。",
     "all": "全部",
     "useCustom": "使用「{{value}}」",
     "choose": "請選擇…",

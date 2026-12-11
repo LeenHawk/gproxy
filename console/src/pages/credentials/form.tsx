@@ -42,6 +42,7 @@ export function CredentialForm({ providerId, channel, credentialKinds, paidUsage
   secretField.hidden = values => kindOf(values) === "none"
   if (channel === "vertex") secretField.description = t("form.vertexSecretHint")
   if (channel === "aws_bedrock") secretField.description = t("form.awsSecretHint")
+  if (channel === "claudecode") secretField.description = t("form.claudecodeSecretHint")
   if (channel === "playground") {
     secretField.description = t("form.playgroundSecretHint")
     secretField.parse = parsePlaygroundCookie

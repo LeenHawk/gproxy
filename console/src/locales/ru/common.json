@@ -46,6 +46,7 @@
     "batchCount": "Будет создано записей: {{count}}",
     "vertexSecretHint": "Вставьте полный JSON сервисного аккаунта Google (client_email и private_key; также project_id, если он не задан у провайдера). При первом запросе он автоматически обменивается на токен доступа.",
     "awsSecretHint": "Ключ API: вставьте ключ API Bedrock. Пара ключей доступа: вставьте JSON с access_key_id и secret_access_key; session_token необязателен.",
+    "claudecodeSecretHint": "OAuth: вставьте JSON с токенами. Ключ API: вставьте долгосрочный токен из `claude setup-token` (sk-ant-oat01-…); он действует год и не обновляется, укажите срок действия. Ключи Console API (sk-ant-api…) добавляйте к поставщику claudeapi.",
     "all": "Все",
     "useCustom": "Использовать «{{value}}»",
     "choose": "Выберите…",

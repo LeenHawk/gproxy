@@ -2,8 +2,8 @@ use gproxy_client::ConnectionConfig;
 use serde_json::Value;
 
 use crate::{
-    ConfigKey, ConnectionPurpose, CredentialRefresh, OAuthAuthorizationCode, OAuthDeviceCode,
-    UpstreamError,
+    AcquiredCredential, ConfigKey, ConnectionPurpose, CredentialRefresh, OAuthAuthorizationCode,
+    OAuthCredential, OAuthDeviceCode, UpstreamError,
 };
 
 /// How a credential for an upstream comes into existence.
@@ -123,6 +123,19 @@ pub trait UpstreamKind: Send + Sync {
     fn default_connection_for(&self, purpose: ConnectionPurpose) -> Option<ConnectionConfig> {
         let _ = purpose;
         self.default_connection()
+    }
+
+    /// The credential row a finished login becomes. `variant` is the one the
+    /// login ran under. The default stores the OAuth envelope as `oauth`; a
+    /// kind whose login mints something else (a long-lived bearer with no
+    /// refresh token) returns its own shape and `auth_kind`.
+    fn acquired_credential(
+        &self,
+        variant: Option<&str>,
+        credential: OAuthCredential,
+    ) -> AcquiredCredential {
+        let _ = variant;
+        credential.into()
     }
 
     fn credential_refresh(&self) -> Option<&dyn CredentialRefresh> {

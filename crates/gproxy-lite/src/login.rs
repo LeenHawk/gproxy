@@ -339,7 +339,10 @@ impl Inner {
                     .await?;
                 // Only now: a refused exchange leaves the session to retry.
                 forget(entry.version).await?;
-                self.signed_in(index, credential.into()).await?;
+                let acquired = self.providers[index]
+                    .channel
+                    .acquired_credential(variant.as_deref(), credential);
+                self.signed_in(index, acquired).await?;
                 Ok(ok(json!({ "status": "ready" })))
             }
             Session::DeviceCode {
@@ -392,7 +395,10 @@ impl Inner {
                     }
                     DevicePoll::Ready(credential) => {
                         forget(entry.version).await?;
-                        self.signed_in(index, credential.into()).await?;
+                        let acquired = self.providers[index]
+                            .channel
+                            .acquired_credential(variant.as_deref(), credential);
+                        self.signed_in(index, acquired).await?;
                         Ok(ok(json!({ "status": "ready" })))
                     }
                     DevicePoll::Denied => {
@@ -423,7 +429,7 @@ impl Inner {
             .map_or(0, |record| record.version);
         let record = Record {
             origin: None,
-            kind: "oauth".to_owned(),
+            kind: acquired.auth_kind.unwrap_or_else(|| "oauth".to_owned()),
             secret: acquired.secret,
             metadata: acquired.metadata,
             expires_at_ms: acquired.expires_at_ms,
