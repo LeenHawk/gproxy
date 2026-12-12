@@ -15,6 +15,7 @@ pub use opendal_service_s3::{S3, S3Config};
 /// Open a local filesystem root using OpenDAL's filesystem service.
 #[cfg(all(feature = "fs", not(target_arch = "wasm32")))]
 pub fn filesystem(root: &str) -> Result<Operator> {
+    install_tokio_executor();
     Operator::new(Fs::default().root(root))
 }
 
@@ -32,13 +33,22 @@ pub fn s3(builder: S3) -> Result<Operator> {
 /// This lets a host reuse its client configuration without a global override.
 #[cfg(feature = "s3")]
 pub fn s3_with_transport(builder: S3, transport: opendal::HttpTransporter) -> Result<Operator> {
+    #[cfg(not(target_arch = "wasm32"))]
+    install_tokio_executor();
     let context = opendal::OperationContext::new().with_http_transport(transport);
     #[cfg(target_arch = "wasm32")]
     let context = context.with_executor(opendal::Executor::with(WasmExecutor));
     Ok(Operator::new(builder)?.with_context(context))
 }
 
-// OpenDAL needs an executor for concurrent multipart work. Workers do not run
+// OpenDAL needs an executor for concurrent multipart work. Native hosts run
+// Tokio; install it as the process-wide default (the first install wins).
+#[cfg(all(any(feature = "fs", feature = "s3"), not(target_arch = "wasm32")))]
+fn install_tokio_executor() {
+    opendal::Executor::install_default(opendal_executor_tokio::TokioExecutor::default());
+}
+
+// Workers do not run
 // Tokio; use the WASM microtask executor for the same OpenDAL task lifecycle.
 #[cfg(all(feature = "s3", target_arch = "wasm32"))]
 #[derive(Debug)]

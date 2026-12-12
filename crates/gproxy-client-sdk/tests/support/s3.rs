@@ -140,6 +140,9 @@ impl Service for CountService {
     fn capability(&self) -> Capability {
         self.inner.capability()
     }
+    fn hints(&self) -> file::opendal::Hints {
+        self.inner.hints()
+    }
     async fn create_dir(
         &self,
         ctx: &OperationContext,
