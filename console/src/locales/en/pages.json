@@ -171,8 +171,6 @@
     "international": "International edition",
     "issuer": "Issuer",
     "locale": "Locale",
-    "low_priority": "Low priority mode",
-    "extended_usage": "Extended usage grace",
     "client_identity": "Client identity",
     "identity_system_block": "Identity system block",
     "agent_kind": "Agent kind",

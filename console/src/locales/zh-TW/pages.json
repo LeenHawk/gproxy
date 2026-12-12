@@ -171,8 +171,6 @@
     "international": "國際版",
     "issuer": "身分驗證位址",
     "locale": "語言區域",
-    "low_priority": "低優先級模式",
-    "extended_usage": "額度寬限",
     "client_identity": "用戶端身分",
     "identity_system_block": "身分 system 區塊",
     "agent_kind": "Agent 類型",

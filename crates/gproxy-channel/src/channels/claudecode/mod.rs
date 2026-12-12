@@ -22,7 +22,6 @@ mod hygiene;
 mod quota;
 mod reset;
 mod services;
-mod usage_limit;
 
 pub use services::{KIND_FILE, KIND_PLUGIN, KIND_SKILL, service_routes};
 
@@ -140,12 +139,6 @@ pub struct ClaudecodeConfig {
     pub fallback_mode: FallbackMode,
     /// Ordered fallback models; at most three are sent.
     pub fallback_models: Vec<String>,
-    /// Accept a first-party lower-priority offer after a five-hour rejection,
-    /// then wait/retry capacity failures with the CLI's bounds. Off by default.
-    pub low_priority: bool,
-    /// Request the CLI's extended grace for tool-result continuations when
-    /// extra usage is not known to be enabled. Off by default.
-    pub extended_usage: bool,
     /// Which first-party client the requests present as.
     pub client_identity: ClientIdentity,
     /// Place the CLI's identity system block (`You are Claude Code, ...` or
@@ -220,8 +213,6 @@ impl Default for ClaudecodeConfig {
             enable_claude_magic_cache: false,
             fallback_mode: FallbackMode::Off,
             fallback_models: Vec::new(),
-            low_priority: false,
-            extended_usage: false,
             client_identity: ClientIdentity::Cli,
             identity_system_block: false,
         }
@@ -390,12 +381,16 @@ fn prev_req_key(session: &str) -> String {
 
 // --------------------------------------------------------------- headers
 
+/// The lower-priority usage lane the CLI retired in 2.1.346. The channel no
+/// longer offers it, but still strips the header so a client cannot smuggle
+/// the retired mode onto an api.anthropic.com call.
+pub(super) const USAGE_LIMIT_HEADER: &str = "anthropic-usage-limit";
+
 /// What the Claude Code CLI itself sends and the channel reads as hints (its
 /// beta list, session id in either spelling, its user agent). A provider
 /// allow-list never hides these from the channel.
 pub const CLI_HEADERS: ChannelHeaders = ChannelHeaders {
     names: &[
-        usage_limit::HEADER,
         "anthropic-beta",
         "x-claude-code-session-id",
         "x-claude-code-request-class",
@@ -409,7 +404,7 @@ pub const CLI_HEADERS: ChannelHeaders = ChannelHeaders {
 /// Headers the channel sets itself; a client cannot supply them. Cookies are
 /// claude.ai identity and never belong on an api.anthropic.com call.
 const CHANNEL_HEADERS: &[&str] = &[
-    usage_limit::HEADER,
+    USAGE_LIMIT_HEADER,
     "anthropic-version",
     "anthropic-beta",
     "anthropic-dangerous-direct-browser-access",
@@ -842,16 +837,6 @@ impl BaseChannel for Claudecode {
                     "Turn a client's magic cache string in a Messages or count_tokens body into cache_control.",
                 ),
                 ConfigKey::optional(
-                    "low_priority",
-                    ConfigKeyKind::Bool,
-                    "Accept lower-priority offers after a full 5h window and wait for capacity like Claude Code. Off by default; the server decides eligibility and budget.",
-                ),
-                ConfigKey::optional(
-                    "extended_usage",
-                    ConfigKeyKind::Bool,
-                    "Request extended usage grace for tool-result continuations unless paid extra usage is enabled. Off by default; the server decides whether grace is available.",
-                ),
-                ConfigKey::optional(
                     "client_identity",
                     ConfigKeyKind::String,
                     "Client to present as: cli (default, interactive Claude Code) or agent_sdk (Claude Agent SDK: an sdk-* user agent and SDK billing turn fields).",
@@ -962,7 +947,6 @@ impl Claudecode {
         ));
         let client_beta = client_header(&source, allowlist.as_ref(), "anthropic-beta")
             .and_then(|value| HeaderValue::from_str(value).ok());
-        let mut usage_mode = usage_limit::requested_mode(&source, &config);
         let mut headers = forwardable(&source, allowlist.as_ref(), CHANNEL_HEADERS);
         // 2.1.326 distinguishes first-party main, blocking-subagent, background-task,
         // summary-extraction and followup-generation calls. Keep native hints;
@@ -1006,13 +990,6 @@ impl Claudecode {
             HttpBody::Bytes(bytes) if is_messages(operation) => {
                 match hygiene::json_object(&bytes) {
                     Some(mut value) => {
-                        if usage_mode.is_none()
-                            && config.extended_usage
-                            && usage_limit::is_continuation(&value)
-                            && !usage_limit::paid_usage_enabled(&ctx.credential)
-                        {
-                            usage_mode = Some(usage_limit::Mode::Extended);
-                        }
                         claude_images::fit(&mut value, false);
                         hygiene::messages(
                             &mut value,
@@ -1061,14 +1038,6 @@ impl Claudecode {
             &session,
             user_agent,
         )?;
-        usage_limit::set_mode(
-            &mut headers,
-            if is_messages(operation) {
-                usage_mode
-            } else {
-                None
-            },
-        );
         let mut builder = http::Request::builder().method(method).uri(uri);
         if let Some(map) = builder.headers_mut() {
             *map = headers;
@@ -1083,8 +1052,6 @@ impl Claudecode {
         operation: Operation,
         ctx: OperationContext<'_>,
     ) -> Result<WireResponse<HttpBody>, UpstreamError> {
-        let config = ClaudecodeConfig::from_view(ctx.provider)?;
-        let explicit_usage = usage_limit::requested_mode(&ctx.request.headers, &config).is_some();
         let account = account(&ctx.credential)?;
         let allowlist = HeaderAllowlist::from_view_for(ctx.provider, CLI_HEADERS)?;
         let session = session_id(
@@ -1112,15 +1079,7 @@ impl Claudecode {
             },
             prev_req.as_deref(),
         )?;
-        let response = usage_limit::send(
-            &config,
-            ctx.client.as_ref(),
-            ctx.state.as_ref(),
-            &session,
-            request,
-            explicit_usage,
-        )
-        .await?;
+        let response = ctx.client.as_ref().send(request).await?;
         let request_id = response
             .headers
             .get("request-id")
