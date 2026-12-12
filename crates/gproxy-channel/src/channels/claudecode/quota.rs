@@ -6,7 +6,7 @@
 //! the headers use claim codenames (`CLAIMS`), the usage body uses keys
 //! (`five_hour`) and `limits[]` kinds (`weekly_scoped` + model family).
 
-use super::{Claudecode, ClaudecodeConfig, account, base_url, fact, invalid_response, send};
+use super::{Claudecode, account, base_url, fact, invalid_response, send};
 use crate::channel::{
     QuotaAllowance, QuotaBreakdownRow, QuotaDimension, QuotaEntry, QuotaHeaderContext,
     QuotaHeaders, QuotaMetric, QuotaModel, QuotaQuery, QuotaResetBehavior, QuotaScope,
@@ -93,31 +93,6 @@ fn dimension(
 }
 
 impl QuotaModel for Claudecode {
-    fn allows_exhausted_request(
-        &self,
-        provider: ProviderView<'_>,
-        dimension: &str,
-        operation: gproxy_protocol::OperationKey,
-        headers: &HeaderMap,
-    ) -> bool {
-        if !super::is_messages(operation.operation) {
-            return false;
-        }
-        let Ok(config) = ClaudecodeConfig::from_view(provider) else {
-            return false;
-        };
-        match super::usage_limit::requested_mode(headers, &config) {
-            Some(super::usage_limit::Mode::Slow) => dimension == "five_hour",
-            Some(super::usage_limit::Mode::Extended) => {
-                matches!(dimension, "five_hour" | "seven_day")
-            }
-            None => {
-                (config.low_priority && dimension == "five_hour")
-                    || (config.extended_usage && matches!(dimension, "five_hour" | "seven_day"))
-            }
-        }
-    }
-
     fn allows_paid_usage(&self, credential: CredentialView<'_>, dimension: &str) -> bool {
         credential
             .metadata
@@ -133,30 +108,27 @@ impl QuotaModel for Claudecode {
     /// Every plan has the account's `five_hour` and `seven_day` windows plus
     /// per-family weekly windows; other keys the endpoint may report
     /// (`seven_day_oauth_apps`, codenamed keys, surfaces, the weekly
-    /// breakdown) are observe-only. Low priority delegates the five-hour
-    /// limit to the upstream; extended grace also delegates the account's
-    /// weekly limit. Scoped model limits remain enforced in both modes.
+    /// breakdown) are observe-only. Every window is enforced locally.
     fn dimensions(
         &self,
-        provider: ProviderView<'_>,
+        _provider: ProviderView<'_>,
         credential: CredentialView<'_>,
     ) -> Vec<QuotaDimension> {
         let plan = plan(&credential);
-        let config = ClaudecodeConfig::from_view(provider).unwrap_or_default();
         let mut dimensions = vec![
             dimension(
                 "five_hour",
                 format!("{plan} 5h window"),
                 QuotaScope::All,
                 FIVE_HOURS,
-                !config.low_priority && !config.extended_usage,
+                true,
             ),
             dimension(
                 "seven_day",
                 format!("{plan} 7d window"),
                 QuotaScope::All,
                 SEVEN_DAYS,
-                !config.extended_usage,
+                true,
             ),
         ];
         for family in SCOPED_FAMILIES {
@@ -565,13 +537,6 @@ impl QuotaHeaders for Claudecode {
         // replacements. Observing them must not block ordinary requests.
         for (id, label, utilization, reset, seconds) in [
             (
-                "slow_budget",
-                "Low-priority allowance",
-                "anthropic-ratelimit-unified-slow-budget-utilization",
-                "anthropic-ratelimit-unified-slow-budget-reset",
-                SEVEN_DAYS,
-            ),
-            (
                 "grace_five_hour",
                 "5h grace",
                 "anthropic-ratelimit-unified-grace-5h-utilization",
@@ -599,11 +564,6 @@ impl QuotaHeaders for Claudecode {
                 continue;
             };
             let end = header_str(headers, reset)
-                .or_else(|| {
-                    (id == "slow_budget")
-                        .then(|| header_str(headers, "anthropic-ratelimit-unified-7d-reset"))
-                        .flatten()
-                })
                 .and_then(|value| value.parse::<f64>().ok())
                 .filter(|value| value.is_finite() && *value >= 0.0)
                 .map(|seconds| (seconds.round() as i64).saturating_mul(1000));
