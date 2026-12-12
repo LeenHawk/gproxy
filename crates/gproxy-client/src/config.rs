@@ -232,6 +232,9 @@ pub struct Fingerprint {
     /// BoringSSL's fixed TLS 1.3 preference.
     pub preserve_tls13_cipher_list: Option<bool>,
     pub grease: Option<bool>,
+    /// Send a GREASE `encrypted_client_hello` extension (RFC 9849 section
+    /// 6.2), as clients that support ECH do when they have no ECH config.
+    pub ech_grease: Option<bool>,
     /// The order the ClientHello's extensions are sent in, by IANA extension
     /// type, for servers that tell clients apart by it. Every id must be an
     /// extension BoringSSL knows (`btls::ssl::ExtensionType`'s constants);
@@ -428,6 +431,9 @@ impl Fingerprint {
         }
         if let Some(enabled) = self.signed_cert_timestamps {
             tls = tls.enable_signed_cert_timestamps(enabled);
+        }
+        if let Some(enabled) = self.ech_grease {
+            tls = tls.enable_ech_grease(enabled);
         }
         if let Some(enabled) = self.session_ticket {
             tls = tls.session_ticket(enabled);

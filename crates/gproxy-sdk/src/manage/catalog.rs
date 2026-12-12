@@ -545,14 +545,20 @@ fn tls_presets() -> Vec<TlsPresetDto> {
             // `newCloudCodeTransport` now disables HTTP/2 and strips `h2`
             // from ALPN; telemetry still uses Go's separate HTTP/2 transport.
             // CLI 1.5.18 (hub 2.35.2) and 1.5.20 (hub 2.36.0) have the same
-            // transport code; only the user agent changed. The user agent is
-            // CLI 1.5.25's (hub 2.38.0, changelist 1036773067).
+            // transport code; only the user agent changed. CLI 1.5.30 (hub
+            // 2.40.0, changelist 1042669935; captured offline 2026-12-12) is
+            // built with a newer Go toolchain: it adds a GREASE
+            // encrypted_client_hello extension after
+            // signed_certificate_timestamp, drops signature_algorithms_cert,
+            // prefers P-384 and P-521 to X25519 and P-256 among the classical
+            // groups, and sends key shares for X25519MLKEM768 and P-384.
             emulation: json!({
                 "kind": "custom",
                 "alpn": ["http1"],
                 "min_tls": "tls12",
                 "max_tls": "tls13",
                 "grease": false,
+                "ech_grease": true,
                 "cipher_list": concat!(
                     "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:",
                     "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:",
@@ -561,7 +567,7 @@ fn tls_presets() -> Vec<TlsPresetDto> {
                     "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:",
                     "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
                 ),
-                "curves_list": "X25519MLKEM768:X25519:P-256:P-384:P-521",
+                "curves_list": "X25519MLKEM768:P-384:P-521:X25519:P-256",
                 "sigalgs_list": concat!(
                     "mldsa44:mldsa65:mldsa87:",
                     "rsa_pss_rsae_sha256:ecdsa_secp256r1_sha256:ed25519:",
@@ -570,14 +576,14 @@ fn tls_presets() -> Vec<TlsPresetDto> {
                     "ecdsa_secp521r1_sha512"
                 ),
                 "preserve_tls13_cipher_list": true,
-                "extension_permutation": [0, 11, 65281, 23, 18, 5, 10, 13, 16, 43, 51],
+                "extension_permutation": [0, 11, 65281, 23, 18, 65037, 5, 10, 13, 16, 43, 51],
                 "ocsp_stapling": true,
                 "signed_cert_timestamps": true,
                 "session_ticket": false,
                 "psk_dhe_ke": false,
                 "headers": [[
                     "user-agent",
-                    "antigravity/hub/2.38.0 (aidev_client; os_type=linux; arch=amd64; cl=1036773067)"
+                    "antigravity/hub/2.40.0 (aidev_client; os_type=linux; arch=amd64; cl=1042669935)"
                 ]],
             }),
         },
