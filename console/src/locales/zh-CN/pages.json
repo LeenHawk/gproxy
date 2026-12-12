@@ -171,8 +171,6 @@
     "international": "国际版",
     "issuer": "身份认证地址",
     "locale": "语言区域",
-    "low_priority": "低优先级模式",
-    "extended_usage": "额度宽限",
     "client_identity": "客户端身份",
     "identity_system_block": "身份 system 块",
     "agent_kind": "Agent 类型",
