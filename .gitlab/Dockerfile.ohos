@@ -1,6 +1,6 @@
 # GPROXY's Go build dependency on top of the shared, verified OHOS toolchain.
 FROM docker.io/library/golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d AS go
-FROM ghcr.io/leenhawk/tauri-harmony@sha256:b99f5a1f07cbb516209479a9fd7b2414e6f5f83c38dd9259a8811ae82a6bfcf7
+FROM ghcr.io/leenhawk/tauri-harmony@sha256:9eb9948b0724f2b283d0b93294b4f7dbdf06cd5d3f57c69ec5e88b4676ffae23
 COPY --from=go /usr/local/go /usr/local/go
 COPY scripts/ohos/compiler-warnings.patch /opt/gproxy-compiler-warnings.patch
 RUN cd /opt/ohos-tauri && git apply --check /opt/gproxy-compiler-warnings.patch \
