@@ -1,7 +1,7 @@
 //! Antigravity: a Google account used against the Code Assist host the
 //! Antigravity editor's agent talks to, rather than a Gemini API key.
 //!
-//! The channel presents itself as the Antigravity IDE (2.9.0, the official
+//! The channel presents itself as the Antigravity IDE (2.10.0, the official
 //! Linux x64 build), whose traffic leaves from two places:
 //!
 //! - The Electron main process (`resources/app/out/main.js`) logs in with
@@ -17,7 +17,7 @@
 //!   and `internal/api/handlers/management/auth_files_provider_oauth.go`).
 //! - Since 2.6.0 the IDE ships no language server: its bundled `agy`
 //!   extension downloads the Antigravity CLI and runs it as
-//!   `antigravity --hub` (CLI 1.5.25, hub server 2.38.0), and that Go
+//!   `antigravity --hub` (CLI 1.5.30, hub server 2.40.0), and that Go
 //!   process makes the model calls: `POST /v1internal:generateContent`,
 //!   `:streamGenerateContent?alt=sse` and `:countTokens` carrying the Code
 //!   Assist envelope, the catalogue from `POST /v1internal:fetchAvailableModels`
@@ -128,7 +128,7 @@ pub const DEFAULT_CLIENT_ID: &str =
     "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
 /// Shipped inside the tool, so an identifier rather than a secret.
 pub const DEFAULT_CLIENT_SECRET: &str = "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";
-/// GPROXY's fixed loopback callback; IDE 2.9.0 uses an ephemeral port.
+/// GPROXY's fixed loopback callback; IDE 2.10.0 uses an ephemeral port.
 pub const DEFAULT_REDIRECT_URI: &str = "http://localhost:51121/oauth-callback";
 /// The IDE's scope list, exactly (`main.js` `Ats=[…]`): the Gemini CLI's
 /// three plus `cclog` and `experimentsandconfigs`.
@@ -141,11 +141,11 @@ pub const OAUTH_SCOPE: &str = concat!(
 );
 
 /// The Antigravity IDE release this channel impersonates: `product.json`
-/// `"ideVersion": "2.9.0"` of the official Linux x64 build
-/// (`antigravity/stable/2.9.0-4671306730438656`).
+/// `"ideVersion": "2.10.0"` of the official Linux x64 build
+/// (`antigravity/stable/2.10.0-5643617398816768`).
 macro_rules! ide_version {
     () => {
-        "2.9.0"
+        "2.10.0"
     };
 }
 pub const IDE_VERSION: &str = ide_version!();
@@ -167,19 +167,19 @@ pub const EDITOR_USER_AGENT: &str = concat!(
     " linux/amd64 google-api-nodejs-client/10.3.0"
 );
 /// The user agent of the hub the IDE runs (`antigravity --hub`, CLI
-/// 1.5.25), which makes the catalogue, quota and generation calls
+/// 1.5.30), which makes the catalogue, quota and generation calls
 /// (`codeassistclient.UserAgent`): `%s/%s/%s (%s)` of the agent name
 /// (`antigravity`), the subclient type (`hub` under `--hub`, `cli`
-/// otherwise), the hub server's version (2.38.0; the CLI's own version under
+/// otherwise), the hub server's version (2.40.0; the CLI's own version under
 /// `cli`), and `aidev_client`, `os_type=<GOOS>`, `arch=<GOARCH>` and the
 /// build's `cl=<changelist>` joined by `; `. The hub's sign-in records no
 /// `auth_method` (the standalone CLI's adds `auth_method=consumer`). Captured
 /// from the Linux amd64 build of CLI 1.5.12 on 2026-11-19; the version and
-/// changelist come from the CLI 1.5.25 binary (2026-12-06): `main.hubVersion`
-/// reads the first entry of the embedded hub release list (2.38.0), and the
-/// build stamp is changelist 1036773067.
+/// changelist come from the CLI 1.5.30 binary (2026-12-12): `main.hubVersion`
+/// reads the first entry of the embedded hub release list (2.40.0), and the
+/// build stamp is changelist 1042669935.
 pub const USER_AGENT: &str =
-    "antigravity/hub/2.38.0 (aidev_client; os_type=linux; arch=amd64; cl=1036773067)";
+    "antigravity/hub/2.40.0 (aidev_client; os_type=linux; arch=amd64; cl=1042669935)";
 
 /// Provider `config` JSON understood by this channel. Unknown keys ignored.
 #[derive(Debug, Deserialize)]
@@ -567,7 +567,7 @@ fn agent_labels(
         ("trajectory_id", trajectory.clone()),
         // The caller surface: the hub stamps every generation call with it,
         // and the editor driving the hub this channel presents as sends
-        // `CASCADE_CLIENT` (IDE 2.9.0 `startCascade`: `source:F||CASCADE_CLIENT`;
+        // `CASCADE_CLIENT` (IDE 2.10.0 `startCascade`: `source:F||CASCADE_CLIENT`;
         // CLI 1.5.20 hub capture 2026-12-01). The standalone CLI's `CLI` and a
         // script's `AGENT_API` ride their own user agents, which this channel
         // does not send.
