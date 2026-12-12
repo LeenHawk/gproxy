@@ -2355,6 +2355,7 @@ async fn public_mcp_directories_forward_without_account_credentials() {
         reply(StatusCode::OK, data.clone()),
         reply(StatusCode::OK, data.clone()),
         reply(StatusCode::OK, data.clone()),
+        reply(StatusCode::OK, data.clone()),
     ]);
     let accounts = [account(&config, &s, &client)];
     let member = ScriptCaller::member("m");
@@ -2363,6 +2364,7 @@ async fn public_mcp_directories_forward_without_account_credentials() {
         "/mcp-registry/v0/servers",
         "/api/directory/servers",
         "/api/directory/server-urls",
+        "/api/directory/server-ids",
     ] {
         assert!(services.route(&Method::GET, path).is_some());
         let response = services

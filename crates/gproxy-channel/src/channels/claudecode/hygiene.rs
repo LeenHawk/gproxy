@@ -44,7 +44,13 @@ fn has_fallback_credit(body: &Value) -> bool {
 /// `magic_cache` places `cache_control` at the magic cache strings; without
 /// it the strings are only stripped.
 pub(super) fn messages(body: &mut Value, headers: &mut HeaderMap, magic_cache: bool) {
-    if body.get("thread").is_some_and(|value| !value.is_null()) {
+    // CLI 2.1.346 contains both August and December thread protocols.
+    // Keep the caller's version fixed across turns.
+    if body.get("thread").is_some_and(|value| !value.is_null())
+        && !beta_values(headers)
+            .iter()
+            .any(|beta| beta.starts_with("message-threads-"))
+    {
         append_beta(headers, "message-threads-2026-08-12");
     }
     if has_fallback_credit(body) {
