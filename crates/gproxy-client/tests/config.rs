@@ -99,6 +99,7 @@ fn custom_fingerprint() -> EmulationConfig {
         sigalgs_list: Some("ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256".into()),
         preserve_tls13_cipher_list: Some(false),
         grease: Some(false),
+        ech_grease: None,
         extension_permutation: None,
         ocsp_stapling: Some(true),
         signed_cert_timestamps: Some(true),
