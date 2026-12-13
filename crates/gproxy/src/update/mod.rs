@@ -55,6 +55,7 @@ mod download;
 mod e2e;
 mod extract;
 mod manifest;
+mod msix;
 mod notes;
 mod signature;
 mod swap;
@@ -115,6 +116,10 @@ pub struct Updater {
     /// Resolving it here rather than at apply time means an operator learns
     /// about it in the startup log, not while watching a progress bar.
     executable: Option<PathBuf>,
+    /// The MSIX package this process runs from, if any. Such an install is
+    /// updated by deploying the release's `.msix`, not by replacing the
+    /// executable, which lives in a directory no user process may write.
+    package: Option<msix::Identity>,
     /// The ed25519 key every manifest is verified against. Initialised from
     /// [`config::SIGNING_PUBLIC_KEY`], which is compiled in and has no runtime
     /// source — see that module for why the trust root is not configurable.
@@ -194,6 +199,7 @@ impl std::fmt::Debug for Updater {
             .field("options", &self.options)
             .field("staging", &self.staging)
             .field("executable", &self.executable)
+            .field("package", &self.package)
             // Never the key. It is public key material and harmless, but a
             // `Debug` that prints a trust root teaches the wrong habit.
             .field("signed", &self.signing_key.is_some())
@@ -226,6 +232,7 @@ impl Updater {
             client: download::client()?,
             staging: data_dir.join(STAGING_DIR),
             executable,
+            package: msix::current(),
             signing_key: config::SIGNING_PUBLIC_KEY.map(str::to_owned),
             options,
             runtime: Mutex::new(None),
@@ -266,6 +273,7 @@ impl Updater {
             client: download::client().expect("an HTTP client"),
             staging: data_dir.join(STAGING_DIR),
             executable: Some(executable.to_owned()),
+            package: None,
             signing_key,
             options,
             runtime: Mutex::new(None),
@@ -489,6 +497,13 @@ impl Updater {
 
     /// Put the previous executable back.
     pub async fn rollback_now(&self, restart_after: bool) -> Outcome<AppliedUpdate> {
+        if self.package.is_some() {
+            return Err(UpdateError::Configuration(
+                "an MSIX install keeps no previous version; install the older package from its \
+                 release page instead"
+                    .to_owned(),
+            ));
+        }
         swap::rollback(self.executable()?)?;
         if restart_after {
             schedule_restart(self.options.restart);
@@ -608,10 +623,11 @@ impl Updater {
             notes_url: manifest.notes_url.clone(),
             notes,
             restart: self.options.restart.as_str().to_owned(),
-            rollback_available: self
-                .executable
-                .as_deref()
-                .is_some_and(swap::rollback_available),
+            rollback_available: self.package.is_none()
+                && self
+                    .executable
+                    .as_deref()
+                    .is_some_and(swap::rollback_available),
             checked_at_ms: now_ms(),
         })
     }
@@ -650,6 +666,11 @@ impl Updater {
         }
         let target = version::target();
         let artifact = manifest.artifact(&target)?;
+        if let Some(package) = &self.package {
+            return self
+                .install_package(package, manifest, artifact, restart_after)
+                .await;
+        }
         let progress = InstallProgress::start(&self.progress, artifact.size)?;
         let bytes = download::artifact(&self.client, artifact, |phase, bytes| {
             progress.publish(phase, bytes);
@@ -663,6 +684,56 @@ impl Updater {
         // correctness requirement, so its failure is not the operator's
         // problem.
         let _ = std::fs::remove_file(&staged);
+        if restart_after {
+            schedule_restart(self.options.restart);
+        }
+        Ok(AppliedUpdate {
+            version: Some(manifest.version.clone()),
+            changed: true,
+            restart: self.options.restart.as_str().to_owned(),
+        })
+    }
+
+    /// The MSIX half of [`Self::install`]: download the package published
+    /// beside the archive, check its identity, and hand it to Windows. See
+    /// [`msix`] for what is trusted.
+    async fn install_package(
+        &self,
+        package: &msix::Identity,
+        manifest: &manifest::Manifest,
+        artifact: &manifest::Artifact,
+        restart_after: bool,
+    ) -> Outcome<AppliedUpdate> {
+        let version = msix::package_version(&manifest.version)?;
+        let url = msix::package_url(&artifact.url)?;
+        // The size is unknown until the download ends; the archive's is the
+        // closest estimate a progress bar can have.
+        let progress = InstallProgress::start(&self.progress, artifact.size)?;
+        let bytes = msix::download(&self.client, &url, |phase, bytes| {
+            progress.publish(phase, bytes);
+        })
+        .await?;
+        msix::verify(&bytes, package, &version)?;
+        progress.publish("installing", bytes.len() as u64);
+        std::fs::create_dir_all(&self.staging)
+            .map_err(|error| UpdateError::io("creating the MSIX staging directory", error))?;
+        let staged = self.staging.join("gproxy-update.msix");
+        std::fs::write(&staged, &bytes)
+            .map_err(|error| UpdateError::io("staging the MSIX package", error))?;
+        let deployed = msix::deploy(staged.clone()).await;
+        // Windows copies the package into its own store, so the staged file
+        // is redundant either way.
+        let _ = std::fs::remove_file(&staged);
+        let registered = deployed?;
+        if registered {
+            tracing::info!(version = %manifest.version, "the MSIX update is installed");
+        } else {
+            tracing::info!(
+                version = %manifest.version,
+                "the MSIX update is staged and takes effect once every process of this package \
+                 has exited"
+            );
+        }
         if restart_after {
             schedule_restart(self.options.restart);
         }
@@ -815,6 +886,18 @@ pub async fn run(
         return Ok(());
     }
 
+    if updater.package.is_some() {
+        println!(
+            "\nInstalling the {} MSIX package for {}.\n  Windows registers it once every \
+             running gproxy process of this package has exited.",
+            report.latest, report.target
+        );
+        let applied = updater.install(selected, &manifest, false).await?;
+        if let Some(version) = applied.version.filter(|_| applied.changed) {
+            println!("\nInstalled {version}. It runs the next time gproxy starts.");
+        }
+        return Ok(());
+    }
     println!(
         "\nInstalling {} for {}.\n  The running executable is backed up next to itself as \
          `gproxy.prev`, and `gproxy update --rollback` is not needed to undo it — the console's \
