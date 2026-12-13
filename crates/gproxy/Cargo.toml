@@ -147,9 +147,11 @@ zip = { workspace = true }
 [target.'cfg(not(unix))'.dependencies]
 self-replace = { workspace = true }
 
-# Package identity, so an MSIX install defaults its data directory per user.
+# Package identity, so an MSIX install defaults its data directory per user,
+# and the package manager, which installs an update of that package.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true }
+windows = { workspace = true, features = ["ApplicationModel", "Management_Deployment"] }
 
 [dev-dependencies]
 # `datetime!` literals in the announcement filter tests.
