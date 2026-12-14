@@ -100,9 +100,57 @@ fn collector_preserves_unknown_null_usage_without_fabricated_tokens() {
     .value;
     assert!(mapped.usage.is_none());
 }
+
+#[test]
+fn collector_accepts_xai_usage_without_cache_write_tokens() {
+    let mut frames = initial();
+    let mut terminal = frames[0]["response"].clone();
+    terminal["status"] = json!("completed");
+    terminal["usage"] = json!({
+        "input_tokens": 5, "input_tokens_details": {"cached_tokens": 1},
+        "output_tokens": 7, "output_tokens_details": {"reasoning_tokens": 2},
+        "total_tokens": 12
+    });
+    frames.push(json!({"type":"response.completed","sequence_number":2,"response":terminal}));
+    let mut collector = ResponsesStreamCollector::new(Default::default());
+    for frame in frames {
+        collector
+            .push(serde_json::from_value(frame).unwrap())
+            .unwrap();
+    }
+    let usage = collector.finish().unwrap().value.usage.flatten().unwrap();
+    assert_eq!(usage.input_tokens_details.cache_write_tokens, 0);
+    assert_eq!(usage.input_tokens_details.cached_tokens, 1);
+    assert_eq!(usage.output_tokens_details.reasoning_tokens, 2);
+    assert_eq!(usage.total_tokens, 12);
+}
+
 #[test]
 fn required_usage_detail_fields_are_not_weakened() {
     let mut value = initial()[0]["response"].clone();
-    value["usage"] = json!({"input_tokens":5,"output_tokens":7,"total_tokens":12,"input_tokens_details":{"cached_tokens":1},"output_tokens_details":{"reasoning_tokens":2}});
-    assert!(serde_json::from_value::<r::GenerateContentResponseBody>(value).is_err());
+    value["usage"] = json!({
+        "input_tokens": 5, "input_tokens_details": {"cached_tokens": 1, "cache_write_tokens": 3},
+        "output_tokens": 7, "output_tokens_details": {"reasoning_tokens": 2},
+        "total_tokens": 12
+    });
+    let body: r::GenerateContentResponseBody = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(
+        body.usage
+            .flatten()
+            .unwrap()
+            .input_tokens_details
+            .cache_write_tokens,
+        3
+    );
+    for (details, field) in [
+        ("input_tokens_details", "cached_tokens"),
+        ("output_tokens_details", "reasoning_tokens"),
+    ] {
+        let mut missing = value.clone();
+        missing["usage"][details]
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(serde_json::from_value::<r::GenerateContentResponseBody>(missing).is_err());
+    }
 }
