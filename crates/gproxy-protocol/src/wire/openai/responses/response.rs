@@ -652,6 +652,8 @@ pub struct ResponseUsage {
 #[derive(gproxy_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseInputTokensDetails {
+    // xAI Responses can report cache hits without a cache write count.
+    #[serde(default)]
     pub cache_write_tokens: i64,
     pub cached_tokens: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
