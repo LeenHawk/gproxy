@@ -1840,6 +1840,35 @@ const MAGIC_1H: &str =
 const MAGIC_PREFIX: &str = "GPROXY_MAGIC_STRING_TRIGGER_CACHING_CREATE_";
 
 #[test]
+fn automatic_search_preserves_calls_in_streaming_chat_history() {
+    let config = json!({"auto_tool_search":true, "tool_search_threshold":2});
+    let secret = secret("at-1");
+    let body = json!({"model":"claude-opus-4-6", "stream":true,
+        "tools":[{"name":"lookup","input_schema":{"type":"object"}},
+                 {"name":"other","input_schema":{"type":"object"}}],
+        "messages":[{"role":"assistant","content":[
+            {"type":"tool_use","name":"lookup","id":"a","input":{}}
+        ]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":"ok"}]}]
+    });
+    let request = Claudecode
+        .prepare(PrepareContext {
+            provider: provider(&config, None),
+            credential: credential(&secret, &Value::Null),
+            operation: key(Operation::StreamGenerateContent),
+            request: messages_request(HeaderMap::new(), body),
+            endpoint_override: None,
+        })
+        .unwrap();
+    let HttpBody::Bytes(bytes) = request.into_body() else {
+        panic!("buffered")
+    };
+    let sent: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(sent["tools"][0].get("defer_loading").is_none());
+    assert_eq!(sent["tools"][1]["defer_loading"], true);
+    assert_eq!(sent["tools"][2]["type"], "tool_search_tool_bm25_20251119");
+}
+
+#[test]
 fn magic_cache_strings_place_cache_control_only_when_enabled() {
     let secret = secret("at-1");
     let shaped = |config: &Value, operation: Operation, body: Vec<u8>| -> Vec<u8> {

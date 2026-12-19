@@ -172,6 +172,8 @@
     "device_name": "Device name",
     "dialects": "Dialects",
     "enable_claude_magic_cache": "Enable claude magic cache",
+    "auto_tool_search": "Automatic Claude tool search",
+    "tool_search_threshold": "Minimum tools for search (default 30)",
     "enable_gemini_magic_tool_delivery": "Enable Gemini magic tool delivery",
     "enable_openai_magic_cache": "Enable openai magic cache",
     "endpoints": "Endpoints",

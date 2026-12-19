@@ -22,6 +22,10 @@ pub struct ClaudeapiConfig {
     /// Messages or count_tokens body (`channels::shared::cache`). Off by
     /// default; the strings are stripped either way.
     pub enable_claude_magic_cache: bool,
+    /// Offer BM25 search for large Messages tool catalogs. Off by default.
+    pub auto_tool_search: bool,
+    /// Minimum catalog size for automatic search (default 30).
+    pub tool_search_threshold: Option<usize>,
     /// Server-side fallback for Messages requests that name none themselves.
     pub fallback_mode: FallbackMode,
     /// The chain `fallback_mode: "models"` installs, longest first. At most
