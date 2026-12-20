@@ -191,7 +191,12 @@ tauri-build = { version = "2" }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 serde_urlencoded = "0.7"
+sha1 = "0.11"
 sha2 = "0.11"
+# QuickJS for the AI Studio Playground proof signer (gproxy-channel, native only).
+rquickjs = { version = "0.15", features = ["bindgen"] }
+# The MCP protocol types only; gproxy-mcp brings its own transport.
+rmcp = { version = "3.13", default-features = false }
 xxhash-rust = { version = "0.8", features = ["xxh64"] }
 strum = { version = "0.28", features = ["derive"] }
 tempfile = "3"
