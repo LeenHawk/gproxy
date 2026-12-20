@@ -30,6 +30,7 @@ Thanks for contributing! Please read CONTRIBUTING.md first. Do not disclose secu
 
 ## 检查清单 / Checklist
 
+- [ ] 我已阅读并同意 CONTRIBUTING.md 中的贡献者协议（未勾选的 PR 不会合并）/ I have read and agree to the Contributor agreement in CONTRIBUTING.md (a pull request without this box ticked is not merged)
 - [ ] 目标分支正确，并已 rebase 到最新 / Targets the right branch and is rebased on the latest
 - [ ] 已运行相关检查（fmt、clippy、test、console lint/test、docs）/ Ran the relevant checks
 - [ ] Bug 修复已附回归测试（如适用）/ Added a regression test for bug fixes, where practical

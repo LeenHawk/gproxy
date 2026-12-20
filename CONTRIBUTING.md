@@ -134,6 +134,36 @@ GPROXY is licensed under the AGPL-3.0-or-later. The crates `gproxy-protocol`,
 contribution you agree that it is licensed under the license of the files or
 crate it changes.
 
+### Contributor agreement
+
+A pull request is merged only if its author accepts the terms below, by
+ticking the agreement box in the pull request template. "Maintainer" means the
+owner of this repository at any given time, including any person or
+organization the project is later transferred to.
+
+1. You keep the copyright in your contribution.
+2. You grant the Maintainer a perpetual, worldwide, non-exclusive,
+   royalty-free, irrevocable license to use, reproduce, modify, publish,
+   distribute and sublicense your contribution, and to license it to others
+   under any terms, including a different open-source license or a
+   non-open-source license.
+3. You grant the Maintainer and everyone who receives the project a perpetual,
+   worldwide, royalty-free, irrevocable license to any patent claims you can
+   license that your contribution, alone or combined with the project,
+   necessarily infringes.
+4. The Maintainer may rename the project, change its license, and transfer the
+   project together with the rights granted here to another person or
+   organization, without asking you again.
+5. You confirm that the contribution is your own work, or that you have the
+   right to submit it under these terms, including any permission needed from
+   your employer. You remain responsible for content produced with AI
+   assistance, and it must not carry terms that conflict with these.
+6. The contribution is provided as is, without warranty.
+
+Your authorship stays in the commit history. Versions of the project that were
+already published stay available under the license they were published under.
+The English text of this section prevails over its translations.
+
 ---
 
 ## 简体中文
@@ -222,6 +252,19 @@ feat(console): add a credential health filter
 ### 许可证
 
 GPROXY 采用 AGPL-3.0-or-later 许可证；`gproxy-protocol`、`gproxy-protocol-macros`、`gproxy-client`、`gproxy-client-sdk`、`gproxy-cache`、`gproxy-file`、`gproxy-seaorm`、`gproxy-store` 和 `gproxy-tokenizer` 这几个 crate 采用 MIT 许可证。提交贡献即表示你同意这份贡献按它所修改的文件或 crate 的许可证授权。
+
+### 贡献者协议
+
+只有作者接受以下条款的 Pull Request 才会被合并，接受方式是勾选 Pull Request 模板中的同意项。“维护者”指本仓库在任一时点的所有者，包括项目之后被转让给的任何个人或组织。
+
+1. 你保留贡献内容的版权。
+2. 你授予维护者一项永久、全球范围、非独占、免费、不可撤销的许可，可以使用、复制、修改、发布、分发和再许可你的贡献，并可以按任何条款将其许可给他人，包括其他开源许可证或非开源许可证。
+3. 对于你有权许可、且你的贡献单独或与本项目结合时必然侵犯的专利权利要求，你授予维护者和所有获得本项目的人一项永久、全球范围、免费、不可撤销的专利许可。
+4. 维护者可以更改项目名称、更换许可证，并将项目连同此处授予的权利一并转让给其他个人或组织，无需再次征求你的同意。
+5. 你确认贡献内容是你的原创作品，或者你有权按这些条款提交，包括已取得雇主的必要许可。借助 AI 生成的内容仍由你负责，并且不得附带与这些条款冲突的条件。
+6. 贡献按现状提供，不附带任何担保。
+
+你的作者信息保留在提交历史中。项目已经发布的版本继续按发布时的许可证提供。本节以英文文本为准。
 
 ---
 
@@ -358,3 +401,33 @@ GPROXY распространяется по лицензии AGPL-3.0-or-later.
 `gproxy-client-sdk`, `gproxy-cache`, `gproxy-file`, `gproxy-seaorm`,
 `gproxy-store` и `gproxy-tokenizer` распространяются по лицензии MIT. Отправляя вклад, вы соглашаетесь, что он лицензируется на условиях
 лицензии тех файлов или крейта, которые он изменяет.
+
+### Соглашение с участником
+
+Pull request принимается, только если его автор согласен с условиями ниже.
+Согласие выражается отметкой соответствующего пункта в шаблоне pull request.
+«Сопровождающий» — владелец этого репозитория в любой момент времени, включая
+любое лицо или организацию, которым проект будет передан в дальнейшем.
+
+1. Авторские права на ваш вклад остаются за вами.
+2. Вы предоставляете сопровождающему бессрочную, действующую во всём мире,
+   неисключительную, безвозмездную, безотзывную лицензию на использование,
+   воспроизведение, изменение, публикацию, распространение и сублицензирование
+   вашего вклада, а также на его лицензирование третьим лицам на любых
+   условиях, включая другую открытую лицензию или неоткрытую лицензию.
+3. Вы предоставляете сопровождающему и всем, кто получает проект, бессрочную,
+   действующую во всём мире, безвозмездную, безотзывную лицензию на патентные
+   притязания, которые вы вправе лицензировать и которые неизбежно нарушаются
+   вашим вкладом, отдельно или в сочетании с проектом.
+4. Сопровождающий может переименовать проект, сменить его лицензию и передать
+   проект вместе с предоставленными здесь правами другому лицу или
+   организации, не запрашивая вашего согласия повторно.
+5. Вы подтверждаете, что вклад является вашей собственной работой или что вы
+   вправе передать его на этих условиях, включая необходимое разрешение
+   работодателя. За содержимое, созданное с помощью ИИ, отвечаете вы; оно не
+   должно нести условий, противоречащих этим.
+6. Вклад предоставляется как есть, без гарантий.
+
+Ваше авторство сохраняется в истории коммитов. Уже опубликованные версии
+проекта остаются доступными по лицензии, под которой они были опубликованы.
+Преимущественную силу имеет английский текст этого раздела.
