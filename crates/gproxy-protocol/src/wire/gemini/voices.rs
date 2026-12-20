@@ -159,6 +159,9 @@ pub enum Pitch {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PromptedVoice {
     pub input: String,
+    /// Existing voice to remix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_voice: Option<String>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -234,6 +237,8 @@ pub struct Usage {
     pub cached_tokens_by_modality: Option<Vec<ModalityTokens>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grounding_tool_count: Option<Vec<GroundingToolCount>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub initial_input_tokens: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_tokens_by_modality: Option<Vec<ModalityTokens>>,
     #[serde(skip_serializing_if = "Option::is_none")]

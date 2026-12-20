@@ -26,7 +26,11 @@ fn role(
                                 part.text,
                                 part.prompt_cache_breakpoint,
                             )),
-                            r::InputContent::Image(_) | r::InputContent::File(_) => {
+                            r::InputContent::Image(_)
+                            | r::InputContent::File(_)
+                            | r::InputContent::Audio(_)
+                            | r::InputContent::VideoReference(_)
+                            | r::InputContent::BufferReference(_) => {
                                 Err(TransformError::unsupported(
                                     "input.content",
                                     "non-user Chat roles cannot carry image/file parts",
@@ -265,7 +269,8 @@ pub(super) fn to_chat(
                                     ))
                                 }
                                 r::FunctionOutputContent::Image(_)
-                                | r::FunctionOutputContent::File(_) => {
+                                | r::FunctionOutputContent::File(_)
+                                | r::FunctionOutputContent::Audio(_) => {
                                     Err(TransformError::unsupported(
                                         "tool.output",
                                         "Chat tool messages cannot carry images/files",
@@ -297,7 +302,11 @@ pub(super) fn to_chat(
                                     part.text,
                                     part.prompt_cache_breakpoint,
                                 )),
-                                r::InputContent::Image(_) | r::InputContent::File(_) => {
+                                r::InputContent::Image(_)
+                                | r::InputContent::File(_)
+                                | r::InputContent::Audio(_)
+                                | r::InputContent::VideoReference(_)
+                                | r::InputContent::BufferReference(_) => {
                                     Err(TransformError::unsupported(
                                         "tool.output",
                                         "Chat tool messages cannot carry images/files",
@@ -384,7 +393,15 @@ pub(super) fn to_chat(
             | r::InputItem::McpCall(_)
             | r::InputItem::CompactionTrigger(_)
             | r::InputItem::Program(_)
-            | r::InputItem::ProgramOutput(_) => {
+            | r::InputItem::ProgramOutput(_)
+            | r::InputItem::ReasoningDeadline(_)
+            | r::InputItem::CurrentTimeReminder(_)
+            | r::InputItem::ClockCall(_)
+            | r::InputItem::ClockCallOutput(_)
+            | r::InputItem::VideoMetadataCall(_)
+            | r::InputItem::VideoMetadataCallOutput(_)
+            | r::InputItem::VideoReadCall(_)
+            | r::InputItem::VideoReadCallOutput(_) => {
                 continue;
             }
         }

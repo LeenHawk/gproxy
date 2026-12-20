@@ -21,6 +21,9 @@ pub struct ListModelsQuery {
     pub before_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
+    /// Sent as repeated `lifecycle[]` keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Vec<ModelLifecycle>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -113,6 +116,10 @@ pub enum ModelType {
 #[derive(gproxy_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ModelCapabilities {
+    /// The `wait_20261101` tool and `tool_result` blocks whose `status` is
+    /// `running`; replies from before December 2026 lack it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub async_tools: Option<CapabilitySupport>,
     pub batch: CapabilitySupport,
     pub citations: CapabilitySupport,
     pub code_execution: CapabilitySupport,

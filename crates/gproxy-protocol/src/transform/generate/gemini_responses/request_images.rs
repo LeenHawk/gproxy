@@ -26,9 +26,29 @@ pub(crate) fn to_responses(
     let mut tool = t::ImageGenerationTool::builder().build();
     if let Some(format) = &config.response_format
         && let Some(image) = &format.image
-        && image.mime_type == Some(g::ImageMimeType::ImageJpeg)
     {
-        tool.output_format = Some(t::ImageOutputFormat::Jpeg);
+        tool.output_format = match image.mime_type {
+            Some(g::ImageMimeType::ImageJpeg) => Some(t::ImageOutputFormat::Jpeg),
+            Some(g::ImageMimeType::ImagePng) => Some(t::ImageOutputFormat::Png),
+            _ => None,
+        };
+    }
+    if let Some(image) = &config.image_config {
+        if matches!(
+            image.task,
+            Some(g::ImageTask::Upscale | g::ImageTask::SvgLayering)
+        ) {
+            return Err(TransformError::unsupported(
+                "image_config.task",
+                "target image generation has no upscale or SVG layering task",
+            ));
+        }
+        tool.background = match image.background {
+            Some(g::ImageBackground::Auto) => Some(t::ImageBackground::Auto),
+            Some(g::ImageBackground::Transparent) => Some(t::ImageBackground::Transparent),
+            Some(g::ImageBackground::Opaque) => Some(t::ImageBackground::Opaque),
+            _ => None,
+        };
     }
     let image_only = config
         .response_modalities
@@ -204,17 +224,32 @@ pub(crate) fn to_gemini(
     } else {
         vec![g::Modality::Text, g::Modality::Image]
     });
-    if enabled && image.output_format == Some(t::ImageOutputFormat::Jpeg) {
+    let mime_type = match image.output_format {
+        Some(t::ImageOutputFormat::Jpeg) => Some(g::ImageMimeType::ImageJpeg),
+        Some(t::ImageOutputFormat::Png) => Some(g::ImageMimeType::ImagePng),
+        _ => None,
+    };
+    if enabled && let Some(mime_type) = mime_type {
         config.response_format = Some(
             g::ResponseFormatConfig::builder()
                 .image(
                     g::ImageResponseFormat::builder()
-                        .mime_type(g::ImageMimeType::ImageJpeg)
+                        .mime_type(mime_type)
                         .delivery(g::Delivery::Inline)
                         .build(),
                 )
                 .build(),
         );
+    }
+    if enabled && let Some(background) = image.background {
+        config
+            .image_config
+            .get_or_insert_with(|| g::ImageConfig::builder().build())
+            .background = Some(match background {
+            t::ImageBackground::Auto => g::ImageBackground::Auto,
+            t::ImageBackground::Transparent => g::ImageBackground::Transparent,
+            t::ImageBackground::Opaque => g::ImageBackground::Opaque,
+        });
     }
     if tools.is_empty() {
         (*request_tools) = None;

@@ -81,6 +81,10 @@ pub(super) fn to_claude(value: r::InputContent) -> Result<c::ContentBlock, Trans
         r::InputContent::Text(part) => &part.prompt_cache_breakpoint,
         r::InputContent::Image(part) => &part.prompt_cache_breakpoint,
         r::InputContent::File(part) => &part.prompt_cache_breakpoint,
+        // Refused below: Claude takes no audio input or video reference.
+        r::InputContent::Audio(_)
+        | r::InputContent::VideoReference(_)
+        | r::InputContent::BufferReference(_) => &None,
     };
     let control = marker.as_ref().map(cache::responses_to_claude);
     let mut block = to_claude_content(value)?;
@@ -95,6 +99,24 @@ pub(super) fn to_claude(value: r::InputContent) -> Result<c::ContentBlock, Trans
 
 fn to_claude_content(value: r::InputContent) -> Result<c::ContentBlock, TransformError> {
     Ok(match value {
+        r::InputContent::Audio(_) => {
+            return Err(TransformError::unsupported(
+                "input_audio",
+                "Claude has no audio input",
+            ));
+        }
+        r::InputContent::VideoReference(_) => {
+            return Err(TransformError::unsupported(
+                "input_video_reference",
+                "Claude has no video understanding tool",
+            ));
+        }
+        r::InputContent::BufferReference(_) => {
+            return Err(TransformError::unsupported(
+                "content_part_buffer_reference",
+                "content part buffers exist only on a Responses WebSocket",
+            ));
+        }
         r::InputContent::Text(value) => {
             c::ContentBlock::Text(c::TextBlock::builder(c::TextBlockType::Tag, value.text).build())
         }
@@ -260,7 +282,10 @@ pub(super) fn result_to_responses(
                             r::FunctionOutputContent::File(target)
                         }
                         // image()/document() yield only Image or File parts; text returned earlier.
-                        r::InputContent::Text(_) => unreachable!(),
+                        r::InputContent::Text(_)
+                        | r::InputContent::Audio(_)
+                        | r::InputContent::VideoReference(_)
+                        | r::InputContent::BufferReference(_) => unreachable!(),
                     })
                 })
                 .collect::<Result<Vec<_>, TransformError>>()?,
@@ -310,6 +335,12 @@ pub(super) fn result_to_claude(
                             input.file_id = value.file_id;
                             input.filename = value.filename.flatten();
                             r::InputContent::File(input)
+                        }
+                        r::FunctionOutputContent::Audio(_) => {
+                            return Err(TransformError::unsupported(
+                                "tool.output",
+                                "Claude tool results cannot carry audio",
+                            ));
                         }
                     };
                     match to_claude(input)? {
@@ -373,6 +404,9 @@ pub(super) fn cache_result(output: &mut r::FunctionOutput, control: &c::CacheCon
                     Some(&mut part.prompt_cache_breakpoint)
                 }
                 Some(r::FunctionOutputContent::File(part)) => {
+                    Some(&mut part.prompt_cache_breakpoint)
+                }
+                Some(r::FunctionOutputContent::Audio(part)) => {
                     Some(&mut part.prompt_cache_breakpoint)
                 }
                 None => None,

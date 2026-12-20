@@ -266,7 +266,7 @@ fn to_interactions(
     if let Some(effort) = effort {
         config["thinking_level"] = json!(match effort {
             "none" => "minimal",
-            "minimal" | "low" | "medium" | "high" => effort,
+            "minimal" | "low" | "medium" | "high" | "xhigh" => effort,
             _ => {
                 report.changed(
                     "reasoning.effort",
@@ -506,6 +506,39 @@ fn from_interactions(
                 "input.thought",
                 "native Interactions thinking is not foreign reasoning history",
             ),
+            "system_input" => {
+                for field in ["added_tools", "removed_tools"] {
+                    if array(&step[field]).next().is_some() {
+                        return Err(TransformError::unsupported(
+                            format!("input.system_input.{field}"),
+                            "target cannot change its tools in the middle of a conversation",
+                        ));
+                    }
+                }
+                if array(&step["content"]).any(|part| part["type"] != "text") {
+                    return Err(TransformError::unsupported(
+                        "input.system_input.content",
+                        "a mid-conversation instruction converts as text only",
+                    ));
+                }
+                let instruction = text(&step["content"]);
+                match dialect {
+                    Dialect::OpenAi => {
+                        inputs.push(json!({"role":"developer","content":instruction}))
+                    }
+                    Dialect::OpenAiChat => {
+                        messages.push(json!({"role":"system","content":instruction}))
+                    }
+                    Dialect::Claude => {
+                        report.changed(
+                            "input.system_input",
+                            "a mid-conversation instruction stays in place as user input",
+                        );
+                        messages.push(json!({"role":"user","content":instruction}));
+                    }
+                    _ => unreachable!(),
+                }
+            }
             _ => {
                 return Err(TransformError::unsupported(
                     format!("input.{kind}"),
@@ -566,12 +599,26 @@ fn from_interactions(
     }
     let mut tools = Vec::new();
     for tool in array(&body["tools"]) {
+        if tool["type"] == "tool_search" && tool["execution"] == "client" {
+            return Err(TransformError::unsupported(
+                "tools.tool_search",
+                "client-run tool search needs tool_search_call steps the target cannot issue",
+            ));
+        }
         if tool["type"] != "function" {
             report.omitted(
                 "tools",
                 "native hosted tool has no target function equivalent",
             );
             continue;
+        }
+        for field in ["defer_loading", "short_description"] {
+            if tool.get(field).is_some_and(|value| !value.is_null()) {
+                report.omitted(
+                    format!("tools.{field}"),
+                    "target loads every function schema with the request",
+                );
+            }
         }
         let mut function = json!({"name":tool["name"]});
         copy(tool, &mut function, "description", "description");
@@ -662,6 +709,7 @@ fn from_interactions(
             "safety_settings",
             "webhook_config",
             "service_tier",
+            "cache_control",
         ],
         report,
     );
@@ -672,6 +720,7 @@ fn from_interactions(
             "structured_speech_config",
             "video_config",
             "transcription_config",
+            "stream_function_call_arguments",
         ],
         report,
     );

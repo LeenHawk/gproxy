@@ -30,6 +30,10 @@ pub struct AudioTranscriptionConfig {
     pub diarization: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<AudioTranscriptionMode>,
+    /// Existing text that `SMART` mode edits by voice.
+    #[serde(alias = "source_text")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_text: Option<String>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -125,6 +129,9 @@ pub struct AudioTranscription {
     pub speaker_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub words: Option<Vec<WordInfo>>,
+    #[serde(alias = "language_code")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language_code: Option<String>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

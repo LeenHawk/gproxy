@@ -11,6 +11,7 @@ pub mod gemini_chat;
 pub(crate) mod gemini_controls;
 pub mod gemini_responses;
 pub mod gemini_schema;
+pub(crate) mod openai_audio;
 pub(crate) mod openai_controls;
 
 pub(crate) mod prompt_cache;

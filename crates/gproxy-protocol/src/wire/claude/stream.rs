@@ -194,6 +194,14 @@ pub struct InputJsonDelta {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ThinkingDelta {
     pub thinking: String,
+    /// Thinking tokens since the previous count; present, possibly null,
+    /// under the `thinking-token-count-2026-05-13` beta.
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub estimated_tokens: Option<Option<i64>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

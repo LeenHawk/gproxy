@@ -6,7 +6,7 @@
 
 use super::content::{Content, HarmCategory, SafetySetting, Tool, ToolConfig};
 use super::count_tokens::ModalityTokenCount;
-use super::generation::{GenerationConfig, ServiceTier};
+use super::generation::{GenerationConfig, RequestCacheControl, ServiceTier};
 use crate::{Rest, WireRequest, WireResponse};
 use serde::{Deserialize, Serialize};
 
@@ -39,6 +39,9 @@ pub struct GenerateContentRequestBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "cached_content")]
     pub cached_content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "cache_control")]
+    pub cache_control: Option<RequestCacheControl>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "service_tier")]
     pub service_tier: Option<ServiceTier>,

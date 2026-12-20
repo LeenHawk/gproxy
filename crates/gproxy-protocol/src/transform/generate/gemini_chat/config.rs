@@ -13,6 +13,7 @@ pub(super) fn to_chat(
     }
     for (present, field) in [
         (input.cached_content.is_some(), "cached_content"),
+        (input.cache_control.is_some(), "cache_control"),
         (input.labels.is_some(), "labels"),
         (input.safety_settings.is_some(), "safety_settings"),
         (input.service_tier.is_some(), "service_tier"),

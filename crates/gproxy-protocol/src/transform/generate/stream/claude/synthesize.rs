@@ -77,6 +77,7 @@ pub fn synthesize_claude_stream(
             }
             c::ResponseContentBlock::Thinking(b) => {
                 deltas.push(s::ContentBlockDelta::Thinking(s::ThinkingDelta {
+                    estimated_tokens: None,
                     thinking: std::mem::take(&mut b.thinking),
                     rest: Default::default(),
                 }));

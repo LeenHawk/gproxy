@@ -40,6 +40,25 @@ pub(crate) fn omitted(part: &Part, report: &mut Report) -> Result<(), TransformE
             "function_response.file_data requires materialized media for this target",
         ));
     }
+    if let Some(image) = &part.image_metadata {
+        // Dropping the role would send a mask to the target as an ordinary image.
+        if matches!(
+            image.reference_type,
+            Some(
+                crate::gemini::ImageReferenceType::BaseImage
+                    | crate::gemini::ImageReferenceType::Mask
+            )
+        ) {
+            return Err(TransformError::unsupported(
+                "image_metadata.reference_type",
+                "target cannot preserve the base image or mask role of a Gemini image",
+            ));
+        }
+        report.omitted(
+            "image_metadata",
+            "Gemini media metadata has no target representation",
+        );
+    }
     for (present, field) in [
         (part.media_processing.is_some(), "media_processing"),
         (part.audio_transcription.is_some(), "audio_transcription"),
@@ -120,7 +139,9 @@ pub(crate) fn for_model(
     report: &mut Report,
 ) {
     let model = model.rsplit('/').next().unwrap_or(model);
-    if gemini_generation(model).is_some_and(|major| major >= 3) {
+    // `gemini-helium` carries no version number; it succeeds Gemini 4 Hydrogen.
+    let helium = model == "gemini-helium";
+    if helium || gemini_generation(model).is_some_and(|major| major >= 3) {
         skip_unsigned_calls(&mut request.contents, report);
     }
     let flash_38 = model == "gemini-3.8-flash";
@@ -133,18 +154,32 @@ pub(crate) fn for_model(
             | "gemini-4-neon-xhigh"
     );
     let level_only = flash_38 || model == "gemini-4-argon" || neon;
-    if !level_only && model != "gemini-3.6-flash" {
+    // Carbon and Hydrogen answer `minimal` with 400 INVALID_ARGUMENT.
+    let minimal_floor = matches!(model, "gemini-4-carbon" | "gemini-4-hydrogen");
+    if !level_only && !helium && !minimal_floor && model != "gemini-3.6-flash" {
         return;
     }
     let Some(config) = &mut request.generation_config else {
         return;
     };
+    if minimal_floor {
+        if let Some(thinking) = &mut config.thinking_config
+            && thinking.thinking_level == Some(crate::gemini::ThinkingLevel::Minimal)
+        {
+            thinking.thinking_level = Some(crate::gemini::ThinkingLevel::Low);
+            report.changed(
+                "thinking_level",
+                "Target Gemini model requires at least low thinking effort",
+            );
+        }
+        return;
+    }
     for (present, field) in [
         (config.temperature.take().is_some(), "temperature"),
         (config.top_p.take().is_some(), "top_p"),
         (config.top_k.take().is_some(), "top_k"),
         (
-            flash_38 && config.candidate_count.take().is_some(),
+            (flash_38 || helium) && config.candidate_count.take().is_some(),
             "candidate_count",
         ),
     ] {
