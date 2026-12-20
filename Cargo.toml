@@ -207,7 +207,10 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = ["h
 tokio-postgres = "0.7"
 tower = { version = "0.5", default-features = false }
 hyper-util = { version = "0.1", default-features = false }
-tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
+# Inference only: every model and normalizer a tokenizer.json may name, the
+# `convert` pass that reads the 1.0-format files callers supply, and the regex
+# engine for `Split` and `Replace` patterns. No rayon and no Hub download.
+tokenizers = { version = "1.0", default-features = false, features = ["bpe", "unigram", "wordpiece", "wordlevel", "normalizers", "unicode-scripts", "convert", "regex"] }
 tokio-rusqlite = { version = "0.10", features = ["bundled"] }
 toml = "1"
 tracing = "0.1"

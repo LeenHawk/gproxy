@@ -7,14 +7,11 @@ use crate::CountError;
 pub struct Vocabulary(pub(crate) Arc<tokenizers::Tokenizer>);
 
 impl Vocabulary {
-    /// Parse caller-supplied tokenizer.json bytes once, without copying the bytes.
-    /// Disable padding and truncation so counting covers the full input.
+    /// Parse caller-supplied tokenizer.json bytes once. A loaded tokenizer is
+    /// read-only, so the file's padding and truncation are switched off per
+    /// call (`Counter::count`), not here.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, CountError> {
-        let mut tokenizer = tokenizers::Tokenizer::from_bytes(bytes)
-            .map_err(|error| CountError::InvalidTokenizer(error.to_string()))?;
-        tokenizer.with_padding(None);
-        tokenizer
-            .with_truncation(None)
+        let tokenizer = tokenizers::from_bytes(bytes)
             .map_err(|error| CountError::InvalidTokenizer(error.to_string()))?;
         Ok(Self(Arc::new(tokenizer)))
     }
