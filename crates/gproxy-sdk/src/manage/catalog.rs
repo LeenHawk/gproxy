@@ -552,6 +552,9 @@ fn tls_presets() -> Vec<TlsPresetDto> {
             // signed_certificate_timestamp, drops signature_algorithms_cert,
             // prefers P-384 and P-521 to X25519 and P-256 among the classical
             // groups, and sends key shares for X25519MLKEM768 and P-384.
+            // CLI 1.6.1 (hub 2.42.0, changelist 1048171266; captured offline
+            // 2026-12-20) sends the same ClientHello; only the user agent
+            // changed.
             emulation: json!({
                 "kind": "custom",
                 "alpn": ["http1"],
@@ -583,7 +586,7 @@ fn tls_presets() -> Vec<TlsPresetDto> {
                 "psk_dhe_ke": false,
                 "headers": [[
                     "user-agent",
-                    "antigravity/hub/2.40.0 (aidev_client; os_type=linux; arch=amd64; cl=1042669935)"
+                    "antigravity/hub/2.42.0 (aidev_client; os_type=linux; arch=amd64; cl=1048171266)"
                 ]],
             }),
         },
