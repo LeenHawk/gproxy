@@ -219,11 +219,18 @@ impl QuotaQuery for Claudeapi {
     /// inference key usually is not, so `secret.quota_api_key` takes
     /// precedence; only when there is none does the provider's own
     /// `base_url` stand in for the report origin, because a relay proxying
-    /// inference need not proxy the Admin API.
+    /// inference need not proxy the Admin API. A `federation` credential has
+    /// no key of its own, so it reports only when it carries `quota_api_key`.
     fn query<'a>(&'a self, context: CredentialContext<'a>) -> UpstreamFuture<'a, QuotaSnapshot> {
         Box::pin(async move {
             let config = ClaudeapiConfig::from_view(context.provider)?;
             let admin = api_key(context.credential.secret, "quota_api_key");
+            // A federated token is scoped to a workspace and cannot read the
+            // organization's report; without an Admin key there is nothing
+            // to ask with.
+            if admin.is_none() && super::federation::is_federation(&context.credential) {
+                return Err(UpstreamError::UnsupportedService);
+            }
             let key = admin
                 .or_else(|| api_key(context.credential.secret, "api_key"))
                 .ok_or(UpstreamError::InvalidCredential)?;

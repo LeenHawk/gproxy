@@ -5,7 +5,30 @@
     "cookie": "Cookie",
     "service_account": "Service account",
     "aws_access_key": "AWS access key pair",
-    "none": "No authentication"
+    "none": "No authentication",
+    "federation": "Workload Identity Federation"
+  },
+  "federation": {
+    "register": "Values to register in the Claude Console",
+    "registerHint": "Create a federation issuer with JWKS source \"inline\": use the issuer URL below and paste the public key as the one element of the keys array. Then create a federation rule that matches the subject (and the audience, if set). The private key is not shown here.",
+    "jwk": "Public key (JWK)",
+    "issuer": "Issuer URL",
+    "issuerHint": "The exact iss string; Anthropic only compares it and never connects to it. Leave empty for a generated one. Changing it later means updating the issuer in the Claude Console.",
+    "subject": "Subject",
+    "subjectHint": "The sub claim the federation rule matches. Defaults to gproxy.",
+    "audience": "Audience",
+    "audienceHint": "Optional aud claim. Sent only when set; the rule's audience must then be the same string.",
+    "privateKey": "Private key",
+    "privateKeyHint": "P-256 private key in PKCS#8 PEM. Leave empty and GPROXY generates the key pair; after saving, open the credential to copy the issuer URL and the public key.",
+    "privateKeyEditHint": "Leave empty to keep the stored key. A new key gets a new key ID, and the issuer in the Claude Console must be updated with the new public key.",
+    "ruleId": "Federation rule ID",
+    "ruleIdHint": "fdrl_… The rule is created in the Claude Console after the issuer, so this can be filled in later. Tokens are exchanged once this and the organization ID are set.",
+    "organizationId": "Organization ID",
+    "organizationIdHint": "The organization's UUID, from the Organization page of the Claude Console.",
+    "workspaceId": "Workspace ID",
+    "workspaceIdHint": "wrkspc_… Required when the rule covers more than one workspace; otherwise optional.",
+    "serviceAccountId": "Service account ID",
+    "serviceAccountIdHint": "Optional. svac_… If set, it must be the rule's target service account."
   },
   "overview": {
     "title": "Hello, {{name}}",

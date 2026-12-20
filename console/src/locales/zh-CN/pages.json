@@ -5,7 +5,30 @@
     "cookie": "Cookie",
     "service_account": "服务账号",
     "aws_access_key": "AWS 访问密钥对",
-    "none": "无需认证"
+    "none": "无需认证",
+    "federation": "工作负载身份联合 (WIF)"
+  },
+  "federation": {
+    "register": "需要登记到 Claude Console 的值",
+    "registerHint": "创建联合身份颁发者（federation issuer），JWKS 来源选 inline：颁发者 URL 填下面的值，公钥作为 keys 数组的唯一元素粘贴进去。然后创建联合规则（federation rule），匹配下面的主体（若设置了受众，也要匹配受众）。这里不显示私钥。",
+    "jwk": "公钥 (JWK)",
+    "issuer": "颁发者 URL",
+    "issuerHint": "iss 声明的完整字符串；Anthropic 只做字符串比较，不会访问它。留空则自动生成。以后修改需要同步修改 Claude Console 里的颁发者。",
+    "subject": "主体 (sub)",
+    "subjectHint": "联合规则匹配的 sub 声明，默认为 gproxy。",
+    "audience": "受众 (aud)",
+    "audienceHint": "可选的 aud 声明。只有填写时才发送，此时规则里的受众必须是同一个字符串。",
+    "privateKey": "私钥",
+    "privateKeyHint": "PKCS#8 PEM 格式的 P-256 私钥。留空则由 GPROXY 生成密钥对；保存后打开该凭证，复制颁发者 URL 和公钥。",
+    "privateKeyEditHint": "留空则保留已保存的私钥。更换私钥会得到新的密钥 ID，必须把新公钥更新到 Claude Console 的颁发者里。",
+    "ruleId": "联合规则 ID",
+    "ruleIdHint": "fdrl_… 规则要在登记颁发者之后才能在 Claude Console 创建，可以稍后再填。填好它和组织 ID 之后才会换取令牌。",
+    "organizationId": "组织 ID",
+    "organizationIdHint": "组织的 UUID，在 Claude Console 的 Organization 页面。",
+    "workspaceId": "工作区 ID",
+    "workspaceIdHint": "wrkspc_… 规则覆盖多个工作区时必填，否则可不填。",
+    "serviceAccountId": "服务账号 ID",
+    "serviceAccountIdHint": "可选。svac_… 填写时必须是规则指向的服务账号。"
   },
   "overview": {
     "title": "你好，{{name}}",
