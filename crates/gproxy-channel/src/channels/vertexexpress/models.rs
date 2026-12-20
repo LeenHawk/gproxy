@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 
 /// `(id, display name, input token limit, output token limit)`.
 ///
-/// Google's current generateContent models, as of 2026-12-11: the GA and
+/// Google's current generateContent models, as of 2026-12-11, with Gemini
+/// Helium (GA 2026-12-18) added on 2026-12-20: the GA and
 /// preview Gemini text and image models on the Gemini platform model pages
 /// (`docs.cloud.google.com/gemini/platform/models/gemini/*`), with their
 /// published limits. The express mode overview still lists the Gemini 2.5
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 /// not used as the source. Left out: Live, TTS, transcription, translation,
 /// video (Omni, Veo), embeddings and the allowlisted cyber variants.
 pub const MODELS: &[(&str, &str, u32, u32)] = &[
+    ("gemini-helium", "Gemini Helium", 1_048_576, 1_048_576),
     ("gemini-4-neon", "Gemini 4 Neon", 1_048_576, 1_048_576),
     ("gemini-4-hydrogen", "Gemini 4 Hydrogen", 1_048_576, 1_048_576),
     ("gemini-4-carbon", "Gemini 4 Carbon", 1_048_576, 1_048_576),
