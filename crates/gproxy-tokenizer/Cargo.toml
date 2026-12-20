@@ -16,6 +16,3 @@ local = ["tiktoken", "huggingface", "bundled-deepseek"]
 [dependencies]
 tiktoken-rs = { workspace = true, optional = true }
 tokenizers = { workspace = true, optional = true }
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-tokenizers = { workspace = true, optional = true, features = ["unstable_wasm"] }

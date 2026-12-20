@@ -106,10 +106,20 @@ impl Tokenizer {
             #[cfg(feature = "tiktoken")]
             Backend::Tiktoken(encoder) => encoder.encode_ordinary(text).len(),
             #[cfg(feature = "huggingface")]
-            Backend::HuggingFace(encoder) => encoder
-                .encode(text, false)
-                .map_err(|error| CountError::Encode(error.to_string()))?
-                .len(),
+            Backend::HuggingFace(encoder) => {
+                // No special tokens, and neither the file's padding nor its
+                // truncation, so the count covers exactly the text given.
+                let mut options = tokenizers::EncodeOptions::no_specials();
+                options.padding = tokenizers::Override::Off;
+                options.truncation = tokenizers::Override::Off;
+                encoder
+                    .encode(text, &options)
+                    .wait()
+                    .map_err(|error| CountError::Encode(error.to_string()))?
+                    .iter()
+                    .map(tokenizers::Encoding::len)
+                    .sum()
+            }
         };
         Ok(count as u64)
     }
