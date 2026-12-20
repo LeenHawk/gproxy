@@ -386,22 +386,49 @@ pub(super) fn classify_rejection(
     use crate::channel::{Rejection, RejectionKind};
     let standard = crate::channel::standard_rejection(context);
     if standard.is_some_and(|r| {
-        r.retry_after.is_some()
-            || !matches!(
-                r.kind,
-                RejectionKind::RateLimited | RejectionKind::QuotaExhausted
-            )
+        !matches!(
+            r.kind,
+            RejectionKind::RateLimited | RejectionKind::QuotaExhausted
+        )
     }) {
         return standard;
     }
-    let Some(after) = quota_reset_after(context.body) else {
+    if let Some(known) = standard.filter(|r| r.retry_after.is_some()) {
+        // A stated wait stands; only the kind is corrected.
+        return Some(match third_party_quota(context.body) {
+            true => Rejection {
+                kind: RejectionKind::QuotaExhausted,
+                ..known
+            },
+            false => known,
+        });
+    }
+    let after = quota_reset_after(context.body);
+    if after.is_none() && !third_party_quota(context.body) {
         return standard;
-    };
+    }
     Some(Rejection {
         kind: RejectionKind::QuotaExhausted,
-        retry_after: Some(after),
+        retry_after: after,
         model_scoped: true,
     })
+}
+
+/// "third-party quota reached" is a used-up allowance even when the reply
+/// carries no structured error metadata; CLI 1.6.0 stopped treating it as a
+/// passing rate limit.
+fn third_party_quota(body: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .as_ref()
+        .and_then(crate::channel::error_object)
+        .and_then(|error| error.get("message"))
+        .and_then(Value::as_str)
+        .is_some_and(|message| {
+            message
+                .to_ascii_lowercase()
+                .contains("third-party quota reached")
+        })
 }
 
 /// A written wait beyond this is not believed.
