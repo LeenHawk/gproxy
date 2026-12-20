@@ -109,6 +109,9 @@ pub(super) fn openai_to_claude(
     if input.access_programs.is_some() {
         report.omitted("access_programs", "field has no target representation");
     }
+    if let Some(config) = input.reasoning.as_ref().and_then(Option::as_ref) {
+        crate::transform::generate::openai_audio::omit_experimental(config, report);
+    }
     if let Some(config) = input.reasoning.as_ref().and_then(Option::as_ref)
         && let Some(effort) = config.effort.flatten()
     {
@@ -268,6 +271,9 @@ pub(super) fn openai_to_gemini(
     }
     let mut config = g::GenerationConfig::builder().build();
     let mut present = false;
+    if let Some(reasoning) = input.reasoning.as_ref().and_then(Option::as_ref) {
+        crate::transform::generate::openai_audio::omit_experimental(reasoning, report);
+    }
     if let Some(reasoning) = input.reasoning.as_ref().and_then(Option::as_ref)
         && let Some(effort) = reasoning.effort.flatten()
     {

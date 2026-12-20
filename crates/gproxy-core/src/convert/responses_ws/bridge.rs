@@ -161,6 +161,21 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Driver<C> {
             ClientEvent::ResponseInterrupt(request) => self.interrupt(&request.response_id).await,
             ClientEvent::ResponseSteer(request) => self.steer(request).await,
             ClientEvent::ResponseInject(request) => self.inject(request).await,
+            // Buffers live on a native Responses connection; a converted
+            // upstream has nowhere to hold the audio.
+            ClientEvent::ContentPartBufferCreate(_)
+            | ClientEvent::ContentPartBufferAppend(_)
+            | ClientEvent::ContentPartBufferDelete(_) => {
+                if self.current.is_none() {
+                    self.session.finish_turn(UsageState::Failed).await;
+                }
+                self.error(
+                    400,
+                    message.stream_id,
+                    "content part buffers are not supported on a converted Responses WebSocket",
+                )
+                .await;
+            }
         }
     }
 

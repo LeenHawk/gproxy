@@ -49,6 +49,8 @@ pub struct BidiGenerateContentSetup {
     #[serde(alias = "safety_settings")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub safety_settings: Option<Vec<SafetySetting>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<std::collections::BTreeMap<String, String>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -103,6 +105,9 @@ pub struct ProactivityConfig {
     #[serde(alias = "proactive_audio")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proactive_audio: Option<bool>,
+    #[serde(alias = "proactive_video")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proactive_video: Option<bool>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

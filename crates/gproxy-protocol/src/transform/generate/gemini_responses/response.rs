@@ -378,7 +378,8 @@ pub fn responses_to_gemini_response_with_modalities(
             .ok_or_else(|| TransformError::missing_metadata("incomplete.reason"))?
         {
             r::ResponseIncompleteReason::MaxOutputTokens
-            | r::ResponseIncompleteReason::MaxMessages => g::FinishReason::MaxTokens,
+            | r::ResponseIncompleteReason::MaxMessages
+            | r::ResponseIncompleteReason::ReasoningDeadlineExceeded => g::FinishReason::MaxTokens,
             r::ResponseIncompleteReason::Steered | r::ResponseIncompleteReason::Interrupted => {
                 g::FinishReason::Stop
             }
@@ -506,7 +507,15 @@ pub fn responses_to_gemini_response_with_modalities(
             | r::ResponseOutputItem::McpApprovalRequest(_)
             | r::ResponseOutputItem::McpApprovalResponse(_)
             | r::ResponseOutputItem::CustomToolCall(_)
-            | r::ResponseOutputItem::CustomToolCallOutput(_) => {
+            | r::ResponseOutputItem::CustomToolCallOutput(_)
+            | r::ResponseOutputItem::ReasoningDeadline(_)
+            | r::ResponseOutputItem::CurrentTimeReminder(_)
+            | r::ResponseOutputItem::ClockCall(_)
+            | r::ResponseOutputItem::ClockCallOutput(_)
+            | r::ResponseOutputItem::VideoMetadataCall(_)
+            | r::ResponseOutputItem::VideoMetadataCallOutput(_)
+            | r::ResponseOutputItem::VideoReadCall(_)
+            | r::ResponseOutputItem::VideoReadCallOutput(_) => {
                 continue;
             }
         }

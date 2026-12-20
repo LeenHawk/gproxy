@@ -66,12 +66,62 @@ pub(super) fn project(
             "binding checks belong to the originating Claude server",
         );
     }
+    project_async_tools(&mut input.messages, &mut input.tools, report)?;
     project_messages(
         &mut input.messages,
         &mut input.tools,
         &mut input.output_config,
         report,
     );
+    Ok(())
+}
+
+/// Claude async tools: a `tool_result` whose `status` is `running` keeps its
+/// call open for later results, and the model calls the `wait_20261101` tool
+/// until one arrives. A target takes one final result for each call.
+pub(crate) fn project_async_tools(
+    messages: &mut [c::Message],
+    tools: &mut Option<Vec<t::ToolUnion>>,
+    report: &mut Report,
+) -> Result<(), TransformError> {
+    let mut answered = std::collections::BTreeSet::new();
+    for message in messages.iter_mut() {
+        let c::MessageContent::Blocks(blocks) = &mut message.content else {
+            continue;
+        };
+        for block in blocks {
+            let c::ContentBlock::ToolResult(result) = block else {
+                continue;
+            };
+            // Dropping the status would hand the target a placeholder as the
+            // final result of the call.
+            if result.status == Some(c::ToolResultStatus::Running) {
+                return Err(TransformError::unsupported(
+                    "tool_result.status",
+                    "target cannot keep a tool call open for a later result",
+                ));
+            }
+            if !answered.insert(result.tool_use_id.clone()) {
+                return Err(TransformError::unsupported(
+                    "tool_result.tool_use_id",
+                    "target takes one result for each tool call",
+                ));
+            }
+            if result.status.take() == Some(c::ToolResultStatus::Failed) {
+                result.is_error = Some(true);
+            }
+        }
+    }
+    if let Some(list) = tools {
+        let before = list.len();
+        list.retain(|tool| !matches!(tool, t::ToolUnion::Wait20261101(_)));
+        if list.len() != before {
+            report.omitted("tools.wait_20261101", "target has no async tool calls");
+        }
+        if list.is_empty() {
+            *tools = None;
+        }
+    }
     Ok(())
 }
 
@@ -443,7 +493,9 @@ fn user_block(block: &mut c::ContentBlock, report: &mut Report) {
         c::ContentBlock::McpToolResult(block) => {
             if let Some(c::McpResultContent::Blocks(blocks)) = &mut block.content {
                 for block in blocks {
-                    text(block, report);
+                    if let c::McpResultContentBlock::Text(block) = block {
+                        text(block, report);
+                    }
                 }
             }
         }

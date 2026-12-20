@@ -125,6 +125,9 @@ pub(super) fn to_claude(
             "field has no target representation",
         );
     }
+    if input.cache_control.is_some() {
+        report.omitted("cache_control", "field has no target representation");
+    }
     if input
         .safety_settings
         .as_ref()

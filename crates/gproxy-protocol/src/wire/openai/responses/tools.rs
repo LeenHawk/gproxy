@@ -47,6 +47,11 @@ pub enum Tool {
     ApplyPatch(ApplyPatchTool),
     #[serde(rename = "tool_search")]
     ToolSearch(ToolSearchTool),
+    /// Hosted clock, required by persistent reasoning.
+    #[serde(rename = "clock")]
+    Clock(ToolMarker),
+    #[serde(rename = "video_read")]
+    VideoRead(super::media::VideoReadTool),
 }
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
@@ -160,6 +165,8 @@ pub struct WebSearchTool {
         skip_serializing_if = "Option::is_none"
     )]
     pub user_location: Option<Option<UserLocation>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_settings: Option<super::media::WebSearchImageSettings>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

@@ -132,6 +132,30 @@ fn all_output_variants_preserve_known_fields_and_extensions() {
                 assert!(x.rest.is_empty(), "ProgramOutput: {:?}", x.rest)
             }
             ResponseOutputItem::Message(x) => assert!(x.rest.is_empty(), "Message: {:?}", x.rest),
+            ResponseOutputItem::ReasoningDeadline(x) => {
+                assert!(x.rest.is_empty(), "ReasoningDeadline: {:?}", x.rest)
+            }
+            ResponseOutputItem::CurrentTimeReminder(x) => {
+                assert!(x.rest.is_empty(), "CurrentTimeReminder: {:?}", x.rest)
+            }
+            ResponseOutputItem::ClockCall(x) => {
+                assert!(x.rest.is_empty(), "ClockCall: {:?}", x.rest)
+            }
+            ResponseOutputItem::ClockCallOutput(x) => {
+                assert!(x.rest.is_empty(), "ClockCallOutput: {:?}", x.rest)
+            }
+            ResponseOutputItem::VideoMetadataCall(x) => {
+                assert!(x.rest.is_empty(), "VideoMetadataCall: {:?}", x.rest)
+            }
+            ResponseOutputItem::VideoMetadataCallOutput(x) => {
+                assert!(x.rest.is_empty(), "VideoMetadataCallOutput: {:?}", x.rest)
+            }
+            ResponseOutputItem::VideoReadCall(x) => {
+                assert!(x.rest.is_empty(), "VideoReadCall: {:?}", x.rest)
+            }
+            ResponseOutputItem::VideoReadCallOutput(x) => {
+                assert!(x.rest.is_empty(), "VideoReadCallOutput: {:?}", x.rest)
+            }
 
             #[cfg(not(feature = "exhaustive"))]
             _ => panic!(),

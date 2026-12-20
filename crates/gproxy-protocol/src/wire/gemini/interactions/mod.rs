@@ -56,6 +56,9 @@ pub struct CreateInteractionRequestBody {
     pub labels: Option<std::collections::BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook_config: Option<Value>,
+    /// `{"mode":"off"}` or `"off"`: no cache writes for this turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_control: Option<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<InteractionTool>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -70,6 +73,7 @@ pub struct CreateInteractionRequestBody {
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
 pub enum InteractionInput {
     Text(String),
     Items(Vec<InteractionInputItem>),
@@ -145,6 +149,8 @@ pub struct InteractionGenerationConfig {
     pub video_config: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcription_config: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_function_call_arguments: Option<bool>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stop_sequences: Vec<String>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]

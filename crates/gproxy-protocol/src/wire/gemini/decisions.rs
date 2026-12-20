@@ -32,6 +32,7 @@ pub struct CreateDecisionRequestBody {
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(untagged)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[allow(clippy::large_enum_variant)]
 pub enum DecisionInput {
     Text(String),
     Content(InteractionContent),
@@ -139,7 +140,8 @@ pub struct CreateDecisionResponseBody {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DecisionAnswer {
     Noul {
-        /// Probability of yes, always within 0.01–0.99.
+        /// Probability of yes: within 0.01–0.99 on `gemini-decision-1`, the
+        /// full 0–1 range on `gemini-decision-2`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         noul: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -18,6 +18,11 @@ pub fn claude_to_openai(
     let mut input = input.into_declared();
     let mut ids = flow.clone();
     let mut report = Report::default();
+    crate::transform::generate::claude_controls::project_async_tools(
+        &mut input.messages,
+        &mut input.tools,
+        &mut report,
+    )?;
     crate::transform::generate::claude_controls::project_messages(
         &mut input.messages,
         &mut input.tools,
@@ -103,7 +108,7 @@ pub fn openai_to_claude(
         &mut projected_input,
         &mut input.reasoning,
         &mut report,
-    );
+    )?;
     input.input = projected_input.map(Some);
 
     let mut tools = input.tools.take().flatten();

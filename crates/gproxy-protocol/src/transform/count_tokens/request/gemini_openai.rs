@@ -95,7 +95,7 @@ pub fn openai_to_gemini(
         &mut projected_input,
         &mut input.reasoning,
         &mut report,
-    );
+    )?;
     input.input = projected_input.map(Some);
 
     let mut tools = input.tools.take().flatten();

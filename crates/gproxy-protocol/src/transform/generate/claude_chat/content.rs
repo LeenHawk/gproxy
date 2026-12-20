@@ -316,6 +316,7 @@ pub(crate) fn openai_message_to_claude(
                     tool_use_id: super::util::request_id(&message.tool_call_id)?,
                     content: Some(chat_result(&message.content)),
                     is_error: Some(false),
+                    status: None,
                     cache_control: None,
                     rest: Rest::new(),
                 },

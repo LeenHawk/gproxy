@@ -7,7 +7,11 @@ impl ResponsesToChatStream {
         item: r::ResponseOutputItem,
         out: &mut Vec<cs::ChatCompletionChunk>,
     ) -> Result<(), TransformError> {
-        if crate::transform::generate::multi_agent::omit_output(&item, &mut self.report) {
+        // Persistent-reasoning timing items and hosted video reads carry no
+        // Chat content.
+        if crate::transform::generate::multi_agent::omit_output(&item, &mut self.report)
+            || crate::transform::generate::openai_audio::hosted_output(&item)
+        {
             self.items.insert(
                 index,
                 ItemState {

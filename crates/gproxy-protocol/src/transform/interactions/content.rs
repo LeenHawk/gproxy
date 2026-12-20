@@ -113,6 +113,18 @@ pub(super) fn from_native(
                 "target cannot preserve Interactions media processing or slice selection",
             ));
         }
+        if array(&part["annotations"]).any(|v| v["type"] == "image_metadata") {
+            return Err(TransformError::unsupported(
+                "input.annotations",
+                "target cannot preserve the base image or mask role of an Interactions image",
+            ));
+        }
+        if part["type"] != "text" && array(&part["annotations"]).next().is_some() {
+            report.omitted(
+                "input.annotations",
+                "image annotations have no target representation",
+            );
+        }
 
         match string(&part["type"]) {
             "text" => out.push(json!({"type":if dialect == Dialect::OpenAi {"input_text"} else {"text"},"text":part["text"]})),

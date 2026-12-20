@@ -98,6 +98,13 @@ pub enum InputContent {
     Image(ResponseInputImage),
     #[serde(rename = "input_file")]
     File(ResponseInputFile),
+    #[serde(rename = "input_audio")]
+    Audio(super::media::ResponseInputAudio),
+    #[serde(rename = "input_video_reference")]
+    VideoReference(super::media::ResponseInputVideoReference),
+    /// WebSocket `response.create` only.
+    #[serde(rename = "content_part_buffer_reference")]
+    BufferReference(super::media::ContentPartBufferReference),
 }
 
 #[derive(
@@ -362,6 +369,14 @@ pub enum InputItem {
     CompactionTrigger(CompactionTrigger),
     Program(Program),
     ProgramOutput(ProgramOutput),
+    ReasoningDeadline(super::media::ReasoningDeadline),
+    CurrentTimeReminder(super::media::CurrentTimeReminder),
+    ClockCall(super::media::ClockCall),
+    ClockCallOutput(super::media::ClockCallOutput),
+    VideoMetadataCall(super::media::VideoMetadataCall),
+    VideoMetadataCallOutput(super::media::VideoMetadataCallOutput),
+    VideoReadCall(super::media::VideoReadCall),
+    VideoReadCallOutput(super::media::VideoReadCallOutput),
 }
 
 // Missing history IDs use an internal empty sentinel, omitted again on the wire.
@@ -680,6 +695,7 @@ pub enum FunctionOutputContent {
     Text(FunctionOutputText),
     Image(FunctionOutputImage),
     File(FunctionOutputFile),
+    Audio(super::media::ResponseInputAudio),
 }
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
@@ -804,6 +820,13 @@ pub struct ReasoningConfig {
         skip_serializing_if = "Option::is_none"
     )]
     pub context: Option<Option<ReasoningContext>>,
+    /// Experimental reasoning capabilities (persistent reasoning, 2026-12-11).
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub experimental: Option<super::media::ReasoningExperimental>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -1273,6 +1296,13 @@ pub struct WebSearchCall {
     )]
     pub action: Option<WebSearchAction>,
     pub status: WebSearchStatus,
+    /// Present with the `web_search_call.results` include.
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub results: Option<Option<Vec<super::media::WebSearchResult>>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -2744,6 +2774,11 @@ pub struct ConfigurationUpdate {
     pub id: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<ConfigurationReasoning>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<super::media::ConfigurationText>,
+    /// Changes which tools are available from this point in the conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<super::media::ToolUpdate>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -2767,6 +2802,9 @@ pub struct ConfigurationReasoning {
         skip_serializing_if = "Option::is_none"
     )]
     pub effort: Option<Option<ReasoningEffort>>,
+    /// Renews persistent reasoning for 24 hours during the current turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub experimental: Option<super::media::ReasoningExperimental>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -2810,6 +2848,14 @@ impl InputItem {
             Self::MultiAgentCall(v) => v.agent.as_ref().and_then(Option::as_ref),
             Self::MultiAgentCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
             Self::AgentMessage(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::ReasoningDeadline(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::CurrentTimeReminder(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::ClockCall(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::ClockCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::VideoMetadataCall(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::VideoMetadataCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::VideoReadCall(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::VideoReadCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
         }
     }
 }

@@ -191,7 +191,10 @@ fn convert_to_claude(
                 .ok_or_else(|| TransformError::missing_metadata("incomplete_details.reason"))?
             {
                 r::ResponseIncompleteReason::MaxOutputTokens
-                | r::ResponseIncompleteReason::MaxMessages => c::StopReason::MaxTokens,
+                | r::ResponseIncompleteReason::MaxMessages
+                | r::ResponseIncompleteReason::ReasoningDeadlineExceeded => {
+                    c::StopReason::MaxTokens
+                }
                 r::ResponseIncompleteReason::Steered | r::ResponseIncompleteReason::Interrupted => {
                     c::StopReason::EndTurn
                 }

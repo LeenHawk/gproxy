@@ -408,7 +408,6 @@ fn responses_nondefault_fields_are_typed_and_auto_is_not_high() {
 #[test]
 fn unmapped_gemini_controls_do_not_block_resource_reads_or_generation() {
     for field in [
-        json!({"mask":{"file_id":"mask"}}),
         json!({"quality":"high"}),
         json!({"input_fidelity":"high"}),
         json!({"background":"transparent"}),

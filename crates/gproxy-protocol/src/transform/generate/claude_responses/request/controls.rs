@@ -253,6 +253,7 @@ pub(super) fn to_claude(
         out.metadata = Some(c::Metadata::builder().user_id(user.clone()).build());
     }
     if let Some(config) = input.reasoning.as_ref().and_then(Option::as_ref) {
+        crate::transform::generate::openai_audio::omit_experimental(config, report);
         if config.mode.is_some() || config.context.as_ref().and_then(Option::as_ref).is_some() {
             report.omitted("reasoning", "field has no target representation");
         }

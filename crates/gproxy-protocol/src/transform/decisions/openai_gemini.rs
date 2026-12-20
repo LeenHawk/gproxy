@@ -562,6 +562,7 @@ impl Blocks {
                 channels: None,
                 metadata: None,
                 processing: None,
+                annotations: Vec::new(),
                 rest: Default::default(),
             }));
         Ok(())
