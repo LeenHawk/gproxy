@@ -69,7 +69,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "4.3.5"
+version = "4.3.6"
 authors = ["Leen Hawk <leenhawk@leenhawk.com>"]
 edition = "2024"
 license = "AGPL-3.0-or-later"
@@ -93,25 +93,25 @@ clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 clap_complete = "4"
 clap_mangen = "0.3"
 chacha20poly1305 = "0.11"
-gproxy-app = { path = "crates/gproxy-app", version = "=4.3.5", default-features = false }
-gproxy = { path = "crates/gproxy", version = "=4.3.5", default-features = false }
-gproxy-core = { path = "crates/gproxy-core", version = "=4.3.5", default-features = false }
-gproxy-channel = { path = "crates/gproxy-channel", version = "=4.3.5", default-features = false }
-gproxy-client = { path = "crates/gproxy-client", version = "=4.3.5", default-features = false }
-gproxy-convert = { path = "crates/gproxy-convert", version = "=4.3.5" }
-gproxy-client-sdk = { path = "crates/gproxy-client-sdk", version = "=4.3.5", default-features = false }
-gproxy-cache = { path = "crates/gproxy-cache", version = "=4.3.5", default-features = false }
-gproxy-file = { path = "crates/gproxy-file", version = "=4.3.5", default-features = false }
-gproxy-mcp = { path = "crates/gproxy-mcp", version = "=4.3.5" }
-gproxy-host-axum = { path = "crates/gproxy-host-axum", version = "=4.3.5", default-features = false }
-gproxy-host-tauri = { path = "crates/gproxy-host-tauri", version = "=4.3.5" }
-gproxy-protocol = { path = "crates/gproxy-protocol", version = "=4.3.5", features = ["exhaustive"] }
-gproxy-protocol-macros = { path = "crates/gproxy-protocol-macros", version = "=4.3.5" }
-gproxy-sdk = { path = "crates/gproxy-sdk", version = "=4.3.5", default-features = false }
-gproxy-seaorm = { path = "crates/gproxy-seaorm", version = "=4.3.5" }
-gproxy-store = { path = "crates/gproxy-store", version = "=4.3.5" }
-gproxy-tokenizer = { path = "crates/gproxy-tokenizer", version = "=4.3.5", default-features = false }
-gproxy-upstream = { path = "crates/gproxy-upstream", version = "=4.3.5", default-features = false }
+gproxy-app = { path = "crates/gproxy-app", version = "=4.3.6", default-features = false }
+gproxy = { path = "crates/gproxy", version = "=4.3.6", default-features = false }
+gproxy-core = { path = "crates/gproxy-core", version = "=4.3.6", default-features = false }
+gproxy-channel = { path = "crates/gproxy-channel", version = "=4.3.6", default-features = false }
+gproxy-client = { path = "crates/gproxy-client", version = "=4.3.6", default-features = false }
+gproxy-convert = { path = "crates/gproxy-convert", version = "=4.3.6" }
+gproxy-client-sdk = { path = "crates/gproxy-client-sdk", version = "=4.3.6", default-features = false }
+gproxy-cache = { path = "crates/gproxy-cache", version = "=4.3.6", default-features = false }
+gproxy-file = { path = "crates/gproxy-file", version = "=4.3.6", default-features = false }
+gproxy-mcp = { path = "crates/gproxy-mcp", version = "=4.3.6" }
+gproxy-host-axum = { path = "crates/gproxy-host-axum", version = "=4.3.6", default-features = false }
+gproxy-host-tauri = { path = "crates/gproxy-host-tauri", version = "=4.3.6" }
+gproxy-protocol = { path = "crates/gproxy-protocol", version = "=4.3.6", features = ["exhaustive"] }
+gproxy-protocol-macros = { path = "crates/gproxy-protocol-macros", version = "=4.3.6" }
+gproxy-sdk = { path = "crates/gproxy-sdk", version = "=4.3.6", default-features = false }
+gproxy-seaorm = { path = "crates/gproxy-seaorm", version = "=4.3.6" }
+gproxy-store = { path = "crates/gproxy-store", version = "=4.3.6" }
+gproxy-tokenizer = { path = "crates/gproxy-tokenizer", version = "=4.3.6", default-features = false }
+gproxy-upstream = { path = "crates/gproxy-upstream", version = "=4.3.6", default-features = false }
 getrandom = { version = "0.4", features = ["wasm_js"] }
 dashmap = { version = "6" }
 dotenvy = "0.15"
@@ -181,7 +181,7 @@ sea-orm-migration = { version = "2", default-features = false, features = ["with
 send_wrapper = { version = "0.6", features = ["futures"] }
 serde = { version = "1", features = ["derive"] }
 jmespath = { version = "0.5", features = ["sync"] }
-json-patch = { version = "5", default-features = false }
+json-patch = { version = "6", default-features = false }
 serde_json = "1"
 schemars = { version = "1", features = ["rust_decimal1", "bytes1"] }
 utoipa = "6"
@@ -207,8 +207,10 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = ["h
 tokio-postgres = "0.7"
 tower = { version = "0.5", default-features = false }
 hyper-util = { version = "0.1", default-features = false }
+# Held at 0.23: 1.0 has no `fancy-regex` or `unstable_wasm` feature, and the
+# wasm32 build of gproxy-tokenizer depends on both until it is ported.
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
-tokio-rusqlite = { version = "0.10", features = ["bundled"] }
+tokio-rusqlite = { version = "0.11", features = ["bundled"] }
 toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
