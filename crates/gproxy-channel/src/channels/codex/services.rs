@@ -466,6 +466,17 @@ const ROUTE_TABLE: &[(&str, &str, ServiceTransport, bool, ServiceClass)] = &[
         true,
         resource(KIND_PLUGIN, Item),
     ),
+    // Account skills for Cloud threads (0.179,
+    // `core-plugins/src/remote/account_skills.rs`): the shared account's
+    // installed ChatGPT skills and their files.
+    ("GET", "/backend-api/hazelnuts", Http, true, Restricted),
+    (
+        "POST",
+        "/backend-api/hazelnuts/{skill_id}/files/download",
+        Http,
+        true,
+        Restricted,
+    ),
     ("POST", "/backend-api/ps/apps/batch", Http, true, Restricted),
     ("GET", "/backend-api/ps/mcp", Http, true, Restricted),
     ("POST", "/backend-api/ps/mcp", Http, false, Restricted),

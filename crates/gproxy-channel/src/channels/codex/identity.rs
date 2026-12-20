@@ -139,11 +139,16 @@ pub(super) fn installation_id(account_key: &str) -> String {
 pub(super) struct AccountIdentity {
     pub installation_id: String,
     account_id: Option<String>,
+    /// The `originator` header this request carries. Since 0.179.0 the CLI
+    /// repeats it in `client_metadata` (`responses_metadata.rs`
+    /// `client_metadata`), and the two must agree.
+    originator: String,
 }
 
 impl AccountIdentity {
-    pub fn new(account: &Account<'_>, installation: Option<&str>) -> Self {
+    pub fn new(account: &Account<'_>, installation: Option<&str>, originator: &str) -> Self {
         Self {
+            originator: originator.to_owned(),
             installation_id: installation.map(str::to_owned).unwrap_or_else(|| {
                 installation_id(&account_key(
                     account.account_id.as_deref(),
@@ -240,6 +245,9 @@ impl AccountIdentity {
                 "installation_id".into(),
                 Value::String(self.installation_id.clone()),
             );
+        }
+        if object.contains_key("originator") {
+            object.insert("originator".into(), Value::String(self.originator.clone()));
         }
         self.account_fields(object);
         if let Some(turn) = object.get_mut("x-codex-turn-metadata") {
