@@ -549,7 +549,7 @@ impl BaseChannel for Devin {
                 ConfigKey::optional(
                     "client_version",
                     ConfigKeyKind::String,
-                    "ClientMetadata #2 and #7; defaults to the captured CLI build (3000.15.14).",
+                    "ClientMetadata #2 and #7; defaults to the captured CLI build (3000.17.20).",
                 ),
                 ConfigKey::optional(
                     "locale",
