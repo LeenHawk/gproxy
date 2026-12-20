@@ -90,11 +90,12 @@
 //! | 20 | constant `1` | meaning not recorded |
 //! | 21 | `model_selector` | a **string** selector, not an enum ordinal |
 //!
-//! `ClientMetadata`: #1 the client name (`devin-cli` on the chat call,
-//! `chisel` on account calls), #12 `chisel`, #2 and #7 the CLI version, #3 the
-//! session token, #4 the locale, #5 the operating system, #21 an optional
-//! short-lived user JWT, #28 `chisel` again on the chat call, #31 a
-//! 430-hex-character fingerprint drawn fresh per call (3000.15.14 capture). The duplicated pairs
+//! `ClientMetadata`: #1 the client name `devin-cli`, #12 `chisel`, #2 and #7
+//! the CLI version, #3 the session token, #4 the locale, #5 the operating
+//! system, #21 an optional short-lived user JWT, #28 `chisel` again, #31 a
+//! 430-hex-character fingerprint drawn fresh per call. `GetCliModelConfigs`
+//! carries the same message plus #30, five packed varints `3 4 6 7 8` whose
+//! meaning is not known (3000.15.14 and 3000.17.20 captures). The duplicated pairs
 //! are not echoes: the JSON codec's body for the same message is
 //! `{ideName, ideVersion, apiKey, locale, os, extensionName, extensionVersion,
 //! clientName}`, which maps positionally onto #1 `ide_name`, #2 `ide_version`,
@@ -544,7 +545,7 @@ impl BaseChannel for Devin {
                 ConfigKey::optional(
                     "client_name",
                     ConfigKeyKind::String,
-                    "ClientMetadata #12 and #28, and #1 on account calls; defaults to the CLI's internal name, chisel. The chat call's #1 is always devin-cli.",
+                    "ClientMetadata #12 and #28, and the quota call's ideName and clientName; defaults to the CLI's internal name, chisel. #1 on the chat and model list calls is always devin-cli.",
                 ),
                 ConfigKey::optional(
                     "client_version",
@@ -647,7 +648,7 @@ impl BaseChannel for Devin {
             let mut body = proto::Message::new();
             body.message(
                 1,
-                &request::client_metadata(&config, &auth, request::Call::Account)?,
+                &request::client_metadata(&config, &auth, request::Call::ModelList)?,
             );
             let mut headers = connect::proto_headers(auth.token)?;
             headers.insert(

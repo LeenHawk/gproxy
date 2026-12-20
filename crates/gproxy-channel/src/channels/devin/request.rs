@@ -35,8 +35,15 @@ const META_VERSION_ECHO: u32 = 7;
 const META_CLIENT_NAME_ECHO: u32 = 12;
 const META_USER_JWT: u32 = 21;
 const META_FINGERPRINT: u32 = 31;
-/// The CLI's internal name again, on the chat call only (captured 2026-11-28).
+/// The CLI's internal name again, on every call that names itself
+/// `devin-cli` in #1 (captured 2026-11-28 and 2026-12-20).
 const META_CLIENT_LABEL: u32 = 28;
+/// Five packed varints on `GetCliModelConfigs` and `GetCliTeamSettings` only.
+/// Devin CLI 3000.15.14 and 3000.17.20 both send exactly these values; the
+/// binary embeds no descriptor, so the field's name and the meaning of the
+/// values are not known.
+const META_MODEL_LIST_VALUES: u32 = 30;
+const MODEL_LIST_VALUES: &[u8] = &[3, 4, 6, 7, 8];
 
 // ChatMessage
 const MSG_UUID: u32 = 1;
@@ -262,12 +269,12 @@ fn stop_sequences(request: &Value) -> Vec<String> {
 }
 
 /// Which call the metadata rides on. The CLI names itself `devin-cli` in #1
-/// on the chat call and adds #28; the account calls carry `chisel` in #1
-/// (captured 2026-11-28).
+/// and repeats `chisel` in #28 on both; the model list also carries #30
+/// (captured 2026-11-28 and 2026-12-20, CLI 3000.15.14 and 3000.17.20).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Call {
     Chat,
-    Account,
+    ModelList,
 }
 
 pub(super) fn client_metadata(
@@ -275,10 +282,6 @@ pub(super) fn client_metadata(
     auth: &Auth<'_>,
     call: Call,
 ) -> Result<Message, UpstreamError> {
-    let name = match call {
-        Call::Chat => super::config::CHAT_CLIENT_NAME,
-        Call::Account => config.client_name.as_str(),
-    };
     let fingerprint = if auth.configured_fingerprint {
         auth.fingerprint.clone()
     } else {
@@ -286,7 +289,7 @@ pub(super) fn client_metadata(
     };
     let mut metadata = Message::new();
     metadata
-        .string(META_CLIENT_NAME, name)
+        .string(META_CLIENT_NAME, super::config::CHAT_CLIENT_NAME)
         .string(META_CLIENT_VERSION, &config.client_version)
         .string(META_SESSION_TOKEN, auth.token)
         .string(META_LOCALE, &config.locale)
@@ -296,8 +299,9 @@ pub(super) fn client_metadata(
     if let Some(jwt) = auth.user_jwt {
         metadata.string(META_USER_JWT, jwt);
     }
-    if call == Call::Chat {
-        metadata.string(META_CLIENT_LABEL, &config.client_name);
+    metadata.string(META_CLIENT_LABEL, &config.client_name);
+    if call == Call::ModelList {
+        metadata.bytes(META_MODEL_LIST_VALUES, MODEL_LIST_VALUES);
     }
     metadata.string(META_FINGERPRINT, &fingerprint);
     Ok(metadata)
