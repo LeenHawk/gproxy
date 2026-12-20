@@ -103,6 +103,6 @@ fn collector_preserves_unknown_null_usage_without_fabricated_tokens() {
 #[test]
 fn required_usage_detail_fields_are_not_weakened() {
     let mut value = initial()[0]["response"].clone();
-    value["usage"] = json!({"input_tokens":5,"output_tokens":7,"total_tokens":12,"input_tokens_details":{"cached_tokens":1},"output_tokens_details":{"reasoning_tokens":2}});
+    value["usage"] = json!({"input_tokens":5,"output_tokens":7,"total_tokens":12,"input_tokens_details":{"cache_write_tokens":1},"output_tokens_details":{"reasoning_tokens":2}});
     assert!(serde_json::from_value::<r::GenerateContentResponseBody>(value).is_err());
 }
