@@ -418,7 +418,11 @@ impl Codex {
             Some((identity, _)) => identity.installation_id.clone(),
             None => self.installation_id(state.as_ref(), &account).await,
         };
-        let account_identity = identity::AccountIdentity::new(&account, Some(&installation_id));
+        let account_identity = identity::AccountIdentity::new(
+            &account,
+            Some(&installation_id),
+            &config.originator,
+        );
         let (builder, _) = self.build(
             PrepareContext {
                 provider,
@@ -483,8 +487,11 @@ impl Codex {
             );
         let operation = ctx.operation.operation;
         let responses = request_kind(operation).is_some();
-        let account_identity =
-            identity::AccountIdentity::new(&account(&ctx.credential)?, installation_id);
+        let account_identity = identity::AccountIdentity::new(
+            &account(&ctx.credential)?,
+            installation_id,
+            &CodexConfig::from_view(ctx.provider)?.originator,
+        );
         let (mut builder, request) = self.build(ctx, false, identity, installation_id)?;
         let mut aliases = None;
         let body = match request.body {
@@ -598,7 +605,8 @@ impl Codex {
             identity::apply(&mut headers, identity);
         }
         if request_kind(ctx.operation.operation).is_some() {
-            identity::AccountIdentity::new(&account, installation_id).headers(&mut headers)?;
+            identity::AccountIdentity::new(&account, installation_id, &config.originator)
+                .headers(&mut headers)?;
         }
         let mut builder = http::Request::builder()
             .method(request.method.clone())

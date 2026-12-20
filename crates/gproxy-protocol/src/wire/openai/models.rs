@@ -142,6 +142,12 @@ pub struct Model {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_messages: Option<ModelMessages>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_catalog_layout: Option<SkillCatalogLayout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defer_skill_tools: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_skill_tool_descriptions: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_skills_usage_instructions: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_plugin_usage_instructions: Option<bool>,
@@ -178,6 +184,8 @@ pub struct Model {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deferred_message_user_tools: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defer_environment_context: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supports_experimental_context: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_responses_lite: Option<bool>,
@@ -211,6 +219,8 @@ pub struct Model {
     pub code_mode_all_tools_schema: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compress_skill_paths: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pathless_host_skills: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_instructions: Option<String>,
     // Fields also advertised by the bundled Codex catalog.
@@ -291,6 +301,8 @@ where
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ModelMessages {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub async_compaction: Option<AsyncCompactionMessages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persistent_turn_budget: Option<PersistentTurnBudget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsMessages>,
@@ -322,6 +334,28 @@ pub struct ModelMessages {
     pub guardian_v2: Option<GuardianV2ModelConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmation_policies: Option<ConfirmationPolicies>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+/// Developer messages framing the items appended after an async compaction
+/// summary's snapshot (`openai_models.rs` `AsyncCompactionMessages`).
+#[derive(
+    Debug,
+    Clone,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AsyncCompactionMessages {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_suffix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_suffix: Option<String>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -993,6 +1027,19 @@ pub struct TruncationPolicyConfig {
 )]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum SkillCatalogLayout {
+    Legacy,
+    Descriptions,
+    DescriptionsAndNames,
+    #[serde(untagged)]
+    Custom(String),
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::DeclaredFields,
+)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolMode {
     Direct,
     CodeMode,
@@ -1232,9 +1279,17 @@ pub struct IncrementalToolMessages {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed_namespaces_header: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deferred_tools_exec_header: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deferred_tools_search_header: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub namespace_instructions_prefix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub namespace_instructions_cleared: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exec_tools_update_hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exec_tools_removed_definitions_header: Option<String>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
