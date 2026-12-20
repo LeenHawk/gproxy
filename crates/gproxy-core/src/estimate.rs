@@ -444,7 +444,12 @@ fn claude_block(block: &claude::content::ContentBlock, out: &mut Text) {
         ContentBlock::McpToolResult(b) => match &b.content {
             Some(McpResultContent::Text(text)) => out.push(text),
             Some(McpResultContent::Blocks(blocks)) => {
-                blocks.iter().for_each(|b| out.push(&b.text));
+                for block in blocks {
+                    // An image carries base64, as elsewhere.
+                    if let claude::content::McpResultContentBlock::Text(b) = block {
+                        out.push(&b.text);
+                    }
+                }
             }
             None => {}
         },

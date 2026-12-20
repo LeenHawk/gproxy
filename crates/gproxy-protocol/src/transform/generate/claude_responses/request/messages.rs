@@ -242,7 +242,16 @@ pub(crate) fn to_responses(
                         c::McpResultContent::Text(text) => text,
                         c::McpResultContent::Blocks(blocks) => blocks
                             .into_iter()
-                            .map(|v| v.text)
+                            .filter_map(|v| match v {
+                                c::McpResultContentBlock::Text(v) => Some(v.text),
+                                c::McpResultContentBlock::Image(_) => {
+                                    report.omitted(
+                                        "mcp_tool_result.content.image",
+                                        "MCP call output is text",
+                                    );
+                                    None
+                                }
+                            })
                             .collect::<Vec<_>>()
                             .join(""),
                     });

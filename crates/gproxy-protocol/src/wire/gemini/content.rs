@@ -182,6 +182,9 @@ pub enum ToolType {
     GoogleMaps,
     #[serde(rename = "FILE_SEARCH")]
     FileSearch,
+    /// Hidden media understanding tools, such as agentic video processing.
+    #[serde(rename = "MEDIA_PROCESSING")]
+    MediaProcessing,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
@@ -261,6 +264,8 @@ pub struct Part {
     pub audio_transcription: Option<super::audio::AudioTranscription>,
     #[serde(alias = "speech_metadata", skip_serializing_if = "Option::is_none")]
     pub speech_metadata: Option<super::audio::SpeechMetadata>,
+    #[serde(alias = "image_metadata", skip_serializing_if = "Option::is_none")]
+    pub image_metadata: Option<ImageMetadata>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -898,6 +903,36 @@ pub struct SafetySetting {
     pub rest: Rest,
 }
 
+/// How the model uses an input image in a masked edit.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ImageMetadata {
+    #[serde(alias = "reference_type", skip_serializing_if = "Option::is_none")]
+    pub reference_type: Option<ImageReferenceType>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ImageReferenceType {
+    #[serde(rename = "REFERENCE_TYPE_UNSPECIFIED")]
+    Unspecified,
+    /// The image the mask applies to.
+    #[serde(rename = "BASE_IMAGE")]
+    BaseImage,
+    /// White pixels mark the area to edit.
+    #[serde(rename = "MASK")]
+    Mask,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[derive(gproxy_protocol_macros::DeclaredFields)]
@@ -909,6 +944,9 @@ pub enum MediaProcessing {
     Static,
     #[serde(rename = "AGENTIC")]
     Agentic,
+    /// The server picks static or agentic processing by video duration.
+    #[serde(rename = "AUTO")]
+    Auto,
 }
 
 #[derive(

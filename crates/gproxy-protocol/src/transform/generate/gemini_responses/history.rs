@@ -16,6 +16,7 @@ pub(crate) fn to_gemini(
         )],
         Some(r::Input::Items(items)) => items,
     };
+    crate::transform::generate::openai_audio::refuse_media(&input, true)?;
     let mut names = std::collections::BTreeMap::new();
     for item in &input {
         if let r::InputItem::FunctionCall(call) = item
@@ -197,7 +198,15 @@ pub(crate) fn to_gemini(
             | r::InputItem::McpCall(_)
             | r::InputItem::CompactionTrigger(_)
             | r::InputItem::Program(_)
-            | r::InputItem::ProgramOutput(_) => {
+            | r::InputItem::ProgramOutput(_)
+            | r::InputItem::ReasoningDeadline(_)
+            | r::InputItem::CurrentTimeReminder(_)
+            | r::InputItem::ClockCall(_)
+            | r::InputItem::ClockCallOutput(_)
+            | r::InputItem::VideoMetadataCall(_)
+            | r::InputItem::VideoMetadataCallOutput(_)
+            | r::InputItem::VideoReadCall(_)
+            | r::InputItem::VideoReadCallOutput(_) => {
                 continue;
             }
         };

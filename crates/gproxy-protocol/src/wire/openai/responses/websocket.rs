@@ -23,6 +23,12 @@ pub enum ClientEvent {
     ResponseSteer(super::steering::SteerRequest),
     #[serde(rename = "response.interrupt")]
     ResponseInterrupt(InterruptRequest),
+    #[serde(rename = "content_part_buffer.create")]
+    ContentPartBufferCreate(super::media::ContentPartBufferCreate),
+    #[serde(rename = "content_part_buffer.append")]
+    ContentPartBufferAppend(super::media::ContentPartBufferAppend),
+    #[serde(rename = "content_part_buffer.delete")]
+    ContentPartBufferDelete(super::media::ContentPartBufferDelete),
 }
 
 /// Generation and steering have distinct lifecycles on the same connection.
@@ -43,6 +49,7 @@ pub enum ServerEvent {
     Interrupt(InterruptEvent),
     Injection(super::multi_agent::InjectionEvent),
     Steering(super::steering::SteeringEvent),
+    ContentPartBuffer(super::media::ContentPartBufferEvent),
     Response(StreamEvent),
 }
 

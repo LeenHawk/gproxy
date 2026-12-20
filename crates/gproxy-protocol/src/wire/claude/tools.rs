@@ -193,6 +193,47 @@ pub enum ToolUnion {
     Advisor20260301(AdvisorTool20260301),
     ToolSearchBm2520251119(ToolSearchBm25Tool20251119),
     ToolSearchRegex20251119(ToolSearchRegexTool20251119),
+    Wait20261101(WaitTool20261101),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum WaitTool20261101Name {
+    #[serde(rename = "wait")]
+    Name,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum WaitTool20261101Type {
+    #[serde(rename = "wait_20261101")]
+    Tag,
+}
+
+/// The tool the model calls when it has nothing to do until a running tool
+/// call has a result. The API does not wait; the caller ends the wait.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WaitTool20261101 {
+    pub name: WaitTool20261101Name,
+    #[serde(rename = "type")]
+    pub type_: WaitTool20261101Type,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_control: Option<CacheControl>,
+    /// Seconds, 1 through 86400.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_wait_seconds: Option<serde_json::Number>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
 }
 
 #[derive(

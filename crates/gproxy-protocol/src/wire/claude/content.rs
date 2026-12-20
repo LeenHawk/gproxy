@@ -582,10 +582,25 @@ pub struct ToolResultBlock {
     pub content: Option<ToolResultContent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_error: Option<bool>,
+    /// Cannot be sent together with `is_error`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<ToolResultStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
+}
+/// The state of the tool call after a result. `Running` keeps the call open
+/// for later results; `Failed` means the same as `is_error: true`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ToolResultStatus {
+    Running,
+    Completed,
+    Failed,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -998,6 +1013,9 @@ pub struct CompactionBlock {
     pub content: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub encrypted_content: Option<String>,
+    /// Sent back as the response returned it; `null` and `[]` mean absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_changes: Option<Vec<Value>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -1297,7 +1315,18 @@ pub struct ServerCaller20260120 {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum McpResultContent {
     Text(String),
-    Blocks(Vec<TextBlock>),
+    Blocks(Vec<McpResultContentBlock>),
+}
+
+/// An earlier response's MCP result, sent back; images need the
+/// `mcp-client-2026-11-21` beta.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum McpResultContentBlock {
+    Text(TextBlock),
+    Image(ImageBlock),
 }
 
 #[allow(clippy::large_enum_variant)]

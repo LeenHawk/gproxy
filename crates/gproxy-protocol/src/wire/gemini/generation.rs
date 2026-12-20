@@ -91,6 +91,8 @@ pub enum ImageMimeType {
     Unspecified,
     #[serde(rename = "IMAGE_JPEG")]
     ImageJpeg,
+    #[serde(rename = "IMAGE_PNG")]
+    ImagePng,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
@@ -174,8 +176,25 @@ pub struct SpeechConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "language_code")]
     pub language_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "text_normalization")]
+    pub text_normalization: Option<TextNormalization>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum TextNormalization {
+    #[serde(rename = "TEXT_NORMALIZATION_UNSPECIFIED")]
+    Unspecified,
+    #[serde(rename = "AUTO")]
+    Auto,
+    #[serde(rename = "ENABLED")]
+    Enabled,
+    #[serde(rename = "DISABLED")]
+    Disabled,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder)]
 #[serde(rename_all = "camelCase")]
@@ -263,8 +282,63 @@ pub struct ImageConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "image_size")]
     pub image_size: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<ImageBackground>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task: Option<ImageTask>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ImageBackground {
+    #[serde(rename = "BACKGROUND_UNSPECIFIED")]
+    Unspecified,
+    #[serde(rename = "AUTO")]
+    Auto,
+    #[serde(rename = "TRANSPARENT")]
+    Transparent,
+    #[serde(rename = "OPAQUE")]
+    Opaque,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ImageTask {
+    #[serde(rename = "TASK_UNSPECIFIED")]
+    Unspecified,
+    /// Upscales the input images to `image_size` without changing their content.
+    #[serde(rename = "UPSCALE")]
+    Upscale,
+    #[serde(rename = "SVG_LAYERING")]
+    SvgLayering,
+}
+/// Request-level prefix caching control. Omitting it applies the project default.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RequestCacheControl {
+    pub mode: RequestCacheControlMode,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum RequestCacheControlMode {
+    #[serde(rename = "MODE_UNSPECIFIED")]
+    Unspecified,
+    /// No cache writes for this request; cached reads still apply.
+    #[serde(rename = "OFF")]
+    Off,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder)]
 #[serde(rename_all = "camelCase")]
@@ -371,6 +445,9 @@ pub struct EmbeddedGenerateContentRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "cached_content")]
     pub cached_content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "cache_control")]
+    pub cache_control: Option<RequestCacheControl>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "service_tier")]
     pub service_tier: Option<ServiceTier>,

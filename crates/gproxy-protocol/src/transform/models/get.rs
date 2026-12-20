@@ -32,6 +32,16 @@ pub fn claude_to_openai(
         );
     }
     common::report_claude_loss(&mut report);
+    if input
+        .capabilities
+        .as_ref()
+        .is_some_and(|caps| caps.async_tools.is_some())
+    {
+        report.omitted(
+            "model.capabilities.async_tools",
+            "target has no corresponding Claude capability field",
+        );
+    }
     common::report_claude_lifecycle(&input, true, &mut report);
     let shutdown_date = common::openai_shutdown_date(&input, &mut report)?;
     let mut value = common::openai_model(
@@ -142,6 +152,16 @@ pub fn claude_to_gemini(
         report.omitted(
             "model.capabilities.server_tools",
             "Gemini has no server-tool capability fields",
+        );
+    }
+    if input
+        .capabilities
+        .as_ref()
+        .is_some_and(|caps| caps.async_tools.is_some())
+    {
+        report.omitted(
+            "model.capabilities.async_tools",
+            "Gemini has no async-tool capability field",
         );
     }
     if input

@@ -22,6 +22,7 @@ pub(crate) fn to_claude(
         )],
         Some(r::Input::Items(items)) => items,
     };
+    crate::transform::generate::openai_audio::refuse_media(&items, false)?;
     let mut messages = Vec::new();
     let mut system = Vec::new();
     let mut position = crate::transform::instructions::Position::default();
@@ -270,6 +271,14 @@ pub(crate) fn to_claude(
             | r::InputItem::McpApprovalRequest(_)
             | r::InputItem::McpApprovalResponse(_)
             | r::InputItem::CompactionTrigger(_)
+            | r::InputItem::ReasoningDeadline(_)
+            | r::InputItem::CurrentTimeReminder(_)
+            | r::InputItem::ClockCall(_)
+            | r::InputItem::ClockCallOutput(_)
+            | r::InputItem::VideoMetadataCall(_)
+            | r::InputItem::VideoMetadataCallOutput(_)
+            | r::InputItem::VideoReadCall(_)
+            | r::InputItem::VideoReadCallOutput(_)
             | r::InputItem::Program(_)
             | r::InputItem::ProgramOutput(_) => {
                 continue;

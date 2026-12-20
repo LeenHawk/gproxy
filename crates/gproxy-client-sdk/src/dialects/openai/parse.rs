@@ -59,6 +59,7 @@ pub(crate) fn error_finish_reason(response: &r::GenerateContentResponseBody) -> 
             r::ResponseIncompleteReason::MaxMessages => "max_messages",
             r::ResponseIncompleteReason::Steered => "steered",
             r::ResponseIncompleteReason::Interrupted => "interrupted",
+            r::ResponseIncompleteReason::ReasoningDeadlineExceeded => "reasoning_deadline_exceeded",
         })
         .or_else(|| {
             response.status.map(|status| match status {
@@ -95,6 +96,9 @@ pub(crate) fn finish_metadata(
             r::ResponseIncompleteReason::Steered => (FinishReasonKind::Interrupted, "steered"),
             r::ResponseIncompleteReason::Interrupted => {
                 (FinishReasonKind::Interrupted, "interrupted")
+            }
+            r::ResponseIncompleteReason::ReasoningDeadlineExceeded => {
+                (FinishReasonKind::Length, "reasoning_deadline_exceeded")
             }
         };
         (kind, Some(raw.into()))
@@ -286,6 +290,11 @@ pub(crate) fn parse_output_part(part: i::InputContent) -> Result<ToolResultBlock
             media::parse_responses_cache(&mut block, cache)?;
             Ok(block)
         }
+        i::InputContent::Audio(_)
+        | i::InputContent::VideoReference(_)
+        | i::InputContent::BufferReference(_) => Err(Error::unsupported(
+            "tool results with audio or video references are not supported",
+        )),
     }
 }
 mod items;

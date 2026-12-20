@@ -73,6 +73,18 @@ pub struct CompactRequestBody {
         skip_serializing_if = "Option::is_none"
     )]
     pub service_tier: Option<Option<ServiceTier>>,
+    #[serde(
+        default,
+        deserialize_with = "super::responses::input::present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reasoning: Option<Option<super::responses::input::ReasoningConfig>>,
+    #[serde(
+        default,
+        deserialize_with = "super::responses::input::present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tools: Option<Option<Vec<super::responses::tools::Tool>>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

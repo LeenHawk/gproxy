@@ -246,6 +246,7 @@ pub(super) fn to_chat(
         })
     });
     if let Some(config) = input.reasoning.as_ref().and_then(Option::as_ref) {
+        crate::transform::generate::openai_audio::omit_experimental(config, report);
         if config.mode.is_some()
             || config.summary.flatten().is_some()
             || config.generate_summary.flatten().is_some()

@@ -125,6 +125,7 @@ pub(crate) fn responses_breakpoint_defaults(input: &mut r::GenerateContentReques
                             r::FunctionOutputContent::Text(v) => &mut v.prompt_cache_breakpoint,
                             r::FunctionOutputContent::Image(v) => &mut v.prompt_cache_breakpoint,
                             r::FunctionOutputContent::File(v) => &mut v.prompt_cache_breakpoint,
+                            r::FunctionOutputContent::Audio(v) => &mut v.prompt_cache_breakpoint,
                         };
                         if let Some(Some(marker)) = marker {
                             marker.ttl.get_or_insert(ttl);
@@ -137,9 +138,16 @@ pub(crate) fn responses_breakpoint_defaults(input: &mut r::GenerateContentReques
         };
         for part in parts.into_iter().flatten() {
             let marker = match part {
-                r::InputContent::Text(v) => &mut v.prompt_cache_breakpoint,
-                r::InputContent::Image(v) => &mut v.prompt_cache_breakpoint,
-                r::InputContent::File(v) => &mut v.prompt_cache_breakpoint,
+                r::InputContent::Text(v) => v.prompt_cache_breakpoint.as_mut(),
+                r::InputContent::Image(v) => v.prompt_cache_breakpoint.as_mut(),
+                r::InputContent::File(v) => v.prompt_cache_breakpoint.as_mut(),
+                r::InputContent::Audio(v) => {
+                    v.prompt_cache_breakpoint.as_mut().and_then(Option::as_mut)
+                }
+                r::InputContent::VideoReference(v) => {
+                    v.prompt_cache_breakpoint.as_mut().and_then(Option::as_mut)
+                }
+                r::InputContent::BufferReference(_) => None,
             };
             if let Some(marker) = marker {
                 marker.ttl.get_or_insert(ttl);

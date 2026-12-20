@@ -503,6 +503,9 @@ pub enum ResponseIncompleteReason {
     MaxOutputTokens,
     #[serde(rename = "content_filter")]
     ContentFilter,
+    /// Persistent reasoning ran out of time before the model's next step.
+    #[serde(rename = "reasoning_deadline_exceeded")]
+    ReasoningDeadlineExceeded,
 }
 
 #[derive(
@@ -735,6 +738,14 @@ pub enum ResponseOutputItem {
     McpApprovalResponse(ResponseMcpApprovalResponse),
     CustomToolCall(input::CustomToolCall),
     CustomToolCallOutput(ResponseCustomToolCallOutput),
+    ReasoningDeadline(super::media::ReasoningDeadline),
+    CurrentTimeReminder(super::media::CurrentTimeReminder),
+    ClockCall(super::media::ClockCall),
+    ClockCallOutput(super::media::ClockCallOutput),
+    VideoMetadataCall(super::media::VideoMetadataCall),
+    VideoMetadataCallOutput(super::media::VideoMetadataCallOutput),
+    VideoReadCall(super::media::VideoReadCall),
+    VideoReadCallOutput(super::media::VideoReadCallOutput),
 }
 
 #[derive(
@@ -1333,6 +1344,14 @@ impl ResponseOutputItem {
             Self::MultiAgentCall(v) => v.agent.as_ref().and_then(Option::as_ref),
             Self::MultiAgentCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
             Self::AgentMessage(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::ReasoningDeadline(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::CurrentTimeReminder(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::ClockCall(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::ClockCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::VideoMetadataCall(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::VideoMetadataCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::VideoReadCall(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::VideoReadCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
         }
     }
 }
@@ -1372,6 +1391,14 @@ impl ResponseOutputItem {
             Self::McpApprovalResponse(v) => v.agent = Some(Some(agent)),
             Self::CustomToolCall(v) => v.agent = Some(Some(agent)),
             Self::CustomToolCallOutput(v) => v.agent = Some(Some(agent)),
+            Self::ReasoningDeadline(v) => v.agent = Some(Some(agent)),
+            Self::CurrentTimeReminder(v) => v.agent = Some(Some(agent)),
+            Self::ClockCall(v) => v.agent = Some(Some(agent)),
+            Self::ClockCallOutput(v) => v.agent = Some(Some(agent)),
+            Self::VideoMetadataCall(v) => v.agent = Some(Some(agent)),
+            Self::VideoMetadataCallOutput(v) => v.agent = Some(Some(agent)),
+            Self::VideoReadCall(v) => v.agent = Some(Some(agent)),
+            Self::VideoReadCallOutput(v) => v.agent = Some(Some(agent)),
         }
     }
 }

@@ -23,10 +23,29 @@ pub(super) fn inline(value: g::Blob) -> Result<r::InputContent, TransformError> 
                 .file_data(uri)
                 .build(),
         ))
+    } else if value.mime_type.starts_with("audio/") {
+        // Responses input audio takes these containers; raw PCM needs a sample
+        // rate the blob does not carry.
+        let mime = match value.mime_type.to_ascii_lowercase().as_str() {
+            "audio/wav" | "audio/wave" | "audio/x-wav" => "audio/wav",
+            "audio/mpeg" | "audio/mp3" => "audio/mpeg",
+            "audio/mp4" | "audio/m4a" | "audio/x-m4a" => "audio/mp4",
+            "audio/webm" => "audio/webm",
+            "audio/ogg" => "audio/ogg",
+            _ => {
+                return Err(TransformError::unsupported(
+                    "inline_data.mime",
+                    "Responses input audio accepts wav, mp3, m4a, webm and ogg",
+                ));
+            }
+        };
+        Ok(r::InputContent::Audio(
+            crate::transform::generate::openai_audio::part(mime, &value.data),
+        ))
     } else {
         Err(TransformError::unsupported(
             "inline_data.mime",
-            "Responses input has no direct audio/video media part",
+            "Responses input has no direct video media part",
         ))
     }
 }
@@ -90,6 +109,29 @@ pub(super) fn to_gemini(value: r::InputContent) -> Result<g::Part, TransformErro
                 .ok_or_else(|| TransformError::missing_metadata("file_data"))?;
             Ok(g::Part::builder().inline_data(blob(&data)?).build())
         }
+        r::InputContent::Audio(value) => {
+            let audio = crate::transform::generate::openai_audio::inline(&value)?;
+            if audio.mime == "audio/pcm" || audio.sample_rate.is_some() {
+                return Err(TransformError::unsupported(
+                    "input_audio.format",
+                    "Gemini inline audio needs a container format, not raw PCM",
+                ));
+            }
+            STANDARD
+                .decode(&audio.data)
+                .map_err(|e| TransformError::shape("media.base64", e.to_string()))?;
+            Ok(g::Part::builder()
+                .inline_data(g::Blob::builder(audio.mime, audio.data).build())
+                .build())
+        }
+        r::InputContent::VideoReference(_) => Err(TransformError::unsupported(
+            "input_video_reference",
+            "Gemini has no Responses video understanding tool",
+        )),
+        r::InputContent::BufferReference(_) => Err(TransformError::unsupported(
+            "content_part_buffer_reference",
+            "content part buffers exist only on a Responses WebSocket",
+        )),
     }
 }
 
@@ -133,7 +175,10 @@ pub(super) fn output(input: g::FunctionResponse) -> Result<r::FunctionOutput, Tr
                 file.filename = value.filename.map(Some);
                 r::FunctionOutputContent::File(file)
             }
-            r::InputContent::Text(_) => unreachable!("inline media"),
+            r::InputContent::Audio(value) => r::FunctionOutputContent::Audio(value),
+            r::InputContent::Text(_)
+            | r::InputContent::VideoReference(_)
+            | r::InputContent::BufferReference(_) => unreachable!("inline media"),
         });
     }
     Ok(r::FunctionOutput::Content(content))
@@ -175,6 +220,7 @@ pub(super) fn output_to_gemini(
                         input.file_url = value.file_url.flatten();
                         r::InputContent::File(input)
                     }
+                    r::FunctionOutputContent::Audio(value) => r::InputContent::Audio(value),
                 };
                 let part = to_gemini(input)?;
                 parts.push(

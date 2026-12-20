@@ -14,6 +14,7 @@ fn rest() -> Rest {
 
 fn caps() -> ClaudeCapabilities {
     ClaudeCapabilities {
+        async_tools: None,
         batch: true,
         citations: false,
         code_execution: false,

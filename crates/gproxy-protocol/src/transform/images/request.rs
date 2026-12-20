@@ -16,6 +16,7 @@ pub enum ImageDialect {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum ImageInput {
     Create(o::CreateImageRequestBody),
     Edit(o::EditImageJsonBody),
@@ -129,6 +130,12 @@ fn options(input: &ImageInput) -> Result<Options, TransformError> {
     if markup {
         return Err(unsupported("markup"));
     }
+    // A stored edit lives in the OpenAI Images API; there are no images to send.
+    if let ImageInput::Edit(v) = input
+        && v.previous_request_id.is_some()
+    {
+        return Err(unsupported("previous_request_id"));
+    }
 
     let (
         prompt,
@@ -218,6 +225,7 @@ fn options(input: &ImageInput) -> Result<Options, TransformError> {
                 v.input_fidelity.flatten(),
                 v.images
                     .iter()
+                    .flatten()
                     .map(image_reference)
                     .filter_map(|value| crate::transform::optional(value).transpose())
                     .collect::<Result<Vec<_>, _>>()?,
@@ -303,6 +311,17 @@ pub fn preflight(
     let v = options(input)?;
 
     let mut report = Report::default();
+    if let ImageInput::Edit(edit) = input {
+        if edit.store.is_some() {
+            report.omitted("store", "stored edits belong to the OpenAI Images API");
+        }
+        if edit.encrypted_edit_state.is_some() {
+            report.omitted(
+                "encrypted_edit_state",
+                "edit state is bound to the OpenAI Images API",
+            );
+        }
+    }
     if dialect == ImageDialect::Gemini {
         // Gemini imageSize is a resolution class, not an exact pixel size.
 
@@ -323,7 +342,7 @@ pub fn preflight(
         }
     }
     let mut refs = v.images;
-    if let Some(mask) = v.mask.filter(|_| dialect == ImageDialect::Responses) {
+    if let Some(mask) = v.mask {
         refs.push(mask);
     }
     let n = usize::try_from(v.n).unwrap_or(1);
@@ -420,20 +439,52 @@ pub fn build_request(
         }
         ImageDialect::Gemini => {
             let mut parts = vec![g::Part::builder().text(v.prompt).build()];
-            for reference in &v.images {
+            // An OpenAI mask applies to the first image.
+            let roles = std::iter::once(g::ImageReferenceType::BaseImage)
+                .filter(|_| v.mask.is_some())
+                .map(Some)
+                .chain(std::iter::repeat(None));
+            let masks = v
+                .mask
+                .iter()
+                .map(|mask| (mask, Some(g::ImageReferenceType::Mask)));
+            for (reference, role) in v.images.iter().zip(roles).chain(masks) {
                 let image = resolved(reference, values)?;
-                parts.push(
-                    g::Part::builder()
-                        .inline_data(
-                            g::Blob::builder(image.mime_type.clone(), image.bytes_base64.clone())
+                let mut part = g::Part::builder()
+                    .inline_data(
+                        g::Blob::builder(image.mime_type.clone(), image.bytes_base64.clone())
+                            .build(),
+                    )
+                    .build();
+                part.image_metadata =
+                    role.map(|role| g::ImageMetadata::builder().reference_type(role).build());
+                parts.push(part);
+            }
+            let mut config = g::GenerationConfig::builder()
+                .response_modalities(vec![g::Modality::Image])
+                .build();
+            if let Some(background) = v.tool.background {
+                config.image_config = Some(
+                    g::ImageConfig::builder()
+                        .background(match background {
+                            rt::ImageBackground::Auto => g::ImageBackground::Auto,
+                            rt::ImageBackground::Transparent => g::ImageBackground::Transparent,
+                            rt::ImageBackground::Opaque => g::ImageBackground::Opaque,
+                        })
+                        .build(),
+                );
+            }
+            if v.output_format == Some(o::ImageOutputFormat::Png) {
+                config.response_format = Some(
+                    g::ResponseFormatConfig::builder()
+                        .image(
+                            g::ImageResponseFormat::builder()
+                                .mime_type(g::ImageMimeType::ImagePng)
                                 .build(),
                         )
                         .build(),
                 );
             }
-            let config = g::GenerationConfig::builder()
-                .response_modalities(vec![g::Modality::Image])
-                .build();
             let body = g::GenerateContentRequestBody::builder(vec![
                 g::Content::builder().role("user").parts(parts).build(),
             ])

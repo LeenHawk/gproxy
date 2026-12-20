@@ -147,7 +147,7 @@ impl InteractionStreamCollector {
                             .or_default()
                             .push_str(string(&delta["arguments"]));
                     }
-                    "text_annotation_delta" => {}
+                    "text_annotation_delta" | "image_annotation_delta" => {}
                     kind => {
                         for (field, value) in delta.as_object().into_iter().flatten() {
                             if field != "type" && field != "total_usage" {

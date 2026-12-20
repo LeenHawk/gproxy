@@ -171,7 +171,8 @@ pub fn responses_to_chat_response(
                 .ok_or_else(|| TransformError::missing_metadata("incomplete_details.reason"))?
             {
                 r::ResponseIncompleteReason::MaxOutputTokens
-                | r::ResponseIncompleteReason::MaxMessages => c::FinishReason::Length,
+                | r::ResponseIncompleteReason::MaxMessages
+                | r::ResponseIncompleteReason::ReasoningDeadlineExceeded => c::FinishReason::Length,
                 r::ResponseIncompleteReason::Steered | r::ResponseIncompleteReason::Interrupted => {
                     c::FinishReason::Stop
                 }

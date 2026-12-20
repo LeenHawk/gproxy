@@ -45,6 +45,16 @@ pub(super) fn item_id(item: &r::ResponseOutputItem) -> Option<&str> {
         r::ResponseOutputItem::McpApprovalResponse(v) => Some(&v.id),
         r::ResponseOutputItem::CustomToolCall(v) => v.id.as_deref(),
         r::ResponseOutputItem::CustomToolCallOutput(v) => Some(&v.id),
+        r::ResponseOutputItem::ReasoningDeadline(v) => Some(&v.id),
+        r::ResponseOutputItem::CurrentTimeReminder(v) => Some(&v.id),
+        r::ResponseOutputItem::ClockCall(v) => Some(&v.id),
+        r::ResponseOutputItem::ClockCallOutput(v) => Some(&v.id),
+        r::ResponseOutputItem::VideoMetadataCall(v) => Some(&v.id),
+        r::ResponseOutputItem::VideoMetadataCallOutput(v) => {
+            v.id.as_ref().and_then(Option::as_deref)
+        }
+        r::ResponseOutputItem::VideoReadCall(v) => Some(&v.id),
+        r::ResponseOutputItem::VideoReadCallOutput(v) => v.id.as_ref().and_then(Option::as_deref),
     }
 }
 

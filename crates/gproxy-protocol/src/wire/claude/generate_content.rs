@@ -644,6 +644,11 @@ pub enum RefusalCategory {
     ReasoningExtraction,
     #[serde(rename = "general_harms")]
     GeneralHarms,
+    #[serde(rename = "cryptanalysis")]
+    Cryptanalysis,
+    /// A category newer than this declaration.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2090,7 +2095,43 @@ pub struct ResponseMcpToolResultBlock {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseMcpResultContent {
     Text(String),
-    Blocks(Vec<ResponseTextBlock>),
+    Blocks(Vec<ResponseMcpResultContentBlock>),
+}
+
+/// An MCP tool returns images under the `mcp-client-2026-11-21` beta.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ResponseMcpResultContentBlock {
+    Text(ResponseTextBlock),
+    Image(ResponseMcpToolResultImageBlock),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ResponseMcpToolResultImageSource {
+    #[serde(rename = "base64")]
+    Base64(content::Base64Source),
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::WireBuilder,
+)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ResponseMcpToolResultImageBlock {
+    #[serde(rename = "type")]
+    pub type_: content::ImageBlockType,
+    pub source: ResponseMcpToolResultImageSource,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2155,6 +2196,14 @@ pub struct ResponseCompactionBlock {
         skip_serializing_if = "Option::is_none"
     )]
     pub encrypted_content: Option<Option<String>>,
+    /// The `tool_addition` and `tool_removal` blocks of the summarized
+    /// messages; sent back unchanged. Absent when there are none.
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tool_changes: Option<Option<Vec<serde_json::Value>>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

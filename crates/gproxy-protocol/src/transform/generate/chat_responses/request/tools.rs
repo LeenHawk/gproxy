@@ -105,7 +105,9 @@ pub(super) fn to_chat(tools: Vec<r::Tool>) -> Result<Vec<c::ChatTool>, Transform
                 | r::Tool::Mcp(_)
                 | r::Tool::Programmatic(_)
                 | r::Tool::ApplyPatch(_)
-                | r::Tool::ToolSearch(_) => {
+                | r::Tool::ToolSearch(_)
+                | r::Tool::Clock(_)
+                | r::Tool::VideoRead(_) => {
                     return Err(TransformError::unsupported(
                         "tools",
                         "Responses hosted/namespaced tools require an explicit Chat host adapter",

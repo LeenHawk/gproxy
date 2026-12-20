@@ -34,6 +34,9 @@ pub struct ClaudeModelSupplement {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaudeCapabilities {
+    /// Emitted only when supplied.
+    #[serde(default)]
+    pub async_tools: Option<bool>,
     pub batch: bool,
     pub citations: bool,
     pub code_execution: bool,
@@ -98,6 +101,7 @@ impl ClaudeCapabilities {
             rest: Default::default(),
         };
         claude_models::ModelCapabilities {
+            async_tools: self.async_tools.map(support),
             batch: support(self.batch),
             citations: support(self.citations),
             code_execution: support(self.code_execution),

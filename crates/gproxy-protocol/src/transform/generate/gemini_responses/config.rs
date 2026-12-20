@@ -16,6 +16,7 @@ pub(super) fn to_responses(
     }
     for (present, field) in [
         (input.cached_content.is_some(), "cached_content"),
+        (input.cache_control.is_some(), "cache_control"),
         (input.labels.is_some(), "labels"),
         (input.safety_settings.is_some(), "safety_settings"),
         (input.service_tier.is_some(), "service_tier"),
@@ -233,6 +234,7 @@ pub(super) fn to_gemini(
         config.response_logprobs = Some(true);
     }
     if let Some(reasoning) = input.reasoning.as_ref().and_then(Option::as_ref) {
+        crate::transform::generate::openai_audio::omit_experimental(reasoning, report);
         if reasoning.mode.is_some()
             || reasoning.summary.flatten().is_some()
             || reasoning.generate_summary.flatten().is_some()

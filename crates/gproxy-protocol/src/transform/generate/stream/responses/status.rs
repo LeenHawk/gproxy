@@ -114,7 +114,21 @@ pub(super) fn item(
         r::ResponseOutputItem::ProgramOutput(v) => {
             (false, v.status == i::ProgramOutputStatus::Incomplete)
         }
-        r::ResponseOutputItem::MultiAgentCall(_)
+        r::ResponseOutputItem::VideoReadCall(v) => (
+            v.status == i::ItemStatus::InProgress,
+            v.status == i::ItemStatus::Incomplete,
+        ),
+        r::ResponseOutputItem::VideoReadCallOutput(v) => (
+            v.status == i::ItemStatus::InProgress,
+            v.status == i::ItemStatus::Incomplete,
+        ),
+        r::ResponseOutputItem::ReasoningDeadline(_)
+        | r::ResponseOutputItem::CurrentTimeReminder(_)
+        | r::ResponseOutputItem::ClockCall(_)
+        | r::ResponseOutputItem::ClockCallOutput(_)
+        | r::ResponseOutputItem::VideoMetadataCall(_)
+        | r::ResponseOutputItem::VideoMetadataCallOutput(_)
+        | r::ResponseOutputItem::MultiAgentCall(_)
         | r::ResponseOutputItem::MultiAgentCallOutput(_)
         | r::ResponseOutputItem::AgentMessage(_)
         | r::ResponseOutputItem::AdditionalTools(_)
