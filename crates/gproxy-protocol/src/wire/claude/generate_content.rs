@@ -629,7 +629,7 @@ pub struct CacheMissUnavailable {
     pub rest: Rest,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[derive(gproxy_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -646,9 +646,9 @@ pub enum RefusalCategory {
     GeneralHarms,
     #[serde(rename = "cryptanalysis")]
     Cryptanalysis,
-    /// A category newer than this declaration.
-    #[serde(other)]
-    Unknown,
+    /// A category newer than this declaration, kept verbatim.
+    #[serde(untagged)]
+    Other(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

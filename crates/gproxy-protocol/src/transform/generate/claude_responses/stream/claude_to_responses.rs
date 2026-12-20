@@ -51,6 +51,7 @@ pub struct ClaudeToResponsesStream {
     usage: ClaudeProgress,
     failed: bool,
     stopped: bool,
+    estimated_tokens: bool,
 }
 
 impl ClaudeToResponsesStream {
@@ -110,6 +111,7 @@ impl ClaudeToResponsesStream {
             usage: Default::default(),
             failed: false,
             stopped: false,
+            estimated_tokens: false,
         })
     }
     pub fn identities(&self) -> &IdentityFlow {
@@ -228,7 +230,10 @@ impl ClaudeToResponsesStream {
             cs::StreamEvent::ContentBlockStart(v) => self.start_block(v, out)?,
             cs::StreamEvent::ContentBlockDelta(v) => match v.delta {
                 cs::ContentBlockDelta::Text(vv) => self.payload(v.index, vv.text, out)?,
-                cs::ContentBlockDelta::Thinking(vv) => self.payload(v.index, vv.thinking, out)?,
+                cs::ContentBlockDelta::Thinking(vv) => {
+                    self.estimated_tokens |= matches!(vv.estimated_tokens, Some(Some(_)));
+                    self.payload(v.index, vv.thinking, out)?
+                }
                 cs::ContentBlockDelta::InputJson(vv) => {
                     self.payload(v.index, vv.partial_json, out)?
                 }
@@ -280,6 +285,12 @@ impl ClaudeToResponsesStream {
             .diagnostics
             .retain(|v| v.field != "content.citations");
         report.diagnostics.extend(citation_report.diagnostics);
+        if self.estimated_tokens {
+            report.omitted(
+                "thinking_delta.estimated_tokens",
+                "target stream has no thinking token estimate",
+            );
+        }
         if refusal {
             lower_refusal(&mut expected);
             report.changed("stop_reason","late Claude refusal preserves output text and maps the terminal to incomplete/content_filter");

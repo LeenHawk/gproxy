@@ -121,6 +121,7 @@ pub fn gemini_to_claude(
     let input = super::gemini_input(input.into_declared())?;
 
     let mut report = Report::default();
+    super::gemini_cache(&input, &mut report);
     let mut ids = flow.clone();
     let mut calls = pair::history::Calls::default();
     let mut out = c::CountTokensRequestBody::builder(Vec::new(), model).build();

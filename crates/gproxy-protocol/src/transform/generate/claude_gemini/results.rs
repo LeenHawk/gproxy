@@ -121,8 +121,10 @@ pub(super) fn to_claude(
             _ => unreachable!("inline maps only media"),
         });
     }
-    Ok(c::ToolResultBlock::builder(c::ToolResultBlockType::Tag, id)
+    let mut result = c::ToolResultBlock::builder(c::ToolResultBlockType::Tag, id)
         .content(c::ToolResultContent::Blocks(content))
-        .is_error(is_error)
-        .build())
+        .build();
+    // Absent unless the response carries an `error` key.
+    result.is_error = is_error.then_some(true);
+    Ok(result)
 }

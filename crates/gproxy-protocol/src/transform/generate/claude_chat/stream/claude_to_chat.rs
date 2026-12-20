@@ -40,6 +40,7 @@ pub struct ClaudeToChatStream {
     model: Option<String>,
     stopped: bool,
     failed: bool,
+    estimated_tokens: bool,
     report: Report,
 }
 
@@ -100,6 +101,7 @@ impl ClaudeToChatStream {
             model: None,
             stopped: false,
             failed: false,
+            estimated_tokens: false,
             report: Default::default(),
         })
     }
@@ -269,6 +271,7 @@ impl ClaudeToChatStream {
                             return Err(invalid("thinking delta on nonreasoning block"));
                         };
                         original.thinking.push_str(&block.thinking);
+                        self.estimated_tokens |= matches!(block.estimated_tokens, Some(Some(_)));
                         let mut delta = q::Delta::builder().build();
                         delta.reasoning_content = Some(Some(block.thinking));
                         self.emit(&mut out, delta)?;
@@ -418,6 +421,12 @@ impl ClaudeToChatStream {
                 self.report
                     .omitted(field, "Chat stream has no equivalent Claude metadata field");
             }
+        }
+        if self.estimated_tokens {
+            self.report.omitted(
+                "thinking_delta.estimated_tokens",
+                "target stream has no thinking token estimate",
+            );
         }
         Ok(StreamEnd {
             chunks: out,
