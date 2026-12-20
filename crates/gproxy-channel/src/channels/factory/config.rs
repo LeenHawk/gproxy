@@ -5,15 +5,16 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 pub const ID: &str = "factory";
-/// The hosted API origin (`FACTORY_API_BASE_URL`'s default in droid 1.18.0).
+/// The hosted API origin (`FACTORY_API_BASE_URL`'s default in the Droid CLI).
 /// EU accounts are served from `https://api.eu.factory.ai`.
 pub const DEFAULT_BASE_URL: &str = "https://api.factory.ai";
 /// WorkOS User Management, where the CLI's device login and refresh go.
 pub const DEFAULT_WORKOS_BASE_URL: &str = "https://api.workos.com/user_management";
-/// The production WorkOS client of the Droid CLI (`x/js/0070.js`, `Lt`).
+/// The production WorkOS client of the Droid CLI (droid 1.18.0 `x/js/0070.js`,
+/// `Lt`; the 1.38.0 device login still presents it).
 pub const DEFAULT_CLIENT_ID: &str = "client_01HNM792M5G5G1A2THWPXKFMXB";
 /// The CLI release whose wire this channel reproduces.
-pub const DEFAULT_CLIENT_VERSION: &str = "1.18.0";
+pub const DEFAULT_CLIENT_VERSION: &str = "1.38.0";
 
 /// Provider `config` JSON understood by this channel. Unknown keys ignored.
 #[derive(Debug, Deserialize)]

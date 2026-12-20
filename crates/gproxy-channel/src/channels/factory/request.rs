@@ -1,8 +1,8 @@
 //! The inference request the CLI makes: one origin, the wire chosen by path,
 //! the upstream named by `x-api-provider`, and the CLI's identity headers.
 //!
-//! Every header here is from the loopback capture of droid 1.18.0
-//! (`samples/droid-1.18.0/captures`). The body is the client's own; only the
+//! Every header here is from the loopback capture of droid 1.38.0
+//! (`samples/droid-1.38.0/captures`). The body is the client's own; only the
 //! Gemini wire needs the model added, because its path names none.
 
 use super::config::FactoryConfig;
@@ -29,6 +29,8 @@ const IDENTITY: &[&str] = &[
     "x-client-version",
     "x-factory-request-surface",
     "x-factory-exec-output-format",
+    "x-factory-turn-id",
+    "x-factory-turn-trigger",
     "x-factory-org-id",
     "x-api-provider",
     "x-provider-routing-source",
@@ -334,6 +336,13 @@ pub(super) fn build(ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, 
         HeaderValue::from_static("registry_default"),
     );
     headers.insert(HeaderName::from_static("x-assistant-message-id"), header_value(&uuid()?)?);
+    // Since droid 1.38.0 every inference call names the turn it belongs to
+    // and what started it; a `droid exec` run says `exec`.
+    headers.insert(HeaderName::from_static("x-factory-turn-id"), header_value(&uuid()?)?);
+    headers.insert(
+        HeaderName::from_static("x-factory-turn-trigger"),
+        HeaderValue::from_static("exec"),
+    );
     if !headers.contains_key("x-session-id") {
         headers.insert(HeaderName::from_static("x-session-id"), header_value(&uuid()?)?);
     }
