@@ -16,8 +16,8 @@ pub const CLIENT_NAME: &str = "chisel";
 /// `ClientMetadata` #1 on `GetChatMessage`, where the same CLI names itself
 /// by its product name instead (captured 2026-11-28).
 pub const CHAT_CLIENT_NAME: &str = "devin-cli";
-/// `ClientMetadata` #2 and #7: the CLI build (`devin version`, 3000.15.14).
-pub const CLIENT_VERSION: &str = "3000.15.14";
+/// `ClientMetadata` #2 and #7: the CLI build (`devin version`, 3000.17.20).
+pub const CLIENT_VERSION: &str = "3000.17.20";
 /// `ClientMetadata` #4 and #5 on the captured request.
 pub const CLIENT_LOCALE: &str = "en";
 /// The CLI's browser PKCE authorization page.
