@@ -9,12 +9,13 @@ use gproxy_upstream::{ProviderView, UpstreamError};
 
 pub const ID: &str = "devin";
 
-/// `ClientMetadata` #12, and #1 on the account calls: the CLI's internal name.
-/// Devin CLI 3000.15.14 (captured 2026-11-28) sends it on every call; the
-/// chat call also repeats it in #28.
+/// `ClientMetadata` #12 and #28: the CLI's internal name. Devin CLI
+/// 3000.15.14 and 3000.17.20 send it on every call. It is also #1 on the
+/// CLI's startup `GetUserStatus`, which is the identity the quota call uses.
 pub const CLIENT_NAME: &str = "chisel";
-/// `ClientMetadata` #1 on `GetChatMessage`, where the same CLI names itself
-/// by its product name instead (captured 2026-11-28).
+/// `ClientMetadata` #1 on `GetChatMessage` and `GetCliModelConfigs`, where
+/// the same CLI names itself by its product name instead (captured
+/// 2026-11-28 and 2026-12-20).
 pub const CHAT_CLIENT_NAME: &str = "devin-cli";
 /// `ClientMetadata` #2 and #7: the CLI build (`devin version`, 3000.17.20).
 pub const CLIENT_VERSION: &str = "3000.17.20";
