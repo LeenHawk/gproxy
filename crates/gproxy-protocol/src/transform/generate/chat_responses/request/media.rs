@@ -67,11 +67,19 @@ pub(super) fn user_message(
                             rest: Default::default(),
                         }),
                     ),
-                    chat::content::UserContentPart::InputAudio(_) => {
-                        Err(TransformError::unsupported(
-                            "messages.content",
-                            "Chat audio has no Responses input audio equivalent",
-                        ))
+                    chat::content::UserContentPart::InputAudio(part) => {
+                        let mime = match part.input_audio.format {
+                            chat::content::AudioFormat::Wav => "audio/wav",
+                            chat::content::AudioFormat::Mp3 => "audio/mpeg",
+                        };
+                        let mut audio = crate::transform::generate::openai_audio::part(
+                            mime,
+                            &part.input_audio.data,
+                        );
+                        audio.prompt_cache_breakpoint = part
+                            .prompt_cache_breakpoint
+                            .map(|v| Some(to_responses_cache(v)));
+                        Ok(responses::input::InputContent::Audio(audio))
                     }
                 })
                 .filter_map(|value| crate::transform::optional(value).transpose())
@@ -154,6 +162,41 @@ pub(super) fn to_chat(
                             target.prompt_cache_breakpoint =
                                 part.prompt_cache_breakpoint.map(to_chat_cache);
                             chat::UserContentPart::File(target)
+                        }
+                        r::InputContent::Audio(part) => {
+                            let audio = crate::transform::generate::openai_audio::inline(&part)?;
+                            let format = match audio.mime.as_str() {
+                                "audio/wav" | "audio/wave" | "audio/x-wav" => {
+                                    chat::content::AudioFormat::Wav
+                                }
+                                "audio/mpeg" | "audio/mp3" => chat::content::AudioFormat::Mp3,
+                                _ => {
+                                    return Err(TransformError::unsupported(
+                                        "input_audio.format",
+                                        "Chat input audio accepts only wav and mp3",
+                                    ));
+                                }
+                            };
+                            let mut target = chat::content::InputAudioPart::builder(
+                                chat::content::InputAudioPartType::InputAudio,
+                                chat::content::InputAudio::builder(audio.data, format).build(),
+                            )
+                            .build();
+                            target.prompt_cache_breakpoint =
+                                part.prompt_cache_breakpoint.flatten().map(to_chat_cache);
+                            chat::UserContentPart::InputAudio(target)
+                        }
+                        r::InputContent::VideoReference(_) => {
+                            return Err(TransformError::unsupported(
+                                "input_video_reference",
+                                "Chat has no video understanding tool",
+                            ));
+                        }
+                        r::InputContent::BufferReference(_) => {
+                            return Err(TransformError::unsupported(
+                                "content_part_buffer_reference",
+                                "content part buffers exist only on a Responses WebSocket",
+                            ));
                         }
                     })
                 })

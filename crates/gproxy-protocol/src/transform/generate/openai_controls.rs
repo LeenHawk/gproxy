@@ -12,13 +12,34 @@ pub(crate) fn project_input(
     input: &mut Option<i::Input>,
     reasoning: &mut Option<Option<i::ReasoningConfig>>,
     report: &mut Report,
-) {
+) -> Result<(), TransformError> {
+    let mut tool_update = false;
     if let Some(i::Input::Items(items)) = input {
         items.retain(|item| {
             if super::multi_agent::omit_input(item, report) {
                 return false;
             }
+            if super::openai_audio::omit_timing_input(item, report) {
+                return false;
+            }
             if let i::InputItem::ConfigurationUpdate(update) = item {
+                tool_update |= update.tools.is_some();
+                if update
+                    .reasoning
+                    .as_ref()
+                    .is_some_and(|v| v.experimental.is_some())
+                {
+                    report.omitted(
+                        "input.configuration_update.reasoning.experimental",
+                        "target has no persistent reasoning",
+                    );
+                }
+                if update.text.is_some() {
+                    report.omitted(
+                        "input.configuration_update.text",
+                        "target output format comes from the request",
+                    );
+                }
                 if let Some(effort) = update.reasoning.as_ref().and_then(|v| v.effort) {
                     reasoning
                         .get_or_insert_with(|| Some(i::ReasoningConfig::builder().build()))
@@ -45,6 +66,15 @@ pub(crate) fn project_input(
             true
         });
     }
+    if tool_update {
+        // Unlike the latest effort, a tool update cannot be folded into the
+        // request: references select tools by the Responses tool state.
+        return Err(TransformError::unsupported(
+            "input.configuration_update.tools",
+            "mid-conversation tool updates need the Responses tool state",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn project_request(
@@ -81,8 +111,31 @@ pub(crate) fn project_request(
             );
         }
     }
-    project_input(&mut input.input, &mut input.reasoning, report);
+    project_input(&mut input.input, &mut input.reasoning, report)?;
     for tool in input.tools.as_ref().into_iter().flatten() {
+        match tool {
+            t::Tool::Clock(_) => {
+                return Err(TransformError::unsupported(
+                    "tools",
+                    "the hosted clock of persistent reasoning runs only on Responses",
+                ));
+            }
+            t::Tool::VideoRead(_) => {
+                return Err(TransformError::unsupported(
+                    "tools",
+                    "video understanding runs only on Responses",
+                ));
+            }
+            t::Tool::WebSearchLegacy(v) | t::Tool::WebSearch2025(v)
+                if v.image_settings.is_some() =>
+            {
+                report.omitted(
+                    "tools.web_search.image_settings",
+                    "target web search has no image result settings",
+                );
+            }
+            _ => {}
+        }
         let asynchronous = match tool {
             t::Tool::Function(v) => v.async_ == Some(true),
             t::Tool::Custom(v) => v.async_ == Some(true),

@@ -51,6 +51,9 @@ pub struct InteractionMedia {
     pub metadata: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub processing: Option<InteractionMediaProcessing>,
+    /// Image annotations: an `image_metadata` masked-edit role or a `url_citation`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub annotations: Vec<Value>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -81,6 +84,10 @@ pub enum InteractionStep {
     McpServerToolResult(InteractionStepBody),
     ProcessingCall(InteractionStepBody),
     ProcessingResult(InteractionStepBody),
+    /// Mid-conversation developer instructions and tool changes.
+    SystemInput(InteractionStepBody),
+    ToolSearchCall(InteractionStepBody),
+    ToolSearchResult(InteractionStepBody),
 }
 
 /// Fields shared by native step variants; vendor-specific fields remain in rest.
@@ -112,6 +119,12 @@ pub struct InteractionStepBody {
     pub content: Vec<InteractionContent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub summary: Vec<InteractionContent>,
+    /// Tools a `system_input` step adds from this point of the conversation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added_tools: Vec<InteractionTool>,
+    /// Tools a `system_input` step removes from this point of the conversation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_tools: Vec<InteractionTool>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -135,6 +148,16 @@ pub struct InteractionTool {
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_name: Option<String>,
+    /// The schema is loaded on demand through tool search.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defer_loading: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_description: Option<String>,
+    /// `server` or `client`, on a `tool_search` tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential: Option<Value>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }
@@ -160,7 +183,10 @@ impl InteractionStep {
             | Self::McpServerToolCall(body)
             | Self::McpServerToolResult(body)
             | Self::ProcessingCall(body)
-            | Self::ProcessingResult(body) => body,
+            | Self::ProcessingResult(body)
+            | Self::SystemInput(body)
+            | Self::ToolSearchCall(body)
+            | Self::ToolSearchResult(body) => body,
         }
     }
 }
@@ -191,6 +217,7 @@ pub enum InteractionMediaProcessing {
 pub enum InteractionProcessingMode {
     Static,
     Agentic,
+    Auto,
 }
 #[derive(
     Debug,

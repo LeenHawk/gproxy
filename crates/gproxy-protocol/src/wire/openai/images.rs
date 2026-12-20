@@ -459,8 +459,35 @@ pub struct ImageReference {
 #[derive(gproxy_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EditImageJsonBody {
-    pub images: Vec<ImageReference>,
+    /// Required unless a stored edit is continued with `previous_request_id`.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub images: Option<Vec<ImageReference>>,
     pub prompt: String,
+    /// Edit state returned with the latest image, sent back unchanged.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub encrypted_edit_state: Option<String>,
+    /// The `x-request-id` of a stored edit to continue; `images` may be omitted.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub previous_request_id: Option<String>,
+    /// Whether to save this edit for use with `previous_request_id`.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub store: Option<bool>,
     /// GIF frame controls, as sent by Codex 0.169 Images requests.
     #[serde(
         default,
@@ -612,6 +639,13 @@ pub struct EditImageMultipartForm {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImagesResponse {
     pub created: i64,
+    /// The model used; may be a dated snapshot of the requested alias.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model: Option<String>,
     #[serde(
         default,
         deserialize_with = "optional",
@@ -677,6 +711,13 @@ pub struct GeneratedImage {
         skip_serializing_if = "Option::is_none"
     )]
     pub b64_json: Option<String>,
+    /// Sent back unchanged with the image to `POST /v1/images/edits`.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub encrypted_edit_state: Option<String>,
     #[serde(
         default,
         deserialize_with = "optional",

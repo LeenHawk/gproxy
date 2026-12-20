@@ -62,6 +62,13 @@ pub(super) fn result(
         c::ResponseMcpResultContent::Blocks(blocks) => {
             let mut result = String::new();
             for block in blocks {
+                let block = match block {
+                    c::ResponseMcpResultContentBlock::Text(block) => block,
+                    c::ResponseMcpResultContentBlock::Image(_) => {
+                        report.omitted("mcp_tool_result.content.image", "MCP call output is text");
+                        continue;
+                    }
+                };
                 if block.citations.is_some() {
                     report.omitted(
                         "mcp_tool_result.citations",

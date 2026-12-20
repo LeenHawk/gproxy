@@ -23,6 +23,11 @@ pub fn claude_to_gemini(
     let mut input = input.into_declared();
 
     let mut report = Report::default();
+    crate::transform::generate::claude_controls::project_async_tools(
+        &mut input.messages,
+        &mut input.tools,
+        &mut report,
+    )?;
     crate::transform::generate::claude_controls::project_messages(
         &mut input.messages,
         &mut input.tools,

@@ -133,6 +133,12 @@ pub struct BidiGenerateContentTranscription {
     pub speaker_label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<Vec<WordInfo>>,
+    #[serde(alias = "start_offset")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_offset: Option<String>,
+    #[serde(alias = "end_offset")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_offset: Option<String>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

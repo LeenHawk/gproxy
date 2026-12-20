@@ -512,7 +512,15 @@ pub(super) fn to_claude(
             | r::ResponseOutputItem::McpApprovalRequest(_)
             | r::ResponseOutputItem::McpApprovalResponse(_)
             | r::ResponseOutputItem::CustomToolCall(_)
-            | r::ResponseOutputItem::CustomToolCallOutput(_) => {
+            | r::ResponseOutputItem::CustomToolCallOutput(_)
+            | r::ResponseOutputItem::ReasoningDeadline(_)
+            | r::ResponseOutputItem::CurrentTimeReminder(_)
+            | r::ResponseOutputItem::ClockCall(_)
+            | r::ResponseOutputItem::ClockCallOutput(_)
+            | r::ResponseOutputItem::VideoMetadataCall(_)
+            | r::ResponseOutputItem::VideoMetadataCallOutput(_)
+            | r::ResponseOutputItem::VideoReadCall(_)
+            | r::ResponseOutputItem::VideoReadCallOutput(_) => {
                 continue;
             }
         }

@@ -35,6 +35,7 @@ pub(crate) fn text_content(value: String) -> gemini::content::Content {
             media_processing: None,
             audio_transcription: None,
             speech_metadata: None,
+            image_metadata: None,
             text: Some(value),
             inline_data: None,
             function_call: None,

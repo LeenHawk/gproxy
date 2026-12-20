@@ -155,7 +155,7 @@ fn image_requests_and_response_distinguish_nullable_and_closed_sets() {
     assert!(p.rest.is_empty());
     let p = round::<i::EditImageJsonBody>(edit_image());
     assert!(p.rest.is_empty());
-    assert!(p.images[0].rest.is_empty());
+    assert!(p.images.as_ref().unwrap()[0].rest.is_empty());
     assert!(p.mask.unwrap().rest.is_empty());
     for base in [create_image(), edit_image()] {
         let edit = base.get("images").is_some();

@@ -21,6 +21,7 @@ pub struct OpenaiImageOptions {
     #[serde(flatten)]
     pub rest: protocol::Rest,
 }
+#[allow(clippy::large_enum_variant)]
 pub enum OpenaiImageRequest {
     Generate(o::CreateImageRequestBody),
     Edit(o::EditImageJsonBody),
@@ -95,8 +96,10 @@ pub fn render(request: &ImageRequest, streaming: bool) -> Result<Rendered<Openai
             .images
             .iter()
             .map(|image| reference(image, &mut warnings))
-            .collect::<Result<_>>()?;
-        let mut body = o::EditImageJsonBody::builder(images, request.prompt.clone()).build();
+            .collect::<Result<Vec<_>>>()?;
+        let mut body = o::EditImageJsonBody::builder(request.prompt.clone())
+            .images(images)
+            .build();
         body.model = Some(Some(request.model.id.clone()));
         body.n = Some(Some(i64::from(request.n.get())));
         body.size = size.map(|s| Some(o::EditedImageSize::Custom(s)));

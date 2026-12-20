@@ -103,7 +103,12 @@ impl<R: ResourceAccess> Budget<'_, '_, R> {
                     file.filename = media.filename;
                 }
             }
-            r::InputContent::Text(_) => {}
+            // Audio and video references are not materialized here; conversions
+            // accept inline audio only and refuse video references.
+            r::InputContent::Text(_)
+            | r::InputContent::Audio(_)
+            | r::InputContent::VideoReference(_)
+            | r::InputContent::BufferReference(_) => {}
         }
         Ok(())
     }
@@ -171,7 +176,7 @@ impl<R: ResourceAccess> Budget<'_, '_, R> {
                     file.filename = media.filename.map(Some);
                 }
             }
-            r::FunctionOutputContent::Text(_) => {}
+            r::FunctionOutputContent::Text(_) | r::FunctionOutputContent::Audio(_) => {}
         }
         Ok(())
     }
