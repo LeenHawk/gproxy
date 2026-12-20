@@ -7,7 +7,8 @@
 //! until it grants `{access_token, refresh_token}`. The refresh is the same
 //! endpoint with `grant_type=refresh_token` and, when the credential acts in
 //! one, `organization_id`. The access token is a JWT whose `exp` is its
-//! lifetime; WorkOS states no `expires_in`.
+//! lifetime; WorkOS states no `expires_in`. droid 1.38.0 starts and polls the
+//! same way (`samples/droid-1.38.0/captures-login`).
 
 use super::config::{FactoryConfig, ID};
 use super::request::fact;
