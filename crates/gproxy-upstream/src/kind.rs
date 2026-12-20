@@ -41,6 +41,17 @@ pub struct LoginVariant {
     pub mode: LoginMode,
 }
 
+/// Stored material a kind completed from what an operator supplied
+/// (`UpstreamKind::complete_credential`). Intentionally no Debug or Serialize.
+pub struct CredentialMaterial {
+    /// The full secret to seal in place of the supplied one.
+    pub secret: Value,
+    /// Public facts about the material, as a JSON object. The host writes
+    /// each key into the credential's metadata and leaves the other keys
+    /// alone. Secrets must not be put here.
+    pub metadata: Option<Value>,
+}
+
 /// One implementation a provider row can name: how its accounts sign in, how
 /// their credentials are renewed and checked, and which outbound client they
 /// expect. What the upstream is then asked to do (models, tools) is the
@@ -102,6 +113,21 @@ pub trait UpstreamKind: Send + Sync {
     /// Kinds with structured cloud credentials override this at the storage boundary.
     fn validate_credential_secret(&self, _secret: &Value) -> Result<(), UpstreamError> {
         Ok(())
+    }
+
+    /// Complete manually supplied material before it is validated and stored:
+    /// fill in what the kind generates itself (a signing key, an identifier)
+    /// and name the public facts an operator needs to read back. `current` is
+    /// the stored secret when an existing credential is being edited, so a
+    /// part the edit leaves out can be carried over. Synchronous and without
+    /// I/O. `None` (the default) stores the material as supplied.
+    fn complete_credential(
+        &self,
+        _auth_kind: &str,
+        _secret: &Value,
+        _current: Option<&Value>,
+    ) -> Result<Option<CredentialMaterial>, UpstreamError> {
+        Ok(None)
     }
 
     /// Expiry required by newly supplied material, e.g. an unexchanged service-account

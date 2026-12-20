@@ -31,11 +31,20 @@
 //! "workspace_id": "..."}`. A key that is not scoped to one workspace must
 //! send `anthropic-workspace-id`; `workspace_id` sets it per key, ahead of a
 //! provider-wide `headers.anthropic-workspace-id`, and `allowed_headers` can
-//! explicitly delegate that choice to the caller. There is no login, no
-//! refresh and no client fingerprint to impersonate, so
-//! `default_connection` stays `None` and the host's own profile decides.
+//! explicitly delegate that choice to the caller. There is no login and no
+//! client fingerprint to impersonate, so `default_connection` stays `None`
+//! and the host's own profile decides.
+//!
+//! A second credential type, `federation`, authenticates as a service
+//! account through Workload Identity Federation: a P-256 key pair whose
+//! signed JWT is exchanged at `/v1/oauth/token` for a short-lived token sent
+//! as `Authorization: Bearer`, renewed through `CredentialRefresh`. See
+//! [`federation`]. Such a token is scoped to one workspace by the exchange,
+//! so `anthropic-workspace-id` is not sent with it, and it cannot read the
+//! cost report, which still needs `quota_api_key`.
 
 mod config;
+mod federation;
 use crate::channels::shared::claude_hygiene as hygiene;
 mod quota;
 mod request;
@@ -43,6 +52,7 @@ mod request;
 pub use config::{
     ANTHROPIC_VERSION, ClaudeapiConfig, DEFAULT_BASE_URL, FallbackMode, ID, QUOTA_DEFAULT_BASE_URL,
 };
+pub use federation::{FEDERATION_KIND, METADATA_KEY as FEDERATION_METADATA_KEY};
 pub use request::CLIENT_HEADERS;
 
 #[derive(Debug, Default, Clone, Copy)]

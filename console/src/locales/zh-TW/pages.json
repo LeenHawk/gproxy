@@ -5,7 +5,30 @@
     "cookie": "Cookie",
     "service_account": "服務帳戶",
     "aws_access_key": "AWS 存取金鑰對",
-    "none": "無需驗證"
+    "none": "無需驗證",
+    "federation": "工作負載身分聯合 (WIF)"
+  },
+  "federation": {
+    "register": "需要登記到 Claude Console 的值",
+    "registerHint": "建立聯合身分簽發者（federation issuer），JWKS 來源選 inline：簽發者 URL 填下面的值，公鑰作為 keys 陣列的唯一元素貼上。然後建立聯合規則（federation rule），比對下面的主體（若設定了受眾，也要比對受眾）。這裡不顯示私鑰。",
+    "jwk": "公鑰 (JWK)",
+    "issuer": "簽發者 URL",
+    "issuerHint": "iss 宣告的完整字串；Anthropic 只做字串比對，不會連線到它。留空則自動產生。日後修改需要同步修改 Claude Console 裡的簽發者。",
+    "subject": "主體 (sub)",
+    "subjectHint": "聯合規則比對的 sub 宣告，預設為 gproxy。",
+    "audience": "受眾 (aud)",
+    "audienceHint": "選填的 aud 宣告。只有填寫時才傳送，此時規則裡的受眾必須是同一個字串。",
+    "privateKey": "私鑰",
+    "privateKeyHint": "PKCS#8 PEM 格式的 P-256 私鑰。留空則由 GPROXY 產生金鑰對；儲存後開啟該憑證，複製簽發者 URL 和公鑰。",
+    "privateKeyEditHint": "留空則保留已儲存的私鑰。更換私鑰會得到新的金鑰 ID，必須把新公鑰更新到 Claude Console 的簽發者裡。",
+    "ruleId": "聯合規則 ID",
+    "ruleIdHint": "fdrl_… 規則要在登記簽發者之後才能在 Claude Console 建立，可以稍後再填。填好它和組織 ID 之後才會換取權杖。",
+    "organizationId": "組織 ID",
+    "organizationIdHint": "組織的 UUID，在 Claude Console 的 Organization 頁面。",
+    "workspaceId": "工作區 ID",
+    "workspaceIdHint": "wrkspc_… 規則涵蓋多個工作區時必填，否則可不填。",
+    "serviceAccountId": "服務帳號 ID",
+    "serviceAccountIdHint": "選填。svac_… 填寫時必須是規則指向的服務帳號。"
   },
   "overview": {
     "title": "你好，{{name}}",

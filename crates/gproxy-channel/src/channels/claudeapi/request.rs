@@ -1,6 +1,7 @@
 //! Route layout, credential injection and header filtering for the Anthropic
 //! API, plus the body shaping each route needs.
 
+use super::federation::{self, FEDERATION_KIND};
 use super::hygiene;
 use super::{ANTHROPIC_VERSION, Claudeapi, ClaudeapiConfig, DEFAULT_BASE_URL, ID};
 use crate::channel::{
@@ -11,9 +12,10 @@ use crate::channels::shared::{cache, claude_images};
 use gproxy_protocol::connection::Bytes;
 use gproxy_protocol::{Dialect, HttpBody, Operation, OperationKey, WireFamily, WireRequest};
 use gproxy_upstream::{
-    ConfigKey, ConfigKeyKind, LoginMode, ProviderView, UpstreamError, UpstreamKind,
+    ConfigKey, ConfigKeyKind, CredentialMaterial, CredentialRefresh, LoginMode, ProviderView,
+    UpstreamError, UpstreamKind,
 };
-use http::{HeaderName, HeaderValue};
+use http::{HeaderName, HeaderValue, header};
 
 /// Query parameters that carry a client's own credential; never forwarded.
 const QUERY_AUTH: &[&str] = &["access_token", "api_key", "key", "x-api-key"];
@@ -125,19 +127,48 @@ impl UpstreamKind for Claudeapi {
     fn id(&self) -> &'static str {
         ID
     }
+
+    /// A pasted API key, or a Workload Identity Federation key pair that is
+    /// exchanged for short-lived tokens (`federation`).
+    fn credential_kinds(&self) -> Vec<&'static str> {
+        vec!["api_key", FEDERATION_KIND]
+    }
+
+    fn complete_credential(
+        &self,
+        auth_kind: &str,
+        secret: &serde_json::Value,
+        current: Option<&serde_json::Value>,
+    ) -> Result<Option<CredentialMaterial>, UpstreamError> {
+        federation::complete(auth_kind, secret, current)
+    }
+
+    fn validate_credential_secret(&self, secret: &serde_json::Value) -> Result<(), UpstreamError> {
+        federation::validate_secret(secret)
+    }
+
+    fn initial_credential_expiry(&self, secret: &serde_json::Value) -> Option<i64> {
+        federation::initial_expiry(secret)
+    }
+
+    fn credential_refresh(&self) -> Option<&dyn CredentialRefresh> {
+        Some(self)
+    }
 }
 
 impl BaseChannel for Claudeapi {
-    /// An API key against Anthropic's own API: nothing to log into, rate
-    /// limits on every reply and an organization cost report to query.
+    /// An API key or a federation key pair against Anthropic's own API:
+    /// nothing to log into, rate limits on every reply and an organization
+    /// cost report to query. `refresh` is the federation token exchange.
     fn descriptor(&self) -> ChannelDescriptor {
         ChannelDescriptor {
             id: ID,
             display_name: "Claude API (Anthropic)",
-            credential_kinds: vec!["api_key"],
+            credential_kinds: self.credential_kinds(),
             login_variants: self.login_variants(),
             login_modes: vec![LoginMode::ApiKey],
             capabilities: ChannelCapabilities {
+                refresh: true,
                 quota_query: true,
                 ..Default::default()
             },
@@ -205,8 +236,14 @@ impl BaseChannel for Claudeapi {
     /// streamed request body passes through untouched, as in `claudecode`.
     fn prepare(&self, ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, UpstreamError> {
         let config = ClaudeapiConfig::from_view(ctx.provider)?;
-        let key =
-            api_key(ctx.credential.secret, "api_key").ok_or(UpstreamError::InvalidCredential)?;
+        // A federation credential sends the token its last exchange stored;
+        // an API key goes out as it is.
+        let federated = federation::is_federation(&ctx.credential);
+        let key = if federated {
+            federation::access_token(ctx.credential.secret)?
+        } else {
+            api_key(ctx.credential.secret, "api_key").ok_or(UpstreamError::InvalidCredential)?
+        };
         let operation = ctx.operation.operation;
         let dialect = ctx.operation.dialect;
         let allowlist = HeaderAllowlist::from_view_for(ctx.provider, CLIENT_HEADERS)?;
@@ -277,10 +314,18 @@ impl BaseChannel for Claudeapi {
             other => other,
         };
 
-        headers.insert(
-            HeaderName::from_static("x-api-key"),
-            HeaderValue::from_str(key).map_err(|_| UpstreamError::InvalidCredential)?,
-        );
+        if federated {
+            headers.insert(
+                header::AUTHORIZATION,
+                HeaderValue::from_str(&format!("Bearer {key}"))
+                    .map_err(|_| UpstreamError::InvalidCredential)?,
+            );
+        } else {
+            headers.insert(
+                HeaderName::from_static("x-api-key"),
+                HeaderValue::from_str(key).map_err(|_| UpstreamError::InvalidCredential)?,
+            );
+        }
         headers.insert(
             HeaderName::from_static("anthropic-version"),
             HeaderValue::from_static(ANTHROPIC_VERSION),
@@ -296,7 +341,13 @@ impl BaseChannel for Claudeapi {
         // A key that is not scoped to one workspace must name it on every
         // request. The workspace belongs to the key, so it outranks the
         // provider-wide header.
-        if let Some(workspace) = api_key(ctx.credential.secret, "workspace_id") {
+        if federated {
+            // The exchange already scoped the token to one workspace
+            // (`workspace_id` is a field of the exchange, not a header), and
+            // the header is documented for API keys only. Neither the
+            // provider-wide header nor a client's is sent with the token.
+            headers.remove("anthropic-workspace-id");
+        } else if let Some(workspace) = api_key(ctx.credential.secret, "workspace_id") {
             headers.insert(
                 HeaderName::from_static("anthropic-workspace-id"),
                 HeaderValue::from_str(workspace).map_err(|_| UpstreamError::InvalidCredential)?,

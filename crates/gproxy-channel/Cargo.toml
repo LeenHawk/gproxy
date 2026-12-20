@@ -64,8 +64,18 @@ codex = ["dep:time", "dep:url", "dep:base64", "dep:futures-util", "dep:sha2", "d
 # Anthropic's first-party API (api.anthropic.com) upstream: x-api-key
 # Messages with the API's request hygiene and server-side fallback, the
 # OpenAI SDK compatibility layer, anthropic-ratelimit-* headers and the
-# organization cost report.
-claudeapi = ["dep:base64", "dep:futures-util", "dep:image", "dep:time", "dep:web-time"]
+# organization cost report. A `federation` credential signs ES256 JWTs with a
+# P-256 key and exchanges them for Workload Identity Federation tokens.
+claudeapi = [
+    "dep:base64",
+    "dep:futures-util",
+    "dep:getrandom",
+    "dep:getrandom_v02",
+    "dep:image",
+    "dep:p256",
+    "dep:time",
+    "dep:web-time",
+]
 # Claude Code (Claude.ai subscription) upstream: PKCE and cookie initialization,
 # refresh, Messages over HTTP with the CLI's request hygiene, unified
 # rate-limit headers and /api/oauth/usage.

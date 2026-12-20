@@ -656,11 +656,20 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Credentials<'
                 descriptor.credential_kinds.join(", ")
             )));
         }
+        let mut secret = write.secret;
+        let mut metadata = metadata(write.metadata)?;
+        if let Some(material) = channel
+            .complete_credential(&auth_kind, &secret, None)
+            .map_err(|error| SdkError::invalid(error.to_string()))?
+        {
+            secret = material.secret;
+            record_facts(&mut metadata, material.metadata);
+        }
         channel
-            .validate_credential_secret(&write.secret)
+            .validate_credential_secret(&secret)
             .map_err(|error| SdkError::invalid(error.to_string()))?;
         let expires_at_ms = channel
-            .initial_credential_expiry(&write.secret)
+            .initial_credential_expiry(&secret)
             .or(write.expires_at_ms);
         let row = credential::ActiveModel {
             id: Set(id.clone()),
@@ -670,11 +679,11 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Credentials<'
             user_id: Set(crud::optional_text(write.user_id)),
             label: Set(crud::optional_text(write.label)),
             auth_kind: Set(auth_kind),
-            secret: Set(self.seal(&id, &write.secret)?),
+            secret: Set(self.seal(&id, &secret)?),
             version: Set(0),
             connection_profile_id: Set(self.profile(write.connection_profile_id).await?),
             proxy: Set(crud::proxy(write.proxy)?),
-            metadata: Set(metadata(write.metadata)?),
+            metadata: Set(metadata),
             expires_at_ms: Set(expires_at_ms),
             status: Set(CredentialStatus::Active),
             status_reason: Set(None),
@@ -707,8 +716,24 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Credentials<'
             row.version = Set(current.version.saturating_add(1));
         }
         let mut initial_expiry = None;
-        if let Some(secret) = patch.secret {
+        let mut facts = None;
+        if let Some(mut secret) = patch.secret {
             let (_, channel, _) = self.provider(&current.provider_id).await?;
+            // The stored secret lets the channel keep what the edit leaves
+            // out, such as a signing key it generated itself.
+            let stored = self
+                .writer
+                .core()
+                .secret_codec()
+                .open(&current.id, &current.secret)
+                .ok();
+            if let Some(material) = channel
+                .complete_credential(&current.auth_kind, &secret, stored.as_ref())
+                .map_err(|error| SdkError::invalid(error.to_string()))?
+            {
+                secret = material.secret;
+                facts = material.metadata;
+            }
             // Existing rows may carry legacy kind labels. Validate their material
             // without silently migrating immutable auth_kind values.
             channel
@@ -723,8 +748,13 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Credentials<'
         if let Some(enabled) = patch.enabled {
             row.enabled = Set(enabled);
         }
-        if let Some(metadata) = patch.metadata {
-            row.metadata = Set(self::metadata(Some(metadata))?);
+        if patch.metadata.is_some() || facts.is_some() {
+            let mut metadata = match patch.metadata {
+                Some(metadata) => self::metadata(Some(metadata))?,
+                None => current.metadata.clone(),
+            };
+            record_facts(&mut metadata, facts);
+            row.metadata = Set(metadata);
         }
         if let Some(proxy) = patch.proxy {
             row.proxy = Set(crud::proxy(proxy)?);
@@ -745,6 +775,20 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Credentials<'
             row.user_id = Set(crud::optional_text(user_id));
         }
         Ok(row)
+    }
+}
+
+/// Write the public facts a channel derived from new material into the
+/// metadata, key by key; the operator's own keys are left alone.
+fn record_facts(metadata: &mut Value, facts: Option<Value>) {
+    let Some(Value::Object(facts)) = facts else {
+        return;
+    };
+    if !metadata.is_object() {
+        *metadata = Value::Object(Default::default());
+    }
+    if let Some(object) = metadata.as_object_mut() {
+        object.extend(facts);
     }
 }
 
