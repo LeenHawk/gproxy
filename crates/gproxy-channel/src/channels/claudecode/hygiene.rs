@@ -97,7 +97,8 @@ const BILLING_PREFIX: &str = "x-anthropic-billing-header:";
 /// paired `cc_project` / `cc_project_src` for a Claude project, and appends
 /// `cc_prev_msg` and paired `cc_prev_prompt_index` / `cc_prev_turn_index`
 /// after compaction; preserve validated client values without inferring them
-/// from the compacted transcript. Unknown keys and
+/// from the compacted transcript. CLI 2.1.353 adds the `cc_scheduled_run=true`
+/// flag of a host-scheduled run, kept when sent. Unknown keys and
 /// invalid values are dropped; they would only fingerprint the proxy. Gateway
 /// attribution (`cc_gateway`) is also dropped: this channel impersonates the
 /// default direct OAuth client, not a gateway-configured CLI. Two
@@ -286,6 +287,14 @@ pub(super) fn inject_billing(
         ["claude-vscode", "claude-desktop", "claude-desktop-3p"].contains(value)
     }) {
         text.push_str(&format!(" cc_dispatch_entrypoint={entrypoint};"));
+    }
+    // CLI 2.1.353 marks a host-scheduled run (`CLAUDE_CODE_HOST_SCHEDULED_RUN`)
+    // on main-loop turns and side calls alike. The capture has it after the
+    // turn indices; its place among the project, compaction and dispatch
+    // fragments was not captured, so it goes last, where new fragments have
+    // been appended so far.
+    if field("cc_scheduled_run") == Some("true") {
+        text.push_str(" cc_scheduled_run=true;");
     }
 
     let billing = json!({"type": "text", "text": text});
