@@ -35,6 +35,7 @@ pub struct ClaudeToGeminiStream {
     model: Option<String>,
     failed: bool,
     stopped: bool,
+    estimated_tokens: bool,
 }
 
 impl ClaudeToGeminiStream {
@@ -82,6 +83,7 @@ impl ClaudeToGeminiStream {
             model: None,
             failed: false,
             stopped: false,
+            estimated_tokens: false,
         })
     }
     pub(crate) fn reserve_external_ids(
@@ -137,7 +139,14 @@ impl ClaudeToGeminiStream {
             s::StreamEvent::ContentBlockStart(v) => {
                 self.blocks.start(v, &mut self.flow, &self.policy)?
             }
-            s::StreamEvent::ContentBlockDelta(v) => self.blocks.delta(v)?,
+            s::StreamEvent::ContentBlockDelta(v) => {
+                self.estimated_tokens |= matches!(
+                    &v.delta,
+                    s::ContentBlockDelta::Thinking(delta)
+                        if matches!(delta.estimated_tokens, Some(Some(_)))
+                );
+                self.blocks.delta(v)?
+            }
             s::StreamEvent::ContentBlockStop(v) => self.blocks.stop(v.index)?,
             s::StreamEvent::MessageDelta(v) => self.usage.delta(&v.usage)?,
             s::StreamEvent::MessageStop(_) => self.stopped = true,
@@ -228,10 +237,17 @@ impl ClaudeToGeminiStream {
                 "native Gemini output differs from completed Claude conversion",
             ));
         }
+        let mut report = converted.report;
+        if self.estimated_tokens {
+            report.omitted(
+                "thinking_delta.estimated_tokens",
+                "target stream has no thinking token estimate",
+            );
+        }
         Ok(StreamEnd {
             chunks: out,
             identities: self.flow,
-            report: converted.report,
+            report,
         })
     }
 }

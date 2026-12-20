@@ -77,6 +77,7 @@ pub enum FileScopeType {
 pub struct ListFilesQuery {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    /// Sent as repeated `ids[]` keys.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ids: Option<Vec<String>>,
     #[serde(

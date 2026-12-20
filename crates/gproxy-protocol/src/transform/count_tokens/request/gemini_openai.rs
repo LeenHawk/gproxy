@@ -18,6 +18,7 @@ pub fn gemini_to_openai(
     let input = super::gemini_input(input.into_declared())?;
     let mut ids = flow.clone();
     let mut report = Report::default();
+    super::gemini_cache(&input, &mut report);
     let mut out = o::CountTokensRequestBody::builder().build();
     out.model = Some(Some(model.clone()));
     super::controls::gemini_to_openai(&input, &mut out, &mut report)?;
@@ -99,6 +100,17 @@ pub fn openai_to_gemini(
     input.input = projected_input.map(Some);
 
     let mut tools = input.tools.take().flatten();
+    // No call is made on a tool's behalf here, so the Responses-only hosted
+    // tools are left out of the count instead of refused.
+    for tool in tools.iter().flatten() {
+        use crate::wire::openai::responses::tools::Tool;
+        let field = match tool {
+            Tool::Clock(_) => "tools.clock",
+            Tool::VideoRead(_) => "tools.video_read",
+            _ => continue,
+        };
+        report.omitted(field, "Gemini has no such hosted tool; it is not counted");
+    }
     let mut history = input.input.take().flatten();
     let mut choice = input.tool_choice.take().flatten();
     crate::transform::generate::client_tools::Bindings::for_parts(
@@ -113,7 +125,7 @@ pub fn openai_to_gemini(
     let mut config = super::controls::openai_to_gemini(&input, &mut report)?;
     let mut image_tools = input.tools.flatten();
     let mut image_choice = input.tool_choice.flatten();
-    pair::request_images::to_gemini(
+    let mask = pair::request_images::to_gemini(
         &mut image_tools,
         &mut image_choice,
         &mut config,
@@ -127,8 +139,9 @@ pub fn openai_to_gemini(
         None => (None, false),
     };
     let choice = pair::tools::choice_to_gemini(image_choice, strict)?;
-    let (contents, mut system) =
+    let (mut contents, mut system) =
         pair::history::to_gemini(input.input.flatten(), &model, &mut report)?;
+    pair::request_images::attach_mask(&mut contents, mask)?;
     if let Some(Some(text)) = input.instructions {
         system.insert(0, g::Part::builder().text(text).build());
     }

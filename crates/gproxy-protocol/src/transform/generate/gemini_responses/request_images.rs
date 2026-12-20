@@ -130,12 +130,14 @@ pub(crate) fn to_responses(
 
 /// Remove the hosted image declaration from the function-only mapper while
 /// preserving its selected modality/format separately in the concrete G config.
+/// The tool's inpainting mask comes back as a Gemini `MASK` part for
+/// [`attach_mask`].
 pub(crate) fn to_gemini(
     request_tools: &mut Option<Vec<t::Tool>>,
     request_choice: &mut Option<i::ToolChoice>,
     out_config: &mut Option<g::GenerationConfig>,
     report: &mut Report,
-) -> Result<(), TransformError> {
+) -> Result<Option<g::Part>, TransformError> {
     let mut image = None;
     let mut tools = Vec::new();
     for tool in (*request_tools).take().unwrap_or_default() {
@@ -150,7 +152,7 @@ pub(crate) fn to_gemini(
         if !tools.is_empty() {
             (*request_tools) = Some(tools);
         }
-        return Ok(());
+        return Ok(None);
     };
     let mut enabled = true;
     let mut image_only = false;
@@ -262,5 +264,47 @@ pub(crate) fn to_gemini(
     } else {
         (*request_tools) = Some(tools);
     }
+    let Some(mask) = image.input_image_mask.filter(|_| enabled) else {
+        return Ok(None);
+    };
+    if mask.file_id.is_some() {
+        return Err(TransformError::missing_metadata(
+            "input_image_mask file needs Gemini resource facts",
+        ));
+    }
+    let url = mask
+        .image_url
+        .ok_or_else(|| TransformError::missing_metadata("input_image_mask.image_url"))?;
+    let mut part = g::Part::builder()
+        .inline_data(super::media::blob(&url)?)
+        .build();
+    part.image_metadata = Some(
+        g::ImageMetadata::builder()
+            .reference_type(g::ImageReferenceType::Mask)
+            .build(),
+    );
+    Ok(Some(part))
+}
+
+/// The mask joins the turn being answered. No image is marked `BASE_IMAGE`:
+/// the Responses tool does not name the image its mask applies to, and Gemini
+/// then selects the image to edit itself.
+pub(crate) fn attach_mask(
+    contents: &mut [g::Content],
+    mask: Option<g::Part>,
+) -> Result<(), TransformError> {
+    let Some(mask) = mask else {
+        return Ok(());
+    };
+    let turn = contents
+        .last_mut()
+        .filter(|content| content.role.as_deref() != Some("model"))
+        .ok_or_else(|| {
+            TransformError::unsupported(
+                "tools.image_generation.input_image_mask",
+                "a mask needs a user turn that holds the image to edit",
+            )
+        })?;
+    turn.parts.get_or_insert_with(Vec::new).push(mask);
     Ok(())
 }
