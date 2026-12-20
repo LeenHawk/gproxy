@@ -90,7 +90,7 @@ pub fn responses_to_gemini_request(
     super::super::client_tools::Bindings::for_target(&input, crate::Dialect::Gemini)?
         .lower(&mut input, &mut report)?;
     super::config::to_gemini(&input, &mut out, &mut report)?;
-    super::request_images::to_gemini(
+    let mask = super::request_images::to_gemini(
         &mut input.tools,
         &mut input.tool_choice,
         &mut out.generation_config,
@@ -106,6 +106,7 @@ pub fn responses_to_gemini_request(
     out.tool_config = super::tools::choice_to_gemini(input.tool_choice, strict)?;
     let (contents, mut system) = super::history::to_gemini(input.input, &model, &mut report)?;
     out.contents = contents;
+    super::request_images::attach_mask(&mut out.contents, mask)?;
     if let Some(Some(text)) = input.instructions {
         system.insert(0, g::Part::builder().text(text).build());
     }

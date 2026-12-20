@@ -474,6 +474,7 @@ struct ListSpec {
     order: Option<o::FileOrder>,
     before: Option<String>,
     scope_id: Option<String>,
+    ids: Option<Vec<String>>,
 }
 
 fn list_spec(raw: Option<&str>, client: Family) -> Result<ListSpec, TransformError> {
@@ -489,12 +490,15 @@ fn list_spec(raw: Option<&str>, client: Family) -> Result<ListSpec, TransformErr
             }
         }
         Family::Claude => {
-            let q: c::ListFilesQuery = query_or(raw, || c::ListFilesQuery::builder().build())?;
+            let (ids, rest) = claude_ids(raw)?;
+            let q: c::ListFilesQuery =
+                query_or(rest.as_deref(), || c::ListFilesQuery::builder().build())?;
             ListSpec {
                 limit: q.limit,
                 after: q.after_id.map(|id| client_name(&id, Family::Claude)),
                 before: q.before_id,
                 scope_id: q.scope_id,
+                ids,
                 ..Default::default()
             }
         }
@@ -510,6 +514,22 @@ fn list_spec(raw: Option<&str>, client: Family) -> Result<ListSpec, TransformErr
             }
         }
     })
+}
+
+/// Claude's `ids` filter is a repeated key, written `ids[]`; a struct read
+/// from a query string cannot hold one. Returns the ids and the other pairs.
+fn claude_ids(raw: Option<&str>) -> Result<(Option<Vec<String>>, Option<String>), TransformError> {
+    let Some(raw) = raw.filter(|q| !q.is_empty()) else {
+        return Ok((None, None));
+    };
+    let shape = |e: &dyn std::fmt::Display| TransformError::shape("files.query", e.to_string());
+    let pairs: Vec<(String, String)> = serde_urlencoded::from_str(raw).map_err(|e| shape(&e))?;
+    let (ids, rest): (Vec<_>, Vec<_>) = pairs
+        .into_iter()
+        .partition(|(key, _)| key == "ids[]" || key == "ids");
+    let rest = serde_urlencoded::to_string(rest).map_err(|e| shape(&e))?;
+    let ids: Vec<String> = ids.into_iter().map(|(_, id)| id).collect();
+    Ok(((!ids.is_empty()).then_some(ids), Some(rest)))
 }
 
 fn query_or<T: DeserializeOwned>(
@@ -555,6 +575,9 @@ async fn list<H: Host>(
     if spec.scope_id.is_some() && target != Family::Claude {
         return Err(reject_filter("scope_id", target));
     }
+    if spec.ids.is_some() && target != Family::Claude {
+        return Err(reject_filter("ids", target));
+    }
     if spec.purpose.is_some() && target != Family::OpenAi {
         return Err(reject_filter("purpose", target));
     }
@@ -595,6 +618,9 @@ async fn list<H: Host>(
             }
             if let Some(v) = spec.scope_id.clone() {
                 q = q.scope_id(v);
+            }
+            if let Some(v) = spec.ids.clone() {
+                q = q.ids(v);
             }
             match adapt::claude_list(call.upstream, &key, template, q.build(), limits).await {
                 Ok(files) => Step::Ok(files.into_iter().map(NativeFile::Claude).collect()),

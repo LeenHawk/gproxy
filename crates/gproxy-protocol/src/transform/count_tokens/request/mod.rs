@@ -83,6 +83,18 @@ fn gemini_input(
     }
 }
 
+/// Cache fields of an embedded Gemini request that no other count endpoint takes.
+fn gemini_cache(input: &g::EmbeddedGenerateContentRequest, report: &mut crate::transform::Report) {
+    for (present, field) in [
+        (input.cached_content.is_some(), "cached_content"),
+        (input.cache_control.is_some(), "cache_control"),
+    ] {
+        if present {
+            report.omitted(field, "field has no target representation");
+        }
+    }
+}
+
 fn gemini_target(
     model: String,
     contents: Vec<g::Content>,

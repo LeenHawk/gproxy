@@ -1,7 +1,7 @@
 //! Responses `input_audio` parts and the new hosted items that other dialects
 //! cannot carry (persistent-reasoning timing items, video understanding).
 use crate::{
-    transform::{Report, TransformError},
+    transform::{Report, TransformError, TransformErrorKind},
     wire::openai::responses::{input as i, media as m, response as o},
 };
 
@@ -106,42 +106,103 @@ pub(crate) fn omit_experimental(config: &i::ReasoningConfig, report: &mut Report
     }
 }
 
-/// Message media a target cannot carry at all. Video references and WebSocket
-/// buffer references exist only on Responses; `audio` tells whether the target
-/// takes inline audio. Checked up front because a part that fails at a content
-/// mapping boundary would otherwise be left out silently.
-pub(crate) fn refuse_media(items: &[i::InputItem], audio: bool) -> Result<(), TransformError> {
-    for item in items {
+/// Inline audio Gemini can take: a container format, not raw PCM.
+pub(crate) fn gemini_audio(part: &m::ResponseInputAudio) -> Result<InlineAudio, TransformError> {
+    let audio = inline(part)?;
+    if audio.mime == "audio/pcm" || audio.sample_rate.is_some() {
+        return Err(TransformError::unsupported(
+            "input_audio.format",
+            "Gemini inline audio needs a container format, not raw PCM",
+        ));
+    }
+    Ok(audio)
+}
+
+/// Claude takes no audio input.
+pub(crate) fn claude_audio(_: &m::ResponseInputAudio) -> Result<(), TransformError> {
+    Err(TransformError::unsupported(
+        "input_audio",
+        "Claude has no audio input",
+    ))
+}
+
+fn user_message(item: &i::InputItem) -> bool {
+    match item {
+        i::InputItem::Message(v) => v.role == i::InputMessageRole::User,
+        i::InputItem::Easy(v) => v.role == i::MessageRole::User,
+        _ => false,
+    }
+}
+
+/// Message media a target cannot carry, settled before the content mapping
+/// boundary, which would leave a failed part out without a report.
+///
+/// Video references and WebSocket buffer references exist only on Responses
+/// and are refused wherever they appear. Audio that `audio` cannot map is
+/// refused in the current user turn (the user messages that end the input)
+/// and left out of earlier history with a report.
+pub(crate) fn project_media<T>(
+    items: &mut [i::InputItem],
+    audio: fn(&m::ResponseInputAudio) -> Result<T, TransformError>,
+    report: &mut Report,
+) -> Result<(), TransformError> {
+    let current = items
+        .iter()
+        .rposition(|item| !user_message(item))
+        .map_or(0, |index| index + 1);
+    for (index, item) in items.iter_mut().enumerate() {
         let parts = match item {
-            i::InputItem::Message(v) => v.content.as_slice(),
-            i::InputItem::Easy(v) => match &v.content {
-                i::MessageContent::Parts(parts) => parts.as_slice(),
+            i::InputItem::Message(v) => &mut v.content,
+            i::InputItem::Easy(v) => match &mut v.content {
+                i::MessageContent::Parts(parts) => parts,
                 i::MessageContent::Text(_) => continue,
             },
             _ => continue,
         };
-        for part in parts {
-            match part {
-                i::InputContent::VideoReference(_) => {
-                    return Err(TransformError::unsupported(
-                        "input_video_reference",
-                        "video understanding runs only on Responses",
-                    ));
-                }
-                i::InputContent::BufferReference(_) => {
-                    return Err(TransformError::unsupported(
-                        "content_part_buffer_reference",
-                        "content part buffers exist only on a Responses WebSocket",
-                    ));
-                }
-                i::InputContent::Audio(_) if !audio => {
-                    return Err(TransformError::unsupported(
-                        "input_audio",
-                        "target has no audio input",
-                    ));
-                }
-                _ => {}
+        let mut failure = None;
+        parts.retain(|part| match part {
+            i::InputContent::VideoReference(_) => {
+                failure.get_or_insert(TransformError::unsupported(
+                    "input_video_reference",
+                    "video understanding runs only on Responses",
+                ));
+                true
             }
+            i::InputContent::BufferReference(_) => {
+                failure.get_or_insert(TransformError::unsupported(
+                    "content_part_buffer_reference",
+                    "content part buffers exist only on a Responses WebSocket",
+                ));
+                true
+            }
+            i::InputContent::Audio(part) => match audio(part) {
+                Ok(_) => true,
+                Err(error)
+                    if index < current
+                        && matches!(
+                            error.kind(),
+                            TransformErrorKind::Unsupported | TransformErrorKind::MissingMetadata
+                        ) =>
+                {
+                    report.omitted(
+                        "input_audio",
+                        format!(
+                            "left out of earlier history ({}: {})",
+                            error.context(),
+                            error.detail()
+                        ),
+                    );
+                    false
+                }
+                Err(error) => {
+                    failure.get_or_insert(error);
+                    true
+                }
+            },
+            _ => true,
+        });
+        if let Some(error) = failure {
+            return Err(error);
         }
     }
     Ok(())

@@ -317,6 +317,10 @@ pub async fn claude_list<U: Upstream>(
         if let Some(scope) = &query.scope_id {
             pairs.push(("scope_id", scope.clone()));
         }
+        // Documented as the repeated key `ids[]`.
+        for id in query.ids.iter().flatten() {
+            pairs.push(("ids%5B%5D", id.clone()));
+        }
         if let Some(limit) = query.limit {
             pairs.push(("limit", limit.to_string()));
         }

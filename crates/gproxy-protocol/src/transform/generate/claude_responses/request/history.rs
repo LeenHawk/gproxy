@@ -14,7 +14,7 @@ pub(crate) fn to_claude(
     input: Option<r::Input>,
     report: &mut Report,
 ) -> Result<(Vec<c::Message>, Vec<c::TextBlock>), TransformError> {
-    let items = match input {
+    let mut items = match input {
         None => Vec::new(),
         Some(r::Input::Text(text)) => vec![r::InputItem::Easy(
             r::EasyInputMessage::builder(r::MessageContent::Text(text), r::MessageRole::User)
@@ -22,7 +22,11 @@ pub(crate) fn to_claude(
         )],
         Some(r::Input::Items(items)) => items,
     };
-    crate::transform::generate::openai_audio::refuse_media(&items, false)?;
+    crate::transform::generate::openai_audio::project_media(
+        &mut items,
+        crate::transform::generate::openai_audio::claude_audio,
+        report,
+    )?;
     let mut messages = Vec::new();
     let mut system = Vec::new();
     let mut position = crate::transform::instructions::Position::default();
@@ -168,12 +172,13 @@ pub(crate) fn to_claude(
                     .transpose()?
                     .or(call.output.flatten());
                 if let Some(text) = text {
-                    blocks.push(c::ContentBlock::McpToolResult(
+                    let mut result =
                         c::McpToolResultBlock::builder(c::McpToolResultType::Tag, call.id)
                             .content(c::McpResultContent::Text(text))
-                            .is_error(is_error)
-                            .build(),
-                    ));
+                            .build();
+                    // Absent unless the call carries an error.
+                    result.is_error = is_error.then_some(true);
+                    blocks.push(c::ContentBlock::McpToolResult(result));
                 }
                 (r::MessageRole::Assistant, blocks)
             }
