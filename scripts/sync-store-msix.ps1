@@ -198,7 +198,8 @@ function Sync-Release($Release, $Editions, [hashtable]$StoreCache, [string]$Work
         if ($lines[$positions[0]].Substring(0, 64).ToLowerInvariant() -cne $hash) {
             $lines[$positions[0]] = "$hash  $name"
             if (-not $Preview) {
-                $lines | Set-Content -LiteralPath $checksumPath -Encoding ascii
+                # Set-Content would end lines with CRLF on Windows; the other hosts and install.sh use LF.
+                [IO.File]::WriteAllText($checksumPath, ($lines -join "`n") + "`n", [Text.ASCIIEncoding]::new())
                 gh release upload $tag $checksumPath --repo $env:GITHUB_REPOSITORY --clobber | Out-Host
                 if ($LASTEXITCODE -ne 0) { throw "Could not update $tag checksums" }
             }
