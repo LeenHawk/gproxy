@@ -1,8 +1,10 @@
 //! Factory: the Droid CLI's account on api.factory.ai.
 //!
-//! Wire facts follow droid 1.18.0 (`samples/droid-1.18.0`: the Bun bundle
-//! split into `x/js/`, and a loopback capture of the unmodified binary run
-//! once per built-in model). One origin serves four wires by path —
+//! Wire facts follow droid 1.38.0 (`samples/droid-1.38.0`: a loopback
+//! capture of the unmodified binary run once per built-in model). Its
+//! JavaScript is compiled ahead of time, so what is cited as `x/js/…` was
+//! read in droid 1.18.0 (`samples/droid-1.18.0`, the Bun bundle split into
+//! modules). One origin serves four wires by path —
 //! `/api/llm/a/v1/messages` (Claude Messages), `/api/llm/o/v1/responses`,
 //! `/api/llm/o/v1/chat/completions` and `/api/llm/g/v1/generate` (a Gemini
 //! body plus `model`, answered as SSE) — and the model decides which one
