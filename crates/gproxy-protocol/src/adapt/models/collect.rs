@@ -121,6 +121,15 @@ pub async fn collect_claude<U: Upstream>(
         if let Some(limit) = query.limit {
             pairs.push(("limit", limit.to_string()));
         }
+        // Documented as the repeated key `lifecycle[]`.
+        for lifecycle in query.lifecycle.iter().flatten() {
+            let value = match lifecycle {
+                c::ModelLifecycle::Active => "active",
+                c::ModelLifecycle::Deprecated => "deprecated",
+                c::ModelLifecycle::Retired => "retired",
+            };
+            pairs.push(("lifecycle%5B%5D", value.into()));
+        }
         if let Some(cursor) = &cursor {
             pairs.push(("after_id", String::clone(cursor)));
         }

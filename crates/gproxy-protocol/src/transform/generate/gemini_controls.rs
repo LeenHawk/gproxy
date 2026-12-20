@@ -141,7 +141,11 @@ pub(crate) fn for_model(
     let model = model.rsplit('/').next().unwrap_or(model);
     // `gemini-helium` carries no version number; it succeeds Gemini 4 Hydrogen.
     let helium = model == "gemini-helium";
-    if helium || gemini_generation(model).is_some_and(|major| major >= 3) {
+    // Two `-latest` aliases carry none either; the changelog moved them to
+    // Gemini 3 on 2026-01-21. It does not say where `gemini-flash-lite-latest`
+    // points, so that alias is left alone.
+    let latest = matches!(model, "gemini-flash-latest" | "gemini-pro-latest");
+    if helium || latest || gemini_generation(model).is_some_and(|major| major >= 3) {
         skip_unsigned_calls(&mut request.contents, report);
     }
     let flash_38 = model == "gemini-3.8-flash";
@@ -154,7 +158,8 @@ pub(crate) fn for_model(
             | "gemini-4-neon-xhigh"
     );
     let level_only = flash_38 || model == "gemini-4-argon" || neon;
-    // Carbon and Hydrogen answer `minimal` with 400 INVALID_ARGUMENT.
+    // Carbon and Hydrogen answer `minimal` with 400 INVALID_ARGUMENT. Like
+    // Helium they ignore the sampling controls and still take a thinking budget.
     let minimal_floor = matches!(model, "gemini-4-carbon" | "gemini-4-hydrogen");
     if !level_only && !helium && !minimal_floor && model != "gemini-3.6-flash" {
         return;
@@ -162,24 +167,22 @@ pub(crate) fn for_model(
     let Some(config) = &mut request.generation_config else {
         return;
     };
-    if minimal_floor {
-        if let Some(thinking) = &mut config.thinking_config
-            && thinking.thinking_level == Some(crate::gemini::ThinkingLevel::Minimal)
-        {
-            thinking.thinking_level = Some(crate::gemini::ThinkingLevel::Low);
-            report.changed(
-                "thinking_level",
-                "Target Gemini model requires at least low thinking effort",
-            );
-        }
-        return;
+    if minimal_floor
+        && let Some(thinking) = &mut config.thinking_config
+        && thinking.thinking_level == Some(crate::gemini::ThinkingLevel::Minimal)
+    {
+        thinking.thinking_level = Some(crate::gemini::ThinkingLevel::Low);
+        report.changed(
+            "thinking_level",
+            "Target Gemini model requires at least low thinking effort",
+        );
     }
     for (present, field) in [
         (config.temperature.take().is_some(), "temperature"),
         (config.top_p.take().is_some(), "top_p"),
         (config.top_k.take().is_some(), "top_k"),
         (
-            (flash_38 || helium) && config.candidate_count.take().is_some(),
+            (flash_38 || helium || minimal_floor) && config.candidate_count.take().is_some(),
             "candidate_count",
         ),
     ] {

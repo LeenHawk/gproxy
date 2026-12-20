@@ -682,7 +682,8 @@ fn responses_item(item: &openai::responses::InputItem, out: &mut Text) {
     }
 }
 
-/// Text parts only; `input_image` and `input_file` carry base64 or ids.
+/// Text parts only; `input_image`, `input_file`, `input_audio` and
+/// `input_video_reference` carry base64 or ids.
 fn responses_input_contents(parts: &[openai::responses::InputContent], out: &mut Text) {
     for part in parts {
         if let openai::responses::InputContent::Text(text) = part {

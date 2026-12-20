@@ -8,7 +8,7 @@ pub(crate) fn to_gemini(
     _model: &str,
     report: &mut Report,
 ) -> Result<(Vec<g::Content>, Vec<g::Part>), TransformError> {
-    let input = match input {
+    let mut input = match input {
         None => Vec::new(),
         Some(r::Input::Text(text)) => vec![r::InputItem::Easy(
             r::EasyInputMessage::builder(r::MessageContent::Text(text), r::MessageRole::User)
@@ -16,7 +16,11 @@ pub(crate) fn to_gemini(
         )],
         Some(r::Input::Items(items)) => items,
     };
-    crate::transform::generate::openai_audio::refuse_media(&input, true)?;
+    crate::transform::generate::openai_audio::project_media(
+        &mut input,
+        crate::transform::generate::openai_audio::gemini_audio,
+        report,
+    )?;
     let mut names = std::collections::BTreeMap::new();
     for item in &input {
         if let r::InputItem::FunctionCall(call) = item

@@ -21,8 +21,8 @@ fn role(
                 r::MessageContent::Parts(parts) => c::TextContent::Parts(
                     parts
                         .into_iter()
-                        .map(|part| match part {
-                            r::InputContent::Text(part) => Ok(super::media::to_chat_text(
+                        .filter_map(|part| match part {
+                            r::InputContent::Text(part) => Some(super::media::to_chat_text(
                                 part.text,
                                 part.prompt_cache_breakpoint,
                             )),
@@ -31,14 +31,14 @@ fn role(
                             | r::InputContent::Audio(_)
                             | r::InputContent::VideoReference(_)
                             | r::InputContent::BufferReference(_) => {
-                                Err(TransformError::unsupported(
+                                report.omitted(
                                     "input.content",
-                                    "non-user Chat roles cannot carry image/file parts",
-                                ))
+                                    "non-user Chat roles carry text only; media part left out",
+                                );
+                                None
                             }
                         })
-                        .filter_map(|value| crate::transform::optional(value).transpose())
-                        .collect::<Result<Vec<_>, _>>()?,
+                        .collect(),
                 ),
             });
             Ok(match role {
@@ -261,9 +261,9 @@ pub(super) fn to_chat(
                     r::FunctionOutput::Content(parts) => c::TextContent::Parts(
                         parts
                             .into_iter()
-                            .map(|part| match part {
+                            .filter_map(|part| match part {
                                 r::FunctionOutputContent::Text(part) => {
-                                    Ok(super::media::to_chat_text(
+                                    Some(super::media::to_chat_text(
                                         part.text,
                                         part.prompt_cache_breakpoint.flatten(),
                                     ))
@@ -271,14 +271,14 @@ pub(super) fn to_chat(
                                 r::FunctionOutputContent::Image(_)
                                 | r::FunctionOutputContent::File(_)
                                 | r::FunctionOutputContent::Audio(_) => {
-                                    Err(TransformError::unsupported(
-                                        "tool.output",
-                                        "Chat tool messages cannot carry images/files",
-                                    ))
+                                    report.omitted(
+                                        "function_call_output.output",
+                                        "Chat tool messages carry text only; media part left out",
+                                    );
+                                    None
                                 }
                             })
-                            .filter_map(|value| crate::transform::optional(value).transpose())
-                            .collect::<Result<Vec<_>, _>>()?,
+                            .collect(),
                     ),
                 };
                 messages.push(tool(call_id, value)?);
@@ -297,8 +297,8 @@ pub(super) fn to_chat(
                     r::CustomOutput::Content(parts) => c::TextContent::Parts(
                         parts
                             .into_iter()
-                            .map(|part| match part {
-                                r::InputContent::Text(part) => Ok(super::media::to_chat_text(
+                            .filter_map(|part| match part {
+                                r::InputContent::Text(part) => Some(super::media::to_chat_text(
                                     part.text,
                                     part.prompt_cache_breakpoint,
                                 )),
@@ -307,14 +307,14 @@ pub(super) fn to_chat(
                                 | r::InputContent::Audio(_)
                                 | r::InputContent::VideoReference(_)
                                 | r::InputContent::BufferReference(_) => {
-                                    Err(TransformError::unsupported(
-                                        "tool.output",
-                                        "Chat tool messages cannot carry images/files",
-                                    ))
+                                    report.omitted(
+                                        "custom_tool_call_output.output",
+                                        "Chat tool messages carry text only; media part left out",
+                                    );
+                                    None
                                 }
                             })
-                            .filter_map(|value| crate::transform::optional(value).transpose())
-                            .collect::<Result<Vec<_>, _>>()?,
+                            .collect(),
                     ),
                 };
                 messages.push(tool(output.call_id, value)?);

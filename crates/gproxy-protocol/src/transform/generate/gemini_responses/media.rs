@@ -110,13 +110,7 @@ pub(super) fn to_gemini(value: r::InputContent) -> Result<g::Part, TransformErro
             Ok(g::Part::builder().inline_data(blob(&data)?).build())
         }
         r::InputContent::Audio(value) => {
-            let audio = crate::transform::generate::openai_audio::inline(&value)?;
-            if audio.mime == "audio/pcm" || audio.sample_rate.is_some() {
-                return Err(TransformError::unsupported(
-                    "input_audio.format",
-                    "Gemini inline audio needs a container format, not raw PCM",
-                ));
-            }
+            let audio = crate::transform::generate::openai_audio::gemini_audio(&value)?;
             STANDARD
                 .decode(&audio.data)
                 .map_err(|e| TransformError::shape("media.base64", e.to_string()))?;
@@ -135,7 +129,7 @@ pub(super) fn to_gemini(value: r::InputContent) -> Result<g::Part, TransformErro
     }
 }
 
-fn blob(value: &str) -> Result<g::Blob, TransformError> {
+pub(super) fn blob(value: &str) -> Result<g::Blob, TransformError> {
     let (mime, bytes) = value
         .strip_prefix("data:")
         .and_then(|v| v.split_once(";base64,"))
