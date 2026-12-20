@@ -114,6 +114,7 @@ fn preset(variant: Option<&str>) -> Preset {
 /// The plan's release models with Google's names, its default first
 /// (`google-ai-plan.ts` `models`, models.dev `providers/google-ai-plan`).
 pub const MODELS: &[(&str, &str)] = &[
+    ("gemini-helium", "Gemini Helium"),
     ("gemini-4-hydrogen", "Gemini 4 Hydrogen"),
     ("gemini-4-neon", "Gemini 4 Neon"),
     ("gemini-4-carbon", "Gemini 4 Carbon"),
