@@ -443,11 +443,13 @@ fn conversation_ids(request: &Value) -> Result<(String, String), UpstreamError> 
 /// `models.<id>.model`) the hub repeats as the `model_enum` label, from a
 /// Google AI Pro account's catalogue on 2026-10-30 (identical on the
 /// production and `daily-` hosts), checked again on the `daily-` host on
-/// 2026-11-11 when the `gemini-4-carbon-*` models appeared. Hydrogen labels
-/// come from CLI 1.5.10 `geminimodels.Catalog`; Neon labels come from
-/// CLI 1.5.12, checked against its Model enum descriptor (both unchanged in
-/// CLI 1.5.18);
-/// availability still comes only from the account catalogue. A model missing
+/// 2026-11-11 when the `gemini-4-carbon-*` models appeared, and replaced
+/// where it differs by the `daily-` catalogue of 2026-12-20: that one adds
+/// `gemini-helium-*`, the `xhigh` Hydrogen tier and the `-tiered-*` entries,
+/// and numbers Hydrogen and Neon differently from the CLI 1.5.10 and 1.5.12
+/// `geminimodels.Catalog` tables the earlier labels came from. Entries the
+/// 2026-12-20 catalogue no longer lists are kept as they were.
+/// Availability still comes only from the account catalogue. A model missing
 /// here gets no label.
 const MODEL_ENUMS: &[(&str, &str)] = &[
     ("claude-opus-5-5-high", "MODEL_PLACEHOLDER_M402"),
@@ -457,14 +459,8 @@ const MODEL_ENUMS: &[(&str, &str)] = &[
     ("claude-sonnet-5-5-low", "MODEL_PLACEHOLDER_M403"),
     ("claude-sonnet-5-5-medium", "MODEL_PLACEHOLDER_M404"),
     ("gemini-2.5-flash", "MODEL_GOOGLE_GEMINI_2_5_FLASH"),
-    (
-        "gemini-2.5-flash-lite",
-        "MODEL_GOOGLE_GEMINI_2_5_FLASH_LITE",
-    ),
-    (
-        "gemini-2.5-flash-thinking",
-        "MODEL_GOOGLE_GEMINI_2_5_FLASH_THINKING",
-    ),
+    ("gemini-2.5-flash-lite", "MODEL_GOOGLE_GEMINI_2_5_FLASH_LITE"),
+    ("gemini-2.5-flash-thinking", "MODEL_GOOGLE_GEMINI_2_5_FLASH_THINKING"),
     ("gemini-2.5-pro", "MODEL_GOOGLE_GEMINI_2_5_PRO"),
     ("gemini-3-flash", "MODEL_PLACEHOLDER_M18"),
     ("gemini-3.1-flash-image", "MODEL_PLACEHOLDER_M21"),
@@ -480,14 +476,27 @@ const MODEL_ENUMS: &[(&str, &str)] = &[
     ("gemini-4-carbon-high", "MODEL_PLACEHOLDER_M427"),
     ("gemini-4-carbon-low", "MODEL_PLACEHOLDER_M438"),
     ("gemini-4-carbon-medium", "MODEL_PLACEHOLDER_M437"),
-    ("gemini-4-hydrogen-high", "MODEL_PLACEHOLDER_M461"),
-    ("gemini-4-hydrogen-low", "MODEL_PLACEHOLDER_M463"),
-    ("gemini-4-hydrogen-medium", "MODEL_PLACEHOLDER_M462"),
-    ("gemini-4-neon-high", "MODEL_PLACEHOLDER_M467"),
-    ("gemini-4-neon-low", "MODEL_PLACEHOLDER_M465"),
-    ("gemini-4-neon-medium", "MODEL_PLACEHOLDER_M466"),
-    ("gemini-4-neon-xhigh", "MODEL_PLACEHOLDER_M468"),
+    ("gemini-4-hydrogen-high", "MODEL_PLACEHOLDER_M525"),
+    ("gemini-4-hydrogen-low", "MODEL_PLACEHOLDER_M527"),
+    ("gemini-4-hydrogen-medium", "MODEL_PLACEHOLDER_M526"),
+    ("gemini-4-hydrogen-sonar", "MODEL_PLACEHOLDER_M578"),
+    ("gemini-4-hydrogen-tiered-high", "MODEL_PLACEHOLDER_M530"),
+    ("gemini-4-hydrogen-tiered-xhigh", "MODEL_PLACEHOLDER_M531"),
+    ("gemini-4-hydrogen-xhigh", "MODEL_PLACEHOLDER_M528"),
+    ("gemini-4-neon-high", "MODEL_PLACEHOLDER_M532"),
+    ("gemini-4-neon-low", "MODEL_PLACEHOLDER_M534"),
+    ("gemini-4-neon-medium", "MODEL_PLACEHOLDER_M533"),
+    ("gemini-4-neon-xhigh", "MODEL_PLACEHOLDER_M535"),
+    ("gemini-helium-high", "MODEL_PLACEHOLDER_M556"),
+    ("gemini-helium-low", "MODEL_PLACEHOLDER_M558"),
+    ("gemini-helium-medium", "MODEL_PLACEHOLDER_M557"),
+    ("gemini-helium-tiered-high", "MODEL_PLACEHOLDER_M561"),
+    ("gemini-helium-tiered-xhigh", "MODEL_PLACEHOLDER_M562"),
+    ("gemini-helium-xhigh", "MODEL_PLACEHOLDER_M559"),
+    ("gemini-nano-banana-3", "MODEL_PLACEHOLDER_M470"),
     ("gpt-oss-120b-medium", "MODEL_OPENAI_GPT_OSS_120B_MEDIUM"),
+    ("tab_flash_lite_preview", "MODEL_PLACEHOLDER_M19"),
+    ("tab_jump_flash_lite_preview", "MODEL_PLACEHOLDER_M28"),
 ];
 
 /// The tiers Code Assist serves a model family in, each as a model of its own.
