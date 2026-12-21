@@ -64,6 +64,11 @@ const ASSERTION_BACKDATE_SECONDS: i64 = 30;
 /// The host's ordinary renewal margin, kept for tokens that live long enough.
 const REFRESH_MARGIN_MS: i64 = 300_000;
 const DEFAULT_SUBJECT: &str = "gproxy";
+/// The `aud` an assertion carries unless the operator names another. The
+/// reference lists only `sub`, `iat` and `exp` as required, but an assertion
+/// without `aud` is refused as `jwt_required_claim_missing` (seen live on
+/// 2026-12-21); with it the same credential exchanged at once.
+const DEFAULT_AUDIENCE: &str = "https://api.anthropic.com";
 /// How long a replacement key is published before it signs anything, when
 /// the verifier fetches the keys itself.
 const KEY_LEAD_MS: i64 = 15 * 60 * 1_000;
@@ -201,6 +206,10 @@ fn public_facts(secret: &Value) -> Result<Value, UpstreamError> {
             facts.insert(name.into(), value.into());
         }
     }
+    // A secret stored before the default existed still signs with it.
+    facts
+        .entry("audience")
+        .or_insert_with(|| DEFAULT_AUDIENCE.into());
     let key = parse_key(field(secret, "private_key").ok_or(UpstreamError::InvalidCredential)?)
         .map_err(|_| UpstreamError::InvalidCredential)?;
     let key_id = field(secret, "key_id").ok_or(UpstreamError::InvalidCredential)?;
@@ -369,6 +378,10 @@ pub(super) fn complete(
     if !out.contains_key("subject") {
         let subject = stored("subject").unwrap_or_else(|| DEFAULT_SUBJECT.to_owned());
         out.insert("subject".into(), Value::String(subject));
+    }
+    if !out.contains_key("audience") {
+        let audience = stored("audience").unwrap_or_else(|| DEFAULT_AUDIENCE.to_owned());
+        out.insert("audience".into(), Value::String(audience));
     }
     for (name, prefix) in ID_FIELDS {
         match out.get(*name) {
@@ -576,9 +589,7 @@ impl<'a> Settings<'a> {
             "exp": issued.saturating_add(ASSERTION_TTL_SECONDS),
             "jti": random_hex(16)?,
         });
-        if let Some(audience) = self.audience {
-            claims["aud"] = Value::String(audience.to_owned());
-        }
+        claims["aud"] = Value::String(self.audience.unwrap_or(DEFAULT_AUDIENCE).to_owned());
         let part = |value: &Value| URL_SAFE_NO_PAD.encode(value.to_string());
         let signing_input = format!(
             "{}.{}",

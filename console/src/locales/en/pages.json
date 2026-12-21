@@ -23,7 +23,7 @@
     "subject": "Subject",
     "subjectHint": "The sub claim the federation rule matches. Defaults to gproxy.",
     "audience": "Audience",
-    "audienceHint": "Optional aud claim. Sent only when set; the rule's audience must then be the same string.",
+    "audienceHint": "The aud claim, always sent; https://api.anthropic.com when left empty. A rule that matches on audience must name the same string.",
     "privateKey": "Private key",
     "privateKeyHint": "P-256 private key in PKCS#8 PEM. Leave empty and GPROXY generates the key pair; after saving, open the credential to copy the issuer URL and the public key.",
     "privateKeyEditHint": "Leave empty to keep the stored key. A new key gets a new key ID. With OIDC discovery it is published at once and signs after 15 minutes, with nothing to change in the Claude Console; an inline issuer must be updated there with the new public key.",
