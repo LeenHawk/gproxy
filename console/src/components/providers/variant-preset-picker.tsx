@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { GATEWAY_SOURCE_BY_CHANNEL, VARIANT_PROTOCOL_LABELS, gatewayActionPath, variantGroups, type VariantAction, type VariantProtocol } from "@/components/providers/variant-presets"
@@ -75,11 +75,10 @@ export function VariantPresetPicker({ modelId, channel, initialActions, onApply,
     </Field>)}
     {upstreamPath ? <Field>
       <FieldLabel htmlFor={`${id}-upstreams`}>{t("providers.models.variantPicker.upstream")}</FieldLabel>
-      <Input aria-describedby={`${id}-upstreams-description`} id={`${id}-upstreams`} className="font-mono text-xs" value={upstream} placeholder={channel === "openrouter" ? "anthropic, google-vertex/us-east5" : "anthropic, bedrock"} onChange={(event) => {
+      <Input id={`${id}-upstreams`} className="font-mono text-xs" value={upstream} placeholder={channel === "openrouter" ? "anthropic, google-vertex/us-east5" : "anthropic, bedrock"} onChange={(event) => {
         setUpstream(event.target.value)
         if (event.target.value.trim() && sourceKey) setPicks((current) => ({ ...current, [sourceKey]: NONE }))
       }} />
-      <FieldDescription id={`${id}-upstreams-description`}>{t("providers.models.variantPicker.upstreamHint")}</FieldDescription>
     </Field> : null}
     <div className="rounded-md border bg-background p-3 text-xs wrap-anywhere">
       <p className="text-muted-foreground">{t("providers.models.variantPicker.suggestedName")}</p>

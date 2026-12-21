@@ -22,9 +22,7 @@
     "organizationId": "组织 ID",
     "workspaceId": "工作区 ID",
     "serviceAccountId": "服务账号 ID",
-    "optional": "{{label}}（可选）",
-    "openConsole": "在 Claude Console 中打开",
-    "docs": "文档"
+    "openConsole": "在 Claude Console 中打开"
   },
   "overview": {
     "title": "你好，{{name}}",
@@ -120,13 +118,11 @@
       "imageDetailSupport": "原始图像细节支持",
       "verbositySupport": "详细程度参数支持",
       "instructions": "模型指令",
-      "instructionsHint": "返回给 Codex 客户端的该模型指令。",
       "markKnown": "标记为已知",
       "markUnknown": "重置为未知",
       "unknownMetadata": "当前未知；后续拉取模型目录时可以补全。",
       "knownEmpty": "已确认是空集合。",
       "variants": "变体",
-      "variantsHint": "通过不同模型名调用此模型的预设配置。",
       "variantsEmpty": "暂无变体。",
       "variantName": "变体名",
       "variantRemove": "删除变体",
@@ -139,7 +135,6 @@
         "suggestedName": "建议后缀",
         "injects": "请求字段",
         "upstream": "指定上游",
-        "upstreamHint": "填写上游 slug；多个上游使用英文逗号分隔。",
         "apply": "应用行为"
       },
       "exposeBase": "同时暴露基础模型",
@@ -300,7 +295,6 @@
     "inheritGlobalTimeout": "留空继承全局设置",
     "autoRefreshModels": "从上游刷新模型候选",
     "autoRefreshModelsPattern": "仅拉取匹配的模型",
-    "autoRefreshModelsPatternHint": "正则表达式，逐个匹配上游模型名，支持前瞻/后顾。留空则拉取全部模型。已保存的模型不会被删除。",
     "dynamicAddress": "根据渠道设置或凭证自动选择",
     "displayName": "显示名",
     "routeName": "路由名",
@@ -313,15 +307,12 @@
   },
   "setting": {
     "allowedHeaders": "全局请求头白名单",
-    "allowedHeadersHelp": "在渠道和供应商白名单之外额外允许的请求头。",
     "footerText": "页脚文字",
-    "footerTextHelp": "显示在登录页和控制台底部。留空可隐藏页脚。",
     "footerUrl": "页脚链接（可选）",
     "instanceName": "实例名称",
     "oauthClientAllowlist": "允许的 OAuth 客户端",
     "connectionProfileId": "默认 HTTP 客户端配置",
     "publicBaseUrl": "公开访问地址",
-    "publicBaseUrlHelp": "从外部访问本实例的地址，例如在 nginx 或 caddy 之后的 https://gproxy.example.com。用于发布链接、OAuth 颁发者和联合身份颁发者的 URL。",
     "publicBaseUrlBoot": "这里未设置，当前使用 GPROXY_PUBLIC_BASE_URL 或 --public-base-url 给出的 {{value}}。在这里填写后以这里的值为准。",
     "corsOrigins": "允许的跨域来源",
     "trustedProxies": "受信代理 IP",
@@ -342,13 +333,10 @@
     "defaultVocabularyFileId": "默认词表",
     "tokenizerAuthToken": "词表下载令牌",
     "retentionDays": "请求历史保留天数",
-    "retentionDaysHelp": "删除超过该天数的已结束请求记录与抓包，不删除用量记录。",
     "usageRetentionDays": "用量保留天数",
-    "usageRetentionDaysHelp": "删除超过该天数的用量记录。用量统计和总金额都由用量记录计算，留空则永久保留。",
     "capturePayloadRetentionDays": "捕获正文保留天数",
     "capturePayloadMaxMb": "捕获正文大小上限（MiB）",
     "maxDatabaseSizeMb": "SQLite 数据库大小上限（MiB）",
-    "maxDatabaseSizeMbHelp": "超出上限时，从最旧的已结束请求记录开始删除，不删除用量记录。",
     "updateSource": "更新源",
     "updateChannel": "更新通道",
     "enableAutoUpdateCheck": "自动检查更新",
@@ -476,7 +464,6 @@
     "text": "系统文本",
     "cacheTarget": "断点位置",
     "cacheIndex": "断点序号",
-    "cacheIndexHelp": "留空选择最后一个；正数从 1 开始，负数从末尾计数。",
     "ttl": "缓存有效期",
     "patchOperations": "补丁操作数组（RFC 6902）",
     "jsonValue": "JSON 值",
@@ -491,13 +478,6 @@
       "rewrite": "重写",
       "transform": "变换",
       "header": "请求头"
-    },
-    "templateHelp": {
-      "system_text": "在所选协议的系统提示前置或追加文本。",
-      "cache_breakpoint": "标记 Claude 或 OpenAI Chat/Responses 原生缓存断点，仅作用于所选协议。",
-      "rewrite": "按路径设置、删除或合并字段，或对正文应用 JSON Patch 操作。",
-      "transform": "按路径或正则替换请求和响应内容，也可修改请求 Query 或响应头。",
-      "header": "新增、覆盖或合并出站 HTTP 请求头。合并保留已有值并追加不同的新值。"
     },
     "options": {
       "prepend": "前置",
@@ -529,8 +509,6 @@
     "conditions": {
       "body": "正文条件路径",
       "header": "请求头条件名称",
-      "bodyHelp": "选填。判断前面规则修改后的当前 JSON 正文。支持点路径和数组索引，不支持通配符；值使用 JSON 类型，缺字段与 null 不同。",
-      "headerHelp": "选填。判断原始入站请求头。名称不区分大小写，值精确比较；同名头任一值相等即命中，不等于要求头存在且所有值均不相等。",
       "operator": "比较方式",
       "value": "比较值",
       "eq": "等于",
@@ -539,18 +517,15 @@
       "not_exists": "不存在",
       "bodyMode": "正文条件方式",
       "fieldCondition": "字段比较",
-      "expression": "JMESPath 正文条件",
-      "expressionHelp": "选填。表达式返回布尔值 true 才执行规则。支持负索引、筛选和 contains()；读取前面规则修改后的当前正文。缺少所需数据导致的求值错误或非布尔结果均不触发。"
+      "expression": "JMESPath 正文条件"
     }
   },
   "update": {
     "verifySignature": "校验更新签名",
-    "verifySignatureHelp": "关闭后不校验发布者签名。",
     "source": "更新源",
     "current": "当前版本",
     "unsupported": "当前宿主不支持在线更新",
     "channel": "更新通道",
-    "channelHelp": "保存后用于后续更新检查。",
     "schedule": "每 {{seconds}} 秒检查一次",
     "noSchedule": "自动检查已关闭",
     "autoInstall": "自动安装已开启",
@@ -731,11 +706,9 @@
       "tier": "阶梯"
     },
     "cacheWritePrices": "缓存写入价格",
-    "cacheWritePricesHelp": "TTL 单位为秒，留空表示默认价格；列表为空时继承原价格。",
     "cacheTtlSeconds": "TTL（秒）",
     "cacheWritePerMillion": "写入价格 / 百万 Token",
-    "invalidCacheTtl": "TTL 必须为正整数秒。",
-    "cacheRateTtlHelp": "留空表示默认写入价格。"
+    "invalidCacheTtl": "TTL 必须为正整数秒。"
   },
   "proxy": {
     "inherit": "继承上级",
@@ -803,13 +776,8 @@
     "refreshTokenExpiry": "刷新令牌过期时间",
     "savedRefreshFailed": "凭证已保存（{{label}}），但初始化失败。请打开详情检查。",
     "pendingInitialRefresh": "待首次刷新",
-    "credentialRegionHint": "覆盖供应商默认区域。留空时继承供应商设置（或凭证密钥中的 location）。",
     "allowPaidUsage": "允许使用积分余额",
-    "paidUsageHint": "订阅额度耗尽后，允许使用已有积分或付费用量，不会自动开通计费。",
     "quotaCap": "额度上限（%）",
-    "quotaCapHint": "任一上游报告的额度窗口用量达到该比例后，在该窗口重置前不再选用此凭证。留空表示不设上限；设置后也会覆盖付费用量。",
-    "codexPaidUsageHint": "订阅额度耗尽后，允许使用已有积分。",
-    "claudePaidUsageHint": "订阅额度耗尽后，允许使用额外用量。需在 Claude 账号中开通。",
     "select": "选择",
     "selectPage": "批量选择",
     "selected": "已选 {{count}} 项",
@@ -872,7 +840,6 @@
     "replace": "替换配置",
     "sourceKey": "源主密钥（可选，Hex 或 Base64）",
     "sourceKeyInvalid": "请输入 64 位十六进制密钥，或 32 字节密钥的 Base64 编码。",
-    "sourceKeyHelp": "从使用不同密钥的实例导入加密凭证时，填写源主密钥以重新加密；不填写时，加密凭证要求目标使用相同密钥。",
     "replaceConfirm": "替换配置？文件中未包含的现有配置记录会被删除，身份和用量数据不受影响。",
     "mergeConfirm": "导入并合并此文件，更新相同 ID 的记录？",
     "importResult": "导入结果",
@@ -1051,9 +1018,7 @@
   },
   "keyBudget": {
     "enable": "设置此密钥的费用预算",
-    "inherit": "不额外设置密钥预算，仍受适用的用户、团队和组织预算约束。",
-    "adminOnly": "此密钥的费用预算由管理员在密钥设置中配置。",
-    "activeHelp": "达到预算后，停止此密钥在适用范围内的请求。"
+    "adminOnly": "此密钥的费用预算由管理员在密钥设置中配置。"
   },
   "observation": {
     "reason": "原因",
@@ -1156,7 +1121,6 @@
     "credentials": "添加凭据",
     "chooseChannels": "选择渠道",
     "importConfiguration": "导入配置",
-    "channelsHint": "勾选你打算使用的上游，每个渠道会按默认配置创建一个供应商，之后随时可以增删。",
     "searchChannels": "搜索渠道",
     "noChannels": "没有匹配的渠道。",
     "credentialsHint": "为每个供应商添加 API Key 或登录账号。都可以先跳过，稍后在供应商页面补上。",
@@ -1209,9 +1173,6 @@
     "format": "输入格式",
     "tokens": "每行一个 API Key",
     "input": "凭据内容",
-    "jsonHint": "粘贴 JSON 数组、单个对象或 JSONL（每行一个对象）。每个对象是凭据 secret，也可使用 {\"label\":\"账户名称\",\"secret\":{...}} 包装。字段按原样保留。",
-    "cookiesHint": "导入多个账号时，把各账号的导出依次粘贴在一起，或每行一个 Cookie Header；每个账号保存为一个凭证。",
-    "tokensHint": "每行一个 API Key，忽略空行及以 # 开头的行。",
     "summary": "可导入 {{count}} 条 · 本批重复 {{duplicates}} 条 · 错误 {{errors}} 条",
     "errorAt": "第 {{index}} 项 / 行：{{reason}}",
     "invalidJson": "JSON 格式错误",
@@ -1254,19 +1215,16 @@
     "privacyNotice": "隐私说明",
     "title": "应用",
     "tray": "显示系统托盘图标",
-    "trayHelp": "后台运行需要系统托盘。关闭托盘后，关闭窗口会退出应用。",
     "close": "关闭窗口时",
     "background": "继续后台运行",
     "quit": "退出应用",
     "hidden": "自动启动时隐藏主窗口",
-    "hiddenHelp": "需要同时开启自启和系统托盘。手动打开 GPROXY 时始终显示窗口。",
     "trayFailed": "系统托盘创建失败，窗口将保持可访问：{{error}}",
     "ohosBackground": "允许代理持续后台运行",
     "ohosActive": "持续后台任务已启用",
     "ohosInactive": "持续后台任务未启用",
     "ohosUnsupported": "当前系统未提供持续后台任务 API。",
     "ohosStartup": "请在“设置 → 应用和元服务 → 应用启动管理”中添加 GPROXY。如果当前系统无法直接打开页面，可按此路径手动进入。",
-    "ohosHelp": "开启后会启动系统后台任务，由系统检查签名和权限；失败原因会显示在下方。移除任务通知可能停止后台运行。",
     "ohosCancelled": "系统或用户已停止持续后台任务，可重新开启。",
     "ohosAutoStart": "开机自启",
     "enabled": "已开启",
@@ -1275,9 +1233,7 @@
     "openStartupSettings": "前往应用启动管理",
     "startupUnknown": "当前系统无法返回自启状态，请到系统设置中确认。",
     "ohosMinimized": "开机自启后进入后台",
-    "ohosMinimizedHelp": "需要开启持续后台运行。开启托盘时隐藏到状态栏，否则最小化窗口；手动打开应用时显示窗口。",
-    "ohosClose": "关闭窗口后继续运行",
-    "ohosCloseHelp": "需要开启状态栏图标和持续后台运行。"
+    "ohosClose": "关闭窗口后继续运行"
   },
   "fonts": {
     "title": "界面字体",

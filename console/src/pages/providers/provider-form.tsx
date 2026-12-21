@@ -7,9 +7,10 @@ import { SearchableSelect } from "@/components/searchable-select"
 import { optionSource } from "@/api/options"
 import { connectionProfiles } from "@/api/configuration"
 import { ProxyControl, type ProxySettings } from "@/components/proxy-control"
+import { DocsLink } from "@/components/docs-link"
 import { ErrorNotice } from "@/components/state"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -23,6 +24,11 @@ export type ProviderFormProps = {
   pending?: boolean
   error?: unknown
   onCancel?: () => void
+}
+
+/** The anchor of a channel's section in the generated channel reference: its heading is the display name and the id. */
+function channelAnchor(channel: ChannelDescriptor) {
+  return `${channel.displayName} ${channel.id}`.toLowerCase().replace(/[^a-z0-9_/]+/g, "-").replace(/^-|-$/g, "")
 }
 
 export function ProviderForm({ catalog, provider, onSubmit, pending, error, onCancel }: ProviderFormProps) {
@@ -48,7 +54,8 @@ export function ProviderForm({ catalog, provider, onSubmit, pending, error, onCa
   })
   const [resets, setResets] = useState<Record<string, number>>({})
   const mcp = channel === MCP_CHANNEL
-  const configKeys = catalog.find((item) => item.id === channel)?.configKeys ?? []
+  const descriptor = catalog.find((item) => item.id === channel)
+  const configKeys = descriptor?.configKeys ?? []
   const baseUrlKey = configKeys.find((field) => field.name === "base_url")
   const hiddenKeys = ["user_agent", "client_id", "client_secret", "oauth_client_id", "sso_client_id", "sso_client_secret", ...(["antigravity", "geminicli"].includes(channel) ? ["project_id"] : [])]
   const config = Object.fromEntries(Object.entries(configs[channel] ?? {}).filter(([key]) => !hiddenKeys.includes(key)))
@@ -86,7 +93,7 @@ export function ProviderForm({ catalog, provider, onSubmit, pending, error, onCa
           <Input id={`${id}-display-name`} value={displayName} placeholder={name} onChange={event => setDisplayName(event.target.value)} />
         </Field>
         <Field>
-          <FieldLabel htmlFor={`${id}-channel`}>{t("fields.channel")}</FieldLabel>
+          <FieldLabel htmlFor={`${id}-channel`}>{t("fields.channel")}{descriptor && !mcp ? <DocsLink path={`reference/channel-catalog#${channelAnchor(descriptor)}`} /> : null}</FieldLabel>
           <SearchableSelect id={`${id}-channel`} label={t("fields.channel")} value={channel} onChange={changeChannel} disabled={Boolean(provider)} options={catalog.map(entry => ({ value: entry.id, label: entry.displayName }))} />
         </Field>
         <Field>
@@ -121,12 +128,11 @@ export function ProviderForm({ catalog, provider, onSubmit, pending, error, onCa
           <Switch id={`${id}-auto-refresh-models`} checked={config.auto_refresh_models === true} onCheckedChange={value => change("auto_refresh_models", value)} />
         </Field>}
         {mcp || config.auto_refresh_models !== true ? null : <Field>
-          <FieldLabel htmlFor={`${id}-auto-refresh-models-pattern`}>{t("providerForm.autoRefreshModelsPattern")}</FieldLabel>
+          <FieldLabel htmlFor={`${id}-auto-refresh-models-pattern`}>{t("form.optional", { label: t("providerForm.autoRefreshModelsPattern") })}<DocsLink path="guides/models" /></FieldLabel>
           <Input id={`${id}-auto-refresh-models-pattern`} className="font-mono" spellCheck={false}
             value={typeof config.auto_refresh_models_pattern === "string" ? config.auto_refresh_models_pattern : ""}
             placeholder="^(?!.*preview)claude-"
             onChange={event => change("auto_refresh_models_pattern", event.target.value || undefined)} />
-          <FieldDescription>{t("providerForm.autoRefreshModelsPatternHint")}</FieldDescription>
         </Field>}
       </FieldGroup>
       <FieldGroup key={channel} className="grid gap-5 border-t pt-6 sm:grid-cols-2">

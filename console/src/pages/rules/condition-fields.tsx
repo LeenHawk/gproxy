@@ -1,7 +1,8 @@
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 import type { BodyConditionDraft, ConditionDraft } from "./conditions"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { DocsLink } from "@/components/docs-link"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
@@ -12,9 +13,8 @@ export function ConditionFields({ kind, value, onChange }: { kind: "body" | "hea
   const label = t(kind === "body" ? "rules.conditions.body" : "rules.conditions.header")
   return <FieldGroup>
     <Field>
-      <FieldLabel htmlFor={`${id}-key`}>{label}</FieldLabel>
-      <Input id={`${id}-key`} value={value.key} placeholder={kind === "body" ? "reasoning.effort" : "x-client-mode"} onChange={event => onChange({ ...value, key: event.target.value })} aria-describedby={`${id}-help`} />
-      <FieldDescription id={`${id}-help`}>{t(kind === "body" ? "rules.conditions.bodyHelp" : "rules.conditions.headerHelp")}</FieldDescription>
+      <FieldLabel htmlFor={`${id}-key`}>{label}<DocsLink path="guides/rules" /></FieldLabel>
+      <Input id={`${id}-key`} value={value.key} placeholder={kind === "body" ? "reasoning.effort" : "x-client-mode"} onChange={event => onChange({ ...value, key: event.target.value })} />
     </Field>
     {value.key.trim() ? <>
       <Field>
@@ -43,9 +43,8 @@ export function BodyConditionFields({ value, onChange }: { value: BodyConditionD
       </ToggleGroup>
     </Field>
     {value.mode === "fields" ? <ConditionFields kind="body" value={value.fields} onChange={fields => onChange({ ...value, fields })} /> : <Field data-field-span="full">
-      <FieldLabel htmlFor={id}>{t("rules.conditions.expression")}</FieldLabel>
-      <Textarea id={id} rows={4} spellCheck={false} value={value.expression} onChange={event => onChange({ ...value, expression: event.target.value })} aria-describedby={`${id}-help`} placeholder="contains(messages[-1].content[0].text, '[cache-keepalive]')" />
-      <FieldDescription id={`${id}-help`}>{t("rules.conditions.expressionHelp")}</FieldDescription>
+      <FieldLabel htmlFor={id}>{t("rules.conditions.expression")}<DocsLink path="guides/rules" /></FieldLabel>
+      <Textarea id={id} rows={4} spellCheck={false} value={value.expression} onChange={event => onChange({ ...value, expression: event.target.value })} placeholder="contains(messages[-1].content[0].text, '[cache-keepalive]')" />
     </Field>}
   </FieldGroup>
 }

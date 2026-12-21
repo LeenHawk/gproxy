@@ -13,7 +13,7 @@ import { EmptyNotice, ErrorNotice, LoadingRows, QueryState } from "@/components/
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Link } from "@/components/link"
 import { formatInstant } from "@/lib/format"
@@ -92,15 +92,13 @@ export function UpdatePage() {
             </Select>
           </Field>
         </FieldGroup>
-        <FieldDescription>{t("update.channelHelp")}</FieldDescription>
         <div><Button disabled={busy || !settings.data || !changed} onClick={() => saved.mutate({ channel, source })}>{t("actions.save")}</Button></div>
         {saved.error ? <ErrorNotice error={saved.error} /> : null}
         <Field className="max-w-xl">
           <Field orientation="horizontal">
-            <Switch id="update-verify-signature" checked={settings.data?.instance.updateVerifySignature ?? schedule.data?.verify_signature ?? true} disabled={busy || !settings.data} onCheckedChange={(value) => signature.mutate(value)} aria-describedby="update-signature-help" />
+            <Switch id="update-verify-signature" checked={settings.data?.instance.updateVerifySignature ?? schedule.data?.verify_signature ?? true} disabled={busy || !settings.data} onCheckedChange={(value) => signature.mutate(value)} />
             <FieldLabel htmlFor="update-verify-signature">{t("update.verifySignature")}</FieldLabel>
           </Field>
-          <FieldDescription id="update-signature-help">{t("update.verifySignatureHelp")}</FieldDescription>
         </Field>
         {signature.error ? <ErrorNotice error={signature.error} /> : null}
         <p>{schedule.data?.interval_secs ? t("update.schedule", { seconds: schedule.data.interval_secs }) : t("update.noSchedule")} · {t(schedule.data?.automatic ? "update.autoInstall" : "update.manualInstall")}</p>

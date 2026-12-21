@@ -70,7 +70,7 @@ export function federationFields(t: TFunction, hidden: (values: FormValues) => b
   }
   return FIELD_NAMES.map(name => ({
     name, hidden, nullable: true,
-    label: REQUIRED.includes(name) ? labels[name] : t("federation.optional", { label: labels[name] }),
+    label: REQUIRED.includes(name) ? labels[name] : t("form.optional", { label: labels[name] }),
     ...(LINKS[name] ? { link: { href: LINKS[name], label: t("federation.openConsole") } } : {}),
     // A PEM spans lines, so it takes the multi-line control and is kept as text.
     ...(name === "fedPrivateKey" ? { kind: "json" as const, parse: (value: string) => value.trim() } : { kind: "text" as const }),

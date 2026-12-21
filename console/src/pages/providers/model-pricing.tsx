@@ -6,10 +6,12 @@ import type { PriceRateDto, PriceRuleDto, PriceTierDto } from "@/generated/sdk"
 import { RecordDialog, type FormField } from "@/components/record-form"
 import { DataTable } from "@/components/data-table"
 import { ConfirmButton } from "@/components/confirm"
+import { DocsLink } from "@/components/docs-link"
+import { docsUrl } from "@/lib/project-links"
 import { QueryState, ErrorNotice, EmptyNotice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -24,7 +26,7 @@ const profiles: Record<string, string[]> = {
 }
 const tokenTiers = ["inputPerMillion", "outputPerMillion", "cacheReadPerMillion", "reasoningPerMillion", "imageInputPerMillion", "imageOutputPerMillion", "audioInputPerMillion", "cachedAudioInputPerMillion", "audioOutputPerMillion", "videoInputPerMillion", "videoPerMillion"]
 export function ModelPricingDialog({ providerId, model, matchingRules = [], onClose }: { providerId: string | null; model: string; matchingRules?: readonly PriceRuleDto[]; onClose: () => void }) {
-  const { t } = useTranslation(), client = useQueryClient()
+  const { t, i18n } = useTranslation(), client = useQueryClient()
   const [cachePrices, setCachePrices] = useState<CachePriceRow[]>([])
   const [profile, setProfile] = useState("generation"), [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ kind: "rule" | "rate" | "tier"; row?: PriceRuleDto | PriceRateDto | PriceTierDto; metric?: string } | null>(null)
@@ -74,7 +76,7 @@ export function ModelPricingDialog({ providerId, model, matchingRules = [], onCl
   }
   const field = (name: string, kind: FormField["kind"] = "text", nullable = true): FormField => ({ name, kind, nullable, label: t(`modelUI.priceFields.${name}`) })
   const cacheRate = editing?.kind === "rate" && (editing.metric ?? (editing.row as PriceRateDto | undefined)?.metric) === "cache_creation_tokens"
-  const fields: FormField[] = editing?.kind === "rule" ? [field("operation"), field("priority", "number", false), field("enabled", "switch", false)] : editing?.kind === "tier" ? [field("serviceTier"), field("minPromptTokens", "number", false), field("priority", "number", false), field("multiplier"), ...tokenTiers.map(name => field(name))] : [{ ...field("metric"), required: true }, { ...field("unit", "select", false), choices: ["token", "count", "second", "character"].map(value => ({ value, label: t(`modelUI.units.${value}`) })), required: true }, { ...field("unitQuantity"), required: true }, { ...field("value"), required: true }, field("priority", "number", false), ...(cacheRate ? [{ ...field("ttlSeconds", "number"), label: t("modelUI.cacheTtlSeconds"), description: t("modelUI.cacheRateTtlHelp") }] : []), field("conditions", "lines")]
+  const fields: FormField[] = editing?.kind === "rule" ? [field("operation"), field("priority", "number", false), field("enabled", "switch", false)] : editing?.kind === "tier" ? [field("serviceTier"), field("minPromptTokens", "number", false), field("priority", "number", false), field("multiplier"), ...tokenTiers.map(name => field(name))] : [{ ...field("metric"), required: true }, { ...field("unit", "select", false), choices: ["token", "count", "second", "character"].map(value => ({ value, label: t(`modelUI.units.${value}`) })), required: true }, { ...field("unitQuantity"), required: true }, { ...field("value"), required: true }, field("priority", "number", false), ...(cacheRate ? [{ ...field("ttlSeconds", "number"), label: t("form.optional", { label: t("modelUI.cacheTtlSeconds") }), link: { href: docsUrl(i18n.language, "reference/pricing"), label: t("form.docs") } }] : []), field("conditions", "lines")]
   const original = editing?.row ? { ...editing.row, ...("conditions" in editing.row ? { conditions: Object.entries(object(editing.row.conditions)).filter(([k]) => !cacheRate || k !== "ttl_seconds").map(([k, v]) => `${k}=${String(v)}`), ...(cacheRate ? { ttlSeconds: object(editing.row.conditions).ttl_seconds ?? null } : {}) } : {}) } : editing?.kind === "rate" ? { metric: editing.metric ?? "", unit: editing.metric?.includes("tokens") ? "token" : editing.metric?.endsWith("seconds") ? "second" : editing.metric?.endsWith("characters") ? "character" : "count", unitQuantity: editing.metric?.includes("tokens") ? "1000000" : "1", value: "", priority: 0, conditions: [] } : editing?.kind === "rule" ? { currency: "USD", enabled: true, priority: 0 } : { minPromptTokens: 0, priority: 0 }
   const empty = <EmptyNotice title={t("state.emptyTitle")} />
   return <Dialog open onOpenChange={v => { if (!v && !save.isPending) onClose() }}><DialogContent className="sm:max-w-5xl" closeLabel={t("actions.close")} aria-describedby={undefined}>
@@ -112,8 +114,7 @@ function CachePriceEditor({ rows, onChange, disabled }: { rows: CachePriceRow[];
   const { t } = useTranslation(), id = useId()
   const change = (index: number, patch: Partial<CachePriceRow>) => onChange(rows.map((row, i) => i === index ? { ...row, ...patch } : row))
   return <FieldSet disabled={disabled}>
-    <FieldLegend>{t("modelUI.cacheWritePrices")}</FieldLegend>
-    <FieldDescription>{t("modelUI.cacheWritePricesHelp")}</FieldDescription>
+    <FieldLegend className="flex items-center gap-2">{t("form.optional", { label: t("modelUI.cacheWritePrices") })}<DocsLink path="reference/pricing" /></FieldLegend>
     {rows.map((row, index) => <FieldGroup key={index} className="flex flex-row flex-wrap items-end">
       <Field className="min-w-32 flex-1"><FieldLabel htmlFor={`${id}-ttl-${index}`}>{t("modelUI.cacheTtlSeconds")}</FieldLabel><Input id={`${id}-ttl-${index}`} type="number" min={1} step={1} value={row.ttl} onChange={event => change(index, { ttl: event.target.value })} /></Field>
       <Field className="min-w-32 flex-1"><FieldLabel htmlFor={`${id}-price-${index}`}>{t("modelUI.cacheWritePerMillion")}</FieldLabel><Input id={`${id}-price-${index}`} inputMode="decimal" value={row.price} onChange={event => change(index, { price: event.target.value })} /></Field>

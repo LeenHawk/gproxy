@@ -47,7 +47,7 @@ export function FederationPanel({ facts }: { facts: FederationFacts }) {
     <h3 className="text-sm font-medium">{t("federation.register")}</h3>
     <div className="flex flex-wrap gap-2">
       <Button asChild variant="outline" size="sm"><a href="https://platform.claude.com/keys/workload-identity" target="_blank" rel="noopener noreferrer"><ExternalLinkIcon data-icon="inline-start" aria-hidden />{t("federation.openConsole")}</a></Button>
-      <Button asChild variant="ghost" size="sm"><a href={docs} target="_blank" rel="noopener noreferrer"><BookOpenIcon data-icon="inline-start" aria-hidden />{t("federation.docs")}</a></Button>
+      <Button asChild variant="ghost" size="sm"><a href={docs} target="_blank" rel="noopener noreferrer"><BookOpenIcon data-icon="inline-start" aria-hidden />{t("form.docs")}</a></Button>
     </div>
     {pendingAt !== null ? <FieldDescription>{t("federation.pendingKey", { kid: text(facts.jwk?.kid) ?? "", signing: text(facts.signing_key_id) ?? "", time: new Date(pendingAt).toLocaleString() })}</FieldDescription> : null}
     <FieldGroup className="sm:grid-cols-1">

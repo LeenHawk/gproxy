@@ -22,9 +22,7 @@
     "organizationId": "Organization ID",
     "workspaceId": "Workspace ID",
     "serviceAccountId": "Service account ID",
-    "optional": "{{label}} (optional)",
-    "openConsole": "Open in Claude Console",
-    "docs": "Documentation"
+    "openConsole": "Open in Claude Console"
   },
   "overview": {
     "title": "Hello, {{name}}",
@@ -120,13 +118,11 @@
       "imageDetailSupport": "Original image detail support",
       "verbositySupport": "Verbosity support",
       "instructions": "Model instructions",
-      "instructionsHint": "Instructions returned to Codex clients for this model.",
       "markKnown": "Mark known",
       "markUnknown": "Reset to unknown",
       "unknownMetadata": "Unknown; a later catalog pull may fill this value.",
       "knownEmpty": "Known to be empty.",
       "variants": "Variants",
-      "variantsHint": "Use different model names to call presets of this model.",
       "variantsEmpty": "No variants.",
       "variantName": "Variant name",
       "variantRemove": "Remove variant",
@@ -139,7 +135,6 @@
         "suggestedName": "Suggested suffix",
         "injects": "Request fields",
         "upstream": "Allowed upstreams",
-        "upstreamHint": "Enter upstream slugs separated by commas.",
         "apply": "Apply behavior"
       },
       "exposeBase": "Expose the base model too",
@@ -300,7 +295,6 @@
     "inheritGlobalTimeout": "Leave blank to inherit the global setting",
     "autoRefreshModels": "Refresh model suggestions from upstream",
     "autoRefreshModelsPattern": "Only pull models matching",
-    "autoRefreshModelsPatternHint": "Regex tested against each upstream model name; lookarounds are supported. Leave blank to pull every model. Models already saved are kept.",
     "dynamicAddress": "Chosen automatically from channel settings or credentials",
     "displayName": "Display name",
     "routeName": "Route name",
@@ -313,15 +307,12 @@
   },
   "setting": {
     "allowedHeaders": "Global request header allow-list",
-    "allowedHeadersHelp": "Additional request headers allowed alongside channel and provider defaults.",
     "footerText": "Footer text",
-    "footerTextHelp": "Shown on the sign-in page and at the bottom of the console. Leave blank to hide the footer.",
     "footerUrl": "Footer link (optional)",
     "instanceName": "Instance name",
     "oauthClientAllowlist": "Allowed OAuth clients",
     "connectionProfileId": "Default HTTP client configuration",
     "publicBaseUrl": "Public base URL",
-    "publicBaseUrlHelp": "The address this instance is reached at from outside, for example https://gproxy.example.com behind nginx or caddy. Used for publication links, the OAuth issuer and federation issuer URLs.",
     "publicBaseUrlBoot": "Not set here; {{value}} from GPROXY_PUBLIC_BASE_URL or --public-base-url is in effect. A value entered here replaces it.",
     "corsOrigins": "Allowed CORS origins",
     "trustedProxies": "Trusted proxy IPs",
@@ -342,13 +333,10 @@
     "defaultVocabularyFileId": "Default vocabulary",
     "tokenizerAuthToken": "Vocabulary download token",
     "retentionDays": "Request history retention (days)",
-    "retentionDaysHelp": "Deletes completed request records and captures older than this. Usage records are kept.",
     "usageRetentionDays": "Usage retention (days)",
-    "usageRetentionDaysHelp": "Deletes usage records older than this. Usage statistics and totals are computed from them; leave blank to keep them all.",
     "capturePayloadRetentionDays": "Capture payload retention (days)",
     "capturePayloadMaxMb": "Capture payload size limit (MiB)",
     "maxDatabaseSizeMb": "SQLite database size limit (MiB)",
-    "maxDatabaseSizeMbHelp": "When exceeded, the oldest completed request records are deleted first. Usage records are kept.",
     "updateSource": "Update source",
     "updateChannel": "Update channel",
     "enableAutoUpdateCheck": "Check for updates automatically",
@@ -476,7 +464,6 @@
     "text": "System text",
     "cacheTarget": "Breakpoint target",
     "cacheIndex": "Breakpoint index",
-    "cacheIndexHelp": "Leave blank for the last item. Positive indexes start at 1; negative indexes count from the end.",
     "ttl": "Cache TTL",
     "patchOperations": "Patch operations (RFC 6902)",
     "jsonValue": "JSON value",
@@ -491,13 +478,6 @@
       "rewrite": "Rewrite",
       "transform": "Transform",
       "header": "Request header"
-    },
-    "templateHelp": {
-      "system_text": "Prepend or append text to the system prompt in the selected protocol.",
-      "cache_breakpoint": "Mark native Claude or OpenAI Chat/Responses cache breakpoints for the selected protocol.",
-      "rewrite": "Set, delete or merge fields by path, or apply JSON Patch operations to the body.",
-      "transform": "Replace request and response content using paths or regex, including request query values or response headers.",
-      "header": "Add, override or merge outbound HTTP request headers. Merge preserves existing values and appends a distinct new value."
     },
     "options": {
       "prepend": "Prepend",
@@ -529,8 +509,6 @@
     "conditions": {
       "body": "Body condition path",
       "header": "Header condition name",
-      "bodyHelp": "Optional. Match the current JSON body after earlier rules. Use dot paths and array indexes; no wildcards. Values are typed JSON. Missing differs from null.",
-      "headerHelp": "Optional. Match original inbound request headers. Names ignore case; values are exact text. Equality matches any repeated value; inequality requires the header and no equal value.",
       "operator": "Comparison",
       "value": "Comparison value",
       "eq": "Equals",
@@ -539,18 +517,15 @@
       "not_exists": "Does not exist",
       "bodyMode": "Body condition mode",
       "fieldCondition": "Field comparison",
-      "expression": "JMESPath body condition",
-      "expressionHelp": "Optional. Return boolean true to run the rule. Supports negative indexes, filters and contains(). Evaluates the current body after earlier rules. Evaluation errors and non-boolean results do not match."
+      "expression": "JMESPath body condition"
     }
   },
   "update": {
     "verifySignature": "Verify update signatures",
-    "verifySignatureHelp": "Disabling skips publisher signature verification.",
     "source": "Update source",
     "current": "Running version",
     "unsupported": "This host does not support self-update",
     "channel": "Update channel",
-    "channelHelp": "Save to use these settings for future update checks.",
     "schedule": "Check every {{seconds}} seconds",
     "noSchedule": "Scheduled checks disabled",
     "autoInstall": "Automatic installation enabled",
@@ -731,11 +706,9 @@
       "tier": "Tier"
     },
     "cacheWritePrices": "Cache write prices",
-    "cacheWritePricesHelp": "TTL is in seconds. Leave TTL empty for the fallback price; leave the list empty to inherit.",
     "cacheTtlSeconds": "TTL (seconds)",
     "cacheWritePerMillion": "Write price / million tokens",
-    "invalidCacheTtl": "TTL must be a positive whole number of seconds.",
-    "cacheRateTtlHelp": "Leave empty for the fallback write price."
+    "invalidCacheTtl": "TTL must be a positive whole number of seconds."
   },
   "proxy": {
     "inherit": "Inherit",
@@ -803,13 +776,8 @@
     "refreshTokenExpiry": "Refresh token expires",
     "savedRefreshFailed": "Credential saved ({{label}}), but initialization failed. Open its details to review.",
     "pendingInitialRefresh": "Pending initial refresh",
-    "credentialRegionHint": "Overrides the provider region. Leave empty to inherit the provider setting (or the location in the credential secret).",
     "allowPaidUsage": "Allow credit balance usage",
-    "paidUsageHint": "Allow existing credits or paid usage after subscription limits are reached. This does not enable billing.",
     "quotaCap": "Quota cap (%)",
-    "quotaCapHint": "Stop selecting this credential once any reported quota window reaches this share, until that window resets. Empty means no cap; a cap also overrides paid usage.",
-    "codexPaidUsageHint": "Allow existing credits after subscription limits are reached.",
-    "claudePaidUsageHint": "Allow extra usage after subscription limits are reached. Enable it in your Claude account first.",
     "select": "Select",
     "selectPage": "Batch select",
     "selected": "{{count}} selected",
@@ -872,7 +840,6 @@
     "replace": "Replace configuration",
     "sourceKey": "Source master key (optional, Hex or Base64)",
     "sourceKeyInvalid": "Enter a 64-digit hexadecimal key or Base64 encoding of 32 bytes.",
-    "sourceKeyHelp": "For encrypted secrets from an instance using a different key, provide its source key so they can be resealed. Without it, stored encrypted blobs require the same key at the destination.",
     "replaceConfirm": "Replace configuration? Existing configuration records absent from this file will be deleted. Identity and usage are unaffected.",
     "mergeConfirm": "Import and merge this file, updating records with matching IDs?",
     "importResult": "Import result",
@@ -1051,9 +1018,7 @@
   },
   "keyBudget": {
     "enable": "Set a budget for this key",
-    "inherit": "No additional key budget. Applicable user, team and organization budgets still apply.",
-    "adminOnly": "An administrator can set this key's cost budget in its settings.",
-    "activeHelp": "Requests covered by this budget stop when it is exhausted."
+    "adminOnly": "An administrator can set this key's cost budget in its settings."
   },
   "observation": {
     "reason": "Reason",
@@ -1156,7 +1121,6 @@
     "credentials": "Add credentials",
     "chooseChannels": "Choose channels",
     "importConfiguration": "Import configuration",
-    "channelsHint": "Tick the upstreams you plan to use. Each one becomes a provider with the channel's defaults; you can add or remove providers later.",
     "searchChannels": "Search channels",
     "noChannels": "No channel matches.",
     "credentialsHint": "Add an API key or sign in for each provider. Any of them can be left for later on its provider page.",
@@ -1209,9 +1173,6 @@
     "format": "Input format",
     "tokens": "One API key per line",
     "input": "Credential data",
-    "jsonHint": "Paste a JSON array, one object, or JSONL (one object per line). Each object is the credential secret, or a wrapper: {\"label\":\"Account name\",\"secret\":{...}}. Fields are preserved as supplied.",
-    "cookiesHint": "To import several accounts, paste their exports one after another, or one Cookie header per line; each account becomes one credential.",
-    "tokensHint": "One API key per line. Blank lines and lines beginning with # are ignored.",
     "summary": "Ready: {{count}} · Duplicates in this input: {{duplicates}} · Errors: {{errors}}",
     "errorAt": "Item / line {{index}}: {{reason}}",
     "invalidJson": "Invalid JSON",
@@ -1254,19 +1215,16 @@
     "privacyNotice": "Privacy notice",
     "title": "Application",
     "tray": "Show system tray icon",
-    "trayHelp": "Background running requires the tray. Without it, closing the window exits the application.",
     "close": "When closing the window",
     "background": "Keep running in the background",
     "quit": "Exit the application",
     "hidden": "Hide the window at automatic startup",
-    "hiddenHelp": "Requires automatic startup and the system tray. Opening GPROXY manually always shows the window.",
     "trayFailed": "The system tray could not be created. The window will stay accessible: {{error}}",
     "ohosBackground": "Keep the proxy running in the background",
     "ohosActive": "Background task is active",
     "ohosInactive": "Background task is not active",
     "ohosUnsupported": "This system does not expose the continuous background task API.",
     "ohosStartup": "Add GPROXY in Settings → Apps and meta services → App startup management. If this system cannot open the page directly, follow that path manually.",
-    "ohosHelp": "Enabling starts a system background task. The system checks your signing profile and permissions; any failure is shown below. Removing the task notification may stop background running.",
     "ohosCancelled": "The system or user stopped the background task. Enable it again to resume.",
     "ohosAutoStart": "Start at boot",
     "enabled": "Enabled",
@@ -1275,9 +1233,7 @@
     "openStartupSettings": "Open startup management",
     "startupUnknown": "This system could not report startup status. Check it in system settings.",
     "ohosMinimized": "Start in the background at boot",
-    "ohosMinimizedHelp": "Requires continuous background running. Hide to the status bar when enabled, or minimize the window otherwise. Opening the app manually shows its window.",
-    "ohosClose": "Keep running when closing the window",
-    "ohosCloseHelp": "Requires the status bar and an active continuous background task."
+    "ohosClose": "Keep running when closing the window"
   },
   "fonts": {
     "title": "Interface fonts",
