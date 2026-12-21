@@ -13,6 +13,8 @@ export type FormField = {
   proxyScope?: (original?: Record<string, unknown>) => ProxyScope
   label?: string
   description?: string
+  /** Where the value is looked up, opened in a new tab from beside the label. */
+  link?: { href: string; label: string }
   kind: FieldKind
   /** Initial value for a switch on a new record; enabled switches default on. */
   defaultChecked?: boolean

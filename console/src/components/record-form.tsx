@@ -16,6 +16,7 @@
 //! other with values neither of them typed.
 
 import { SearchableSelect } from "@/components/searchable-select"
+import { ExternalLinkIcon } from "lucide-react"
 import { Fragment, useId, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { ProxyControl, type ProxySettings } from "@/components/proxy-control"
@@ -159,7 +160,7 @@ function RecordForm({ fields, original, mode, expand, onSubmit, pending, submitD
 
   const renderField = (field: FormField) => {
     const id = `${formId}-${field.name}`
-    const label = <FieldLabel htmlFor={id}>{field.label ?? t(`fields.${field.name}`)}{field.required && mode === "create" ? <span aria-hidden className="text-destructive"> *</span> : null}</FieldLabel>
+    const label = <FieldLabel htmlFor={id}>{field.label ?? t(`fields.${field.name}`)}{field.required && mode === "create" ? <span aria-hidden className="text-destructive"> *</span> : null}{field.link ? <a href={field.link.href} target="_blank" rel="noopener noreferrer" aria-label={field.link.label} title={field.link.label} className="text-muted-foreground hover:text-foreground"><ExternalLinkIcon className="size-3.5" aria-hidden /></a> : null}</FieldLabel>
     return <Fragment key={field.name}><Field data-invalid={invalid?.name === field.name} orientation={field.kind === "switch" ? "horizontal" : "vertical"}>
       {field.description ? <FieldContent>{label}<FieldDescription id={`${id}-description`}>{field.description}</FieldDescription></FieldContent> : label}
       <Control id={id} required={!!field.required && mode === "create"} invalid={invalid?.name === field.name} field={field} multiple={mode === "create" && !!field.multiple} values={values} original={original} value={values[field.name] ?? ""} onChange={next => { setValues(current => {
