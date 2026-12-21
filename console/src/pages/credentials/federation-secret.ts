@@ -46,19 +46,32 @@ export function federationValues(facts: FederationFacts | null): Record<string, 
   return values
 }
 
-export function federationFields(t: TFunction, editing: boolean, hidden: (values: FormValues) => boolean): FormField[] {
-  const labels: Record<FieldName, [string, string]> = {
-    fedIssuer: [t("federation.issuer"), t("federation.issuerHint")],
-    fedSubject: [t("federation.subject"), t("federation.subjectHint")],
-    fedAudience: [t("federation.audience"), t("federation.audienceHint")],
-    fedPrivateKey: [t("federation.privateKey"), t(editing ? "federation.privateKeyEditHint" : "federation.privateKeyHint")],
-    fedRuleId: [t("federation.ruleId"), t("federation.ruleIdHint")],
-    fedOrganizationId: [t("federation.organizationId"), t("federation.organizationIdHint")],
-    fedWorkspaceId: [t("federation.workspaceId"), t("federation.workspaceIdHint")],
-    fedServiceAccountId: [t("federation.serviceAccountId"), t("federation.serviceAccountIdHint")],
+/** Claude Console pages the identifiers are read from. */
+const CONSOLE = "https://platform.claude.com"
+const LINKS: Partial<Record<FieldName, string>> = {
+  fedRuleId: `${CONSOLE}/keys/workload-identity`,
+  fedOrganizationId: `${CONSOLE}/settings/organization`,
+  fedWorkspaceId: `${CONSOLE}/settings/workspaces`,
+  fedServiceAccountId: `${CONSOLE}/keys/service-accounts`,
+}
+/** Everything but the rule and the organization can be left empty. */
+const REQUIRED: ReadonlyArray<FieldName> = ["fedRuleId", "fedOrganizationId"]
+
+export function federationFields(t: TFunction, hidden: (values: FormValues) => boolean): FormField[] {
+  const labels: Record<FieldName, string> = {
+    fedIssuer: t("federation.issuer"),
+    fedSubject: t("federation.subject"),
+    fedAudience: t("federation.audience"),
+    fedPrivateKey: t("federation.privateKey"),
+    fedRuleId: t("federation.ruleId"),
+    fedOrganizationId: t("federation.organizationId"),
+    fedWorkspaceId: t("federation.workspaceId"),
+    fedServiceAccountId: t("federation.serviceAccountId"),
   }
   return FIELD_NAMES.map(name => ({
-    name, hidden, nullable: true, label: labels[name][0], description: labels[name][1],
+    name, hidden, nullable: true,
+    label: REQUIRED.includes(name) ? labels[name] : t("federation.optional", { label: labels[name] }),
+    ...(LINKS[name] ? { link: { href: LINKS[name], label: t("federation.openConsole") } } : {}),
     // A PEM spans lines, so it takes the multi-line control and is kept as text.
     ...(name === "fedPrivateKey" ? { kind: "json" as const, parse: (value: string) => value.trim() } : { kind: "text" as const }),
   }))

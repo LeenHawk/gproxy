@@ -51,7 +51,7 @@ export function CredentialForm({ providerId, channel, credentialKinds, paidUsage
   // A credential of kind `none` signs nothing: its secret is the empty object.
   // A federation secret is edited through its own fields unless it was revealed.
   secretField.hidden = values => kindOf(values) === "none" || (federated(values) && !revealed)
-  if (offersFederation) fields.splice(fields.indexOf(secretField) + 1, 0, ...federationFields(t, !!original, values => !federated(values)))
+  if (offersFederation) fields.splice(fields.indexOf(secretField) + 1, 0, ...federationFields(t, values => !federated(values)))
   if (channel === "vertex") secretField.description = t("form.vertexSecretHint")
   if (channel === "aws_bedrock") secretField.description = t("form.awsSecretHint")
   if (channel === "claudecode") secretField.description = t("form.claudecodeSecretHint")
