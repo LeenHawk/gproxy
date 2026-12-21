@@ -25,6 +25,10 @@ pub struct Model {
     pub oauth_client_allowlist: Option<Json>,
 
     // Network
+    /// The origin this instance is reached at from outside, without a trailing
+    /// slash. None leaves the host's boot configuration to say, if it does.
+    #[sea_orm(column_type = "Text", nullable)]
+    pub public_base_url: Option<String>,
     /// Client request headers allowed for every provider, unioned with each
     /// provider's allow-list and the channel's built-in headers.
     #[sea_orm(default_expr = "sea_orm::sea_query::Expr::cust(\"('[]')\")")]

@@ -1295,6 +1295,9 @@ mod rows {
             allowed_headers: Set(crate::manage::settings::header_list(
                 instance.allowed_headers.clone(),
             )?),
+            public_base_url: Set(crate::PublicBaseUrl::validate(
+                instance.public_base_url.as_deref(),
+            )?),
             trusted_proxies: Set(instance.trusted_proxies.clone()),
             always_secure_cookie: Set(instance.always_secure_cookie),
             max_attempts: Set(instance.max_attempts.max(1)),

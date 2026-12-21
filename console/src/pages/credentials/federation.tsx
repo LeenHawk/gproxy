@@ -26,18 +26,33 @@ function Row({ id, label, value, multiline = false }: { id: string; label: strin
   </Field>
 }
 
-/** The values to register in the Claude Console. None of them is secret. */
+/**
+ * The values to register in the Claude Console. None of them is secret.
+ *
+ * With `discovery_url` the instance serves the issuer's keys, so the Console
+ * is given only the issuer URL; the keys stay available for an `inline`
+ * registration. Without it the keys have to be pasted.
+ */
 export function FederationPanel({ facts }: { facts: FederationFacts }) {
   const { t } = useTranslation()
   const issuer = text(facts.issuer), subject = text(facts.subject), audience = text(facts.audience)
+  const discovery = text(facts.discovery_url)
+  // Every key a verifier may meet; an entry written before the list existed names its one key.
+  const keys = Array.isArray(facts.jwks) && facts.jwks.length ? facts.jwks : facts.jwk ? [facts.jwk] : []
+  const inline = keys.length ? <Row id="federation-jwks" label={t("federation.jwks")} value={JSON.stringify(keys, null, 2)} multiline /> : null
+  const pendingAt = typeof facts.next_key_at_ms === "number" ? facts.next_key_at_ms : null
   return <section className="mb-4 flex flex-col gap-3 border-b pb-4" aria-label={t("federation.register")}>
     <h3 className="text-sm font-medium">{t("federation.register")}</h3>
-    <FieldDescription>{t("federation.registerHint")}</FieldDescription>
+    <FieldDescription>{t(discovery ? "federation.discoveryHint" : "federation.registerHint")}</FieldDescription>
+    {pendingAt !== null ? <FieldDescription>{t("federation.pendingKey", { kid: text(facts.jwk?.kid) ?? "", signing: text(facts.signing_key_id) ?? "", time: new Date(pendingAt).toLocaleString() })}</FieldDescription> : null}
     <FieldGroup className="sm:grid-cols-1">
       {issuer ? <Row id="federation-issuer" label={t("federation.issuer")} value={issuer} /> : null}
-      {facts.jwk ? <Row id="federation-jwk" label={t("federation.jwk")} value={JSON.stringify(facts.jwk, null, 2)} multiline /> : null}
+      {discovery ? <Row id="federation-discovery" label={t("federation.discoveryUrl")} value={discovery} /> : inline}
       {subject ? <Row id="federation-subject" label={t("federation.subject")} value={subject} /> : null}
       {audience ? <Row id="federation-audience" label={t("federation.audience")} value={audience} /> : null}
     </FieldGroup>
+    {discovery
+      ? <details className="group"><summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">{t("federation.inlineInstead")}</summary><FieldGroup className="pt-3 sm:grid-cols-1"><FieldDescription>{t("federation.inlineHint")}</FieldDescription>{inline}</FieldGroup></details>
+      : <FieldDescription>{t("federation.discoveryOff")}</FieldDescription>}
   </section>
 }

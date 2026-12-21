@@ -19,6 +19,7 @@
 //! |---|---|
 //! | `GET /healthz` | liveness and the published revision |
 //! | `GET /publications/{id}` | a published body, by its capability id |
+//! | `GET /federation/{id}/.well-known/{openid-configuration,jwks.json}` | [`federation`]: discovery for the issuers credentials publish |
 //! | `/admin/api/*` | the operator surface, one `MethodRouter` per operation |
 //! | `/admin/api/update` | self-update, **only when the host supplied an [`UpdateService`]** |
 //! | `/portal/api/*` | the end user's surface, plus `login` and `logout` |
@@ -66,6 +67,7 @@ pub mod console;
 #[cfg(feature = "documentation")]
 pub mod documentation;
 pub mod error;
+pub mod federation;
 pub mod ingress;
 mod memo;
 pub mod mount;
@@ -247,6 +249,11 @@ where
             &format!("{}/{{id}}", gproxy_app::publication::PUBLICATION_PATH),
             get(publication::<C>),
         )
+        .route(
+            &federation::discovery_route(),
+            get(federation::discovery::<C>),
+        )
+        .route(&federation::jwks_route(), get(federation::jwks::<C>))
         .nest("/admin/api", admin::router(state.clone()))
         .nest("/portal/api", portal::router(state.clone()))
         .fallback(ingress::handle::<C>)

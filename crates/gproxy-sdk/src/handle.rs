@@ -59,6 +59,8 @@ pub(crate) struct Inner<C> {
     /// this very allocation, which does not exist until the `Arc` does.
     pub(crate) sync: OnceLock<SyncHandle>,
     pub(crate) login_ttl: LoginTtl,
+    /// The external origin: the settings row's value over the boot one.
+    pub(crate) public_base_url: crate::PublicBaseUrl,
     pub(crate) instance: Arc<str>,
 }
 
@@ -94,6 +96,11 @@ impl<C> Gproxy<C> {
     }
     pub fn login_ttl(&self) -> LoginTtl {
         self.0.login_ttl
+    }
+    /// The origin this instance is reached at from outside: the settings
+    /// row's value as of the last reload, else the boot configuration's.
+    pub fn public_base_url(&self) -> &crate::PublicBaseUrl {
+        &self.0.public_base_url
     }
     /// The configuration revision this instance is serving. It is not the
     /// durable one: a peer's write is only visible here after a reload.
@@ -185,12 +192,13 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Inner<C> {
         // The instance-wide attempt budget lives on the settings row rather
         // than in `CoreData`, and resolution needs it for every name that does
         // not go through a route.
-        let max_attempts = self
-            .store
-            .settings()
-            .get()
-            .await?
-            .map_or(DEFAULT_MAX_ATTEMPTS, |settings| settings.max_attempts);
+        let settings = self.store.settings().get().await?;
+        self.public_base_url.publish(
+            settings
+                .as_ref()
+                .and_then(|settings| settings.public_base_url.as_deref()),
+        );
+        let max_attempts = settings.map_or(DEFAULT_MAX_ATTEMPTS, |settings| settings.max_attempts);
         self.routing.store(Arc::new(RoutingTable::new(
             outcome.active_revision,
             routing,

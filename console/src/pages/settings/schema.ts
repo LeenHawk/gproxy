@@ -34,6 +34,7 @@ export const groups = [
     fields: [
       instance("proxy", "proxy", { nullable: true }),
       instance("connectionProfileId", "profile", { nullable: true }),
+      instance("publicBaseUrl", "url", { nullable: true }),
       instance("allowedHeaders", "list"),
       instance("corsOrigins", "list"),
       instance("trustedProxies", "list"),

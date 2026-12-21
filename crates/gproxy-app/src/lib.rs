@@ -152,6 +152,20 @@ impl<C> App<C> {
         &self.config
     }
 
+    /// The origin this instance is reached at from outside, without a
+    /// trailing slash: the settings row's `public_base_url` as of the last
+    /// reload, else [`AppConfig::public_base_url`]. Every reader goes through
+    /// here, so a value set at runtime reaches all of them.
+    pub fn public_base_url(&self) -> Option<String> {
+        self.gproxy.public_base_url().get().or_else(|| {
+            // A host that built the engine without handing it the boot value
+            // still has it here.
+            let base = self.config.public_base_url.as_deref()?;
+            let base = base.trim().trim_end_matches('/');
+            (!base.is_empty()).then(|| base.to_owned())
+        })
+    }
+
     /// The configuration as a shared pointer, for a host that keeps request
     /// state of its own.
     pub fn config_arc(&self) -> &Arc<AppConfig> {

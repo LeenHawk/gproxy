@@ -32,7 +32,9 @@ pub struct AppConfig {
     pub file_storage: Option<FileStorageConfig>,
     /// Absolute external origin, e.g. `https://gproxy.example.com`. Used to
     /// mint publication URLs and the OAuth issuer identifier when the request
-    /// itself cannot be trusted to name the instance.
+    /// itself cannot be trusted to name the instance. The settings row's
+    /// `public_base_url` overrides it when set; read the value in effect
+    /// through [`App::public_base_url`](crate::App::public_base_url).
     pub public_base_url: Option<String>,
     /// Browser origins allowed to call the APIs. Empty means same-origin only.
     pub cors_origins: Vec<String>,

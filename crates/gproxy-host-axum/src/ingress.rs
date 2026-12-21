@@ -654,9 +654,9 @@ fn upload_base<C>(
     scheme: &str,
     headers: &HeaderMap,
 ) -> Option<String> {
-    let origin = match state.app().config().public_base_url.as_deref() {
-        Some(base) if !base.trim().is_empty() => base.trim().trim_end_matches('/').to_owned(),
-        _ => {
+    let origin = match state.app().public_base_url() {
+        Some(base) => base,
+        None => {
             let authority = headers
                 .get(http::header::HOST)
                 .and_then(|value| value.to_str().ok())

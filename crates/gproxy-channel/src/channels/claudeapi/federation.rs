@@ -10,12 +10,24 @@
 //! `{base_url}/v1/oauth/token`. The answer is a short-lived
 //! `sk-ant-oat01-...` token that goes out as `Authorization: Bearer`.
 //!
-//! The issuer is registered in the Claude Console with the `inline` JWKS
-//! source, where Anthropic never connects to the issuer URL and only compares
-//! it with `iss` as a string. So nothing has to be served: the operator
-//! pastes the issuer string and the public JWK once, and
-//! [`complete`] is what produces both, in the credential's public metadata
-//! under [`METADATA_KEY`].
+//! The issuer is registered in the Claude Console in one of two JWKS source
+//! modes (reference page, "JWKS source modes"). With `inline`, Anthropic
+//! never connects to the issuer URL and only compares it with `iss` as a
+//! string, so nothing has to be served: the operator pastes the issuer string
+//! and the public keys once. With `discovery`, Anthropic fetches
+//! `<issuer_url>/.well-known/openid-configuration` over HTTPS on port 443,
+//! reads `jwks_uri` and fetches the keys from there, caching them for up to a
+//! minute. [`complete`] produces the issuer and the keys in the credential's
+//! public metadata under [`METADATA_KEY`]; when the host has a public origin
+//! the issuer is put under it, and the host serves the two documents from
+//! that metadata.
+//!
+//! Replacing the key of a credential that discovery serves follows the
+//! reference page's advice ("publish a new signing key at least 15 minutes
+//! before ... signing tokens with it" and keep the replaced key until its
+//! tokens have expired): the new key is published at once, the old one keeps
+//! signing for [`KEY_LEAD_MS`], and after the switch the old public key stays
+//! listed for [`KEY_RETIRE_MS`].
 //!
 //! The exchange is a [`CredentialRefresh`], as for a Vertex service-account
 //! key: the host runs it under a lease and stores the result; `prepare` only
@@ -27,8 +39,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use gproxy_protocol::{HttpBody, WireResponse, connection::Bytes};
 use gproxy_upstream::{
-    CredentialMaterial, CredentialRefresh, CredentialUpdate, CredentialView, RefreshContext,
-    RefreshReason, UpstreamError, UpstreamFuture,
+    CredentialCompletion, CredentialMaterial, CredentialRefresh, CredentialUpdate, CredentialView,
+    PUBLISHED_ISSUER_PATH, RefreshContext, RefreshReason, UpstreamError, UpstreamFuture,
 };
 use http::{HeaderValue, Method, StatusCode, header};
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
@@ -38,7 +50,7 @@ use serde_json::{Map, Value, json};
 pub const FEDERATION_KIND: &str = "federation";
 /// The metadata key holding the public values an operator registers in the
 /// Claude Console.
-pub const METADATA_KEY: &str = "federation";
+pub const METADATA_KEY: &str = gproxy_upstream::PUBLISHED_ISSUER_KEY;
 
 const GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 /// An issuer accepts assertions valid for at most an hour unless it is
@@ -52,6 +64,15 @@ const ASSERTION_BACKDATE_SECONDS: i64 = 30;
 /// The host's ordinary renewal margin, kept for tokens that live long enough.
 const REFRESH_MARGIN_MS: i64 = 300_000;
 const DEFAULT_SUBJECT: &str = "gproxy";
+/// How long a replacement key is published before it signs anything, when
+/// the verifier fetches the keys itself.
+const KEY_LEAD_MS: i64 = 15 * 60 * 1_000;
+/// How long a replaced public key stays listed: the lifetime of the last
+/// assertion it could have signed.
+const KEY_RETIRE_MS: i64 = ASSERTION_TTL_SECONDS * 1_000;
+/// The secret fields of a replacement key that is published but not signing
+/// yet.
+const NEXT_FIELDS: &[&str] = &["next_private_key", "next_key_id", "next_key_at_ms"];
 /// The secret fields an exchange writes; new material never carries them.
 const MINTED_FIELDS: &[&str] = &["access_token", "expires_at_ms", "issued_at_ms"];
 /// Settings that are identifiers rather than secrets, with the prefix
@@ -71,6 +92,13 @@ fn unix_seconds() -> i64 {
     web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .map(|since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or_default()
+}
+
+fn unix_millis() -> i64 {
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map(|since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
         .unwrap_or_default()
 }
 
@@ -142,17 +170,60 @@ fn jwk(key: &SigningKey, key_id: &str) -> Result<Value, UpstreamError> {
     }))
 }
 
+/// The replaced public keys still listed: `[{"jwk": {...}, "until_ms": n}]`.
+fn retired(secret: &Value) -> &[Value] {
+    secret
+        .get("retired_keys")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// The replacement key waiting to sign, with its `kid` and the time it takes
+/// over.
+fn pending(secret: &Value) -> Option<(SigningKey, &str, i64)> {
+    let key = parse_key(field(secret, "next_private_key")?).ok()?;
+    let key_id = field(secret, "next_key_id")?;
+    let at_ms = secret.get("next_key_at_ms").and_then(Value::as_i64)?;
+    Some((key, key_id, at_ms))
+}
+
 /// What the operator registers in the Claude Console, plus the identifiers
 /// the credential was given. None of it is secret.
-fn public_facts(secret: &Value, key: &SigningKey) -> Result<Value, UpstreamError> {
+///
+/// `jwks` is every public key a verifier may meet: the signing key, a
+/// replacement that is not signing yet, and replaced keys still listed. `jwk`
+/// is the newest of them. `discovery_url` is present when the host serves
+/// the issuer.
+fn public_facts(secret: &Value) -> Result<Value, UpstreamError> {
     let mut facts = Map::new();
     for name in ["issuer", "subject", "audience"] {
         if let Some(value) = field(secret, name) {
             facts.insert(name.into(), value.into());
         }
     }
+    let key = parse_key(field(secret, "private_key").ok_or(UpstreamError::InvalidCredential)?)
+        .map_err(|_| UpstreamError::InvalidCredential)?;
     let key_id = field(secret, "key_id").ok_or(UpstreamError::InvalidCredential)?;
-    facts.insert("jwk".into(), jwk(key, key_id)?);
+    let signing = jwk(&key, key_id)?;
+    let mut keys = vec![signing.clone()];
+    let mut newest = signing;
+    if let Some((next, next_id, at_ms)) = pending(secret) {
+        newest = jwk(&next, next_id)?;
+        keys.push(newest.clone());
+        facts.insert("next_key_at_ms".into(), at_ms.into());
+        facts.insert("signing_key_id".into(), key_id.into());
+    }
+    keys.extend(retired(secret).iter().filter_map(|entry| entry.get("jwk").cloned()));
+    facts.insert("jwk".into(), newest);
+    facts.insert("jwks".into(), Value::Array(keys));
+    if secret.get("discovery").and_then(Value::as_bool) == Some(true)
+        && let Some(issuer) = field(secret, "issuer")
+    {
+        facts.insert(
+            "discovery_url".into(),
+            format!("{issuer}/.well-known/openid-configuration").into(),
+        );
+    }
     for (name, _) in ID_FIELDS {
         if let Some(value) = field(secret, name) {
             facts.insert((*name).into(), value.into());
@@ -161,20 +232,39 @@ fn public_facts(secret: &Value, key: &SigningKey) -> Result<Value, UpstreamError
     Ok(Value::Object(facts))
 }
 
+/// Whether the host serves discovery for this issuer: it is exactly one
+/// segment under the published-issuer path of the public origin.
+fn served(issuer: &str, public_base_url: Option<&str>) -> bool {
+    public_base_url
+        .map(|base| base.trim().trim_end_matches('/'))
+        .filter(|base| !base.is_empty())
+        .and_then(|base| issuer.strip_prefix(base))
+        .and_then(|rest| rest.strip_prefix(PUBLISHED_ISSUER_PATH))
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|id| !id.is_empty() && !id.contains(['/', '?', '#']))
+}
+
 /// Turn what an operator supplied into the secret that is stored.
 ///
 /// A secret with a private key is the whole credential. One without is, for
 /// a new credential, a request to generate the key (with a random `kid`
 /// unless one is given); for an existing credential it is an edit of the
 /// stored secret, changing only the fields it names, where `null` or an
-/// empty string removes one. `issuer` and `subject` default to the stored
-/// ones, then to a random `https://` string and `gproxy`. A minted token
-/// never survives new material, so the next request exchanges again under
-/// the new settings.
+/// empty string removes one. `subject` defaults to the stored one, then to
+/// `gproxy`. `issuer` defaults to the stored one, then to
+/// `{public base URL}/federation/<random>` when the host has a public origin,
+/// which is an issuer the host serves discovery for, and otherwise to a
+/// random `https://gproxy.invalid/` string for `inline` registration. A
+/// minted token never survives new material, so the next request exchanges
+/// again under the new settings.
+///
+/// A different private key for a credential the host serves discovery for,
+/// and that has a token, does not sign at once: see [`replace_key`].
 pub(super) fn complete(
     auth_kind: &str,
     secret: &Value,
     current: Option<&Value>,
+    context: CredentialCompletion<'_>,
 ) -> Result<Option<CredentialMaterial>, UpstreamError> {
     if auth_kind != FEDERATION_KIND {
         return Ok(None);
@@ -211,10 +301,21 @@ pub(super) fn complete(
     for name in MINTED_FIELDS {
         out.remove(*name);
     }
-    for name in ["private_key", "key_id", "issuer", "subject", "audience"] {
+    for name in [
+        "private_key",
+        "key_id",
+        "issuer",
+        "subject",
+        "audience",
+        "next_private_key",
+        "next_key_id",
+    ] {
         if out.get(name).is_some_and(|value| !value.is_string()) {
             return Err(invalid_request(format!("{name}: expected a string")));
         }
+    }
+    if let Some(pem) = out.get("next_private_key").and_then(Value::as_str) {
+        parse_key(pem)?;
     }
 
     let key = match out.get("private_key").and_then(Value::as_str) {
@@ -239,11 +340,31 @@ pub(super) fn complete(
     if !out.contains_key("issuer") {
         let issuer = match stored("issuer") {
             Some(issuer) => issuer,
-            // Compared with `iss` as a string and never fetched in `inline`
-            // mode; `.invalid` is reserved, so the name belongs to nobody.
-            None => format!("https://gproxy.invalid/{}", random_hex(8)?),
+            None => match context
+                .public_base_url
+                .map(|base| base.trim().trim_end_matches('/'))
+                .filter(|base| !base.is_empty())
+            {
+                Some(base) => format!("{base}{PUBLISHED_ISSUER_PATH}/{}", random_hex(8)?),
+                // Compared with `iss` as a string and never fetched in
+                // `inline` mode; `.invalid` is reserved, so the name belongs
+                // to nobody.
+                None => format!("https://gproxy.invalid/{}", random_hex(8)?),
+            },
         };
         out.insert("issuer".into(), Value::String(issuer));
+    }
+    let discovery = out
+        .get("issuer")
+        .and_then(Value::as_str)
+        .is_some_and(|issuer| served(issuer, context.public_base_url));
+    if discovery {
+        out.insert("discovery".into(), Value::Bool(true));
+    } else {
+        out.remove("discovery");
+    }
+    if let Some(current) = current {
+        replace_key(&mut out, &key, current, discovery)?;
     }
     if !out.contains_key("subject") {
         let subject = stored("subject").unwrap_or_else(|| DEFAULT_SUBJECT.to_owned());
@@ -268,11 +389,112 @@ pub(super) fn complete(
         }
     }
     let secret = Value::Object(out);
-    let facts = public_facts(&secret, &key)?;
+    let facts = public_facts(&secret)?;
     Ok(Some(CredentialMaterial {
         secret,
         metadata: Some(json!({ METADATA_KEY: facts })),
     }))
+}
+
+/// What happens to the stored key when an edit brings a different one.
+///
+/// A verifier that fetches the keys caches them, so a key that signs the
+/// moment it is published can be refused for up to a minute, and a refused
+/// exchange retires the credential. When the host serves discovery for the
+/// issuer and the stored key is in use (it has a token), the new key is
+/// therefore only published: the stored key stays in `private_key` and keeps
+/// signing, and the new one waits in `next_private_key` until
+/// `next_key_at_ms`, when the first exchange after that time switches to it
+/// ([`promote`]). A key pasted again while one is waiting replaces the
+/// waiting one.
+///
+/// In every other case the new key signs at once, as an `inline` issuer needs
+/// its keys updated by hand either way. Under discovery the replaced public
+/// key stays listed for [`KEY_RETIRE_MS`].
+fn replace_key(
+    out: &mut Map<String, Value>,
+    key: &SigningKey,
+    current: &Value,
+    discovery: bool,
+) -> Result<(), UpstreamError> {
+    let Some((old_pem, old)) = field(current, "private_key")
+        .and_then(|pem| Some((pem, parse_key(pem).ok()?)))
+    else {
+        return Ok(());
+    };
+    if old.to_bytes() == key.to_bytes() {
+        return Ok(());
+    }
+    let Some(old_id) = field(current, "key_id") else {
+        return Ok(());
+    };
+    if !discovery {
+        return Ok(());
+    }
+    let now = unix_millis();
+    let mut listed = retired(current).to_vec();
+    if field(current, "access_token").is_none() {
+        // The stored key never produced a token, so nothing depends on it.
+        listed.push(json!({ "jwk": jwk(&old, old_id)?, "until_ms": now + KEY_RETIRE_MS }));
+        out.insert("retired_keys".into(), Value::Array(listed));
+        return Ok(());
+    }
+    let (Some(new_pem), Some(new_id)) = (
+        out.get("private_key").cloned(),
+        out.get("key_id").cloned(),
+    ) else {
+        return Ok(());
+    };
+    out.insert("next_private_key".into(), new_pem);
+    out.insert("next_key_id".into(), new_id);
+    out.insert("next_key_at_ms".into(), Value::from(now + KEY_LEAD_MS));
+    out.insert("private_key".into(), Value::String(old_pem.to_owned()));
+    out.insert("key_id".into(), Value::String(old_id.to_owned()));
+    if !listed.is_empty() {
+        out.insert("retired_keys".into(), Value::Array(listed));
+    }
+    Ok(())
+}
+
+/// The secret an exchange at `now_ms` signs with: a waiting key whose time
+/// has come takes over, the key it replaces moves to the listed ones, and
+/// listed keys past their time are dropped. `None` when nothing changes.
+fn promote(secret: &Value, now_ms: i64) -> Result<Option<Value>, UpstreamError> {
+    let due = pending(secret).filter(|(_, _, at_ms)| *at_ms <= now_ms);
+    let stale = retired(secret)
+        .iter()
+        .any(|entry| entry.get("until_ms").and_then(Value::as_i64) <= Some(now_ms));
+    if due.is_none() && !stale {
+        return Ok(None);
+    }
+    let mut next = secret.clone();
+    let object = next.as_object_mut().ok_or(UpstreamError::InvalidCredential)?;
+    let mut listed: Vec<Value> = retired(secret)
+        .iter()
+        .filter(|entry| entry.get("until_ms").and_then(Value::as_i64) > Some(now_ms))
+        .cloned()
+        .collect();
+    if due.is_some() {
+        if let (Some(pem), Some(key_id)) = (field(secret, "private_key"), field(secret, "key_id"))
+            && let Ok(old) = parse_key(pem)
+        {
+            listed.push(json!({ "jwk": jwk(&old, key_id)?, "until_ms": now_ms + KEY_RETIRE_MS }));
+        }
+        for (from, to) in [("next_private_key", "private_key"), ("next_key_id", "key_id")] {
+            if let Some(value) = object.remove(from) {
+                object.insert(to.into(), value);
+            }
+        }
+        for name in NEXT_FIELDS {
+            object.remove(*name);
+        }
+    }
+    if listed.is_empty() {
+        object.remove("retired_keys");
+    } else {
+        object.insert("retired_keys".into(), Value::Array(listed));
+    }
+    Ok(Some(next))
 }
 
 /// A federation secret must hold a key that parses; anything else is left to
@@ -428,12 +650,13 @@ fn reject(status: StatusCode, body: &[u8]) -> UpstreamError {
 }
 
 /// A full replacement secret: the key and settings are carried over and only
-/// the minted token and its times change. The public facts are written again
+/// the minted token and its times change, apart from a key switch that this
+/// exchange made (`signed_with`). The public facts are written again
 /// when the stored metadata no longer has them, which is how they come back
 /// after a metadata edit dropped them.
 fn rotate(
     credential: CredentialView<'_>,
-    settings: &Settings<'_>,
+    signed_with: &Value,
     token: &Value,
 ) -> Result<CredentialUpdate, UpstreamError> {
     let access = field(token, "access_token").ok_or_else(|| {
@@ -446,7 +669,8 @@ fn rotate(
         .ok_or_else(|| UpstreamError::InvalidResponse("token response has no expires_in".into()))?;
     let issued_at_ms = unix_seconds().saturating_mul(1_000);
     let expires_at_ms = issued_at_ms.saturating_add(expires_in.saturating_mul(1_000));
-    let mut secret = credential.secret.clone();
+    let facts = public_facts(signed_with)?;
+    let mut secret = signed_with.clone();
     let object = secret
         .as_object_mut()
         .ok_or(UpstreamError::InvalidCredential)?;
@@ -454,7 +678,6 @@ fn rotate(
     object.insert("expires_at_ms".into(), Value::from(expires_at_ms));
     object.insert("issued_at_ms".into(), Value::from(issued_at_ms));
 
-    let facts = public_facts(credential.secret, &settings.key)?;
     let metadata = (credential.metadata.get(METADATA_KEY) != Some(&facts)).then(|| {
         let mut metadata = credential
             .metadata
@@ -506,7 +729,11 @@ impl CredentialRefresh for Claudeapi {
 
     fn refresh<'a>(&'a self, context: RefreshContext<'a>) -> UpstreamFuture<'a, CredentialUpdate> {
         Box::pin(async move {
-            let settings = Settings::parse(context.credential.secret)?;
+            // A replacement key whose lead time has passed signs from this
+            // exchange on; the switch is stored with the token it obtained.
+            let promoted = promote(context.credential.secret, unix_millis())?;
+            let secret = promoted.as_ref().unwrap_or(context.credential.secret);
+            let settings = Settings::parse(secret)?;
             let body = serde_json::to_vec(&settings.exchange_body()?)
                 .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))?;
             let mut request = http::Request::builder()
@@ -534,7 +761,7 @@ impl CredentialRefresh for Claudeapi {
             }
             let token: Value = serde_json::from_slice(&bytes)
                 .map_err(|error| UpstreamError::InvalidResponse(error.to_string()))?;
-            rotate(context.credential, &settings, &token)
+            rotate(context.credential, secret, &token)
         })
     }
 }

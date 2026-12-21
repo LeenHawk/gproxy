@@ -80,6 +80,7 @@ mod m20261106_000001_provider_timeouts;
 mod m20261114_000001_rate_limit_scope;
 mod m20261122_000001_mcp_scopes;
 mod m20261122_000002_drop_store_cache;
+mod m20261221_000001_public_base_url;
 
 /// Every migration this build carries, oldest first.
 ///
@@ -105,6 +106,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261114_000001_rate_limit_scope::Migration),
             Box::new(m20261122_000001_mcp_scopes::Migration),
             Box::new(m20261122_000002_drop_store_cache::Migration),
+            Box::new(m20261221_000001_public_base_url::Migration),
         ]
     }
 }

@@ -10,7 +10,8 @@
 //!
 //! # Why an unset base refuses instead of guessing
 //!
-//! `AppConfig.public_base_url` is the one thing this crate cannot infer. A
+//! The public base URL (the settings row's, else `AppConfig.public_base_url`)
+//! is the one thing this crate cannot infer. A
 //! request's `Host` header is chosen by the client, an `x-forwarded-proto` is
 //! chosen by whatever is in front, and either can be wrong in a way nobody
 //! notices until a caller follows a link. A link built from a guess is worse
@@ -21,6 +22,7 @@
 //! ask for the bytes inline (`b64_json`) instead.
 
 use gproxy_core::{Publication, PublicationRef, PublicationUrl};
+use gproxy_sdk::PublicBaseUrl;
 use gproxy_seaorm::BatchConnectionTrait;
 
 use crate::{App, AppConfig, AppError};
@@ -29,42 +31,49 @@ use crate::{App, AppConfig, AppError};
 /// else has to implement its own `PublicationUrl`.
 pub const PUBLICATION_PATH: &str = "/publications";
 
-/// `{base}/publications/{id}`, or nothing when no base is configured.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// `{base}/publications/{id}`, or nothing when no base is in effect.
+///
+/// The base is read at every link, through the handle the engine publishes
+/// the settings row's value into, so an origin an operator sets at runtime
+/// applies to the next publication.
+#[derive(Clone, Debug, Default)]
 pub struct AppPublicationUrl {
-    base: String,
+    base: PublicBaseUrl,
 }
 
 impl AppPublicationUrl {
-    /// A trailing slash on the base is dropped, so `https://x/` and
+    /// A fixed base. A trailing slash is dropped, so `https://x/` and
     /// `https://x` produce the same link rather than `https://x//publications/…`.
-    pub fn new(base: impl Into<String>) -> Self {
-        let base = base.into();
-        Self {
-            base: base.trim().trim_end_matches('/').to_owned(),
-        }
+    pub fn new(base: impl AsRef<str>) -> Self {
+        Self::shared(PublicBaseUrl::new(Some(base.as_ref())))
     }
 
-    /// The instance's external origin, or nothing configured.
+    /// The instance's external origin as the boot configuration names it.
     pub fn from_config(config: &AppConfig) -> Self {
-        Self::new(config.public_base_url.clone().unwrap_or_default())
+        Self::shared(PublicBaseUrl::new(config.public_base_url.as_deref()))
     }
 
-    /// Whether this can mint a link at all. A host can check once at startup
-    /// and warn, rather than letting every publication fail at request time.
+    /// Over the handle the engine was built with, which is what makes a
+    /// value set in the settings row take effect here.
+    pub fn shared(base: PublicBaseUrl) -> Self {
+        Self { base }
+    }
+
+    /// Whether this can mint a link at the moment.
     pub fn is_configured(&self) -> bool {
-        !self.base.is_empty()
+        self.base.get().is_some()
     }
 
-    pub fn base(&self) -> &str {
-        &self.base
+    pub fn base(&self) -> String {
+        self.base.get().unwrap_or_default()
     }
 }
 
 impl PublicationUrl for AppPublicationUrl {
     fn url_for(&self, publication: &PublicationRef<'_>) -> Option<String> {
-        self.is_configured()
-            .then(|| format!("{}{PUBLICATION_PATH}/{}", self.base, publication.id))
+        self.base
+            .get()
+            .map(|base| format!("{base}{PUBLICATION_PATH}/{}", publication.id))
     }
 }
 

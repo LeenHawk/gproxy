@@ -12,7 +12,7 @@ use crate::channels::shared::{cache, claude_images};
 use gproxy_protocol::connection::Bytes;
 use gproxy_protocol::{Dialect, HttpBody, Operation, OperationKey, WireFamily, WireRequest};
 use gproxy_upstream::{
-    ConfigKey, ConfigKeyKind, CredentialMaterial, CredentialRefresh, LoginMode, ProviderView,
+    ConfigKey, ConfigKeyKind, CredentialCompletion, CredentialMaterial, CredentialRefresh, LoginMode, ProviderView,
     UpstreamError, UpstreamKind,
 };
 use http::{HeaderName, HeaderValue, header};
@@ -139,8 +139,9 @@ impl UpstreamKind for Claudeapi {
         auth_kind: &str,
         secret: &serde_json::Value,
         current: Option<&serde_json::Value>,
+        context: CredentialCompletion<'_>,
     ) -> Result<Option<CredentialMaterial>, UpstreamError> {
-        federation::complete(auth_kind, secret, current)
+        federation::complete(auth_kind, secret, current, context)
     }
 
     fn validate_credential_secret(&self, secret: &serde_json::Value) -> Result<(), UpstreamError> {

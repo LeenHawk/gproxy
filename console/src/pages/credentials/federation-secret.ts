@@ -28,7 +28,7 @@ const FIELD_NAMES = Object.keys(SECRET_NAMES) as FieldName[]
 /** The field the secret actions follow while the raw secret is not shown. */
 export const FEDERATION_LAST_FIELD: FieldName = FIELD_NAMES[FIELD_NAMES.length - 1]
 
-export type FederationFacts = Record<string, unknown> & { jwk?: Record<string, unknown> }
+export type FederationFacts = Record<string, unknown> & { jwk?: Record<string, unknown>; jwks?: Array<Record<string, unknown>> }
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null

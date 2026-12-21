@@ -52,6 +52,27 @@ pub struct CredentialMaterial {
     pub metadata: Option<Value>,
 }
 
+/// What the host knows about itself that completing a credential may need
+/// (`UpstreamKind::complete_credential`). `Default` is a host that knows
+/// nothing; fields are added here rather than as further arguments.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CredentialCompletion<'a> {
+    /// The origin this instance is reached at from outside, when the operator
+    /// configured one, without a trailing slash. A kind that publishes an
+    /// issuer puts it under [`PUBLISHED_ISSUER_PATH`] of this origin.
+    pub public_base_url: Option<&'a str>,
+}
+
+/// The metadata key under which a kind publishes an OIDC issuer for the host
+/// to serve: `{"issuer": "<url>", "jwks": [<public JWK>, ...]}`, with whatever
+/// else the kind shows an operator. A host serves discovery for the entries
+/// whose `issuer` is `{public base URL}{PUBLISHED_ISSUER_PATH}/<id>`, and only
+/// ever from this public metadata.
+pub const PUBLISHED_ISSUER_KEY: &str = "federation";
+/// The path under the instance's public origin that published issuers live
+/// at: `{origin}/federation/<id>`.
+pub const PUBLISHED_ISSUER_PATH: &str = "/federation";
+
 /// One implementation a provider row can name: how its accounts sign in, how
 /// their credentials are renewed and checked, and which outbound client they
 /// expect. What the upstream is then asked to do (models, tools) is the
@@ -119,13 +140,15 @@ pub trait UpstreamKind: Send + Sync {
     /// fill in what the kind generates itself (a signing key, an identifier)
     /// and name the public facts an operator needs to read back. `current` is
     /// the stored secret when an existing credential is being edited, so a
-    /// part the edit leaves out can be carried over. Synchronous and without
-    /// I/O. `None` (the default) stores the material as supplied.
+    /// part the edit leaves out can be carried over. `context` carries what
+    /// the host knows about itself. Synchronous and without I/O. `None` (the
+    /// default) stores the material as supplied.
     fn complete_credential(
         &self,
         _auth_kind: &str,
         _secret: &Value,
         _current: Option<&Value>,
+        _context: CredentialCompletion<'_>,
     ) -> Result<Option<CredentialMaterial>, UpstreamError> {
         Ok(None)
     }

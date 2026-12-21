@@ -161,6 +161,7 @@ async fn running_the_migrator_twice_is_a_no_op() {
             "m20261114_000001_rate_limit_scope",
             "m20261122_000001_mcp_scopes",
             "m20261122_000002_drop_store_cache",
+            "m20261221_000001_public_base_url",
         ]
     );
     let after_first = schema(store.connection()).await;
