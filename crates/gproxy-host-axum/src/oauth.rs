@@ -302,9 +302,9 @@ fn origin<C>(
     parts: &Parts,
     explicit_mount: Option<String>,
 ) -> Result<IssuerOrigin, AppError> {
-    let base = match state.app().config().public_base_url.as_deref() {
-        Some(base) if !base.trim().is_empty() => base.trim().to_owned(),
-        _ => {
+    let base = match state.app().public_base_url() {
+        Some(base) => base,
+        None => {
             let authority = parts
                 .headers
                 .get(header::HOST)

@@ -13,6 +13,7 @@ fn settings() -> setting::Model {
         connection_profile_id: None,
         proxy: None,
         allowed_headers: serde_json::json!([]),
+        public_base_url: None,
         cors_origins: serde_json::json!([]),
         trusted_proxies: serde_json::json!([]),
         always_secure_cookie: false,

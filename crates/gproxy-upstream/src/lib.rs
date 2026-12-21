@@ -23,7 +23,10 @@ pub use caller::{
 };
 pub use config::{ConfigKey, ConfigKeyKind};
 pub use error::{UpstreamError, UpstreamFuture};
-pub use kind::{CredentialMaterial, LoginMode, LoginVariant, UpstreamKind};
+pub use kind::{
+    CredentialCompletion, CredentialMaterial, LoginMode, LoginVariant, PUBLISHED_ISSUER_KEY,
+    PUBLISHED_ISSUER_PATH, UpstreamKind,
+};
 pub use oauth::{
     AcquiredCredential, AuthorizationCode, AuthorizationRequest, AuthorizationStart,
     DeviceAuthorization, DevicePoll, LoginContext, OAuthAuthorizationCode, OAuthCredential,

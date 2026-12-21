@@ -41,6 +41,8 @@ impl From<setting::Model> for SettingsDto {
                 allowed_headers: row.allowed_headers,
                 connection_profile_id: row.connection_profile_id,
                 proxy: row.proxy,
+                public_base_url: row.public_base_url,
+                boot_public_base_url: None,
                 cors_origins: row.cors_origins,
                 trusted_proxies: row.trusted_proxies,
                 always_secure_cookie: row.always_secure_cookie,
@@ -103,6 +105,15 @@ pub struct InstanceSettingsDto {
         )
     )]
     pub proxy: Option<Value>,
+    /// The origin this instance is reached at from outside, as set here.
+    /// Absent in an export from a build without it, which reads as unset.
+    #[serde(default)]
+    pub public_base_url: Option<String>,
+    /// Read-only: what the boot configuration (`GPROXY_PUBLIC_BASE_URL` or
+    /// `--public-base-url`) names. It applies while `public_base_url` is
+    /// unset. Not part of a configuration import.
+    #[serde(default)]
+    pub boot_public_base_url: Option<String>,
     #[cfg_attr(feature = "ts", ts(type = "string[]"))]
     pub cors_origins: Value,
     #[cfg_attr(feature = "ts", ts(type = "string[]"))]
@@ -226,6 +237,10 @@ pub struct InstanceSettingsPatch {
         )
     )]
     pub proxy: Option<Option<Value>>,
+    /// `null` or an empty string clears it, leaving the boot configuration's
+    /// value in effect.
+    #[serde(default, deserialize_with = "double_option")]
+    pub public_base_url: Option<Option<String>>,
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(type = "string[] | null"))]
     pub cors_origins: Option<Value>,

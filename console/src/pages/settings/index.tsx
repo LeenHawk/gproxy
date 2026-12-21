@@ -219,6 +219,7 @@ function SettingsForm({ original }: { original: SettingsDto }) {
                 <FieldLabel htmlFor={`${id}-${field.name}`}>{t(`setting.${field.name}`)}</FieldLabel>
                 {control(field)}
                 {field.name === "footerText" ? <FieldDescription>{t("setting.footerTextHelp")}</FieldDescription> : null}
+                {field.name === "publicBaseUrl" ? <FieldDescription>{t("setting.publicBaseUrlHelp")}{!draft.instance.publicBaseUrl && original.instance.bootPublicBaseUrl ? ` ${t("setting.publicBaseUrlBoot", { value: original.instance.bootPublicBaseUrl })}` : ""}</FieldDescription> : null}
                 {field.name === "allowedHeaders" ? <FieldDescription>{t("setting.allowedHeadersHelp")}</FieldDescription> : null}
                 {field.name === "retentionDays" ? <FieldDescription>{t("setting.retentionDaysHelp")}</FieldDescription> : null}
                 {field.name === "usageRetentionDays" ? <FieldDescription>{t("setting.usageRetentionDaysHelp")}</FieldDescription> : null}

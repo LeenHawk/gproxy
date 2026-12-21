@@ -197,9 +197,12 @@ pub(crate) async fn assemble(
     // The publication builder names this host's own download route, so a
     // `PublicationKind::Url` resolves to `{public_base_url}/publications/{id}`
     // — the route `gproxy-host-axum` actually mounts.
-    let publications = AppPublicationUrl::from_config(config);
-    let publishable = publications.is_configured();
-    builder = builder.publication_url(Arc::new(publications));
+    // One handle for the origin: the engine publishes the settings row's
+    // value into it on every reload, and the links read it when minted.
+    let public_base_url = gproxy_sdk::PublicBaseUrl::new(config.public_base_url.as_deref());
+    builder = builder
+        .publication_url(Arc::new(AppPublicationUrl::shared(public_base_url.clone())))
+        .public_base_url(public_base_url);
 
     let gproxy = builder.build().await?;
     let app = Arc::new(App::new(gproxy, config.clone()));
@@ -211,7 +214,7 @@ pub(crate) async fn assemble(
     app.start_sync(options.sync_mode, gproxy_app::DEFAULT_POLL_INTERVAL)
         .await;
 
-    if !publishable {
+    if app.public_base_url().is_none() {
         tracing::debug!(
             "no public base URL is configured; an upstream that needs a fetchable link will be \
              given the bytes inline instead"

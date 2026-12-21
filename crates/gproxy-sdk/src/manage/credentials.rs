@@ -658,8 +658,16 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Credentials<'
         }
         let mut secret = write.secret;
         let mut metadata = metadata(write.metadata)?;
+        let public_base_url = self.writer.inner().public_base_url.get();
         if let Some(material) = channel
-            .complete_credential(&auth_kind, &secret, None)
+            .complete_credential(
+                &auth_kind,
+                &secret,
+                None,
+                gproxy_upstream::CredentialCompletion {
+                    public_base_url: public_base_url.as_deref(),
+                },
+            )
             .map_err(|error| SdkError::invalid(error.to_string()))?
         {
             secret = material.secret;
@@ -719,6 +727,7 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Credentials<'
         let mut facts = None;
         if let Some(mut secret) = patch.secret {
             let (_, channel, _) = self.provider(&current.provider_id).await?;
+            let public_base_url = self.writer.inner().public_base_url.get();
             // The stored secret lets the channel keep what the edit leaves
             // out, such as a signing key it generated itself.
             let stored = self
@@ -728,7 +737,14 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for Credentials<'
                 .open(&current.id, &current.secret)
                 .ok();
             if let Some(material) = channel
-                .complete_credential(&current.auth_kind, &secret, stored.as_ref())
+                .complete_credential(
+                    &current.auth_kind,
+                    &secret,
+                    stored.as_ref(),
+                    gproxy_upstream::CredentialCompletion {
+                        public_base_url: public_base_url.as_deref(),
+                    },
+                )
                 .map_err(|error| SdkError::invalid(error.to_string()))?
             {
                 secret = material.secret;

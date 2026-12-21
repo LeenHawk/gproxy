@@ -35,7 +35,14 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> SettingsManage<'_, C> {
             .get()
             .await?
             .ok_or_else(|| SdkError::invalid("the global settings row is missing"))?;
-        Ok(row.into())
+        let mut settings = SettingsDto::from(row);
+        settings.instance.boot_public_base_url = self
+            .writer
+            .inner()
+            .public_base_url
+            .boot()
+            .map(str::to_owned);
+        Ok(settings)
     }
 
     pub async fn update(&self, patch: SettingsPatch) -> SdkResult<SettingsDto> {
@@ -73,6 +80,9 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> SettingsManage<'_, C> {
                     .await?;
                 }
                 row.connection_profile_id = Set(value);
+            }
+            if let Some(value) = instance.public_base_url {
+                row.public_base_url = Set(crate::PublicBaseUrl::validate(value.as_deref())?);
             }
             if let Some(value) = instance.cors_origins {
                 let origins = value

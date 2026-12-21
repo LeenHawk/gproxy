@@ -73,6 +73,7 @@ struct Options {
     sync_mode: SyncMode,
     poll_interval: Duration,
     login_ttl: LoginTtl,
+    public_base_url: Option<crate::PublicBaseUrl>,
 }
 
 impl Default for Options {
@@ -94,6 +95,7 @@ impl Default for Options {
             sync_mode: SyncMode::default(),
             poll_interval: DEFAULT_POLL_INTERVAL,
             login_ttl: LoginTtl::default(),
+            public_base_url: None,
         }
     }
 }
@@ -199,6 +201,15 @@ impl<C> GproxyBuilder<C> {
     /// Object storage for published bodies and downloaded vocabularies.
     pub fn file_storage(mut self, files: Operator) -> Self {
         self.options.files = Some(files);
+        self
+    }
+
+    /// The origin this instance is reached at from outside, as the boot
+    /// configuration names it. The handle is shared: the settings row's
+    /// value is published into it on every reload and wins when set, so a
+    /// host hands the same handle to whatever else reads the origin.
+    pub fn public_base_url(mut self, url: crate::PublicBaseUrl) -> Self {
+        self.options.public_base_url = Some(url);
         self
     }
 
@@ -317,6 +328,7 @@ impl Options {
             sync_mode,
             poll_interval,
             login_ttl,
+            public_base_url,
         } = self;
 
         // Everything that can be rejected without touching the database is
@@ -377,6 +389,7 @@ impl Options {
             reload_lock: tokio::sync::Mutex::new(()),
             sync: OnceLock::new(),
             login_ttl,
+            public_base_url: public_base_url.unwrap_or_default(),
             instance,
         });
 
