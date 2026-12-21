@@ -8,12 +8,19 @@ import type { CredentialProviderDto } from "@/generated/app"
 import { ManagementDialog } from "@/components/management-dialog"
 import { ErrorNotice } from "@/components/state"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { DocsLink } from "@/components/docs-link"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ownerColumns, useOwnerChoices } from "./ownership"
 import { expandSessionAccounts, initializeCredentials } from "./initialize"
 import { parseBulkCredentials, type BulkFormat } from "./bulk-parse"
+
+/** The shape of one pasted entry; cookie exports are described in the documentation. */
+const PLACEHOLDERS: Partial<Record<BulkFormat, string>> = {
+  json: '{"label":"…","secret":{…}}\n{"label":"…","secret":{…}}',
+  tokens: "sk-…\nsk-…",
+}
 
 export function CredentialBulkImport({ provider, onClose }: { provider: CredentialProviderDto; onClose: () => void }) {
   const { t } = useTranslation()
@@ -44,14 +51,12 @@ export function CredentialBulkImport({ provider, onClose }: { provider: Credenti
     <form className="flex min-w-0 flex-col gap-4" onSubmit={event => { event.preventDefault(); if (!blocked) save.mutate() }}>
       <fieldset disabled={save.isPending} className="min-w-0">
         <FieldGroup>
-          {provider.channel === "vertex" || provider.channel === "aws_bedrock" ? <FieldDescription>{t(provider.channel === "vertex" ? "form.vertexSecretHint" : "form.awsSecretHint")}</FieldDescription> : null}
           {kinds.length > 1 ? <Field><FieldLabel htmlFor={`${id}-auth`}>{t("fields.authKind")}</FieldLabel><Select value={authKind} onValueChange={value => { setAuthKind(value); setFormat("json"); save.reset() }}><SelectTrigger id={`${id}-auth`}><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{kinds.map(kind => <SelectItem key={kind.value} value={kind.value}>{kind.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field> : null}
           <Field><FieldLabel htmlFor={`${id}-owner`}>{t("management.owner")}</FieldLabel><Select value={owner} onValueChange={setOwner}><SelectTrigger id={`${id}-owner`}><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{ownership.choices.map(choice => <SelectItem key={choice.value} value={choice.value}>{choice.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
           <Field><FieldLabel htmlFor={`${id}-format`}>{t("credentialImport.format")}</FieldLabel><Select value={format} onValueChange={value => { setFormat(value as BulkFormat); save.reset() }}><SelectTrigger id={`${id}-format`}><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{provider.channel === "playground" ? <SelectItem value="cookies">Cookie-Editor / Cookie Header</SelectItem> : null}<SelectItem value="json">JSON / JSONL</SelectItem>{authKind === "api_key" ? <SelectItem value="tokens">{t("credentialImport.tokens")}</SelectItem> : null}</SelectGroup></SelectContent></Select></Field>
           <Field data-field-span="full" data-invalid={parsed.errors.length > 0}>
-            <FieldLabel htmlFor={`${id}-input`}>{t("credentialImport.input")}</FieldLabel>
-            <Textarea id={`${id}-input`} rows={8} value={input} spellCheck={false} autoComplete="off" className="font-mono" aria-invalid={parsed.errors.length > 0} aria-describedby={`${id}-hint${parsed.errors.length ? ` ${id}-errors` : ""}`} onChange={event => { setInput(event.target.value); save.reset() }} />
-            <FieldDescription id={`${id}-hint`}>{format === "cookies" ? `${t("form.playgroundSecretHint")} ${t("credentialImport.cookiesHint")}` : t(format === "json" ? "credentialImport.jsonHint" : "credentialImport.tokensHint")}</FieldDescription>
+            <FieldLabel htmlFor={`${id}-input`}>{t("credentialImport.input")}<DocsLink path="guides/providers" /></FieldLabel>
+            <Textarea id={`${id}-input`} rows={8} value={input} spellCheck={false} autoComplete="off" className="font-mono" aria-invalid={parsed.errors.length > 0} aria-describedby={parsed.errors.length ? `${id}-errors` : undefined} placeholder={PLACEHOLDERS[format]} onChange={event => { setInput(event.target.value); save.reset() }} />
           </Field>
         </FieldGroup>
       </fieldset>

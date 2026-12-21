@@ -9,13 +9,14 @@ import { credentialFields } from "@/pages/providers/fields"
 import { parsePlaygroundCookie } from "./cookie-import"
 import { RecordDialog, RecordEditor, type FormField } from "@/components/record-form"
 import { ErrorNotice } from "@/components/state"
+import { docsUrl } from "@/lib/project-links"
 import { ownerColumns, ownerValue, useOwnerChoices } from "./ownership"
 import { FederationPanel } from "./federation"
 import { FEDERATION_KIND, FEDERATION_LAST_FIELD, applyFederation, federationFacts, federationFields, federationValues } from "./federation-secret"
 
 type FormProps = Parameters<NonNullable<CollectionProps<CredentialDto, unknown, unknown>["renderForm"]>>[0] & { providerId: string; channel: string; credentialKinds: string[]; paidUsage: boolean; quotaCap?: boolean; inline?: boolean; secretActions?: ReactNode }
 export function CredentialForm({ providerId, channel, credentialKinds, paidUsage, quotaCap = false, inline = false, secretActions, ...props }: FormProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const context = useConsoleContext()
   const ownership = useOwnerChoices()
   const original = props.original
@@ -37,7 +38,7 @@ export function CredentialForm({ providerId, channel, credentialKinds, paidUsage
   if (facts) delete formMetadata.federation
   const selectedOwner = original ? ownerValue(original) : ownership.defaultOwner
   const choices = ownership.choices.some(row => row.value === selectedOwner) ? ownership.choices : [...ownership.choices, { value: selectedOwner, label: selectedOwner }]
-  const fields: FormField[] = credentialFields.filter(field => context.scope?.kind === "instance" || !["connectionProfileId", "proxy"].includes(field.name)).map(field => field.name === "secret" ? { ...field, description: t("form.credentialSecretHint") } : field.name === "connectionProfileId" ? { ...field, kind: "searchable" as const, emptyLabel: t("form.unset"), source: context.has("configuration.connection-profiles") ? optionSource(connectionProfiles, row => ({ value: row.id, label: row.name })) : undefined } : field.name === "proxy" ? { ...field, proxyScope: () => original ? { scope: "credential" as const, credential_id: original.id } : { scope: "provider" as const, provider_id: providerId, parent: true } } : { ...field })
+  const fields: FormField[] = credentialFields.filter(field => context.scope?.kind === "instance" || !["connectionProfileId", "proxy"].includes(field.name)).map(field => field.name === "secret" ? { ...field, link: { href: docsUrl(i18n.language, "guides/providers"), label: t("form.docs") } } : field.name === "connectionProfileId" ? { ...field, kind: "searchable" as const, emptyLabel: t("form.unset"), source: context.has("configuration.connection-profiles") ? optionSource(connectionProfiles, row => ({ value: row.id, label: row.name })) : undefined } : field.name === "proxy" ? { ...field, proxyScope: () => original ? { scope: "credential" as const, credential_id: original.id } : { scope: "provider" as const, provider_id: providerId, parent: true } } : { ...field })
   const authField = fields.find(field => field.name === "authKind")
   if (authField) authField.choices = choicesForKinds
   if (fixedKind) fields.splice(fields.findIndex(field => field.name === "authKind"), 1)
@@ -52,24 +53,18 @@ export function CredentialForm({ providerId, channel, credentialKinds, paidUsage
   // A federation secret is edited through its own fields unless it was revealed.
   secretField.hidden = values => kindOf(values) === "none" || (federated(values) && !revealed)
   if (offersFederation) fields.splice(fields.indexOf(secretField) + 1, 0, ...federationFields(t, values => !federated(values)))
-  if (channel === "vertex") secretField.description = t("form.vertexSecretHint")
-  if (channel === "aws_bedrock") secretField.description = t("form.awsSecretHint")
-  if (channel === "claudecode") secretField.description = t("form.claudecodeSecretHint")
-  if (channel === "playground") {
-    secretField.description = t("form.playgroundSecretHint")
-    secretField.parse = parsePlaygroundCookie
-  }
+  if (channel === "playground") secretField.parse = parsePlaygroundCookie
   if (supportsPaidUsage) fields.splice(1, 0, {
     name: "allowPaidUsage", kind: "switch", defaultChecked: false,
-    label: t("management.allowPaidUsage"), description: t(channel === "claudecode" ? "management.claudePaidUsageHint" : channel === "codex" ? "management.codexPaidUsageHint" : "management.paidUsageHint"),
+    label: t("management.allowPaidUsage"),
   })
   if (supportsRegion) fields.splice(1, 0, {
     name: "location", kind: "text", nullable: true,
-    label: t("providerConfig.region"), description: t("management.credentialRegionHint"),
+    label: t("form.optional", { label: t("providerConfig.region") }),
   })
   if (quotaCap) fields.splice(1, 0, {
     name: "capPercent", kind: "number", nullable: true,
-    label: t("management.quotaCap"), description: t("management.quotaCapHint"),
+    label: t("form.optional", { label: t("management.quotaCap") }),
   })
   const Form = inline ? RecordEditor : RecordDialog
   const federationEdit = !!original && federated({})

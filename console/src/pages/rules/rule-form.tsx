@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ruleSets } from "@/api/routing-rules"
 import { optionSource } from "@/api/options"
 import { SearchableSelect } from "@/components/searchable-select"
+import { DocsLink } from "@/components/docs-link"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { RewriteRuleDto, RewriteRuleWrite } from "@/generated/sdk"
@@ -21,8 +22,8 @@ import { parseRuleJson, ruleJson } from "./rule-json"
 
 export type SetChoice = { id: string; name: string; shared?: boolean }
 import { kinds, rewriteActions, ruleKind, type RuleKind } from "./rule-kind"
-export function RuleSelect({ label, value, options, onChange, disabled }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; disabled?: boolean }) {
-  return <Field><FieldLabel>{label}</FieldLabel><Select value={value} onValueChange={onChange} disabled={disabled}><SelectTrigger aria-label={label}><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
+export function RuleSelect({ label, value, options, onChange, disabled, docs }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; disabled?: boolean; docs?: string }) {
+  return <Field><FieldLabel>{label}{docs ? <DocsLink path={docs} /> : null}</FieldLabel><Select value={value} onValueChange={onChange} disabled={disabled}><SelectTrigger aria-label={label}><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
 }
 
 export function RuleSetSelect({ value, choices, remote, onChange, disabled }: { value: string; choices: SetChoice[]; remote?: boolean; onChange: (value: string) => void; disabled?: boolean }) {
@@ -75,7 +76,7 @@ export function RuleForm({ providerId, original, choices, remoteSets, defaultSet
   const jsonId = useId()
   const options = (values: readonly string[], prefix = "rules.options") => values.map(value => ({ value, label: prefix === "rules.protocols" ? t(`rules.protocols.${value}`) : prefix === "rules.types" ? t(`rules.types.${value}`) : t(`rules.options.${value}`) }))
   const select = (label: string, value: string, values: readonly string[], onChange: (v: string) => void, prefix?: string) => <RuleSelect label={label} value={value} options={options(values, prefix)} onChange={onChange} />
-  const input = (label: string, value: string, onChange: (value: string) => void, multiline = false, required = false) => <Field><FieldLabel>{label}</FieldLabel>{multiline ? <Textarea aria-label={label} value={value} required={required} onChange={e => onChange(e.target.value)} /> : <Input aria-label={label} value={value} required={required} onChange={e => onChange(e.target.value)} />}</Field>
+  const input = (label: string, value: string, onChange: (value: string) => void, multiline = false, required = false, docs?: string) => <Field><FieldLabel>{label}{docs ? <DocsLink path={docs} /> : null}</FieldLabel>{multiline ? <Textarea aria-label={label} value={value} required={required} onChange={e => onChange(e.target.value)} /> : <Input aria-label={label} value={value} required={required} onChange={e => onChange(e.target.value)} />}</Field>
   const semantic = kind === "system_text" || kind === "cache_breakpoint"
   const jsonPatch = kind === "rewrite" && action === "json_patch"
   const formWrite = (validate = true): RewriteRuleWrite => {
@@ -157,13 +158,12 @@ export function RuleForm({ providerId, original, choices, remoteSets, defaultSet
           <Textarea id={jsonId} value={jsonText} onChange={event => { setJsonText(event.target.value); setValidation(null) }} rows={18} className="font-mono" spellCheck={false} autoComplete="off" aria-invalid={!!validation} />
           <Button type="button" variant="outline" size="sm" className="self-start" onClick={formatJson}>{t("rules.formatJson")}</Button>
         </Field> : <>
-          <RuleSelect label={t("rules.ruleType")} value={kind} options={options(kinds, "rules.types")} onChange={value => { const next = value as RuleKind; setKind(next); setConfig({}); setTarget("body"); setPhase("request"); setEventFilter(""); setAction(next === "header" ? "header_set" : "set"); setValidation(null); const nextDialect = next === "cache_breakpoint" && dialect === "gemini" ? "claude" : dialect; setDialect(nextDialect); if ((!semantic && !operations.trim()) || operations === semanticOperations(dialect)) setOperations(next === "system_text" || next === "cache_breakpoint" ? semanticOperations(nextDialect) : "") }} />
-        <FieldDescription>{t(`rules.templateHelp.${kind}`)}</FieldDescription>
+          <RuleSelect docs="guides/rules" label={t("rules.ruleType")} value={kind} options={options(kinds, "rules.types")} onChange={value => { const next = value as RuleKind; setKind(next); setConfig({}); setTarget("body"); setPhase("request"); setEventFilter(""); setAction(next === "header" ? "header_set" : "set"); setValidation(null); const nextDialect = next === "cache_breakpoint" && dialect === "gemini" ? "claude" : dialect; setDialect(nextDialect); if ((!semantic && !operations.trim()) || operations === semanticOperations(dialect)) setOperations(next === "system_text" || next === "cache_breakpoint" ? semanticOperations(nextDialect) : "") }} />
         {semantic ? select(t("fields.dialect"), dialect, kind === "system_text" ? ["openai", "openai_chat", "claude", "gemini", "openai_responses_websocket"] : ["openai", "openai_chat", "claude", "openai_responses_websocket"], value => { if (operations === semanticOperations(dialect)) setOperations(semanticOperations(value)); setDialect(value); setTtl("default"); if (value !== "claude" && cacheTarget === "tools") setCacheTarget("message") }, "rules.protocols") : null}
         {kind === "system_text" ? <>{select(t("rules.position"), position, ["prepend", "append"], setPosition)}{input(t("rules.text"), text, setText, true, true)}</> : null}
         {kind === "cache_breakpoint" ? <>
           {select(t("rules.cacheTarget"), cacheTarget, dialect === "claude" ? ["global", "system", "message", "tools"] : ["global", "system", "message"], value => { setCacheTarget(value); if (value === "global" && dialect !== "claude" && ttl === "12h") setTtl("default") })}
-          {cacheTarget !== "global" ? <>{input(t("rules.cacheIndex"), cacheIndex, setCacheIndex)}<FieldDescription>{t("rules.cacheIndexHelp")}</FieldDescription></> : null}
+          {cacheTarget !== "global" ? <>{input(t("form.optional", { label: t("rules.cacheIndex") }), cacheIndex, setCacheIndex, false, false, "guides/claude-caching")}</> : null}
           {select(t("rules.ttl"), ttl, dialect === "claude" ? ["default", "5m", "1h"] : cacheTarget === "global" ? ["default", "30m"] : ["default", "30m", "12h"], setTtl)}
         </> : null}
         {kind === "rewrite" ? <>

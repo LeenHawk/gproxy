@@ -116,8 +116,7 @@ export function ProviderModelMetadataFields({ value, onChange }: {
       </div>
       <Field data-field-span="full">
         <FieldLabel htmlFor={`${id}-instructions`}>{t("providers.models.instructions")}</FieldLabel>
-        <FieldDescription id={`${id}-instructions-help`}>{t("providers.models.instructionsHint")}</FieldDescription>
-        <Textarea id={`${id}-instructions`} aria-describedby={`${id}-instructions-help`} className="min-h-40 font-mono text-xs" value={value.instructions ?? ""} onChange={(event) => set("instructions", event.target.value || null)} />
+        <Textarea id={`${id}-instructions`} className="min-h-40 font-mono text-xs" value={value.instructions ?? ""} onChange={(event) => set("instructions", event.target.value || null)} />
       </Field>
     </CollapsibleContent>
   </Collapsible>

@@ -23,6 +23,7 @@ import { TransferPanel } from "@/pages/transfer"
 import { SESSION_KEY, useConsoleContext } from "@/capability/session"
 import type { SettingsDto } from "@/generated/sdk"
 import { Page, PageHeader } from "@/components/page"
+import { DocsLink } from "@/components/docs-link"
 import { ErrorNotice, QueryState } from "@/components/state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -89,6 +90,15 @@ export function SettingsPage() {
       </Tabs>
     </Page>
   )
+}
+
+/** The documentation page that explains a setting. */
+const DOCS: Record<string, string> = {
+  publicBaseUrl: "reference/configuration",
+  allowedHeaders: "guides/providers",
+  retentionDays: "guides/observability",
+  usageRetentionDays: "guides/observability",
+  maxDatabaseSizeMb: "guides/observability",
 }
 
 function SettingsForm({ original }: { original: SettingsDto }) {
@@ -216,14 +226,9 @@ function SettingsForm({ original }: { original: SettingsDto }) {
                 key={field.name}
                 className={["list", "allowlist"].includes(field.kind) ? "sm:col-span-2" : undefined}
               >
-                <FieldLabel htmlFor={`${id}-${field.name}`}>{t(`setting.${field.name}`)}</FieldLabel>
+                <FieldLabel htmlFor={`${id}-${field.name}`}>{t(`setting.${field.name}`)}{DOCS[field.name] ? <DocsLink path={DOCS[field.name]} /> : null}</FieldLabel>
                 {control(field)}
-                {field.name === "footerText" ? <FieldDescription>{t("setting.footerTextHelp")}</FieldDescription> : null}
-                {field.name === "publicBaseUrl" ? <FieldDescription>{t("setting.publicBaseUrlHelp")}{!draft.instance.publicBaseUrl && original.instance.bootPublicBaseUrl ? ` ${t("setting.publicBaseUrlBoot", { value: original.instance.bootPublicBaseUrl })}` : ""}</FieldDescription> : null}
-                {field.name === "allowedHeaders" ? <FieldDescription>{t("setting.allowedHeadersHelp")}</FieldDescription> : null}
-                {field.name === "retentionDays" ? <FieldDescription>{t("setting.retentionDaysHelp")}</FieldDescription> : null}
-                {field.name === "usageRetentionDays" ? <FieldDescription>{t("setting.usageRetentionDaysHelp")}</FieldDescription> : null}
-                {field.name === "maxDatabaseSizeMb" ? <FieldDescription>{t("setting.maxDatabaseSizeMbHelp")}</FieldDescription> : null}
+                {field.name === "publicBaseUrl" && !draft.instance.publicBaseUrl && original.instance.bootPublicBaseUrl ? <FieldDescription>{t("setting.publicBaseUrlBoot", { value: original.instance.bootPublicBaseUrl })}</FieldDescription> : null}
               </Field>
             ))}
             {group.id === "tokenizer" ? (

@@ -25,7 +25,6 @@ export function ProviderModelVariants({ modelId, channel, rows, exposeBase, onRo
 
   return <FieldSet data-field-span="full">
     <FieldLegend variant="label">{t("providers.models.variants")}</FieldLegend>
-    <FieldDescription>{t("providers.models.variantsHint")}</FieldDescription>
     <FieldGroup className="gap-3 sm:grid-cols-1">
       {rows.length === 0 ? <FieldDescription>{t("providers.models.variantsEmpty")}</FieldDescription> : null}
       {rows.map((row, index) => <div key={index} className="grid grid-cols-1 gap-2 rounded-md border bg-muted p-3">

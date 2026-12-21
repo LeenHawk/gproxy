@@ -29,26 +29,25 @@ export function OhosSettings({ original }: { original: OhosStatus }) {
       {original.canMinimize ? <>
         {original.canTray ? <>
         <Field orientation="horizontal">
-          <FieldContent><FieldLabel htmlFor="ohos-tray">{t("shellPreferences.tray")}</FieldLabel><FieldDescription id="ohos-tray-description-0">{t("shellPreferences.trayHelp")}</FieldDescription></FieldContent>
-          <Switch aria-describedby="ohos-tray-description-0" id="ohos-tray" checked={original.tray} disabled={action.isPending} onCheckedChange={enabled => action.mutate(enabled ? "tray-on" : "tray-off")} />
+          <FieldContent><FieldLabel htmlFor="ohos-tray">{t("shellPreferences.tray")}</FieldLabel></FieldContent>
+          <Switch id="ohos-tray" checked={original.tray} disabled={action.isPending} onCheckedChange={enabled => action.mutate(enabled ? "tray-on" : "tray-off")} />
         </Field>
         <Field orientation="horizontal" data-disabled={!original.trayReady || !original.active || action.isPending}>
-          <FieldContent><FieldLabel htmlFor="ohos-close">{t("shellPreferences.ohosClose")}</FieldLabel><FieldDescription id="ohos-close-description-0">{t("shellPreferences.ohosCloseHelp")}</FieldDescription></FieldContent>
-          <Switch aria-describedby="ohos-close-description-0" id="ohos-close" checked={original.closeToTray} disabled={!original.trayReady || !original.active || action.isPending} onCheckedChange={enabled => action.mutate(enabled ? "close-hide" : "close-quit")} />
+          <FieldContent><FieldLabel htmlFor="ohos-close">{t("shellPreferences.ohosClose")}</FieldLabel></FieldContent>
+          <Switch id="ohos-close" checked={original.closeToTray} disabled={!original.trayReady || !original.active || action.isPending} onCheckedChange={enabled => action.mutate(enabled ? "close-hide" : "close-quit")} />
         </Field>
         </> : null}
         <Field orientation="horizontal">
-          <FieldContent><FieldLabel htmlFor="ohos-minimized">{t("shellPreferences.ohosMinimized")}</FieldLabel><FieldDescription id="ohos-minimized-description-0">{t("shellPreferences.ohosMinimizedHelp")}</FieldDescription></FieldContent>
-          <Switch aria-describedby="ohos-minimized-description-0" id="ohos-minimized" checked={original.startMinimized} disabled={action.isPending} onCheckedChange={enabled => action.mutate(enabled ? "minimize-on" : "minimize-off")} />
+          <FieldContent><FieldLabel htmlFor="ohos-minimized">{t("shellPreferences.ohosMinimized")}</FieldLabel></FieldContent>
+          <Switch id="ohos-minimized" checked={original.startMinimized} disabled={action.isPending} onCheckedChange={enabled => action.mutate(enabled ? "minimize-on" : "minimize-off")} />
         </Field>
       </> : null}
       <Field orientation="horizontal" data-disabled={!original.supported || action.isPending}>
         <FieldContent>
           <FieldLabel htmlFor="ohos-background">{t("shellPreferences.ohosBackground")}</FieldLabel>
-          <FieldDescription id="ohos-background-description-0">{t(original.supported ? "shellPreferences.ohosHelp" : "shellPreferences.ohosUnsupported")}</FieldDescription>
-          {original.supported ? <FieldDescription id="ohos-background-description-1">{t(original.active ? "shellPreferences.ohosActive" : "shellPreferences.ohosInactive")}</FieldDescription> : null}
+          <FieldDescription id="ohos-background-description-0">{t(!original.supported ? "shellPreferences.ohosUnsupported" : original.active ? "shellPreferences.ohosActive" : "shellPreferences.ohosInactive")}</FieldDescription>
         </FieldContent>
-        <Switch aria-describedby="ohos-background-description-0 ohos-background-description-1" id="ohos-background" checked={original.active} disabled={!original.supported || action.isPending} onCheckedChange={enabled => action.mutate(enabled)} />
+        <Switch aria-describedby="ohos-background-description-0" id="ohos-background" checked={original.active} disabled={!original.supported || action.isPending} onCheckedChange={enabled => action.mutate(enabled)} />
       </Field>
     </FieldGroup>
     {original.cancelled ? <Alert><AlertDescription>{t("shellPreferences.ohosCancelled")}</AlertDescription></Alert> : null}
