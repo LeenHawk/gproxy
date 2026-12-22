@@ -1,40 +1,34 @@
 //! Native Realtime wire DTOs. Source definitions are cited on each object.
 //! Verified with Realtime.md and openai-python snapshot
 //! e12b81d3bbf644ec7045e152d69bc4b68d69cd48 (2026-09-13).
-//! https://github.com/openai/openai-python/tree/e12b81d3bbf644ec7045e152d69bc4b68d69cd48/src/openai/types/realtime
+//! <https://github.com/openai/openai-python/tree/e12b81d3bbf644ec7045e152d69bc4b68d69cd48/src/openai/types/realtime>
 use super::RealtimeAudioFormats;
 use super::wire::present_nullable;
 use crate::Rest;
 use serde::{Deserialize, Serialize};
 
 // Source: `openai/types/audio/transcription_language.py`, `TranscriptionLanguage`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TranscriptionLanguage {
     pub code: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/log_prob_properties.py`, `LogProbProperties`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LogProbProperties {
     pub token: String,
     pub bytes: Vec<i64>,
     pub logprob: serde_json::Number,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/realtime_transcription_session_create_request.py`, `RealtimeTranscriptionSessionCreateRequest`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranscriptionSessionCreateRequest {
     #[serde(rename = "type")]
@@ -44,21 +38,19 @@ pub struct RealtimeTranscriptionSessionCreateRequest {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub audio: Option<Option<RealtimeTranscriptionSessionAudio>>,
+    pub audio: Option<Option<RealtimeTranscriptionSessionAudio>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub include: Option<Option<Vec<RealtimeTranscriptionSessionCreateRequestIncludeItem>>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub include: Option<Option<Vec<RealtimeTranscriptionSessionCreateRequestIncludeItem>>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/audio_transcription.py`, `AudioTranscription`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AudioTranscription {
     #[serde(
@@ -66,45 +58,43 @@ pub struct AudioTranscription {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub delay: Option<Option<AudioTranscriptionDelay>>,
+    pub delay: Option<Option<AudioTranscriptionDelay>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub keywords: Option<Option<Vec<String>>>,
+    pub keywords: Option<Option<Vec<String>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub language: Option<Option<String>>,
+    pub language: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub languages: Option<Option<Vec<String>>>,
+    pub languages: Option<Option<Vec<String>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub model: Option<Option<String>>,
+    pub model: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub prompt: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub prompt: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/realtime_transcription_session_audio.py`, `RealtimeTranscriptionSessionAudio`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranscriptionSessionAudio {
     #[serde(
@@ -112,15 +102,14 @@ pub struct RealtimeTranscriptionSessionAudio {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub input: Option<Option<RealtimeTranscriptionSessionAudioInput>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub input: Option<Option<RealtimeTranscriptionSessionAudioInput>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/noise_reduction_type.py`, `NoiseReductionType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NoiseReductionType {
     #[serde(rename = "near_field")]
@@ -130,9 +119,7 @@ pub enum NoiseReductionType {
 }
 
 // Source: `openai/types/realtime/realtime_transcription_session_audio_input.py`, `RealtimeTranscriptionSessionAudioInput`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranscriptionSessionAudioInput {
     #[serde(
@@ -140,33 +127,31 @@ pub struct RealtimeTranscriptionSessionAudioInput {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub format: Option<Option<RealtimeAudioFormats>>,
+    pub format: Option<Option<RealtimeAudioFormats>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub noise_reduction: Option<Option<RealtimeTranscriptionSessionAudioInputNoiseReduction>>,
+    pub noise_reduction: Option<Option<RealtimeTranscriptionSessionAudioInputNoiseReduction>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub transcription: Option<Option<AudioTranscription>>,
+    pub transcription: Option<Option<AudioTranscription>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub turn_detection: Option<Option<RealtimeTranscriptionSessionAudioInputTurnDetection>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub turn_detection: Option<Option<RealtimeTranscriptionSessionAudioInputTurnDetection>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/realtime_transcription_session_audio_input.py`, `NoiseReduction`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranscriptionSessionAudioInputNoiseReduction {
     #[serde(rename = "type")]
@@ -175,19 +160,18 @@ pub struct RealtimeTranscriptionSessionAudioInputNoiseReduction {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub type_: Option<Option<NoiseReductionType>>,
+    pub type_: Option<Option<NoiseReductionType>> = None,
     /// Input noise suppression strength, 0 to 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub strength: Option<serde_json::Number>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub strength: Option<serde_json::Number> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/realtime_transcription_session_audio_input_turn_detection.py`, `RealtimeTranscriptionSessionAudioInputTurnDetection`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeTranscriptionSessionAudioInputTurnDetection {
     RealtimeTranscriptionSessionAudioInputTurnDetectionServerVad(
@@ -200,9 +184,7 @@ pub enum RealtimeTranscriptionSessionAudioInputTurnDetection {
 }
 
 // Source: `openai/types/realtime/realtime_transcription_session_audio_input_turn_detection.py`, `ServerVad`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranscriptionSessionAudioInputTurnDetectionServerVad {
     #[serde(rename = "type")]
@@ -212,45 +194,43 @@ pub struct RealtimeTranscriptionSessionAudioInputTurnDetectionServerVad {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub create_response: Option<Option<bool>>,
+    pub create_response: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub idle_timeout_ms: Option<Option<i64>>,
+    pub idle_timeout_ms: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub interrupt_response: Option<Option<bool>>,
+    pub interrupt_response: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub prefix_padding_ms: Option<Option<i64>>,
+    pub prefix_padding_ms: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub silence_duration_ms: Option<Option<i64>>,
+    pub silence_duration_ms: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub threshold: Option<Option<serde_json::Number>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub threshold: Option<Option<serde_json::Number>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/realtime_transcription_session_audio_input_turn_detection.py`, `SemanticVad`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranscriptionSessionAudioInputTurnDetectionSemanticVad {
     #[serde(rename = "type")]
@@ -260,27 +240,26 @@ pub struct RealtimeTranscriptionSessionAudioInputTurnDetectionSemanticVad {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub create_response: Option<Option<bool>>,
+    pub create_response: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
     pub eagerness:
-        Option<Option<RealtimeTranscriptionSessionAudioInputTurnDetectionSemanticVadEagerness>>,
+        Option<Option<RealtimeTranscriptionSessionAudioInputTurnDetectionSemanticVadEagerness>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub interrupt_response: Option<Option<bool>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub interrupt_response: Option<Option<bool>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeTranscriptionSessionCreateRequestType {
     #[serde(rename = "transcription")]
@@ -289,7 +268,6 @@ pub enum RealtimeTranscriptionSessionCreateRequestType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeTranscriptionSessionCreateRequestIncludeItem {
     #[serde(rename = "item.input_audio_transcription.logprobs")]
@@ -298,7 +276,6 @@ pub enum RealtimeTranscriptionSessionCreateRequestIncludeItem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AudioTranscriptionDelay {
     #[serde(rename = "minimal")]
@@ -315,7 +292,6 @@ pub enum AudioTranscriptionDelay {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeTranscriptionSessionAudioInputTurnDetectionServerVadType {
     #[serde(rename = "server_vad")]
@@ -324,7 +300,6 @@ pub enum RealtimeTranscriptionSessionAudioInputTurnDetectionServerVadType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeTranscriptionSessionAudioInputTurnDetectionSemanticVadType {
     #[serde(rename = "semantic_vad")]
@@ -333,7 +308,6 @@ pub enum RealtimeTranscriptionSessionAudioInputTurnDetectionSemanticVadType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeTranscriptionSessionAudioInputTurnDetectionSemanticVadEagerness {
     #[serde(rename = "low")]

@@ -2,9 +2,7 @@
 //! Legacy Codex quicksilver/AVAS types remain in realtime::rtc.
 use crate::{Rest, WireRequest, WireResponse};
 use serde::{Deserialize, Serialize};
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
@@ -13,95 +11,67 @@ pub enum LiveVoice {
     Custom(CustomVoice),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct CustomVoice {
     pub id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveAudioFormat {
     #[serde(rename = "type")]
     pub type_: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rate: Option<u32>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub rate: Option<u32> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveAudioInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub format: Option<LiveAudioFormat>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub format: Option<LiveAudioFormat> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveAudioOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<LiveVoice>,
+    pub voice: Option<LiveVoice> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub format: Option<LiveAudioFormat>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub format: Option<LiveAudioFormat> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveAudio {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input: Option<LiveAudioInput>,
+    pub input: Option<LiveAudioInput> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output: Option<LiveAudioOutput>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub output: Option<LiveAudioOutput> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveDecisionsConfig {
     pub model: String,
     pub questions: Vec<super::decisions::DecisionQuestion>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveResponsesConfig {
     pub model: String,
     #[serde(
@@ -109,48 +79,46 @@ pub struct LiveResponsesConfig {
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub instructions: Option<Option<String>>,
+    pub instructions: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub max_output_tokens: Option<Option<u64>>,
+    pub max_output_tokens: Option<Option<u64>> = None,
     #[serde(
         default,
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub parallel_tool_calls: Option<Option<bool>>,
+    pub parallel_tool_calls: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub reasoning: Option<Option<super::responses::ReasoningConfig>>,
+    pub reasoning: Option<Option<super::responses::ReasoningConfig>> = None,
     #[serde(
         default,
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_tier: Option<Option<String>>,
+    pub service_tier: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub text: Option<Option<serde_json::Value>>,
+    pub text: Option<Option<serde_json::Value>> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tools: Option<Vec<super::responses::Tool>>,
+    pub tools: Option<Vec<super::responses::Tool>> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_choice: Option<serde_json::Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub tool_choice: Option<serde_json::Value> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -171,21 +139,15 @@ pub enum LiveDelegation {
     },
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveTriggerQuestions {
     pub questions: Vec<super::decisions::DecisionQuestion>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -196,9 +158,7 @@ pub enum LiveTriggerEvent {
     OutputTranscriptDelta,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -206,39 +166,29 @@ pub enum LiveTriggerType {
     Decisions,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveDecisionTrigger {
     #[serde(rename = "type")]
     pub type_: LiveTriggerType,
     pub event_type: LiveTriggerEvent,
     pub decisions: LiveTriggerQuestions,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveServerEventSelector {
     #[serde(rename = "type")]
     pub type_: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub response_event: Option<serde_json::Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub response_event: Option<serde_json::Value> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
@@ -247,9 +197,7 @@ pub enum LiveAllowedClientEvents {
     Events(Vec<String>),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
@@ -258,93 +206,71 @@ pub enum LiveAllowedServerEvents {
     Events(Vec<LiveServerEventSelector>),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveDataChannelConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub allowed_client_events: Option<LiveAllowedClientEvents>,
+    pub allowed_client_events: Option<LiveAllowedClientEvents> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub allowed_server_events: Option<LiveAllowedServerEvents>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub allowed_server_events: Option<LiveAllowedServerEvents> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveClientConfig {
     pub data_channel: LiveDataChannelConfig,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveSessionConfig {
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub instructions: Option<String>,
+    pub instructions: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub audio: Option<LiveAudio>,
+    pub audio: Option<LiveAudio> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client: Option<LiveClientConfig>,
+    pub client: Option<LiveClientConfig> = None,
     #[serde(
         default,
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub delegation: Option<Option<LiveDelegation>>,
+    pub delegation: Option<Option<LiveDelegation>> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub initial_items: Option<Vec<serde_json::Value>>,
+    pub initial_items: Option<Vec<serde_json::Value>> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub triggers: Option<Vec<LiveDecisionTrigger>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub triggers: Option<Vec<LiveDecisionTrigger>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveSipDigest {
     #[serde(rename = "type")]
     pub type_: String,
     pub username: String,
     pub password: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveSipTrunk {
     pub provider_url: String,
     pub caller_number: String,
     pub auth: LiveSipDigest,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -362,9 +288,7 @@ pub enum LiveCreateTransport {
     },
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -380,90 +304,64 @@ pub enum LiveResponseTransport {
     },
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct CreateLiveSessionRequestBody {
     pub session: LiveSessionConfig,
     pub transport: LiveCreateTransport,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveSessionId {
     pub id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct CreateLiveSessionResponseBody {
     pub session: LiveSessionId,
     pub transport: LiveResponseTransport,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveSessionUsage {
     pub seconds: f64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveDecisionResult {
     pub model: String,
     pub answers: Vec<super::decisions::DecisionAnswer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    pub id: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage: Option<super::responses::ResponseUsage>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub usage: Option<super::responses::ResponseUsage> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveDecisionStreamEvent {
     #[serde(rename = "type")]
     pub type_: String,
     pub decision: LiveDecisionResult,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
@@ -473,60 +371,52 @@ pub enum LiveDelegatedEvent {
     Other(serde_json::Value),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveServerEvent {
     #[serde(rename = "type")]
     pub type_: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event_id: Option<String>,
+    pub event_id: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session: Option<LiveSessionConfig>,
+    pub session: Option<LiveSessionConfig> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
+    pub session_id: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub delegation_id: Option<Option<String>>,
+    pub delegation_id: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "crate::wire::openai::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub trigger_id: Option<Option<String>>,
+    pub trigger_id: Option<Option<String>> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_event_type: Option<String>,
+    pub source_event_type: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_event_id: Option<String>,
+    pub source_event_id: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event: Option<LiveDelegatedEvent>,
+    pub event: Option<LiveDelegatedEvent> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage: Option<LiveSessionUsage>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub usage: Option<LiveSessionUsage> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(gpmux_protocol_macros::WireBuilder)]
 pub struct LiveClientEvent {
     #[serde(rename = "type")]
     pub type_: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event_id: Option<String>,
+    pub event_id: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session: Option<serde_json::Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub session: Option<serde_json::Value> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 pub type CreateLiveSessionRequest = WireRequest<CreateLiveSessionRequestBody>;

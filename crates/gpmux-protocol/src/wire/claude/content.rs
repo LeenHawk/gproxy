@@ -17,16 +17,14 @@ where
     Option::<String>::deserialize(deserializer).map(Some)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Message {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub clear_at: Option<SystemMessageClearAt>,
+    pub clear_at: Option<SystemMessageClearAt> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_config: Option<SystemMessageOutputConfig>,
+    pub output_config: Option<SystemMessageOutputConfig> = None,
 
     pub role: Role,
     /// Required for user and assistant messages; system messages may omit it.
@@ -35,14 +33,13 @@ pub struct Message {
         skip_serializing_if = "MessageContent::is_absent"
     )]
     pub content: MessageContent,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Role {
     User,
@@ -53,7 +50,6 @@ pub enum Role {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum MessageContent {
     /// A system message can change controls without sending content.
@@ -104,7 +100,6 @@ impl<'de> Deserialize<'de> for Message {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ContentBlock {
     #[serde(rename = "text")]
@@ -143,32 +138,26 @@ pub enum ContentBlock {
     Fallback(FallbackBlock),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CacheControl {
     #[serde(rename = "type")]
     pub type_: CacheControlType,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ttl: Option<CacheTtl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub ttl: Option<CacheTtl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CacheControlType {
     Ephemeral,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CacheTtl {
     #[serde(rename = "5m")]
@@ -177,29 +166,24 @@ pub enum CacheTtl {
     OneHour,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextBlock {
     #[serde(rename = "type")]
     pub type_: TextBlockType,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
+    pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub citations: Option<Vec<TextCitation>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub citations: Option<Vec<TextCitation>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TextCitation {
     #[serde(rename = "char_location")]
@@ -213,78 +197,58 @@ pub enum TextCitation {
     #[serde(rename = "search_result_location")]
     Search(SearchCitation),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CharCitation {
     pub cited_text: String,
     pub document_index: i64,
     /// Required key; the reference allows null.
-    pub document_title: Option<String>,
+    pub document_title: Option<String> = None,
     pub end_char_index: i64,
     pub start_char_index: i64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PageCitation {
     pub cited_text: String,
     pub document_index: i64,
     /// Required key; the reference allows null.
-    pub document_title: Option<String>,
+    pub document_title: Option<String> = None,
     pub end_page_number: i64,
     pub start_page_number: i64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContentBlockCitation {
     pub cited_text: String,
     pub document_index: i64,
     /// Required key; the reference allows null.
-    pub document_title: Option<String>,
+    pub document_title: Option<String> = None,
     pub end_block_index: i64,
     pub start_block_index: i64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebCitation {
     pub cited_text: String,
     pub encrypted_index: String,
     pub title: String,
     pub url: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SearchCitation {
     pub cited_text: String,
@@ -293,48 +257,39 @@ pub struct SearchCitation {
     pub source: String,
     pub start_block_index: i64,
     pub title: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImageBlock {
     #[serde(rename = "type")]
     pub type_: ImageBlockType,
     pub source: ImageSource,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
+    pub cache_control: Option<CacheControl> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transformations: Option<ImageTransformations>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub transformations: Option<ImageTransformations> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 /// What the server does to an image before the model observes it; an omitted
 /// key keeps that condition's default.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImageTransformations {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oversized_image: Option<OversizedImage>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub oversized_image: Option<OversizedImage> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 /// `downsize` (the default) scales an image over the model's limit down;
 /// `error` rejects the request instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum OversizedImage {
     Downsize,
@@ -343,7 +298,6 @@ pub enum OversizedImage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageSource {
     #[serde(rename = "base64")]
@@ -353,46 +307,33 @@ pub enum ImageSource {
     #[serde(rename = "file")]
     File(FileSource),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Base64Source {
     pub data: String,
     pub media_type: ImageMediaType,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UrlSource {
     pub url: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FileSource {
     pub file_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageMediaType {
     #[serde(rename = "image/jpeg")]
@@ -405,32 +346,27 @@ pub enum ImageMediaType {
     Webp,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DocumentBlock {
     #[serde(rename = "type")]
     pub type_: DocumentBlockType,
     pub source: DocumentSource,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
+    pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub citations: Option<CitationsConfig>,
+    pub citations: Option<CitationsConfig> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<String>,
+    pub context: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub title: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DocumentSource {
     #[serde(rename = "base64")]
@@ -444,47 +380,34 @@ pub enum DocumentSource {
     #[serde(rename = "content")]
     Content(ContentSource),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PdfBase64Source {
     pub data: String,
     pub media_type: PdfMediaType,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PlainTextSource {
     pub data: String,
     pub media_type: TextMediaType,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContentSource {
     pub content: DocumentContent,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum PdfMediaType {
     #[serde(rename = "application/pdf")]
@@ -492,65 +415,48 @@ pub enum PdfMediaType {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TextMediaType {
     #[serde(rename = "text/plain")]
     Plain,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CitationsConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub enabled: Option<bool> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ThinkingBlock {
     #[serde(rename = "type")]
     pub type_: ThinkingBlockType,
     pub signature: String,
     pub thinking: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RedactedThinkingBlock {
     #[serde(rename = "type")]
     pub type_: RedactedThinkingBlockType,
     pub data: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolUseBlock {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub toolset_name: Option<String>,
+    pub toolset_name: Option<String> = None,
 
     #[serde(rename = "type")]
     pub type_: ToolUseBlockType,
@@ -558,44 +464,39 @@ pub struct ToolUseBlock {
     pub input: Value,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub caller: Option<ToolCaller>,
+    pub caller: Option<ToolCaller> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolResultBlock {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub toolset_name: Option<String>,
+    pub toolset_name: Option<String> = None,
 
     #[serde(rename = "type")]
     pub type_: ToolResultBlockType,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub content: Option<ToolResultContent>,
+    pub content: Option<ToolResultContent> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_error: Option<bool>,
+    pub is_error: Option<bool> = None,
     /// Cannot be sent together with `is_error`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<ToolResultStatus>,
+    pub status: Option<ToolResultStatus> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 /// The state of the tool call after a result. `Running` keeps the call open
 /// for later results; `Failed` means the same as `is_error: true`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolResultStatus {
     Running,
@@ -605,7 +506,6 @@ pub enum ToolResultStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolResultContent {
     Text(String),
@@ -613,7 +513,6 @@ pub enum ToolResultContent {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolResultContentBlock {
     BrowserState(BrowserStateBlock),
@@ -625,7 +524,6 @@ pub enum ToolResultContentBlock {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DocumentContent {
     Text(String),
@@ -633,18 +531,13 @@ pub enum DocumentContent {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DocumentContentBlock {
     Text(TextBlock),
     Image(ImageBlock),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServerToolUseBlock {
     #[serde(rename = "type")]
@@ -653,15 +546,14 @@ pub struct ServerToolUseBlock {
     pub input: Value,
     pub name: ServerToolName,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub caller: Option<ToolCaller>,
+    pub caller: Option<ToolCaller> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ServerToolName {
     Advisor,
@@ -673,12 +565,8 @@ pub enum ServerToolName {
     ToolSearchToolRegex,
     ToolSearchToolBm25,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SearchResultBlock {
     #[serde(rename = "type")]
@@ -687,44 +575,35 @@ pub struct SearchResultBlock {
     pub source: String,
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
+    pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub citations: Option<CitationsConfig>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub citations: Option<CitationsConfig> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolReferenceBlock {
     #[serde(rename = "type")]
     pub type_: ToolReferenceBlockType,
     pub tool_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WebSearchToolResultType {
     #[serde(rename = "web_search_tool_result")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebSearchToolResultBlock {
     #[serde(rename = "type")]
@@ -732,19 +611,15 @@ pub struct WebSearchToolResultBlock {
     pub content: WebSearchResultContent,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
+    pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub caller: Option<ToolCaller>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub caller: Option<ToolCaller> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebFetchToolResultBlock {
     #[serde(rename = "type")]
@@ -752,15 +627,13 @@ pub struct WebFetchToolResultBlock {
     pub content: WebFetchResultContent,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
+    pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub caller: Option<ToolCaller>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub caller: Option<ToolCaller> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WebFetchToolResultType {
     #[serde(rename = "web_fetch_tool_result")]
@@ -769,18 +642,13 @@ pub enum WebFetchToolResultType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AdvisorToolResultType {
     #[serde(rename = "advisor_tool_result")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AdvisorToolResultBlock {
     #[serde(rename = "type")]
@@ -788,25 +656,20 @@ pub struct AdvisorToolResultBlock {
     pub content: AdvisorResultContent,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CodeExecutionToolResultType {
     #[serde(rename = "code_execution_tool_result")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeExecutionToolResultBlock {
     #[serde(rename = "type")]
@@ -814,25 +677,20 @@ pub struct CodeExecutionToolResultBlock {
     pub content: CodeExecutionResultContent,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum BashCodeExecutionToolResultType {
     #[serde(rename = "bash_code_execution_tool_result")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BashCodeExecutionToolResultBlock {
     #[serde(rename = "type")]
@@ -840,25 +698,20 @@ pub struct BashCodeExecutionToolResultBlock {
     pub content: BashCodeExecutionResultContent,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TextEditorCodeExecutionToolResultType {
     #[serde(rename = "text_editor_code_execution_tool_result")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorCodeExecutionToolResultBlock {
     #[serde(rename = "type")]
@@ -866,25 +719,20 @@ pub struct TextEditorCodeExecutionToolResultBlock {
     pub content: TextEditorResultContent,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolSearchToolResultType {
     #[serde(rename = "tool_search_tool_result")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolSearchToolResultBlock {
     #[serde(rename = "type")]
@@ -892,25 +740,20 @@ pub struct ToolSearchToolResultBlock {
     pub content: ToolSearchResultContent,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum McpToolUseType {
     #[serde(rename = "mcp_tool_use")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct McpToolUseBlock {
     #[serde(rename = "type")]
@@ -920,71 +763,57 @@ pub struct McpToolUseBlock {
     pub name: String,
     pub server_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum McpToolResultType {
     #[serde(rename = "mcp_tool_result")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct McpToolResultBlock {
     #[serde(rename = "type")]
     pub type_: McpToolResultType,
     pub tool_use_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub content: Option<McpResultContent>,
+    pub content: Option<McpResultContent> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_error: Option<bool>,
+    pub is_error: Option<bool> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ContainerUploadType {
     #[serde(rename = "container_upload")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContainerUploadBlock {
     #[serde(rename = "type")]
     pub type_: ContainerUploadType,
     pub file_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CompactionBlock {
     #[serde(
@@ -992,29 +821,27 @@ pub struct CompactionBlock {
         deserialize_with = "present_nullable_string",
         skip_serializing_if = "Option::is_none"
     )]
-    pub signature: Option<Option<String>>,
+    pub signature: Option<Option<String>> = None,
 
     #[serde(rename = "type")]
     pub type_: CompactionType,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
+    pub cache_control: Option<CacheControl> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable_string",
         skip_serializing_if = "Option::is_none"
     )]
-    pub content: Option<Option<String>>,
+    pub content: Option<Option<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub encrypted_content: Option<String>,
+    pub encrypted_content: Option<String> = None,
     /// Sent back as the response returned it; `null` and `[]` mean absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_changes: Option<Vec<Value>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub tool_changes: Option<Vec<Value>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CompactionType {
     #[serde(rename = "compaction")]
@@ -1023,93 +850,73 @@ pub enum CompactionType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum MidConversationSystemType {
     #[serde(rename = "mid_conv_system")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MidConversationSystemBlock {
     #[serde(rename = "type")]
     pub type_: MidConversationSystemType,
     pub content: Vec<MidConversationContent>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolAdditionType {
     #[serde(rename = "tool_addition")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolAdditionBlock {
     #[serde(rename = "type")]
     pub type_: ToolAdditionType,
     pub tool: ToolAdditionReference,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolRemovalType {
     #[serde(rename = "tool_removal")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolRemovalBlock {
     #[serde(rename = "type")]
     pub type_: ToolRemovalType,
     pub tool: ToolChangeReference,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FallbackType {
     #[serde(rename = "fallback")]
     Tag,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FallbackBlock {
     #[serde(rename = "type")]
@@ -1121,15 +928,14 @@ pub struct FallbackBlock {
         deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
-    pub trigger: Option<Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub trigger: Option<Value> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WebSearchResultContent {
     Results(Vec<WebSearchResult>),
@@ -1137,16 +943,7 @@ pub enum WebSearchResultContent {
 }
 macro_rules! single_tag_enum {
     ($name:ident, $tag:literal) => {
-        #[derive(
-            Debug,
-            Clone,
-            Copy,
-            PartialEq,
-            Eq,
-            Serialize,
-            Deserialize,
-            gpmux_protocol_macros::DeclaredFields,
-        )]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
         #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         pub enum $name {
             #[serde(rename = $tag)]
@@ -1191,12 +988,8 @@ single_tag_enum!(
 );
 single_tag_enum!(ToolSearchErrorType, "tool_search_tool_result_error");
 single_tag_enum!(ToolSearchResultsType, "tool_search_tool_search_result");
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebSearchResult {
     #[serde(rename = "type")]
@@ -1205,27 +998,22 @@ pub struct WebSearchResult {
     pub title: String,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub page_age: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub page_age: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebSearchError {
     #[serde(rename = "type")]
     pub type_: WebSearchErrorType,
     pub error_code: WebSearchErrorCode,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WebSearchErrorCode {
     InvalidToolInput,
@@ -1238,7 +1026,6 @@ pub enum WebSearchErrorCode {
 pub type ToolCaller = Caller;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Caller {
     #[serde(rename = "direct")]
@@ -1248,56 +1035,28 @@ pub enum Caller {
     #[serde(rename = "code_execution_20260120")]
     Server20260120(ServerCaller20260120),
 }
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DirectCaller {
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServerCaller {
     pub tool_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServerCaller20260120 {
     pub tool_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum McpResultContent {
     Text(String),
@@ -1308,7 +1067,6 @@ pub enum McpResultContent {
 /// `mcp-client-2026-11-21` beta.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum McpResultContentBlock {
     Text(TextBlock),
@@ -1318,35 +1076,29 @@ pub enum McpResultContentBlock {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WebFetchResultContent {
     Error(WebFetchError),
     Result(WebFetchResult),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebFetchError {
     #[serde(rename = "type")]
     pub type_: WebFetchErrorType,
     pub error_code: WebFetchErrorCode,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WebFetchErrorType {
     WebFetchToolResultError,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WebFetchErrorCode {
     InvalidToolInput,
@@ -1360,11 +1112,8 @@ pub enum WebFetchErrorCode {
     Unavailable,
     ContentTooLarge,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebFetchResult {
     #[serde(rename = "type")]
@@ -1372,14 +1121,13 @@ pub struct WebFetchResult {
     pub content: DocumentBlock,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub retrieved_at: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub retrieved_at: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AdvisorResultContent {
     Error(AdvisorError),
@@ -1388,7 +1136,6 @@ pub enum AdvisorResultContent {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AdvisorErrorCode {
     MaxUsesExceeded,
@@ -1399,53 +1146,43 @@ pub enum AdvisorErrorCode {
     ExecutionTimeExceeded,
     ModelNotFound,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AdvisorError {
     #[serde(rename = "type")]
     pub type_: AdvisorErrorType,
     pub error_code: AdvisorErrorCode,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AdvisorResult {
     #[serde(rename = "type")]
     pub type_: AdvisorResultType,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub stop_reason: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub stop_reason: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AdvisorRedactedResult {
     #[serde(rename = "type")]
     pub type_: AdvisorRedactedResultType,
     pub encrypted_content: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub stop_reason: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub stop_reason: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CodeExecutionResultContent {
     Error(CodeExecutionError),
@@ -1454,7 +1191,6 @@ pub enum CodeExecutionResultContent {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CodeExecutionErrorCode {
     InvalidToolInput,
@@ -1462,37 +1198,28 @@ pub enum CodeExecutionErrorCode {
     TooManyRequests,
     ExecutionTimeExceeded,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeExecutionError {
     #[serde(rename = "type")]
     pub type_: CodeExecutionErrorType,
     pub error_code: CodeExecutionErrorCode,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeExecutionOutput {
     #[serde(rename = "type")]
     pub type_: CodeExecutionOutputType,
     pub file_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeExecutionResult {
     #[serde(rename = "type")]
@@ -1501,14 +1228,11 @@ pub struct CodeExecutionResult {
     pub return_code: i64,
     pub stderr: String,
     pub stdout: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EncryptedCodeExecutionResult {
     #[serde(rename = "type")]
@@ -1517,13 +1241,12 @@ pub struct EncryptedCodeExecutionResult {
     pub encrypted_stdout: String,
     pub return_code: i64,
     pub stderr: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum BashCodeExecutionResultContent {
     Error(BashCodeExecutionError),
@@ -1531,7 +1254,6 @@ pub enum BashCodeExecutionResultContent {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum BashCodeExecutionErrorCode {
     InvalidToolInput,
@@ -1540,37 +1262,28 @@ pub enum BashCodeExecutionErrorCode {
     ExecutionTimeExceeded,
     OutputFileTooLarge,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BashCodeExecutionError {
     #[serde(rename = "type")]
     pub type_: BashCodeExecutionErrorType,
     pub error_code: BashCodeExecutionErrorCode,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BashCodeExecutionOutput {
     #[serde(rename = "type")]
     pub type_: BashCodeExecutionOutputType,
     pub file_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BashCodeExecutionResult {
     #[serde(rename = "type")]
@@ -1579,13 +1292,12 @@ pub struct BashCodeExecutionResult {
     pub return_code: i64,
     pub stderr: String,
     pub stdout: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TextEditorResultContent {
     Error(TextEditorError),
@@ -1595,7 +1307,6 @@ pub enum TextEditorResultContent {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TextEditorErrorCode {
     InvalidToolInput,
@@ -1604,35 +1315,28 @@ pub enum TextEditorErrorCode {
     ExecutionTimeExceeded,
     FileNotFound,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorError {
     #[serde(rename = "type")]
     pub type_: TextEditorErrorType,
     pub error_code: TextEditorErrorCode,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub error_message: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub error_message: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TextEditorFileType {
     Text,
     Image,
     Pdf,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorViewResult {
     #[serde(rename = "type")]
@@ -1640,53 +1344,46 @@ pub struct TextEditorViewResult {
     pub content: String,
     pub file_type: TextEditorFileType,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub num_lines: Option<i64>,
+    pub num_lines: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub start_line: Option<i64>,
+    pub start_line: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_lines: Option<i64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub total_lines: Option<i64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorCreateResult {
     #[serde(rename = "type")]
     pub type_: TextEditorCreateResultType,
     pub is_file_update: bool,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorReplaceResult {
     #[serde(rename = "type")]
     pub type_: TextEditorReplaceResultType,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub lines: Option<Vec<String>>,
+    pub lines: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_lines: Option<i64>,
+    pub new_lines: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_start: Option<i64>,
+    pub new_start: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub old_lines: Option<i64>,
+    pub old_lines: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub old_start: Option<i64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub old_start: Option<i64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolSearchResultContent {
     Error(ToolSearchError),
@@ -1694,7 +1391,6 @@ pub enum ToolSearchResultContent {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolSearchErrorCode {
     InvalidToolInput,
@@ -1702,38 +1398,31 @@ pub enum ToolSearchErrorCode {
     TooManyRequests,
     ExecutionTimeExceeded,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolSearchError {
     #[serde(rename = "type")]
     pub type_: ToolSearchErrorType,
     pub error_code: ToolSearchErrorCode,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub error_message: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub error_message: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolSearchResults {
     #[serde(rename = "type")]
     pub type_: ToolSearchResultsType,
     pub tool_references: Vec<ToolReferenceBlock>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum MidConversationContent {
     Text(TextBlock),
@@ -1742,7 +1431,6 @@ pub enum MidConversationContent {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolAdditionReference {
     Tool(ToolReference),
@@ -1752,89 +1440,72 @@ pub enum ToolAdditionReference {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolChangeReference {
     Tool(ToolReference),
     Mcp(McpToolReference),
     Toolset(McpToolsetReference),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolReference {
     pub name: String,
     #[serde(rename = "type")]
     pub type_: ToolReferenceType,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolReferenceType {
     ToolReference,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct McpToolReference {
     pub name: String,
     pub server_name: String,
     #[serde(rename = "type")]
     pub type_: McpToolReferenceType,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum McpToolReferenceType {
     McpToolReference,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct McpToolsetReference {
     pub server_name: String,
     #[serde(rename = "type")]
     pub type_: McpToolsetReferenceType,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum McpToolsetReferenceType {
     McpToolsetReference,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FallbackInfo {
     pub model: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum TextBlockType {
     #[serde(rename = "text")]
@@ -1843,7 +1514,6 @@ pub enum TextBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageBlockType {
     #[serde(rename = "image")]
@@ -1852,7 +1522,6 @@ pub enum ImageBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DocumentBlockType {
     #[serde(rename = "document")]
@@ -1861,7 +1530,6 @@ pub enum DocumentBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ThinkingBlockType {
     #[serde(rename = "thinking")]
@@ -1870,7 +1538,6 @@ pub enum ThinkingBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RedactedThinkingBlockType {
     #[serde(rename = "redacted_thinking")]
@@ -1879,7 +1546,6 @@ pub enum RedactedThinkingBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolUseBlockType {
     #[serde(rename = "tool_use")]
@@ -1888,7 +1554,6 @@ pub enum ToolUseBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolResultBlockType {
     #[serde(rename = "tool_result")]
@@ -1897,7 +1562,6 @@ pub enum ToolResultBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ServerToolUseBlockType {
     #[serde(rename = "server_tool_use")]
@@ -1906,7 +1570,6 @@ pub enum ServerToolUseBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SearchResultBlockType {
     #[serde(rename = "search_result")]
@@ -1915,16 +1578,13 @@ pub enum SearchResultBlockType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolReferenceBlockType {
     #[serde(rename = "tool_reference")]
     Tag,
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1933,28 +1593,16 @@ pub enum SystemMessageClearAt {
     Never,
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SystemMessageOutputConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub effort: Option<super::count_tokens::Effort>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub effort: Option<super::count_tokens::Effort> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1962,29 +1610,17 @@ pub enum ToolDefinitionType {
     ToolDefinition,
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolDefinition {
     #[serde(rename = "type")]
     pub type_: ToolDefinitionType,
     pub definition: Box<super::tools::ToolUnion>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1992,17 +1628,7 @@ pub enum McpToolListingType {
     McpToolListing,
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct McpToolListingBlock {
     #[serde(rename = "type")]
@@ -2010,14 +1636,12 @@ pub struct McpToolListingBlock {
     pub mcp_server_name: String,
     pub tools: Vec<super::tools::McpListedTool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cache_control: Option<CacheControl> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -2025,136 +1649,74 @@ pub enum BrowserStateType {
     BrowserState,
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BrowserStateBlock {
     #[serde(rename = "type")]
     pub type_: BrowserStateType,
     pub tabs: Vec<BrowserStateTab>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<CacheControl>,
+    pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub state_changes: Option<Vec<BrowserStateChange>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub state_changes: Option<Vec<BrowserStateChange>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BrowserStateTab {
     pub tab_id: String,
     pub title: String,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub active: Option<bool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub active: Option<bool> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BrowserTabOpened {
     pub tab_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BrowserDownloadStarted {
     pub download_id: String,
     pub url: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BrowserDownloadCompleted {
     pub download_id: String,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
+    pub path: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub size_bytes: Option<u64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub size_bytes: Option<u64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BrowserDownloadFailed {
     pub download_id: String,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub error: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

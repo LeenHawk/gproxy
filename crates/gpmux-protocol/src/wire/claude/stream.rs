@@ -22,7 +22,6 @@ where
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum StreamEvent {
     #[serde(rename = "message_start")]
@@ -43,23 +42,15 @@ pub enum StreamEvent {
     Error(ErrorEvent),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MessageStartEvent {
     pub message: StreamMessage,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StreamMessage {
     #[serde(
@@ -67,7 +58,7 @@ pub struct StreamMessage {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub input_transformations: Option<Option<Vec<response::InputTransformation>>>,
+    pub input_transformations: Option<Option<Vec<response::InputTransformation>>> = None,
 
     #[serde(rename = "type")]
     pub type_: StreamMessageType,
@@ -77,20 +68,20 @@ pub struct StreamMessage {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub container: Option<Option<response::ResponseContainer>>,
+    pub container: Option<Option<response::ResponseContainer>> = None,
     pub content: Vec<response::ResponseContentBlock>,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub context_management: Option<Option<response::ContextManagementResponse>>,
+    pub context_management: Option<Option<response::ContextManagementResponse>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub diagnostics: Option<Option<response::DiagnosticsResponse>>,
+    pub diagnostics: Option<Option<response::DiagnosticsResponse>> = None,
     pub model: String,
     pub role: response::ResponseRole,
     #[serde(
@@ -98,54 +89,45 @@ pub struct StreamMessage {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stop_details: Option<Option<response::RefusalStopDetails>>,
+    pub stop_details: Option<Option<response::RefusalStopDetails>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stop_reason: Option<Option<StreamStopReason>>,
+    pub stop_reason: Option<Option<StreamStopReason>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stop_sequence: Option<Option<String>>,
+    pub stop_sequence: Option<Option<String>> = None,
     pub usage: StreamUsage,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContentBlockStartEvent {
     pub index: i64,
     pub content_block: response::ResponseContentBlock,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContentBlockDeltaEvent {
     pub index: i64,
     pub delta: ContentBlockDelta,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ContentBlockDelta {
     #[serde(rename = "text_delta")]
@@ -162,35 +144,23 @@ pub enum ContentBlockDelta {
     Compaction(CompactionDelta),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextDelta {
     pub text: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputJsonDelta {
     pub partial_json: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ThinkingDelta {
     pub thinking: String,
@@ -201,40 +171,28 @@ pub struct ThinkingDelta {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub estimated_tokens: Option<Option<i64>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub estimated_tokens: Option<Option<i64>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SignatureDelta {
     pub signature: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CitationsDelta {
     pub citation: response::ResponseTextCitation,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CompactionDelta {
     #[serde(
@@ -242,34 +200,26 @@ pub struct CompactionDelta {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub content: Option<Option<String>>,
+    pub content: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub encrypted_content: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub encrypted_content: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContentBlockStopEvent {
     pub index: i64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MessageDeltaEvent {
     #[serde(
@@ -277,25 +227,21 @@ pub struct MessageDeltaEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub input_transformations: Option<Option<Vec<response::InputTransformation>>>,
+    pub input_transformations: Option<Option<Vec<response::InputTransformation>>> = None,
 
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub context_management: Option<Option<response::ContextManagementResponse>>,
+    pub context_management: Option<Option<response::ContextManagementResponse>> = None,
     pub delta: MessageDelta,
     pub usage: MessageDeltaUsage,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MessageDelta {
     #[serde(
@@ -303,34 +249,30 @@ pub struct MessageDelta {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub container: Option<Option<response::ResponseContainer>>,
+    pub container: Option<Option<response::ResponseContainer>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stop_details: Option<Option<response::RefusalStopDetails>>,
+    pub stop_details: Option<Option<response::RefusalStopDetails>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stop_reason: Option<Option<StreamStopReason>>,
+    pub stop_reason: Option<Option<StreamStopReason>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stop_sequence: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub stop_sequence: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MessageDeltaUsage {
     #[serde(
@@ -338,75 +280,63 @@ pub struct MessageDeltaUsage {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cache_creation_input_tokens: Option<Option<i64>>,
+    pub cache_creation_input_tokens: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cache_read_input_tokens: Option<Option<i64>>,
+    pub cache_read_input_tokens: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub fallback_credit: Option<Option<response::FallbackCreditUsage>>,
+    pub fallback_credit: Option<Option<response::FallbackCreditUsage>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub input_tokens: Option<Option<i64>>,
+    pub input_tokens: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub iterations: Option<Option<Vec<response::IterationUsage>>>,
+    pub iterations: Option<Option<Vec<response::IterationUsage>>> = None,
     pub output_tokens: i64,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output_tokens_details: Option<Option<response::OutputTokensDetails>>,
+    pub output_tokens_details: Option<Option<response::OutputTokensDetails>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub server_tool_use: Option<Option<response::ServerToolUsage>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub server_tool_use: Option<Option<response::ServerToolUsage>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MessageStopEvent {
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PingEvent {
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ErrorEvent {
     pub error: StreamError,
@@ -415,29 +345,24 @@ pub struct ErrorEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub request_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub request_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StreamError {
     #[serde(rename = "type")]
     pub type_: StreamErrorType,
     pub message: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum StreamErrorType {
     ApiError,

@@ -14,122 +14,84 @@ pub type GetVoiceResponse = WireResponse<Voice>;
 pub type DeleteVoiceRequest = WireRequest<()>;
 pub type DeleteVoiceResponse = WireResponse<DeleteVoiceResponseBody>;
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateVoiceRequestBody {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub store: Option<bool>,
+    pub store: Option<bool> = None,
     pub voice: Voice,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ListVoicesResponseBody {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_page_token: Option<String>,
+    pub next_page_token: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub voices: Option<Vec<Voice>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub voices: Option<Vec<Voice>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeleteVoiceResponseBody {
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Voice {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub accent: Option<String>,
+    pub accent: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<String>,
+    pub context: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    pub description: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub display_name: Option<String>,
+    pub display_name: Option<String> = None,
     /// Output only.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub expire_time: Option<String>,
+    pub expire_time: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub gender: Option<String>,
+    pub gender: Option<String> = None,
     /// Output only.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    pub id: Option<String> = None,
     /// Output only.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub key: Option<String>,
+    pub key: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub language_code: Option<String>,
+    pub language_code: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
+    pub model: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub persona: Option<String>,
+    pub persona: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pitch: Option<Pitch>,
+    pub pitch: Option<Pitch> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompted: Option<PromptedVoice>,
+    pub prompted: Option<PromptedVoice> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub region_code: Option<String>,
+    pub region_code: Option<String> = None,
     /// Input only; the server does not return consent or reference recordings.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub replicated: Option<ReplicatedVoice>,
+    pub replicated: Option<ReplicatedVoice> = None,
     /// Output only.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sample_audio: Option<AudioData>,
+    pub sample_audio: Option<AudioData> = None,
     #[serde(rename = "type")]
     pub type_: VoiceType,
     /// Output only.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub usage: Option<Usage>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub usage: Option<Usage> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -139,65 +101,36 @@ pub enum Pitch {
     High,
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PromptedVoice {
     pub input: String,
     /// Existing voice to remix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base_voice: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub base_voice: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReplicatedVoice {
     pub consent_audio: AudioData,
     pub source_audio: AudioData,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AudioData {
     pub data: String,
     pub mime_type: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -207,90 +140,61 @@ pub enum VoiceType {
     Prebuilt,
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Usage {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cached_tokens_by_modality: Option<Vec<ModalityTokens>>,
+    pub cached_tokens_by_modality: Option<Vec<ModalityTokens>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub grounding_tool_count: Option<Vec<GroundingToolCount>>,
+    pub grounding_tool_count: Option<Vec<GroundingToolCount>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub initial_input_tokens: Option<i64>,
+    pub initial_input_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub input_tokens_by_modality: Option<Vec<ModalityTokens>>,
+    pub input_tokens_by_modality: Option<Vec<ModalityTokens>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_tokens_by_modality: Option<Vec<ModalityTokens>>,
+    pub output_tokens_by_modality: Option<Vec<ModalityTokens>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub tool_use_tokens_by_modality: Option<Vec<ModalityTokens>>,
+    pub tool_use_tokens_by_modality: Option<Vec<ModalityTokens>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_cached_tokens: Option<i64>,
+    pub total_cached_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_input_tokens: Option<i64>,
+    pub total_input_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_output_tokens: Option<i64>,
+    pub total_output_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_thought_tokens: Option<i64>,
+    pub total_thought_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_tokens: Option<i64>,
+    pub total_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_tool_use_tokens: Option<i64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub total_tool_use_tokens: Option<i64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ModalityTokens {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub modality: Option<ResponseModality>,
+    pub modality: Option<ResponseModality> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub tokens: Option<i64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub tokens: Option<i64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GroundingToolCount {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub count: Option<i64>,
+    pub count: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "type")]
-    pub type_: Option<GroundingToolType>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub type_: Option<GroundingToolType> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -302,9 +206,7 @@ pub enum ResponseModality {
     Document,
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -314,41 +216,32 @@ pub enum GroundingToolType {
     Retrieval,
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ListVoicesQuery {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub accent: Option<Vec<String>>,
+    pub accent: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<Vec<String>>,
+    pub context: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub gender: Option<Vec<String>>,
+    pub gender: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub language_code: Option<Vec<String>>,
+    pub language_code: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub page_size: Option<i64>,
+    pub page_size: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub page_token: Option<String>,
+    pub page_token: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub persona: Option<Vec<String>>,
+    pub persona: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pitch: Option<Vec<String>>,
+    pub pitch: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub region_code: Option<Vec<String>>,
+    pub region_code: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub search: Option<String>,
+    pub search: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "type")]
-    pub type_: Option<Vec<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub type_: Option<Vec<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }

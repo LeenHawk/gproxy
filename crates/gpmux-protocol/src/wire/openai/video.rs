@@ -23,11 +23,7 @@ where
     Option::<T>::deserialize(d).map(Some)
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateVideoRequestBody {
     pub model: String,
@@ -36,76 +32,72 @@ pub struct CreateVideoRequestBody {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub prompt: Option<String>,
+    pub prompt: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub duration: Option<i64>,
+    pub duration: Option<i64> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub aspect_ratio: Option<VideoAspectRatio>,
+    pub aspect_ratio: Option<VideoAspectRatio> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub resolution: Option<VideoResolution>,
+    pub resolution: Option<VideoResolution> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub size: Option<String>,
+    pub size: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub seed: Option<i64>,
+    pub seed: Option<i64> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub frame_images: Option<Vec<FrameImage>>,
+    pub frame_images: Option<Vec<FrameImage>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub input_references: Option<Vec<InputReference>>,
+    pub input_references: Option<Vec<InputReference>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub generate_audio: Option<bool>,
+    pub generate_audio: Option<bool> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub callback_url: Option<String>,
+    pub callback_url: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub provider: Option<VideoProvider>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub provider: Option<VideoProvider> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoGenerationResponseBody {
     pub id: String,
@@ -116,34 +108,30 @@ pub struct VideoGenerationResponseBody {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub error: Option<String>,
+    pub error: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub generation_id: Option<String>,
+    pub generation_id: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub unsigned_urls: Option<Vec<String>>,
+    pub unsigned_urls: Option<Vec<String>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub usage: Option<VideoUsage>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub usage: Option<VideoUsage> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoUsage {
     #[serde(
@@ -151,24 +139,21 @@ pub struct VideoUsage {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cost: Option<Option<serde_json::Number>>,
+    pub cost: Option<Option<serde_json::Number>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub is_byok: Option<bool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub is_byok: Option<bool> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+
 /// provider.options is explicitly arbitrary per-provider JSON in the OpenRouter schema.
 /// Video provider configuration has no routing preferences; do not import rerank fields.
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoProvider {
     #[serde(
@@ -176,41 +161,32 @@ pub struct VideoProvider {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub options: Option<BTreeMap<String, Rest>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub options: Option<BTreeMap<String, crate::JsonObject>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReferenceUrl {
     pub url: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FrameImage {
     #[serde(rename = "type")]
     pub type_: VideoImageType,
     pub image_url: ReferenceUrl,
     pub frame_type: FrameType,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum VideoImageType {
     #[serde(rename = "image_url")]
@@ -219,7 +195,6 @@ pub enum VideoImageType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FrameType {
     #[serde(rename = "first_frame")]
@@ -231,7 +206,6 @@ pub enum FrameType {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InputReference {
     #[serde(rename = "image_url")]
@@ -242,45 +216,32 @@ pub enum InputReference {
     Video(InputVideoReference),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputImageReference {
     pub image_url: ReferenceUrl,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioReference {
     pub audio_url: ReferenceUrl,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputVideoReference {
     pub video_url: ReferenceUrl,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum VideoAspectRatio {
     #[serde(rename = "16:9")]
@@ -305,7 +266,6 @@ pub enum VideoAspectRatio {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum VideoResolution {
     #[serde(rename = "480p")]
@@ -326,7 +286,6 @@ pub enum VideoResolution {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum VideoStatus {
     #[serde(rename = "pending")]
@@ -343,24 +302,16 @@ pub enum VideoStatus {
     Expired,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RetrieveVideoPath {
     #[serde(rename = "jobId")]
     pub job_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DownloadVideoQuery {
     #[serde(
@@ -368,9 +319,9 @@ pub struct DownloadVideoQuery {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub index: Option<Option<i64>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub index: Option<Option<i64>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 pub type CreateVideoRequest = WireRequest<CreateVideoRequestBody>;
@@ -380,11 +331,7 @@ pub type RetrieveVideoResponse = WireResponse<VideoGenerationResponseBody>;
 pub type DownloadVideoRequest = WireRequest<()>;
 pub type DownloadVideoResponse = WireResponse<HttpBody>;
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeCreateVideoRequestBody {
     pub prompt: String,
@@ -393,56 +340,49 @@ pub struct NativeCreateVideoRequestBody {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub input_reference: Option<NativeInputReference>,
+    pub input_reference: Option<NativeInputReference> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub model: Option<String>,
+    pub model: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub seconds: Option<NativeVideoSeconds>,
+    pub seconds: Option<NativeVideoSeconds> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub size: Option<NativeVideoSize>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub size: Option<NativeVideoSize> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeCreateVideoMultipartForm {
     pub prompt: String,
-    pub input_reference: Option<MultipartPart>,
-    pub model: Option<String>,
-    pub seconds: Option<NativeVideoSeconds>,
-    pub size: Option<NativeVideoSize>,
+    pub input_reference: Option<MultipartPart> = None,
+    pub model: Option<String> = None,
+    pub seconds: Option<NativeVideoSeconds> = None,
+    pub size: Option<NativeVideoSize> = None,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NativeInputReference {
     File(NativeFileReference),
     Url(NativeUrlReference),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeFileReference {
     pub file_id: String,
@@ -450,16 +390,12 @@ pub struct NativeFileReference {
         default,
         flatten,
         deserialize_with = "file_extensions",
-        skip_serializing_if = "serde_json::Map::is_empty"
+        skip_serializing_if = "crate::Rest::is_empty"
     )]
-    pub rest: Rest,
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeUrlReference {
     pub image_url: String,
@@ -467,9 +403,9 @@ pub struct NativeUrlReference {
         default,
         flatten,
         deserialize_with = "url_extensions",
-        skip_serializing_if = "serde_json::Map::is_empty"
+        skip_serializing_if = "crate::Rest::is_empty"
     )]
-    pub rest: Rest,
+    pub rest: Rest = Rest::new(),
 }
 
 fn file_extensions<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Rest, D::Error> {
@@ -493,7 +429,6 @@ fn url_extensions<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Rest, D::Err
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NativeVideoSeconds {
     #[serde(rename = "4")]
@@ -506,7 +441,6 @@ pub enum NativeVideoSeconds {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NativeVideoSize {
     #[serde(rename = "720x1280")]
@@ -521,7 +455,6 @@ pub enum NativeVideoSize {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NativeVideoStatus {
     #[serde(rename = "queued")]
@@ -536,7 +469,6 @@ pub enum NativeVideoStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NativeVideoObject {
     #[serde(rename = "video")]
@@ -545,7 +477,6 @@ pub enum NativeVideoObject {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NativeVideoDeletedObject {
     #[serde(rename = "video.deleted")]
@@ -554,7 +485,6 @@ pub enum NativeVideoDeletedObject {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NativeVideoListOrder {
     #[serde(rename = "asc")]
@@ -565,7 +495,6 @@ pub enum NativeVideoListOrder {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum NativeVideoDownloadVariant {
     #[serde(rename = "video")]
@@ -576,11 +505,7 @@ pub enum NativeVideoDownloadVariant {
     Spritesheet,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeVideo {
     pub id: String,
@@ -596,40 +521,36 @@ pub struct NativeVideo {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub completed_at: Option<Option<i64>>,
+    pub completed_at: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub error: Option<Option<NativeVideoError>>,
+    pub error: Option<Option<NativeVideoError>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expires_at: Option<Option<i64>>,
+    pub expires_at: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub prompt: Option<Option<String>>,
+    pub prompt: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub remixed_from_video_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub remixed_from_video_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeVideoError {
     pub code: String,
@@ -639,28 +560,20 @@ pub struct NativeVideoError {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub misalignment: Option<Option<NativeVideoMisalignment>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub misalignment: Option<Option<NativeVideoMisalignment>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeVideoPath {
     pub video_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeListVideosQuery {
     #[serde(
@@ -668,28 +581,24 @@ pub struct NativeListVideosQuery {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub after: Option<String>,
+    pub after: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub limit: Option<i64>,
+    pub limit: Option<i64> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub order: Option<NativeVideoListOrder>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub order: Option<NativeVideoListOrder> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeListVideosResponseBody {
     pub data: Vec<NativeVideo>,
@@ -698,36 +607,28 @@ pub struct NativeListVideosResponseBody {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub has_more: Option<Option<bool>>,
+    pub has_more: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub last_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeDeleteVideoResponseBody {
     pub id: String,
     pub deleted: bool,
     pub object: NativeVideoDeletedObject,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeDownloadVideoQuery {
     #[serde(
@@ -735,9 +636,9 @@ pub struct NativeDownloadVideoQuery {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub variant: Option<NativeVideoDownloadVariant>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub variant: Option<NativeVideoDownloadVariant> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 pub type NativeCreateVideoRequest = WireRequest<NativeCreateVideoRequestBody>;
@@ -754,11 +655,7 @@ pub type NativeDownloadVideoRequest = WireRequest<()>;
 pub type NativeDownloadVideoResponse = WireResponse<HttpBody>;
 
 // video_create_error.py in the pinned SDK includes structured safety context.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeVideoMisalignment {
     #[serde(
@@ -766,30 +663,26 @@ pub struct NativeVideoMisalignment {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub detailed_explanation: Option<Option<String>>,
+    pub detailed_explanation: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub error_type: Option<Option<String>>,
+    pub error_type: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub steer: Option<Option<NativeVideoSteer>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub steer: Option<Option<NativeVideoSteer>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NativeVideoSteer {
     pub message: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }

@@ -4,9 +4,7 @@ use super::content::present_nullable;
 use crate::Rest;
 use serde::{Deserialize, Serialize};
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ReasoningDetailKind {
     #[serde(rename = "reasoning.text")]
@@ -18,9 +16,7 @@ pub enum ReasoningDetailKind {
 }
 /// Payload fields are optional because streaming detail fragments may carry
 /// only a signature or identity. Encrypted data is never interpreted as text.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReasoningDetail {
     #[serde(rename = "type")]
@@ -30,29 +26,29 @@ pub struct ReasoningDetail {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub text: Option<Option<String>>,
+    pub text: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub signature: Option<Option<String>>,
+    pub signature: Option<Option<String>> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub summary: Option<String>,
+    pub summary: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data: Option<String>,
+    pub data: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub format: Option<String>,
+    pub format: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub id: Option<Option<String>>,
+    pub id: Option<Option<String>> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub index: Option<i64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub index: Option<i64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 pub fn visible_reasoning(

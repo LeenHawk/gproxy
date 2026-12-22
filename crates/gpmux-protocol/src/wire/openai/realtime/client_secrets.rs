@@ -1,9 +1,7 @@
 //! OpenAI Realtime client secrets, current API reference (2026-10-20).
 use crate::{Rest, WireRequest, WireResponse};
 use serde::{Deserialize, Serialize};
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
@@ -12,49 +10,29 @@ pub enum ClientSecretSession {
     Transcription(Box<super::RealtimeTranscriptionSessionCreateRequest>),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClientSecretExpiresAfter {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<String>,
+    pub anchor: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seconds: Option<u64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub seconds: Option<u64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateRealtimeClientSecretRequestBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_after: Option<ClientSecretExpiresAfter>,
+    pub expires_after: Option<ClientSecretExpiresAfter> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session: Option<ClientSecretSession>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub session: Option<ClientSecretSession> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
@@ -63,22 +41,14 @@ pub enum ClientSecretResponseSession {
     Transcription(Box<super::RealtimeTranscriptionSessionCreateResponse>),
 }
 
-#[derive(
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateRealtimeClientSecretResponseBody {
     pub value: String,
     pub expires_at: u64,
     pub session: ClientSecretResponseSession,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 pub type CreateRealtimeClientSecretRequest = WireRequest<CreateRealtimeClientSecretRequestBody>;

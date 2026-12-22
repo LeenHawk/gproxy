@@ -1,7 +1,7 @@
 //! Native Realtime wire DTOs. Source definitions are cited on each object.
 //! Verified with Realtime.md and openai-python snapshot
 //! e12b81d3bbf644ec7045e152d69bc4b68d69cd48 (2026-09-13).
-//! https://github.com/openai/openai-python/tree/e12b81d3bbf644ec7045e152d69bc4b68d69cd48/src/openai/types/realtime
+//! <https://github.com/openai/openai-python/tree/e12b81d3bbf644ec7045e152d69bc4b68d69cd48/src/openai/types/realtime>
 use super::wire::present_nullable;
 use super::{
     ConversationItem, RealtimeResponseCreateParams, RealtimeSessionCreateRequest,
@@ -11,9 +11,7 @@ use crate::Rest;
 use serde::{Deserialize, Serialize};
 
 // Source: `openai/types/realtime/conversation_item_create_event.py`, `ConversationItemCreateEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemCreateEvent {
     pub item: ConversationItem,
@@ -24,21 +22,19 @@ pub struct ConversationItemCreateEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
+    pub event_id: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub previous_item_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub previous_item_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/conversation_item_delete_event.py`, `ConversationItemDeleteEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemDeleteEvent {
     pub item_id: String,
@@ -49,15 +45,13 @@ pub struct ConversationItemDeleteEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub event_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/conversation_item_retrieve_event.py`, `ConversationItemRetrieveEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemRetrieveEvent {
     pub item_id: String,
@@ -68,15 +62,13 @@ pub struct ConversationItemRetrieveEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub event_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/conversation_item_truncate_event.py`, `ConversationItemTruncateEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemTruncateEvent {
     pub audio_end_ms: i64,
@@ -89,15 +81,13 @@ pub struct ConversationItemTruncateEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub event_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/input_audio_buffer_append_event.py`, `InputAudioBufferAppendEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioBufferAppendEvent {
     pub audio: String,
@@ -108,15 +98,13 @@ pub struct InputAudioBufferAppendEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub event_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/input_audio_buffer_clear_event.py`, `InputAudioBufferClearEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioBufferClearEvent {
     #[serde(rename = "type")]
@@ -126,15 +114,13 @@ pub struct InputAudioBufferClearEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub event_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/output_audio_buffer_clear_event.py`, `OutputAudioBufferClearEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OutputAudioBufferClearEvent {
     #[serde(rename = "type")]
@@ -144,15 +130,13 @@ pub struct OutputAudioBufferClearEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub event_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/input_audio_buffer_commit_event.py`, `InputAudioBufferCommitEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioBufferCommitEvent {
     #[serde(rename = "type")]
@@ -162,15 +146,13 @@ pub struct InputAudioBufferCommitEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub event_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/response_cancel_event.py`, `ResponseCancelEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseCancelEvent {
     #[serde(rename = "type")]
@@ -180,21 +162,19 @@ pub struct ResponseCancelEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
+    pub event_id: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub response_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub response_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/response_create_event.py`, `ResponseCreateEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseCreateEvent {
     #[serde(rename = "type")]
@@ -204,21 +184,19 @@ pub struct ResponseCreateEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
+    pub event_id: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub response: Option<Option<RealtimeResponseCreateParams>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub response: Option<Option<RealtimeResponseCreateParams>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/session_update_event.py`, `SessionUpdateEvent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SessionUpdateEvent {
     pub session: SessionUpdateEventSession,
@@ -229,9 +207,9 @@ pub struct SessionUpdateEvent {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub event_id: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub event_id: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/session_update_event.py`, `Session`.
@@ -239,7 +217,6 @@ pub struct SessionUpdateEvent {
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SessionUpdateEventSession {
     RealtimeSessionCreateRequest(RealtimeSessionCreateRequest),
@@ -248,7 +225,6 @@ pub enum SessionUpdateEventSession {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemCreateEventType {
     #[serde(rename = "conversation.item.create")]
@@ -257,7 +233,6 @@ pub enum ConversationItemCreateEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemDeleteEventType {
     #[serde(rename = "conversation.item.delete")]
@@ -266,7 +241,6 @@ pub enum ConversationItemDeleteEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemRetrieveEventType {
     #[serde(rename = "conversation.item.retrieve")]
@@ -275,7 +249,6 @@ pub enum ConversationItemRetrieveEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemTruncateEventType {
     #[serde(rename = "conversation.item.truncate")]
@@ -284,7 +257,6 @@ pub enum ConversationItemTruncateEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InputAudioBufferAppendEventType {
     #[serde(rename = "input_audio_buffer.append")]
@@ -293,7 +265,6 @@ pub enum InputAudioBufferAppendEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InputAudioBufferClearEventType {
     #[serde(rename = "input_audio_buffer.clear")]
@@ -302,7 +273,6 @@ pub enum InputAudioBufferClearEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum OutputAudioBufferClearEventType {
     #[serde(rename = "output_audio_buffer.clear")]
@@ -311,7 +281,6 @@ pub enum OutputAudioBufferClearEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InputAudioBufferCommitEventType {
     #[serde(rename = "input_audio_buffer.commit")]
@@ -320,7 +289,6 @@ pub enum InputAudioBufferCommitEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseCancelEventType {
     #[serde(rename = "response.cancel")]
@@ -329,7 +297,6 @@ pub enum ResponseCancelEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseCreateEventType {
     #[serde(rename = "response.create")]
@@ -338,7 +305,6 @@ pub enum ResponseCreateEventType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SessionUpdateEventType {
     #[serde(rename = "session.update")]

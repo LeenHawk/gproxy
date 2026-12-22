@@ -14,10 +14,8 @@
 use crate::{Rest, WireRequest, WireResponse};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RerankRequestBody {
     #[serde(
@@ -25,149 +23,133 @@ pub struct RerankRequestBody {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub provider: Option<Option<ProviderPreferences>>,
+    pub provider: Option<Option<ProviderPreferences>> = None,
     pub model: String,
     pub query: String,
     pub documents: Vec<RerankDocumentInput>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub top_n: Option<i64>,
+    pub top_n: Option<i64> = None,
     /// Whether each result echoes its document (Cohere, Jina, SiliconFlow).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub return_documents: Option<bool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub return_documents: Option<bool> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 pub type RerankRequest = WireRequest<RerankRequestBody>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RerankDocumentInput {
     Text(String),
     Structured(RerankDocument),
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RerankDocument {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+    pub text: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub image: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RerankResponseBody {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    pub id: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
+    pub model: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub provider: Option<String>,
+    pub provider: Option<String> = None,
     pub results: Vec<RerankResult>,
     /// OpenRouter and Jina usage.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub usage: Option<RerankUsage>,
+    pub usage: Option<RerankUsage> = None,
     /// SiliconFlow usage.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub tokens: Option<RerankTokens>,
+    pub tokens: Option<RerankTokens> = None,
     /// Cohere usage, with whatever else Cohere reports about the call.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub meta: Option<RerankMeta>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub meta: Option<RerankMeta> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 pub type RerankResponse = WireResponse<RerankResponseBody>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RerankObject {
     #[serde(rename = "list")]
     List,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RerankResult {
     pub index: i64,
     pub relevance_score: serde_json::Number,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub document: Option<RerankDocument>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub document: Option<RerankDocument> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RerankUsage {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub search_units: Option<i64>,
+    pub search_units: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompt_tokens: Option<i64>,
+    pub prompt_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub total_tokens: Option<i64>,
+    pub total_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cost: Option<serde_json::Number>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub cost: Option<serde_json::Number> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 /// Tokens counted for a rerank: SiliconFlow's top-level `tokens`, and
 /// Cohere's `meta.tokens`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RerankTokens {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<i64>,
+    pub input_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<i64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub output_tokens: Option<i64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 /// Cohere's `meta`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RerankMeta {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub billed_units: Option<RerankBilledUnits>,
+    pub billed_units: Option<RerankBilledUnits> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub tokens: Option<RerankTokens>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub tokens: Option<RerankTokens> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 /// Cohere's `meta.billed_units`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RerankBilledUnits {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub search_units: Option<i64>,
+    pub search_units: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<i64>,
+    pub input_tokens: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<i64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub output_tokens: Option<i64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 fn present_nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -178,10 +160,8 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ProviderPreferences {
     #[serde(
@@ -189,103 +169,99 @@ pub struct ProviderPreferences {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub allow_fallbacks: Option<Option<bool>>,
+    pub allow_fallbacks: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub data_collection: Option<Option<DataCollection>>,
+    pub data_collection: Option<Option<DataCollection>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub enforce_distillable_text: Option<Option<bool>>,
+    pub enforce_distillable_text: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ignore: Option<Option<Vec<String>>>,
+    pub ignore: Option<Option<Vec<String>>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_price: Option<MaxPrice>,
+    pub max_price: Option<MaxPrice> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub only: Option<Option<Vec<String>>>,
+    pub only: Option<Option<Vec<String>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub order: Option<Option<Vec<String>>>,
+    pub order: Option<Option<Vec<String>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub preferred_max_latency: Option<Option<PreferredCutoff>>,
+    pub preferred_max_latency: Option<Option<PreferredCutoff>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub preferred_min_throughput: Option<Option<PreferredCutoff>>,
+    pub preferred_min_throughput: Option<Option<PreferredCutoff>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub quantizations: Option<Option<Vec<Quantization>>>,
+    pub quantizations: Option<Option<Vec<Quantization>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub require_parameters: Option<Option<bool>>,
+    pub require_parameters: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub sort: Option<Option<ProviderSort>>,
+    pub sort: Option<Option<ProviderSort>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub zdr: Option<Option<bool>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub zdr: Option<Option<bool>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MaxPrice {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub audio: Option<String>,
+    pub audio: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub completion: Option<String>,
+    pub completion: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<String>,
+    pub image: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompt: Option<String>,
+    pub prompt: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub request: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub request: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PercentileCutoffs {
     #[serde(
@@ -293,33 +269,31 @@ pub struct PercentileCutoffs {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub p50: Option<Option<serde_json::Number>>,
+    pub p50: Option<Option<serde_json::Number>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub p75: Option<Option<serde_json::Number>>,
+    pub p75: Option<Option<serde_json::Number>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub p90: Option<Option<serde_json::Number>>,
+    pub p90: Option<Option<serde_json::Number>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub p99: Option<Option<serde_json::Number>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub p99: Option<Option<serde_json::Number>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ProviderSortConfig {
     #[serde(
@@ -327,20 +301,19 @@ pub struct ProviderSortConfig {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub by: Option<Option<ProviderSortBy>>,
+    pub by: Option<Option<ProviderSortBy>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub partition: Option<Option<ProviderPartition>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub partition: Option<Option<ProviderPartition>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DataCollection {
     #[serde(rename = "deny")]
@@ -351,7 +324,6 @@ pub enum DataCollection {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Quantization {
     #[serde(rename = "int4")]
@@ -382,7 +354,6 @@ pub enum Quantization {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ProviderSortBy {
     #[serde(rename = "price")]
@@ -397,7 +368,6 @@ pub enum ProviderSortBy {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ProviderPartition {
     #[serde(rename = "model")]
@@ -409,7 +379,6 @@ pub enum ProviderPartition {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum PreferredCutoff {
     Number(serde_json::Number),
@@ -419,7 +388,6 @@ pub enum PreferredCutoff {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ProviderSort {
     By(ProviderSortBy),
@@ -427,28 +395,24 @@ pub enum ProviderSort {
 }
 
 /// DashScope's request accepts text documents and an optional ranking instruction.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DashscopeRerankRequestBody {
     /// Documented by DashScope under results.document: true returns input text.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub return_documents: Option<bool>,
+    pub return_documents: Option<bool> = None,
     pub model: String,
     pub query: String,
     pub documents: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub top_n: Option<i64>,
+    pub top_n: Option<i64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub instruct: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub instruct: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 pub type DashscopeRerankRequest = WireRequest<DashscopeRerankRequestBody>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DashscopeRerankResponseBody {
     pub id: String,
@@ -456,37 +420,31 @@ pub struct DashscopeRerankResponseBody {
     pub model: String,
     pub results: Vec<DashscopeRerankResult>,
     pub usage: DashscopeRerankUsage,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 pub type DashscopeRerankResponse = WireResponse<DashscopeRerankResponseBody>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DashscopeRerankResult {
     pub index: i64,
     pub relevance_score: serde_json::Number,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub document: Option<DashscopeRerankDocument>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub document: Option<DashscopeRerankDocument> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DashscopeRerankDocument {
     pub text: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DashscopeRerankUsage {
     pub total_tokens: i64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }

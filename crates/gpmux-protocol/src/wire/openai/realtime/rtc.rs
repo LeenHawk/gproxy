@@ -6,13 +6,11 @@ use crate::{
     transport::{Body as HttpBody, Part as MultipartPart},
 };
 
-#[derive(Debug, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateRealtimeCallMultipartForm {
     pub sdp: MultipartPart,
-    pub session: Option<RealtimeSessionCreateRequest>,
+    pub session: Option<RealtimeSessionCreateRequest> = None,
 }
 pub type CreateRealtimeCallRequest = WireRequest<CreateRealtimeCallMultipartForm>;
 pub type CreateRealtimeCallResponse = WireResponse<HttpBody>;
@@ -22,93 +20,56 @@ pub type RealtimeCallSessionJson = RealtimeSessionCreateRequest;
 /// Frameless WebRTC setup at `POST /v1/live`. Unlike Realtime, this session
 /// has no required `type: realtime`.
 // Source: samples/codex/codex-rs/codex-api/src/endpoint/realtime_websocket/methods_frameless_bidi.rs::session_json.
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    serde::Serialize,
-    serde::Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LiveSessionCreateRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
+    pub model: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub instructions: Option<String>,
+    pub instructions: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub audio: Option<super::RealtimeAudioConfig>,
+    pub audio: Option<super::RealtimeAudioConfig> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub delegation: Option<LiveDelegation>,
+    pub delegation: Option<LiveDelegation> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub initial_items: Option<Vec<LiveInitialMessage>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: crate::Rest,
+    pub initial_items: Option<Vec<LiveInitialMessage>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: crate::Rest = crate::Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    serde::Serialize,
-    serde::Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LiveDelegation {
     #[serde(rename = "type")]
     pub type_: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ack_filler: Option<bool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: crate::Rest,
+    pub ack_filler: Option<bool> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: crate::Rest = crate::Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    serde::Serialize,
-    serde::Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LiveInitialMessage {
     #[serde(rename = "type")]
     pub type_: String,
     pub role: String,
     pub content: Vec<LiveInitialText>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: crate::Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: crate::Rest = crate::Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    serde::Serialize,
-    serde::Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LiveInitialText {
     #[serde(rename = "type")]
     pub type_: String,
     pub text: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: crate::Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: crate::Rest = crate::Rest::new(),
 }
 
-#[derive(Debug, gpmux_protocol_macros::WireBuilder, gpmux_protocol_macros::DeclaredFields)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateLiveCallMultipartForm {
     pub sdp: MultipartPart,

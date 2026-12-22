@@ -1,14 +1,12 @@
 //! Sources checked 2026-09-13: openai/openai-python commit e12b81d3bbf644ec7045e152d69bc4b68d69cd48,
 //! src/openai/types/{file_object,file_create_params,file_list_params,file_deleted}.py;
-//! https://developers.openai.com/api/reference/resources/files/methods/list
+//! <https://developers.openai.com/api/reference/resources/files/methods/list>
 use crate::transport::{Body as HttpBody, Part as MultipartPart};
 use crate::{Rest, WireRequest, WireResponse};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FileObject {
     pub id: String,
@@ -23,19 +21,18 @@ pub struct FileObject {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub status_details: Option<Option<String>>,
+    pub status_details: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expires_at: Option<Option<i64>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub expires_at: Option<Option<i64>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FileObjectType {
     #[serde(rename = "file")]
@@ -43,7 +40,6 @@ pub enum FileObjectType {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FilePurpose {
     #[serde(rename = "assistants")]
@@ -65,7 +61,6 @@ pub enum FilePurpose {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FileStatus {
     #[serde(rename = "uploaded")]
@@ -75,10 +70,8 @@ pub enum FileStatus {
     #[serde(rename = "error")]
     Error,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ListFilesQuery {
     #[serde(
@@ -86,31 +79,30 @@ pub struct ListFilesQuery {
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub purpose: Option<String>,
+    pub purpose: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub limit: Option<i64>,
+    pub limit: Option<i64> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub order: Option<FileOrder>,
+    pub order: Option<FileOrder> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub after: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub after: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FileOrder {
     #[serde(rename = "asc")]
@@ -118,10 +110,8 @@ pub enum FileOrder {
     #[serde(rename = "desc")]
     Desc,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ListFilesResponseBody {
     // Official list reference declares string, rather than a closed literal.
@@ -130,40 +120,33 @@ pub struct ListFilesResponseBody {
     pub has_more: bool,
     pub first_id: String,
     pub last_id: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeleteFileResponseBody {
     pub id: String,
     pub object: DeletedFileObject,
     pub deleted: bool,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DeletedFileObject {
     #[serde(rename = "file")]
     File,
 }
-#[derive(Debug, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UploadFileForm {
     pub file: MultipartPart,
     pub purpose: UploadFilePurpose,
-    pub expires_after: Option<FileExpiry>,
+    pub expires_after: Option<FileExpiry> = None,
 }
 pub type UploadFileRequest = WireRequest<UploadFileForm>;
 pub type RawUploadFileRequest = WireRequest<crate::transport::Multipart>;
@@ -181,7 +164,6 @@ pub type DeleteFileWireResponse = DeleteFileResponse;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum UploadFilePurpose {
     #[serde(rename = "assistants")]
@@ -197,21 +179,16 @@ pub enum UploadFilePurpose {
     #[serde(rename = "evals")]
     Evals,
 }
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FileExpiry {
     pub anchor: FileExpiryAnchor,
     pub seconds: i64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FileExpiryAnchor {
     #[serde(rename = "created_at")]

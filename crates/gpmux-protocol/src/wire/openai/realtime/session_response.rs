@@ -1,7 +1,7 @@
 //! Native Realtime wire DTOs. Source definitions are cited on each object.
 //! Verified with Realtime.md and openai-python snapshot
 //! e12b81d3bbf644ec7045e152d69bc4b68d69cd48 (2026-09-13).
-//! https://github.com/openai/openai-python/tree/e12b81d3bbf644ec7045e152d69bc4b68d69cd48/src/openai/types/realtime
+//! <https://github.com/openai/openai-python/tree/e12b81d3bbf644ec7045e152d69bc4b68d69cd48/src/openai/types/realtime>
 use super::wire::present_nullable;
 use super::{
     RealtimeReasoning, RealtimeSessionCreateResponseAudio, RealtimeSessionCreateResponseTool,
@@ -11,9 +11,7 @@ use crate::Rest;
 use serde::{Deserialize, Serialize};
 
 // Source: `openai/types/realtime/realtime_session_create_response.py`, `RealtimeSessionCreateResponse`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeSessionCreateResponse {
     pub id: String,
@@ -25,88 +23,87 @@ pub struct RealtimeSessionCreateResponse {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub audio: Option<Option<RealtimeSessionCreateResponseAudio>>,
+    pub audio: Option<Option<RealtimeSessionCreateResponseAudio>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expires_at: Option<Option<i64>>,
+    pub expires_at: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub include: Option<Option<Vec<RealtimeSessionCreateResponseIncludeItem>>>,
+    pub include: Option<Option<Vec<RealtimeSessionCreateResponseIncludeItem>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub instructions: Option<Option<String>>,
+    pub instructions: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub max_output_tokens: Option<Option<RealtimeSessionCreateResponseMaxOutputTokens>>,
+    pub max_output_tokens: Option<Option<RealtimeSessionCreateResponseMaxOutputTokens>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub model: Option<Option<String>>,
+    pub model: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output_modalities: Option<Option<Vec<RealtimeSessionCreateResponseOutputModalitiesItem>>>,
+    pub output_modalities: Option<Option<Vec<RealtimeSessionCreateResponseOutputModalitiesItem>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub prompt: Option<Option<ResponsePrompt>>,
+    pub prompt: Option<Option<ResponsePrompt>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub reasoning: Option<Option<RealtimeReasoning>>,
+    pub reasoning: Option<Option<RealtimeReasoning>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tool_choice: Option<Option<RealtimeSessionCreateResponseToolChoice>>,
+    pub tool_choice: Option<Option<RealtimeSessionCreateResponseToolChoice>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tools: Option<Option<Vec<RealtimeSessionCreateResponseTool>>>,
+    pub tools: Option<Option<Vec<RealtimeSessionCreateResponseTool>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tracing: Option<Option<RealtimeSessionCreateResponseTracing>>,
+    pub tracing: Option<Option<RealtimeSessionCreateResponseTracing>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub truncation: Option<Option<RealtimeTruncation>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub truncation: Option<Option<RealtimeTruncation>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `openai/types/realtime/realtime_session_create_response.py`, `Tracing`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeSessionCreateResponseTracing {
     Literal(RealtimeSessionCreateResponseTracingVariant1),
@@ -117,9 +114,7 @@ pub enum RealtimeSessionCreateResponseTracing {
 }
 
 // Source: `openai/types/realtime/realtime_session_create_response.py`, `TracingTracingConfiguration`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeSessionCreateResponseTracingTracingConfiguration {
     #[serde(
@@ -127,26 +122,25 @@ pub struct RealtimeSessionCreateResponseTracingTracingConfiguration {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub group_id: Option<Option<String>>,
+    pub group_id: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub metadata: Option<Option<serde_json::Value>>,
+    pub metadata: Option<Option<serde_json::Value>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub workflow_name: Option<Option<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub workflow_name: Option<Option<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeSessionCreateResponseObject {
     #[serde(rename = "realtime.session")]
@@ -155,7 +149,6 @@ pub enum RealtimeSessionCreateResponseObject {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeSessionCreateResponseType {
     #[serde(rename = "realtime")]
@@ -164,7 +157,6 @@ pub enum RealtimeSessionCreateResponseType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeSessionCreateResponseIncludeItem {
     #[serde(rename = "item.input_audio_transcription.logprobs")]
@@ -173,7 +165,6 @@ pub enum RealtimeSessionCreateResponseIncludeItem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeSessionCreateResponseMaxOutputTokensVariant2 {
     #[serde(rename = "inf")]
@@ -183,7 +174,6 @@ pub enum RealtimeSessionCreateResponseMaxOutputTokensVariant2 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(untagged)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeSessionCreateResponseMaxOutputTokens {
     Number(i64),
@@ -192,7 +182,6 @@ pub enum RealtimeSessionCreateResponseMaxOutputTokens {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeSessionCreateResponseOutputModalitiesItem {
     #[serde(rename = "text")]
@@ -203,7 +192,6 @@ pub enum RealtimeSessionCreateResponseOutputModalitiesItem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeSessionCreateResponseTracingVariant1 {
     #[serde(rename = "auto")]

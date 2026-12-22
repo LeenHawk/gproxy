@@ -2,152 +2,128 @@
 use super::memory::Reasoning;
 use crate::Rest;
 use serde::{Deserialize, Serialize};
-#[derive(Debug, Clone, Serialize, PartialEq, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, PartialEq, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebSearchRequestBody {
     pub id: String,
     pub model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reasoning: Option<Reasoning>,
+    pub reasoning: Option<Reasoning> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub input: Option<SearchInput>,
+    pub input: Option<SearchInput> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub commands: Option<SearchCommands>,
+    pub commands: Option<SearchCommands> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub settings: Option<SearchSettings>,
+    pub settings: Option<SearchSettings> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_output_tokens: Option<u64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub max_output_tokens: Option<u64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SearchInput {
     Text(String),
     Items(Vec<super::compact::ClientResponseItem>),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SearchCommands {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub search_query: Option<Vec<SearchQuery>>,
+    pub search_query: Option<Vec<SearchQuery>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub literature_search_query: Option<Vec<SearchQuery>>,
+    pub literature_search_query: Option<Vec<SearchQuery>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub image_query: Option<Vec<SearchQuery>>,
+    pub image_query: Option<Vec<SearchQuery>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub open: Option<Vec<OpenOperation>>,
+    pub open: Option<Vec<OpenOperation>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub click: Option<Vec<ClickOperation>>,
+    pub click: Option<Vec<ClickOperation>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub find: Option<Vec<FindOperation>>,
+    pub find: Option<Vec<FindOperation>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub screenshot: Option<Vec<ScreenshotOperation>>,
+    pub screenshot: Option<Vec<ScreenshotOperation>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub finance: Option<Vec<FinanceOperation>>,
+    pub finance: Option<Vec<FinanceOperation>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub weather: Option<Vec<WeatherOperation>>,
+    pub weather: Option<Vec<WeatherOperation>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sports: Option<Vec<SportsOperation>>,
+    pub sports: Option<Vec<SportsOperation>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub time: Option<Vec<TimeOperation>>,
+    pub time: Option<Vec<TimeOperation>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub response_length: Option<SearchResponseLength>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub response_length: Option<SearchResponseLength> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SearchQuery {
     pub q: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub recency: Option<u64>,
+    pub recency: Option<u64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub domains: Option<Vec<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub domains: Option<Vec<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenOperation {
     pub ref_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub lineno: Option<u64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub lineno: Option<u64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClickOperation {
     pub ref_id: String,
     pub id: u64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FindOperation {
     pub ref_id: String,
     pub pattern: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ScreenshotOperation {
     pub ref_id: String,
     pub pageno: u64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinanceOperation {
     pub ticker: String,
     pub r#type: FinanceAssetType,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub market: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub market: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FinanceAssetType {
     Equity,
@@ -156,49 +132,44 @@ pub enum FinanceAssetType {
     Index,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WeatherOperation {
     pub location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub start: Option<String>,
+    pub start: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub duration: Option<u64>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub duration: Option<u64> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SportsOperation {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub tool: Option<SportsToolName>,
+    pub tool: Option<SportsToolName> = None,
     pub r#fn: SportsFunction,
     pub league: SportsLeague,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub team: Option<String>,
+    pub team: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub opponent: Option<String>,
+    pub opponent: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub date_from: Option<String>,
+    pub date_from: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub date_to: Option<String>,
+    pub date_to: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub num_games: Option<u64>,
+    pub num_games: Option<u64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub locale: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub locale: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SportsToolName {
     Sports,
@@ -207,7 +178,6 @@ pub enum SportsToolName {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SportsFunction {
     Schedule,
@@ -217,7 +187,6 @@ pub enum SportsFunction {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SportsLeague {
     Nba,
@@ -231,22 +200,17 @@ pub enum SportsLeague {
     Ipl,
 }
 
-#[derive(
-    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TimeOperation {
     pub utc_offset: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SearchResponseLength {
     Short,
@@ -257,7 +221,6 @@ pub enum SearchResponseLength {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ExternalWebAccessMode {
     Cached,
@@ -268,56 +231,50 @@ pub enum ExternalWebAccessMode {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ExternalWebAccess {
     Boolean(bool),
     Mode(ExternalWebAccessMode),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SearchSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_location: Option<ApproximateLocation>,
+    pub user_location: Option<ApproximateLocation> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub search_context_size: Option<SearchContextSize>,
+    pub search_context_size: Option<SearchContextSize> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub filters: Option<SearchFilters>,
+    pub filters: Option<SearchFilters> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub image_settings: Option<SearchImageSettings>,
+    pub image_settings: Option<SearchImageSettings> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub allowed_callers: Option<Vec<AllowedCaller>>,
+    pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub external_web_access: Option<ExternalWebAccess>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub external_web_access: Option<ExternalWebAccess> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ApproximateLocation {
     pub r#type: LocationType,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub country: Option<String>,
+    pub country: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub region: Option<String>,
+    pub region: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub city: Option<String>,
+    pub city: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub timezone: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub timezone: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum LocationType {
     Approximate,
@@ -326,7 +283,6 @@ pub enum LocationType {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SearchContextSize {
     Low,
@@ -334,40 +290,31 @@ pub enum SearchContextSize {
     High,
 }
 
-#[derive(
-    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SearchFilters {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub allowed_domains: Option<Vec<String>>,
+    pub allowed_domains: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub blocked_domains: Option<Vec<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub blocked_domains: Option<Vec<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SearchImageSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_results: Option<u64>,
+    pub max_results: Option<u64> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub caption: Option<bool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub caption: Option<bool> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AllowedCaller {
     Direct,
@@ -375,11 +322,7 @@ pub enum AllowedCaller {
     CodeInterpreter,
 }
 
-#[derive(
-    Debug, Clone, Deserialize, PartialEq, Eq, Serialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebSearchResponseBody {
     #[serde(
@@ -387,16 +330,16 @@ pub struct WebSearchResponseBody {
         deserialize_with = "super::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub encrypted_output: Option<Option<String>>,
+    pub encrypted_output: Option<Option<String>> = None,
     pub output: String,
     #[serde(
         default,
         deserialize_with = "super::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub results: Option<Option<Vec<serde_json::Value>>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub results: Option<Option<Vec<serde_json::Value>>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 pub type WebSearchRequest = crate::WireRequest<WebSearchRequestBody>;

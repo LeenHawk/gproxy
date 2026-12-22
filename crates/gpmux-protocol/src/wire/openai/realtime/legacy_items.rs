@@ -1,16 +1,14 @@
 //! Native Realtime wire DTOs. Source definitions are cited on each object.
 //! Verified with Realtime.md and openai-python snapshot
 //! e12b81d3bbf644ec7045e152d69bc4b68d69cd48 (2026-09-13).
-//! https://github.com/openai/openai-python/tree/e12b81d3bbf644ec7045e152d69bc4b68d69cd48/src/openai/types/realtime
+//! <https://github.com/openai/openai-python/tree/e12b81d3bbf644ec7045e152d69bc4b68d69cd48/src/openai/types/realtime>
 use super::wire::present_optional;
 use crate::Rest;
 use serde::{Deserialize, Serialize};
 // The local Markdown describes item_reference in prose despite omitting it from its literal list.
 
 // Source: `upstream_docs/openai/docs/Realtime.md`, Conversation Item With Reference, `ConversationItemWithReference`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemWithReferencePayload {
     #[serde(
@@ -18,70 +16,68 @@ pub struct ConversationItemWithReferencePayload {
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub id: Option<String>,
+    pub id: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub arguments: Option<String>,
+    pub arguments: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub call_id: Option<String>,
+    pub call_id: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub content: Option<Vec<ConversationItemWithReferenceContent>>,
+    pub content: Option<Vec<ConversationItemWithReferenceContent>> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub name: Option<String>,
+    pub name: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub object: Option<ConversationItemWithReferenceObject>,
+    pub object: Option<ConversationItemWithReferenceObject> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output: Option<String>,
+    pub output: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub role: Option<ConversationItemWithReferenceRole>,
+    pub role: Option<ConversationItemWithReferenceRole> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub status: Option<ConversationItemWithReferenceStatus>,
+    pub status: Option<ConversationItemWithReferenceStatus> = None,
     #[serde(rename = "type")]
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub type_: Option<ConversationItemWithReferenceType>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub type_: Option<ConversationItemWithReferenceType> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 // Source: `upstream_docs/openai/docs/Realtime.md`, Conversation Item With Reference, `ConversationItemWithReferenceContent`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemWithReferenceContent {
     #[serde(
@@ -89,39 +85,38 @@ pub struct ConversationItemWithReferenceContent {
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub id: Option<String>,
+    pub id: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub audio: Option<String>,
+    pub audio: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub text: Option<String>,
+    pub text: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub transcript: Option<String>,
+    pub transcript: Option<String> = None,
     #[serde(rename = "type")]
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub type_: Option<ConversationItemWithReferenceContentType>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub type_: Option<ConversationItemWithReferenceContentType> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemWithReferenceObject {
     #[serde(rename = "realtime.item")]
@@ -130,7 +125,6 @@ pub enum ConversationItemWithReferenceObject {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemWithReferenceRole {
     #[serde(rename = "user")]
@@ -143,7 +137,6 @@ pub enum ConversationItemWithReferenceRole {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemWithReferenceStatus {
     #[serde(rename = "completed")]
@@ -156,7 +149,6 @@ pub enum ConversationItemWithReferenceStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemWithReferenceType {
     #[serde(rename = "message")]
@@ -169,7 +161,6 @@ pub enum ConversationItemWithReferenceType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemWithReferenceContentType {
     #[serde(rename = "input_audio")]
@@ -186,26 +177,22 @@ pub enum ConversationItemWithReferenceContentType {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemWithReference {
     Item(ConversationItemWithReferencePayload),
     Reference(ConversationItemReference),
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemReference {
     pub id: String,
     #[serde(rename = "type")]
     pub type_: ConversationItemReferenceType,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItemReferenceType {
     #[serde(rename = "item_reference")]

@@ -8,9 +8,28 @@ The [native wire models](src/wire/mod.rs) retain the v4 vendor field names, enum
 | [Claude](src/wire/claude/mod.rs) | Messages, content blocks, tools, streaming events, token counting, models, files |
 | [Gemini](src/wire/gemini/mod.rs) | GenerateContent, Live, Interactions, embeddings, audio, Veo, files |
 
-The optional `schema` feature derives JSON schemas. The `exhaustive` feature enables exhaustive matching in consumers. Normal native round trips preserve unknown fields in `Rest`. Calling `DeclaredFields::into_declared` explicitly removes extension bags and must not be an automatic IR decoding step.
+The optional `schema` feature derives JSON schemas. The `exhaustive` feature enables exhaustive matching in consumers. Normal native round trips preserve unknown fields in `Rest`.
 
-The migrated wire sources retain their [MIT notice](LICENSE). The companion [derive crate](../gpmux-protocol-macros/src/lib.rs) supplies builders and declared-field traversal.
+The migrated wire sources retain their [MIT notice](LICENSE). The workspace pins Rust Nightly for `default_field_values`. Enable the feature in any consuming crate that uses the trailing `..` syntax.
+
+## Constructing native requests
+
+```rust
+#![feature(default_field_values)]
+use gpmux_protocol::claude::generate_content::GenerateContentRequestBody;
+
+let request = GenerateContentRequestBody {
+    model: "example".into(),
+    messages: vec![],
+    max_tokens: 128,
+    stream: Some(true),
+    ..
+};
+```
+
+Optional fields default to `None` and flattened extension fields default to an empty `Rest` map. Required nullable fields must still be supplied explicitly, including when their value is `None`. A nested `Option<Option<T>>` preserves absent, null and present values. These Rust construction defaults do not change Serde field requirements.
+
+`Rest` uses a const-constructible `BTreeMap`. Explicit JSON objects such as tool parameters retain the `serde_json::Map` representation through `JsonObject`. The `exhaustive` feature controls enum matching only.
 
 ## Typed operations
 

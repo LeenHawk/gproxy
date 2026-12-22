@@ -2,9 +2,7 @@ use crate::Rest;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -16,51 +14,43 @@ pub enum InteractionContent {
     Document(InteractionMedia),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InteractionText {
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotations: Vec<Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InteractionMedia {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data: Option<String>,
+    pub data: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub uri: Option<String>,
+    pub uri: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mime_type: Option<String>,
+    pub mime_type: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resolution: Option<String>,
+    pub resolution: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sample_rate: Option<u64>,
+    pub sample_rate: Option<u64> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channels: Option<u64>,
+    pub channels: Option<u64> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<Value>,
+    pub metadata: Option<Value> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub processing: Option<InteractionMediaProcessing>,
+    pub processing: Option<InteractionMediaProcessing> = None,
     /// Image annotations: an `image_metadata` masked-edit role or a `url_citation`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotations: Vec<Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -91,30 +81,27 @@ pub enum InteractionStep {
 }
 
 /// Fields shared by native step variants; vendor-specific fields remain in rest.
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InteractionStepBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    pub id: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub call_id: Option<String>,
+    pub call_id: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub name: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_name: Option<String>,
+    pub server_name: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub arguments: Option<Value>,
+    pub arguments: Option<Value> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<Value>,
+    pub result: Option<Value> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature: Option<String>,
+    pub signature: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub is_error: Option<bool>,
+    pub is_error: Option<bool> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub status: Option<String> = None,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub content: Vec<InteractionContent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -125,41 +112,38 @@ pub struct InteractionStepBody {
     /// Tools a `system_input` step removes from this point of the conversation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed_tools: Vec<InteractionTool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 /// Native tool declaration, including hosted tools and MCP configuration.
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InteractionTool {
     #[serde(rename = "type")]
     pub type_: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub name: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    pub description: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parameters: Option<Value>,
+    pub parameters: Option<Value> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
+    pub url: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_name: Option<String>,
+    pub server_name: Option<String> = None,
     /// The schema is loaded on demand through tool search.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub defer_loading: Option<bool>,
+    pub defer_loading: Option<bool> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub short_description: Option<String>,
+    pub short_description: Option<String> = None,
     /// `server` or `client`, on a `tool_search` tool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub execution: Option<String>,
+    pub execution: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub credential: Option<Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub credential: Option<Value> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 impl InteractionStep {
@@ -191,9 +175,7 @@ impl InteractionStep {
     }
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -201,9 +183,7 @@ pub enum InteractionMediaProcessing {
     Mode(InteractionProcessingMode),
     Static(Box<StaticMediaProcessing>),
 }
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -212,9 +192,7 @@ pub enum InteractionProcessingMode {
     Agentic,
     Auto,
 }
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -222,58 +200,49 @@ pub enum StaticProcessingType {
     Static,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StaticMediaProcessing {
     #[serde(rename = "type")]
     pub type_: StaticProcessingType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_offset: Option<String>,
+    pub start_offset: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_offset: Option<String>,
+    pub end_offset: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fps: Option<f64>,
+    pub fps: Option<f64> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub content_layers: Option<Vec<String>>,
+    pub content_layers: Option<Vec<String>> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page_options: Option<PageProcessingOptions>,
+    pub page_options: Option<PageProcessingOptions> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub spreadsheet_options: Option<SpreadsheetProcessingOptions>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub spreadsheet_options: Option<SpreadsheetProcessingOptions> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PageProcessingOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_page: Option<i64>,
+    pub start_page: Option<i64> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_page: Option<i64>,
+    pub end_page: Option<i64> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub content_layers: Option<Vec<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub content_layers: Option<Vec<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SpreadsheetProcessingOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub visible_cells: Option<String>,
+    pub visible_cells: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sheet_index: Option<i64>,
+    pub sheet_index: Option<i64> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub content_layers: Option<Vec<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub content_layers: Option<Vec<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }

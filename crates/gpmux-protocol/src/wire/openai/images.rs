@@ -22,7 +22,6 @@ where
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageBackground {
     #[serde(rename = "transparent")]
@@ -35,7 +34,6 @@ pub enum ImageBackground {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageModeration {
     #[serde(rename = "low")]
@@ -46,7 +44,6 @@ pub enum ImageModeration {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageOutputFormat {
     #[serde(rename = "png")]
@@ -64,7 +61,6 @@ pub enum ImageOutputFormat {
 /// Computation spent planning the image, independent of rendering quality.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageComplexity {
     #[serde(rename = "low")]
@@ -76,11 +72,7 @@ pub enum ImageComplexity {
 }
 
 /// Model and reasoning effort used to author SVG output.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SvgOptions {
     #[serde(
@@ -88,22 +80,18 @@ pub struct SvgOptions {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub model: Option<String>,
+    pub model: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub reasoning: Option<Option<SvgReasoning>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub reasoning: Option<Option<SvgReasoning>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SvgReasoning {
     #[serde(
@@ -111,17 +99,13 @@ pub struct SvgReasoning {
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub effort: Option<Option<super::responses::input::ReasoningEffort>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub effort: Option<Option<super::responses::input::ReasoningEffort>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 /// Token usage for SVG authoring, separate from image rendering usage.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SvgUsage {
     pub input_tokens: i64,
@@ -129,13 +113,12 @@ pub struct SvgUsage {
     pub output_tokens: i64,
     pub reasoning_tokens: i64,
     pub total_tokens: i64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageQuality {
     #[serde(rename = "standard")]
@@ -158,7 +141,6 @@ pub enum ImageQuality {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageResponseFormat {
     #[serde(rename = "url")]
@@ -169,7 +151,6 @@ pub enum ImageResponseFormat {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageStyle {
     #[serde(rename = "vivid")]
@@ -180,7 +161,6 @@ pub enum ImageStyle {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InputFidelity {
     #[serde(rename = "high")]
@@ -191,7 +171,6 @@ pub enum InputFidelity {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum EditedImageQuality {
     #[serde(rename = "low")]
@@ -210,7 +189,6 @@ pub enum EditedImageQuality {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum EditedImageSize {
     #[serde(rename = "auto")]
@@ -227,7 +205,6 @@ pub enum EditedImageSize {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum OutputImageBackground {
     #[serde(rename = "transparent")]
@@ -238,7 +215,6 @@ pub enum OutputImageBackground {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum OutputImageQuality {
     #[serde(rename = "low")]
@@ -255,7 +231,6 @@ pub enum OutputImageQuality {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum OutputImageSize {
     #[serde(rename = "1024x1024")]
@@ -270,7 +245,6 @@ pub enum OutputImageSize {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum MultipartImageQuality {
     #[serde(rename = "standard")]
@@ -291,7 +265,6 @@ pub enum MultipartImageQuality {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum StreamImageQuality {
     #[serde(rename = "low")]
@@ -308,11 +281,7 @@ pub enum StreamImageQuality {
     Auto,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateImageRequestBody {
     pub prompt: String,
@@ -322,118 +291,114 @@ pub struct CreateImageRequestBody {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub frame_count: Option<u32>,
+    pub frame_count: Option<u32> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub frame_duration_ms: Option<u32>,
+    pub frame_duration_ms: Option<u32> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub complexity: Option<Option<ImageComplexity>>,
+    pub complexity: Option<Option<ImageComplexity>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub svg: Option<Option<SvgOptions>>,
+    pub svg: Option<Option<SvgOptions>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub safety_identifier: Option<Option<String>>,
+    pub safety_identifier: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub background: Option<Option<ImageBackground>>,
+    pub background: Option<Option<ImageBackground>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub model: Option<Option<String>>,
+    pub model: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub moderation: Option<Option<ImageModeration>>,
+    pub moderation: Option<Option<ImageModeration>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub n: Option<Option<i64>>,
+    pub n: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output_compression: Option<Option<i64>>,
+    pub output_compression: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output_format: Option<Option<ImageOutputFormat>>,
+    pub output_format: Option<Option<ImageOutputFormat>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub partial_images: Option<Option<i64>>,
+    pub partial_images: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub quality: Option<Option<ImageQuality>>,
+    pub quality: Option<Option<ImageQuality>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub response_format: Option<Option<ImageResponseFormat>>,
+    pub response_format: Option<Option<ImageResponseFormat>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub size: Option<Option<String>>,
+    pub size: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stream: Option<Option<bool>>,
+    pub stream: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub style: Option<Option<ImageStyle>>,
+    pub style: Option<Option<ImageStyle>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub user: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub user: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImageReference {
     #[serde(
@@ -441,22 +406,18 @@ pub struct ImageReference {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub file_id: Option<String>,
+    pub file_id: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub image_url: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub image_url: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EditImageJsonBody {
     /// Required unless a stored edit is continued with `previous_request_id`.
@@ -465,7 +426,7 @@ pub struct EditImageJsonBody {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub images: Option<Vec<ImageReference>>,
+    pub images: Option<Vec<ImageReference>> = None,
     pub prompt: String,
     /// Edit state returned with the latest image, sent back unchanged.
     #[serde(
@@ -473,169 +434,163 @@ pub struct EditImageJsonBody {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub encrypted_edit_state: Option<String>,
+    pub encrypted_edit_state: Option<String> = None,
     /// The `x-request-id` of a stored edit to continue; `images` may be omitted.
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub previous_request_id: Option<String>,
+    pub previous_request_id: Option<String> = None,
     /// Whether to save this edit for use with `previous_request_id`.
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub store: Option<bool>,
+    pub store: Option<bool> = None,
     /// GIF frame controls, as sent by Codex 0.169 Images requests.
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub frame_count: Option<u32>,
+    pub frame_count: Option<u32> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub frame_duration_ms: Option<u32>,
+    pub frame_duration_ms: Option<u32> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub complexity: Option<Option<ImageComplexity>>,
+    pub complexity: Option<Option<ImageComplexity>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub svg: Option<Option<SvgOptions>>,
+    pub svg: Option<Option<SvgOptions>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub safety_identifier: Option<Option<String>>,
+    pub safety_identifier: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub background: Option<Option<ImageBackground>>,
+    pub background: Option<Option<ImageBackground>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub model: Option<Option<String>>,
+    pub model: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub moderation: Option<Option<ImageModeration>>,
+    pub moderation: Option<Option<ImageModeration>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub n: Option<Option<i64>>,
+    pub n: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output_compression: Option<Option<i64>>,
+    pub output_compression: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output_format: Option<Option<ImageOutputFormat>>,
+    pub output_format: Option<Option<ImageOutputFormat>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub partial_images: Option<Option<i64>>,
+    pub partial_images: Option<Option<i64>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub input_fidelity: Option<Option<InputFidelity>>,
+    pub input_fidelity: Option<Option<InputFidelity>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub markup: Option<ImageReference>,
+    pub markup: Option<ImageReference> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub mask: Option<ImageReference>,
+    pub mask: Option<ImageReference> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub quality: Option<Option<EditedImageQuality>>,
+    pub quality: Option<Option<EditedImageQuality>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub size: Option<Option<EditedImageSize>>,
+    pub size: Option<Option<EditedImageSize>> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stream: Option<Option<bool>>,
+    pub stream: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub user: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub user: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, gpmux_protocol_macros::WireBuilder)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EditImageMultipartForm {
     pub image: Vec<MultipartPart>,
     pub prompt: String,
-    pub frame_count: Option<u32>,
-    pub frame_duration_ms: Option<u32>,
-    pub mask: Option<MultipartPart>,
-    pub background: Option<Option<ImageBackground>>,
-    pub model: Option<Option<String>>,
-    pub n: Option<Option<i64>>,
-    pub output_compression: Option<Option<i64>>,
-    pub output_format: Option<Option<ImageOutputFormat>>,
-    pub partial_images: Option<Option<i64>>,
-    pub input_fidelity: Option<Option<InputFidelity>>,
-    pub quality: Option<Option<MultipartImageQuality>>,
-    pub size: Option<Option<String>>,
-    pub response_format: Option<Option<ImageResponseFormat>>,
-    pub stream: Option<Option<bool>>,
-    pub user: Option<String>,
+    pub frame_count: Option<u32> = None,
+    pub frame_duration_ms: Option<u32> = None,
+    pub mask: Option<MultipartPart> = None,
+    pub background: Option<Option<ImageBackground>> = None,
+    pub model: Option<Option<String>> = None,
+    pub n: Option<Option<i64>> = None,
+    pub output_compression: Option<Option<i64>> = None,
+    pub output_format: Option<Option<ImageOutputFormat>> = None,
+    pub partial_images: Option<Option<i64>> = None,
+    pub input_fidelity: Option<Option<InputFidelity>> = None,
+    pub quality: Option<Option<MultipartImageQuality>> = None,
+    pub size: Option<Option<String>> = None,
+    pub response_format: Option<Option<ImageResponseFormat>> = None,
+    pub stream: Option<Option<bool>> = None,
+    pub user: Option<String> = None,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImagesResponse {
     pub created: i64,
@@ -645,64 +600,60 @@ pub struct ImagesResponse {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub model: Option<String>,
+    pub model: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub background: Option<OutputImageBackground>,
+    pub background: Option<OutputImageBackground> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub data: Option<Vec<GeneratedImage>>,
+    pub data: Option<Vec<GeneratedImage>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output_format: Option<ImageOutputFormat>,
+    pub output_format: Option<ImageOutputFormat> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub quality: Option<OutputImageQuality>,
+    pub quality: Option<OutputImageQuality> = None,
     #[serde(
         default,
         deserialize_with = "nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub safety_identifier: Option<Option<String>>,
+    pub safety_identifier: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub size: Option<OutputImageSize>,
+    pub size: Option<OutputImageSize> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub svg_usage: Option<SvgUsage>,
+    pub svg_usage: Option<SvgUsage> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub usage: Option<ImageUsage>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub usage: Option<ImageUsage> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GeneratedImage {
     #[serde(
@@ -710,26 +661,26 @@ pub struct GeneratedImage {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub b64_json: Option<String>,
+    pub b64_json: Option<String> = None,
     /// Sent back unchanged with the image to `POST /v1/images/edits`.
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub encrypted_edit_state: Option<String>,
+    pub encrypted_edit_state: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub url: Option<String>,
+    pub url: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub revised_prompt: Option<String>,
+    pub revised_prompt: Option<String> = None,
     /// Codex Images responses identify each generation and may attach
     /// arbitrary per-image metadata (codex-api `ImageData`).
     #[serde(
@@ -737,22 +688,18 @@ pub struct GeneratedImage {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub generation_id: Option<String>,
+    pub generation_id: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub image_metadata: Option<serde_json::Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub image_metadata: Option<serde_json::Value> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImageUsage {
     pub input_tokens: i64,
@@ -764,29 +711,21 @@ pub struct ImageUsage {
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output_tokens_details: Option<ImageTokenDetails>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub output_tokens_details: Option<ImageTokenDetails> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImageTokenDetails {
     pub image_tokens: i64,
     pub text_tokens: i64,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImagePartialEvent {
     pub b64_json: String,
@@ -796,15 +735,11 @@ pub struct ImagePartialEvent {
     pub partial_image_index: i64,
     pub quality: StreamImageQuality,
     pub size: String,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImageCompletedEvent {
     pub b64_json: String,
@@ -814,14 +749,13 @@ pub struct ImageCompletedEvent {
     pub quality: StreamImageQuality,
     pub size: String,
     pub usage: ImageUsage,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageGenerationStreamEvent {
     #[serde(rename = "image_generation.partial_image")]
@@ -833,7 +767,6 @@ pub enum ImageGenerationStreamEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ImageEditStreamEvent {
     #[serde(rename = "image_edit.partial_image")]

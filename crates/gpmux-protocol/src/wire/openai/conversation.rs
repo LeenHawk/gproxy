@@ -5,12 +5,8 @@ use crate::Rest;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateConversationRequestBody {
     #[serde(
@@ -18,36 +14,31 @@ pub struct CreateConversationRequestBody {
         deserialize_with = "super::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub items: Option<Option<Vec<InputItem>>>,
+    pub items: Option<Option<Vec<InputItem>>> = None,
     #[serde(
         default,
         deserialize_with = "super::responses::input::present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub metadata: Option<Option<BTreeMap<String, String>>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub metadata: Option<Option<BTreeMap<String, String>>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 pub type CreateConversationRequest = crate::WireRequest<CreateConversationRequestBody>;
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationResponseBody {
     pub id: String,
     pub created_at: i64,
     pub metadata: serde_json::Value,
     pub object: ConversationObject,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 pub type CreateConversationResponse = crate::WireResponse<ConversationResponseBody>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationObject {
     #[serde(rename = "conversation")]

@@ -4,12 +4,8 @@ pub use super::responses::*;
 use crate::Rest;
 use serde::{Deserialize, Serialize};
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CountTokensRequestBody {
     #[serde(
@@ -17,101 +13,96 @@ pub struct CountTokensRequestBody {
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub access_programs: Option<generate::AccessPrograms>,
+    pub access_programs: Option<generate::AccessPrograms> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub conversation: Option<Option<ConversationParam>>,
+    pub conversation: Option<Option<ConversationParam>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub input: Option<Option<Input>>,
+    pub input: Option<Option<Input>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub instructions: Option<Option<String>>,
+    pub instructions: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub model: Option<Option<String>>,
+    pub model: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub parallel_tool_calls: Option<Option<bool>>,
+    pub parallel_tool_calls: Option<Option<bool>> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub personality: Option<String>,
+    pub personality: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub previous_response_id: Option<Option<String>>,
+    pub previous_response_id: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub reasoning: Option<Option<ReasoningConfig>>,
+    pub reasoning: Option<Option<ReasoningConfig>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub text: Option<Option<TextConfig>>,
+    pub text: Option<Option<TextConfig>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tool_choice: Option<Option<ToolChoice>>,
+    pub tool_choice: Option<Option<ToolChoice>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub tools: Option<Option<Vec<Tool>>>,
+    pub tools: Option<Option<Vec<Tool>>> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub truncation: Option<Truncation>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub truncation: Option<Truncation> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CountTokensResponseBody {
     pub input_tokens: i64,
     pub object: CountTokensObject,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CountTokensObject {
     #[serde(rename = "response.input_tokens")]
@@ -121,9 +112,7 @@ pub enum CountTokensObject {
 pub type CountTokensRequest = crate::WireRequest<CountTokensRequestBody>;
 pub type CountTokensResponse = crate::WireResponse<CountTokensResponseBody>;
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Truncation {
     #[serde(rename = "auto")]

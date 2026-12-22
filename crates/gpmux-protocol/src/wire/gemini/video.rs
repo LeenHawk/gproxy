@@ -9,78 +9,49 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// An image accepted by the Developer API Veo wire.
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoImage {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub bytes_base64_encoded: Option<String>,
+    pub bytes_base64_encoded: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub mime_type: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub mime_type: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 /// A video source or generated sample in the Developer API wire.
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Video {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub uri: Option<String>,
+    pub uri: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub encoded_video: Option<String>,
+    pub encoded_video: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
     /// MIME type, for example `video/mp4`; this is not the base64 encoding label.
-    pub encoding: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub encoding: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoReferenceImage {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<VideoImage>,
+    pub image: Option<VideoImage> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reference_type: Option<VideoReferenceType>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub reference_type: Option<VideoReferenceType> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 /// The Developer API currently accepts asset references. Style references are
 /// SDK/Vertex concepts and are deliberately rejected before serialization.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -88,108 +59,72 @@ pub enum VideoReferenceType {
     Asset,
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoGenerationInstance {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompt: Option<String>,
+    pub prompt: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<VideoImage>,
+    pub image: Option<VideoImage> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub video: Option<Video>,
+    pub video: Option<Video> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_frame: Option<VideoImage>,
+    pub last_frame: Option<VideoImage> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reference_images: Option<Vec<VideoReferenceImage>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub reference_images: Option<Vec<VideoReferenceImage>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoGenerationParameters {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sample_count: Option<i32>,
+    pub sample_count: Option<i32> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub duration_seconds: Option<i32>,
+    pub duration_seconds: Option<i32> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub aspect_ratio: Option<String>,
+    pub aspect_ratio: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub resolution: Option<String>,
+    pub resolution: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub person_generation: Option<String>,
+    pub person_generation: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub negative_prompt: Option<String>,
+    pub negative_prompt: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub enhance_prompt: Option<bool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub enhance_prompt: Option<bool> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoWebhookConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub uris: Option<Vec<String>>,
+    pub uris: Option<Vec<String>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
     /// Arbitrary user metadata is a declared contract field, not a flattened extension.
     #[serde(alias = "user_metadata")]
-    pub user_metadata: Option<Map<String, Value>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub user_metadata: Option<Map<String, Value>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PredictLongRunningRequestBody {
     pub instances: Vec<VideoGenerationInstance>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub parameters: Option<VideoGenerationParameters>,
+    pub parameters: Option<VideoGenerationParameters> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "webhook_config")]
-    pub webhook_config: Option<VideoWebhookConfig>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub webhook_config: Option<VideoWebhookConfig> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 pub type PredictLongRunningRequest = WireRequest<PredictLongRunningRequestBody>;
@@ -198,116 +133,71 @@ pub type PredictLongRunningResponse = WireResponse<VideoOperation>;
 pub type FetchVideoOperationRequest = WireRequest<()>;
 pub type FetchVideoOperationResponse = WireResponse<VideoOperation>;
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoOperation {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub name: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
     /// Service-defined metadata is an explicit JSON dictionary.
-    pub metadata: Option<Map<String, Value>>,
+    pub metadata: Option<Map<String, Value>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub done: Option<bool>,
+    pub done: Option<bool> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<GoogleRpcStatus>,
+    pub error: Option<GoogleRpcStatus> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub response: Option<VideoOperationResponse>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub response: Option<VideoOperationResponse> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 /// The native mldev response wrapper. SDKs expose its contents as a flattened
 /// convenience property, but the wire keeps `generateVideoResponse`.
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VideoOperationResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub generate_video_response: Option<GenerateVideoResponse>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub generate_video_response: Option<GenerateVideoResponse> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GoogleRpcStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub code: Option<i32>,
+    pub code: Option<i32> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
+    pub message: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub details: Option<Vec<Map<String, Value>>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub details: Option<Vec<Map<String, Value>>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GenerateVideoResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub generated_samples: Option<Vec<GeneratedVideoSample>>,
+    pub generated_samples: Option<Vec<GeneratedVideoSample>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rai_media_filtered_count: Option<i32>,
+    pub rai_media_filtered_count: Option<i32> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rai_media_filtered_reasons: Option<Vec<String>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub rai_media_filtered_reasons: Option<Vec<String>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    gpmux_protocol_macros::WireBuilder,
-    gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GeneratedVideoSample {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub video: Option<Video>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub video: Option<Video> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }

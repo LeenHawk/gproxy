@@ -294,20 +294,10 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
- "gpmux-protocol-macros",
  "http",
  "schemars",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "gpmux-protocol-macros"
-version = "5.0.0-alpha.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]

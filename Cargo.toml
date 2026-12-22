@@ -4,7 +4,6 @@ members = [
     "crates/gpmux",
     "crates/gpmux-protocol",
     "crates/gpmux-ir",
-    "crates/gpmux-protocol-macros",
     "crates/gpmux-channel",
     "crates/gpmux-convert",
     "crates/gpmux-scheduler",
@@ -23,10 +22,6 @@ publish = false
 
 [workspace.dependencies]
 gpmux-ir = { path = "crates/gpmux-ir" }
-gpmux-protocol-macros = { path = "crates/gpmux-protocol-macros" }
-proc-macro2 = "1"
-quote = "1"
-syn = { version = "3", features = ["full", "visit-mut"] }
 serde_json = "1"
 schemars = "1"
 gpmux-protocol = { path = "crates/gpmux-protocol" }

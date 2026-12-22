@@ -8,11 +8,7 @@ use crate::{Rest, WireRequest, WireResponse};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateDecisionRequestBody {
     pub model: String,
@@ -20,15 +16,13 @@ pub struct CreateDecisionRequestBody {
     /// 1–1,000 questions. Keys match `[A-Za-z0-9_-]+`, up to 64 characters;
     /// the model never sees them.
     pub questions: BTreeMap<String, DecisionQuestion>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 /// Shared context for every question. Tool-call, tool-result and thought
 /// blocks are refused upstream.
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(untagged)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -41,9 +35,7 @@ pub enum DecisionInput {
 
 /// A question's instructions. Text only; adjacent blocks are concatenated
 /// with no separator.
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(untagged)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -53,9 +45,7 @@ pub enum DecisionInstructions {
     Contents(Vec<DecisionTextContent>),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -63,9 +53,7 @@ pub enum DecisionTextContent {
     Text(InteractionText),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -76,7 +64,7 @@ pub enum DecisionQuestion {
         instructions: DecisionInstructions,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         criteria: Option<DecisionNoulCriteria>,
-        #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+        #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
         rest: Rest,
     },
     /// One of 2–255 options: option id to a description of when it applies,
@@ -85,7 +73,7 @@ pub enum DecisionQuestion {
     Choice {
         instructions: DecisionInstructions,
         criteria: BTreeMap<String, String>,
-        #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+        #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
         rest: Rest,
     },
     /// 2–255 non-empty level descriptions from lowest to highest, indexed
@@ -93,48 +81,38 @@ pub enum DecisionQuestion {
     Score {
         instructions: DecisionInstructions,
         criteria: Vec<String>,
-        #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+        #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
         rest: Rest,
     },
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DecisionNoulCriteria {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub true_description: Option<String>,
+    pub true_description: Option<String> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub false_description: Option<String>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub false_description: Option<String> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CreateDecisionResponseBody {
     /// One answer per question, under the question's key.
     pub answers: BTreeMap<String, DecisionAnswer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage: Option<InteractionUsage>,
+    pub usage: Option<InteractionUsage> = None,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompt_feedback: Option<serde_json::Value>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub prompt_feedback: Option<serde_json::Value> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
 /// Probabilities are calibrated; `confidence` is the top outcome's
 /// probability, `max(noul, 1 - noul)` for a yes/no answer.
-#[derive(
-    Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -146,7 +124,7 @@ pub enum DecisionAnswer {
         noul: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         confidence: Option<f64>,
-        #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+        #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
         rest: Rest,
     },
     Choice {
@@ -156,7 +134,7 @@ pub enum DecisionAnswer {
         probabilities: BTreeMap<String, f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         confidence: Option<f64>,
-        #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+        #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
         rest: Rest,
     },
     Score {
@@ -170,7 +148,7 @@ pub enum DecisionAnswer {
         probabilities: BTreeMap<String, f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         confidence: Option<f64>,
-        #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+        #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
         rest: Rest,
     },
 }

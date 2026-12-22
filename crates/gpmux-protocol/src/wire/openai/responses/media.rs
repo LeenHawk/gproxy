@@ -14,7 +14,6 @@ macro_rules! media_tag {
     ($name:ident, $variant:ident, $wire:literal) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
         #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-        #[derive(gpmux_protocol_macros::DeclaredFields)]
         #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         pub enum $name {
             #[serde(rename = $wire)]
@@ -28,15 +27,14 @@ macro_rules! media_object {
     ($(#[$meta:meta])* $name:ident { $($field:tt)* }) => {
         $(#[$meta])*
         #[derive(
-            Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder,
+            Debug, Clone, PartialEq, Eq, Serialize, Deserialize,
         )]
-        #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-        #[derive(gpmux_protocol_macros::DeclaredFields)]
+
         #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         pub struct $name {
             $($field)*
-            #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-            pub rest: Rest,
+            #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+            pub rest: Rest = Rest::new(),
         }
     };
 }
@@ -50,7 +48,7 @@ macro_rules! media_item {
                 deserialize_with = "present_nullable",
                 skip_serializing_if = "Option::is_none"
             )]
-            pub agent: Option<Option<super::multi_agent::Agent>>,
+            pub agent: Option<Option<super::multi_agent::Agent>> = None,
             $($field)*
         });
     };
@@ -66,7 +64,7 @@ media_object!(
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub persistent: Option<ReasoningPersistent>,
+        pub persistent: Option<ReasoningPersistent> = None,
     }
 );
 
@@ -81,7 +79,6 @@ media_object!(
 /// `"24h"` is the only documented value; any other string is kept verbatim.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ReasoningPersistentDeadline {
     #[serde(rename = "24h")]
@@ -118,7 +115,6 @@ media_item!(
 /// Why the deadline item was emitted; a future reason is kept verbatim.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ReasoningDeadlineReason {
     #[serde(rename = "activated")]
@@ -173,25 +169,25 @@ media_object!(
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub audio_url: Option<String>,
+        pub audio_url: Option<String> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub file_id: Option<String>,
+        pub file_id: Option<String> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub format: Option<InputAudioFormat>,
+        pub format: Option<InputAudioFormat> = None,
         #[serde(
             default,
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub prompt_cache_breakpoint: Option<Option<PromptCacheBreakpoint>>,
+        pub prompt_cache_breakpoint: Option<Option<PromptCacheBreakpoint>> = None,
     }
 );
 
@@ -206,7 +202,7 @@ media_object!(
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub sample_rate: Option<i64>,
+        pub sample_rate: Option<i64> = None,
     }
 );
 
@@ -254,19 +250,19 @@ media_object!(
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub video_id: Option<String>,
+        pub video_id: Option<String> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub file_id: Option<String>,
+        pub file_id: Option<String> = None,
         #[serde(
             default,
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub prompt_cache_breakpoint: Option<Option<PromptCacheBreakpoint>>,
+        pub prompt_cache_breakpoint: Option<Option<PromptCacheBreakpoint>> = None,
     }
 );
 
@@ -281,13 +277,13 @@ media_item!(VideoMetadataCall {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub file_id: Option<Option<String>>,
+    pub file_id: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub video_id: Option<Option<String>>,
+    pub video_id: Option<Option<String>> = None,
 });
 
 media_item!(VideoMetadataCallOutput {
@@ -300,20 +296,19 @@ media_item!(VideoMetadataCallOutput {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub id: Option<Option<String>>,
+    pub id: Option<Option<String>> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub execution: Option<ToolExecution>,
+    pub execution: Option<ToolExecution> = None,
 });
 
 /// Source video properties, or a diagnostic string.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum VideoMetadataOutput {
     Metadata(VideoMetadata),
@@ -330,7 +325,7 @@ media_object!(VideoMetadata {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub source_fps: Option<Option<serde_json::Number>>,
+    pub source_fps: Option<Option<serde_json::Number>> = None,
 });
 
 media_item!(
@@ -347,56 +342,55 @@ media_item!(
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub compression: Option<Option<serde_json::Number>>,
+        pub compression: Option<Option<serde_json::Number>> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub end_seconds: Option<serde_json::Number>,
+        pub end_seconds: Option<serde_json::Number> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub execution: Option<ToolExecution>,
+        pub execution: Option<ToolExecution> = None,
         #[serde(
             default,
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub file_id: Option<Option<String>>,
+        pub file_id: Option<Option<String>> = None,
         #[serde(
             default,
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub frames: Option<Option<VideoFrameOptions>>,
+        pub frames: Option<Option<VideoFrameOptions>> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub modalities: Option<Vec<VideoModality>>,
+        pub modalities: Option<Vec<VideoModality>> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub start_seconds: Option<serde_json::Number>,
+        pub start_seconds: Option<serde_json::Number> = None,
         #[serde(
             default,
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub video_id: Option<Option<String>>,
+        pub video_id: Option<Option<String>> = None,
     }
 );
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum VideoModality {
     Frames,
@@ -412,13 +406,13 @@ media_object!(
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub crop: Option<Option<VideoCrop>>,
+        pub crop: Option<Option<VideoCrop>> = None,
         #[serde(
             default,
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub size: Option<Option<VideoSize>>,
+        pub size: Option<Option<VideoSize>> = None,
     }
 );
 
@@ -445,20 +439,19 @@ media_item!(VideoReadCallOutput {
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub output: Option<VideoReadOutput>,
+    pub output: Option<VideoReadOutput> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub id: Option<Option<String>>,
+    pub id: Option<Option<String>> = None,
 });
 
 /// Timestamped frames and audio, or a diagnostic string.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum VideoReadOutput {
     Media(VideoMedia),
@@ -471,19 +464,19 @@ media_object!(VideoMedia {
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub audio: Option<Option<VideoAudio>>,
+    pub audio: Option<Option<VideoAudio>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub frames: Option<Option<Vec<VideoFrame>>>,
+    pub frames: Option<Option<Vec<VideoFrame>>> = None,
     #[serde(
         default,
         deserialize_with = "present_nullable",
         skip_serializing_if = "Option::is_none"
     )]
-    pub prompt_cache_breakpoint: Option<Option<PromptCacheBreakpoint>>,
+    pub prompt_cache_breakpoint: Option<Option<PromptCacheBreakpoint>> = None,
 });
 
 media_object!(VideoAudio {
@@ -493,7 +486,7 @@ media_object!(VideoAudio {
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub audio_url: Option<String>,
+    pub audio_url: Option<String> = None,
 });
 
 media_object!(VideoFrame {
@@ -503,7 +496,7 @@ media_object!(VideoFrame {
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub image_url: Option<String>,
+    pub image_url: Option<String> = None,
 });
 
 // ---- configuration_update.tools -------------------------------------------
@@ -516,26 +509,25 @@ media_object!(
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub add: Option<Vec<ToolUpdateEntry>>,
+        pub add: Option<Vec<ToolUpdateEntry>> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub remove: Option<Vec<ToolReference>>,
+        pub remove: Option<Vec<ToolReference>> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub replace: Option<Vec<ToolUpdateEntry>>,
+        pub replace: Option<Vec<ToolUpdateEntry>> = None,
     }
 );
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[allow(clippy::large_enum_variant)]
 pub enum ToolUpdateEntry {
@@ -563,19 +555,19 @@ media_object!(
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub name: Option<String>,
+        pub name: Option<String> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub namespace: Option<String>,
+        pub namespace: Option<String> = None,
         #[serde(
             default,
             deserialize_with = "present_optional",
             skip_serializing_if = "Option::is_none"
         )]
-        pub server_label: Option<String>,
+        pub server_label: Option<String> = None,
     }
 );
 
@@ -596,13 +588,13 @@ media_object!(
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub caption: Option<Option<bool>>,
+        pub caption: Option<Option<bool>> = None,
         #[serde(
             default,
             deserialize_with = "present_nullable",
             skip_serializing_if = "Option::is_none"
         )]
-        pub max_results: Option<Option<i64>>,
+        pub max_results: Option<Option<i64>> = None,
     }
 );
 
@@ -613,7 +605,6 @@ media_tag!(WebSearchImageResultType, ImageResult, "image_result");
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WebSearchResult {
     Text(WebSearchTextResult),
@@ -628,54 +619,54 @@ media_object!(WebSearchTextResult {
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub snippet: Option<String>,
+    pub snippet: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub title: Option<String>,
+    pub title: Option<String> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub url: Option<String>,
+    pub url: Option<String> = None,
 });
 
 media_object!(WebSearchImageResult {
     #[serde(rename = "type")]
     pub type_: WebSearchImageResultType,
-    #[wire(required)]
+
     pub caption: Option<String>,
     pub image_url: String,
     pub source_website_url: String,
-    #[wire(required)]
+
     pub thumbnail_url: Option<String>,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub image_height: Option<i64>,
+    pub image_height: Option<i64> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub image_width: Option<i64>,
+    pub image_width: Option<i64> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub thumbnail_height: Option<i64>,
+    pub thumbnail_height: Option<i64> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub thumbnail_width: Option<i64>,
+    pub thumbnail_width: Option<i64> = None,
 });
 
 // ---- WebSocket content part buffers ---------------------------------------
@@ -746,9 +737,7 @@ media_object!(ContentPartBufferDeleted {
 });
 
 /// Server acknowledgements for content part buffer client events.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gpmux_protocol_macros::DeclaredFields,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -1,7 +1,20 @@
 //! Native wire types, transport envelopes and operation identities.
+//!
+//! ```
+//! #![feature(default_field_values)]
+//! use gpmux_protocol::claude::generate_content::GenerateContentRequestBody;
+//!
+//! let request = GenerateContentRequestBody {
+//!     max_tokens: 128,
+//!     messages: vec![],
+//!     model: "example".into(),
+//!     ..
+//! };
+//! assert_eq!(request.stream, None);
+//! assert!(request.rest.is_empty());
+//! ```
 #![forbid(unsafe_code)]
-
-extern crate self as gpmux_protocol;
+#![feature(default_field_values)]
 
 pub mod operation;
 pub mod transport;
@@ -12,7 +25,10 @@ pub use transport::{Request as WireRequest, Response as WireResponse};
 pub use wire::{claude, gemini, openai};
 
 /// Undeclared fields retained by native codecs for same-dialect round trips.
-pub type Rest = serde_json::Map<String, serde_json::Value>;
+pub type Rest = std::collections::BTreeMap<String, serde_json::Value>;
+
+/// Declared JSON objects keep their native representation, separate from extension fields.
+pub type JsonObject = serde_json::Map<String, serde_json::Value>;
 
 /// Runtime identity for routing. Obtain it from a typed operation declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

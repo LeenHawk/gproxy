@@ -1,5 +1,5 @@
 //! Gemini Developer Live BidiGenerateContent wire models, checked 2026-09-13.
-//! https://ai.google.dev/api/live
+//! <https://ai.google.dev/api/live>
 //! googleapis/googleapis generative_service.proto commit
 //! efc9e8f560a5f1b9b08b62823bfa7955c656cb74;
 //! googleapis/python-genai types.py and _live_converters.py commit
@@ -29,7 +29,6 @@ pub type LiveResponse = WireResponse<()>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum LiveInt64 {
     String(#[serde(deserialize_with = "decimal_i64")] String),
@@ -41,88 +40,80 @@ fn decimal_i64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Erro
     Ok(v)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LiveClientMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub setup: Option<BidiGenerateContentSetup>,
+    pub setup: Option<BidiGenerateContentSetup> = None,
     #[serde(alias = "client_content")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client_content: Option<BidiGenerateContentClientContent>,
+    pub client_content: Option<BidiGenerateContentClientContent> = None,
     #[serde(alias = "realtime_input")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub realtime_input: Option<BidiGenerateContentRealtimeInput>,
+    pub realtime_input: Option<BidiGenerateContentRealtimeInput> = None,
     #[serde(alias = "tool_response")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_response: Option<BidiGenerateContentToolResponse>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub tool_response: Option<BidiGenerateContentToolResponse> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LiveServerMessage {
     #[serde(alias = "setup_complete")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub setup_complete: Option<BidiGenerateContentSetupComplete>,
+    pub setup_complete: Option<BidiGenerateContentSetupComplete> = None,
     #[serde(alias = "server_content")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_content: Option<BidiGenerateContentServerContent>,
+    pub server_content: Option<BidiGenerateContentServerContent> = None,
     #[serde(alias = "tool_call")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_call: Option<BidiGenerateContentToolCall>,
+    pub tool_call: Option<BidiGenerateContentToolCall> = None,
     #[serde(alias = "tool_call_cancellation")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_call_cancellation: Option<BidiGenerateContentToolCallCancellation>,
+    pub tool_call_cancellation: Option<BidiGenerateContentToolCallCancellation> = None,
     #[serde(alias = "go_away")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub go_away: Option<GoAway>,
+    pub go_away: Option<GoAway> = None,
     #[serde(alias = "session_resumption_update")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session_resumption_update: Option<SessionResumptionUpdate>,
+    pub session_resumption_update: Option<SessionResumptionUpdate> = None,
     #[serde(alias = "usage_metadata")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_metadata: Option<LiveUsageMetadata>,
+    pub usage_metadata: Option<LiveUsageMetadata> = None,
     #[serde(alias = "voice_activity_detection_signal")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice_activity_detection_signal: Option<VoiceActivityDetectionSignal>,
+    pub voice_activity_detection_signal: Option<VoiceActivityDetectionSignal> = None,
     #[serde(alias = "voice_activity")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice_activity: Option<VoiceActivity>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub voice_activity: Option<VoiceActivity> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BidiGenerateContentClientContent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turns: Option<Vec<LiveContent>>,
+    pub turns: Option<Vec<LiveContent>> = None,
     #[serde(alias = "turn_complete")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turn_complete: Option<bool>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub turn_complete: Option<bool> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, gpmux_protocol_macros::WireBuilder)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[derive(gpmux_protocol_macros::DeclaredFields)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BidiGenerateContentToolResponse {
     #[serde(alias = "function_responses")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub function_responses: Option<Vec<FunctionResponse>>,
-    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
-    pub rest: Rest,
+    pub function_responses: Option<Vec<FunctionResponse>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
 }
