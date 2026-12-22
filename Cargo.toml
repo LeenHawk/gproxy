@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/gpmux-protocol", "crates/gpmux-channel", "crates/gpmux-engine"]
+members = [
+    "crates/gpmux-protocol",
+]
 
 [workspace.package]
 version = "5.0.0-alpha.0"
@@ -11,12 +13,10 @@ repository = "https://github.com/aetherhan/gpmux"
 publish = false
 
 [workspace.dependencies]
+serde_json = "1"
+schemars = "1"
 bytes = "1"
 futures-core = "0.3"
-gpmux-channel = { path = "crates/gpmux-channel" }
-gpmux-protocol = { path = "crates/gpmux-protocol" }
+futures-sink = "0.3"
 http = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-thiserror = "2"
-tokio-util = { version = "0.7", default-features = false }

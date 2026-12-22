@@ -1,0 +1,186 @@
+//! Items preserve response-level ordering. Content blocks preserve message-level ordering.
+use super::{CacheControl, Extension, Field, OutputConfig, Reasoning, Tool, ToolCall, ToolResult};
+use crate::{Operation, media::Media};
+use bytes::Bytes;
+
+pub struct Item {
+    /// Protocol item identity is independent of the call ID used for tool results.
+    pub id: Option<String>,
+    pub status: Option<String>,
+    pub body: ItemBody,
+    pub extensions: Vec<Extension>,
+}
+
+pub enum ItemBody {
+    Message(Message),
+    Reasoning(Thought),
+    ToolCall(ToolCall),
+    ToolResult(ToolResult),
+    Reference(String),
+    Compaction {
+        summary: Option<String>,
+        encrypted: Option<Sealed>,
+    },
+    CompactionTrigger,
+    Configuration(Box<ConfigurationUpdate>),
+    AgentMessage {
+        author: String,
+        recipient: String,
+        content: Vec<Part>,
+    },
+    AgentCall {
+        agent: Option<String>,
+        action: AgentAction,
+        call_id: String,
+        arguments: Bytes,
+    },
+    AgentResult {
+        agent: Option<String>,
+        action: AgentAction,
+        call_id: String,
+        content: Vec<Part>,
+    },
+    AddTools(Vec<Tool>),
+    RemoveTools(Vec<String>),
+    Extension(Extension),
+}
+
+/// Applies at this point in the ordered history, never retroactively.
+pub struct ConfigurationUpdate {
+    pub agent: Option<String>,
+    pub reasoning: Field<Reasoning>,
+    pub output: Field<OutputConfig>,
+    pub tools: Field<Vec<Tool>>,
+}
+
+pub enum AgentAction {
+    Spawn,
+    Interrupt,
+    List,
+    SendMessage,
+    FollowUp,
+    Wait,
+}
+
+pub struct Message {
+    pub role: Role,
+    pub name: Option<String>,
+    pub phase: Option<String>,
+    pub content: Vec<Part>,
+    pub extensions: Vec<Extension>,
+}
+
+pub enum Role {
+    System,
+    Developer,
+    User,
+    Assistant,
+    Tool,
+    Function,
+}
+
+pub struct Part {
+    pub body: Content,
+    /// A signature may belong to any part, including a tool call.
+    pub signature: Option<Sealed>,
+    pub cache_control: Option<CacheControl>,
+    pub citations: Vec<Citation>,
+    pub extensions: Vec<Extension>,
+}
+
+pub enum Content {
+    Text(String),
+    Refusal(String),
+    Reasoning(Thought),
+    Media(Box<Attachment>),
+    ToolCall(ToolCall),
+    ToolResult(ToolResult),
+    ToolReference(String),
+    SearchResult {
+        title: String,
+        source: String,
+        content: Vec<Part>,
+    },
+    ExecutableCode {
+        language: String,
+        code: String,
+    },
+    CodeResult {
+        outcome: String,
+        output: String,
+    },
+    Extension(Extension),
+}
+
+pub struct Attachment {
+    pub media: Media,
+    pub filename: Option<String>,
+    pub title: Option<String>,
+    pub detail: Option<String>,
+    pub resolution: Option<String>,
+    pub transcript: Option<String>,
+    pub video: Option<VideoClip>,
+}
+
+pub struct VideoClip {
+    pub start: Option<std::time::Duration>,
+    pub end: Option<std::time::Duration>,
+    pub frames_per_second: Option<f64>,
+}
+
+pub struct Thought {
+    pub text: Vec<String>,
+    pub summary: Vec<String>,
+    pub encrypted: Option<Sealed>,
+    pub redacted: Option<Sealed>,
+}
+
+/// Reuse requires a compatible issuer and unchanged signed content.
+pub struct Sealed {
+    pub source: Operation,
+    pub model: Option<String>,
+    pub value: Bytes,
+}
+
+pub struct Citation {
+    pub target: Option<Span>,
+    pub source: CitationSource,
+    pub quoted_text: Option<String>,
+}
+
+pub enum CitationSource {
+    Url {
+        url: String,
+        title: Option<String>,
+    },
+    File {
+        id: String,
+        filename: Option<String>,
+        container: Option<String>,
+    },
+    Document {
+        index: usize,
+        title: Option<String>,
+        span: Span,
+    },
+    SearchResult {
+        index: usize,
+        source: String,
+        span: Option<Span>,
+    },
+}
+
+/// Preserve the source coordinate system until the referenced content is available.
+pub struct Span {
+    pub start: u64,
+    pub end: u64,
+    pub unit: Unit,
+}
+
+pub enum Unit {
+    Utf8Byte,
+    Character,
+    Page,
+    Block,
+    Millisecond,
+}
