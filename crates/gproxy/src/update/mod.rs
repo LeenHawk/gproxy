@@ -48,6 +48,7 @@
 //! artifact served over loopback, and every refusal — see `tests/update.rs`.
 
 mod announce;
+mod application;
 pub mod config;
 mod download;
 /// The whole path, driven against a manifest the test signs itself.
@@ -134,6 +135,14 @@ pub struct Updater {
     /// The scheduled check, aborted when this value is dropped. The task holds
     /// a `Weak` back, so the two do not keep each other alive.
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Set when this process is the desktop application rather than the
+    /// server: what form it was installed in, and how it starts again.
+    application: Option<Application>,
+}
+
+struct Application {
+    form: application::Form,
+    relaunch: Arc<dyn Fn() + Send + Sync>,
 }
 
 /// Clears the live status on success, failure, or cancellation.
@@ -240,7 +249,72 @@ impl Updater {
             progress: Mutex::new(None),
             announcements: announce::Cache::default(),
             task: Mutex::new(None),
+            application: None,
         }))
+    }
+
+    /// An updater for the desktop application: it installs the application's
+    /// own artifacts, in whichever form this copy was installed, and calls
+    /// `relaunch` where the server would restart itself.
+    pub fn application(
+        data_dir: &Path,
+        options: UpdateOptions,
+        relaunch: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Arc<Self>> {
+        let executable = std::env::current_exe().ok();
+        let form = match &executable {
+            Some(executable) => application::Form::of(executable),
+            None => application::Form::Unsupported(
+                "this process cannot locate its own executable".to_owned(),
+            ),
+        };
+        Ok(Arc::new(Self {
+            client: download::client()?,
+            staging: data_dir.join(STAGING_DIR),
+            executable,
+            package: msix::current(),
+            signing_key: config::SIGNING_PUBLIC_KEY.map(str::to_owned),
+            options,
+            runtime: Mutex::new(None),
+            recorded: Mutex::new(Recorded::default()),
+            progress: Mutex::new(None),
+            announcements: announce::Cache::default(),
+            task: Mutex::new(None),
+            application: Some(Application { form, relaunch }),
+        }))
+    }
+
+    /// The manifest entry this process installs.
+    fn target(&self) -> String {
+        match &self.application {
+            Some(application) if self.package.is_none() => application
+                .form
+                .artifact_key(&version::application_target()),
+            Some(_) => version::application_target(),
+            None => version::target(),
+        }
+    }
+
+    /// What happens to the process after an install, as reports name it.
+    fn restart_label(&self) -> &'static str {
+        match &self.application {
+            Some(_) => "relaunch",
+            None => self.options.restart.as_str(),
+        }
+    }
+
+    /// Bring the process onto what is now on disk.
+    fn restart(&self) {
+        match &self.application {
+            Some(application) => {
+                let relaunch = application.relaunch.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    relaunch();
+                });
+            }
+            None => schedule_restart(self.options.restart),
+        }
     }
 
     /// The same, from a whole [`Settings`], resolving the data directory the
@@ -281,6 +355,7 @@ impl Updater {
             progress: Mutex::new(None),
             announcements: announce::Cache::default(),
             task: Mutex::new(None),
+            application: None,
         })
     }
 
@@ -504,9 +579,22 @@ impl Updater {
                     .to_owned(),
             ));
         }
-        swap::rollback(self.executable()?)?;
+        match self
+            .application
+            .as_ref()
+            .map(|application| &application.form)
+        {
+            None => swap::rollback(self.executable()?)?,
+            Some(application::Form::Portable) => {
+                application::rollback_portable(self.executable()?)?
+            }
+            Some(application::Form::Bundle(bundle)) => application::rollback_bundle(bundle)?,
+            Some(application::Form::SystemPackage(_) | application::Form::Unsupported(_)) => {
+                return Err(UpdateError::Rollback);
+            }
+        }
         if restart_after {
-            schedule_restart(self.options.restart);
+            self.restart();
         }
         Ok(AppliedUpdate {
             // Deliberately unnamed: the executable that was just put back
@@ -516,7 +604,7 @@ impl Updater {
             // is talking to the binary that was installed.
             version: None,
             changed: true,
-            restart: self.options.restart.as_str().to_owned(),
+            restart: self.restart_label().to_owned(),
         })
     }
 
@@ -599,7 +687,7 @@ impl Updater {
         source: Source,
         manifest: &manifest::Manifest,
     ) -> Outcome<UpdateReport> {
-        let target = version::target();
+        let target = self.target();
         // Looked up even when nothing is newer: a platform this release has no
         // build for must say so on a *check*, rather than at the moment an
         // operator presses apply.
@@ -622,12 +710,15 @@ impl Updater {
             target,
             notes_url: manifest.notes_url.clone(),
             notes,
-            restart: self.options.restart.as_str().to_owned(),
+            restart: self.restart_label().to_owned(),
             rollback_available: self.package.is_none()
                 && self
                     .executable
                     .as_deref()
-                    .is_some_and(swap::rollback_available),
+                    .is_some_and(|executable| match &self.application {
+                        Some(application) => application.form.rollback_available(executable),
+                        None => swap::rollback_available(executable),
+                    }),
             checked_at_ms: now_ms(),
         })
     }
@@ -664,11 +755,16 @@ impl Updater {
                 restart: Restart::None.as_str().to_owned(),
             });
         }
-        let target = version::target();
+        let target = self.target();
         let artifact = manifest.artifact(&target)?;
         if let Some(package) = &self.package {
             return self
                 .install_package(package, manifest, artifact, restart_after)
+                .await;
+        }
+        if let Some(application) = &self.application {
+            return self
+                .install_application(&application.form, manifest, artifact, restart_after)
                 .await;
         }
         let progress = InstallProgress::start(&self.progress, artifact.size)?;
@@ -685,12 +781,58 @@ impl Updater {
         // problem.
         let _ = std::fs::remove_file(&staged);
         if restart_after {
-            schedule_restart(self.options.restart);
+            self.restart();
         }
         Ok(AppliedUpdate {
             version: Some(manifest.version.clone()),
             changed: true,
-            restart: self.options.restart.as_str().to_owned(),
+            restart: self.restart_label().to_owned(),
+        })
+    }
+
+    /// The desktop application's half of [`Self::install`]. See
+    /// [`application`] for the forms.
+    async fn install_application(
+        &self,
+        form: &application::Form,
+        manifest: &manifest::Manifest,
+        artifact: &manifest::Artifact,
+        restart_after: bool,
+    ) -> Outcome<AppliedUpdate> {
+        if let application::Form::Unsupported(reason) = form {
+            return Err(UpdateError::Configuration(reason.clone()));
+        }
+        let executable = self.executable()?;
+        let progress = InstallProgress::start(&self.progress, artifact.size)?;
+        let bytes = download::artifact(&self.client, artifact, |phase, bytes| {
+            progress.publish(phase, bytes);
+        })
+        .await?;
+        progress.publish("installing", bytes.len() as u64);
+        match form {
+            application::Form::Portable => {
+                application::install_portable(&bytes, executable, &self.staging)?;
+            }
+            application::Form::Bundle(bundle) => application::install_bundle(&bytes, bundle)?,
+            application::Form::SystemPackage(package) => {
+                std::fs::create_dir_all(&self.staging).map_err(|error| {
+                    UpdateError::io("creating the package staging directory", error)
+                })?;
+                let name = artifact.url.rsplit('/').next().unwrap_or("gproxy-update");
+                let staged = self.staging.join(name);
+                std::fs::write(&staged, &bytes)
+                    .map_err(|error| UpdateError::io("staging the package", error))?;
+                application::install_package(*package, staged).await?;
+            }
+            application::Form::Unsupported(_) => unreachable!("refused above"),
+        }
+        if restart_after {
+            self.restart();
+        }
+        Ok(AppliedUpdate {
+            version: Some(manifest.version.clone()),
+            changed: true,
+            restart: self.restart_label().to_owned(),
         })
     }
 
@@ -735,12 +877,12 @@ impl Updater {
             );
         }
         if restart_after {
-            schedule_restart(self.options.restart);
+            self.restart();
         }
         Ok(AppliedUpdate {
             version: Some(manifest.version.clone()),
             changed: true,
-            restart: self.options.restart.as_str().to_owned(),
+            restart: self.restart_label().to_owned(),
         })
     }
 
@@ -762,6 +904,28 @@ impl Updater {
             }
             Err(error) => recorded.last_error = Some(error.to_string()),
         }
+    }
+}
+
+impl gproxy_host_axum::RestartService for Updater {
+    fn mode(&self) -> String {
+        self.options.restart.as_str().to_owned()
+    }
+
+    fn restart(&self) -> std::result::Result<(), UpdateFailure> {
+        if matches!(self.options.restart, Restart::None) {
+            return Err(UpdateFailure::configuration(
+                "the restart mode is `none`, so this process does not restart itself; restart it \
+                 from outside, or start it with `--update-restart supervisor` or `re-exec`",
+            ));
+        }
+        // An install in flight swaps the executable and restarts on its own;
+        // restarting under it would leave a half-written file behind.
+        if UpdateService::progress(self).is_some() {
+            return Err(UpdateFailure::refused("an update is in progress"));
+        }
+        schedule_restart(self.options.restart);
+        Ok(())
     }
 }
 
@@ -992,11 +1156,64 @@ fn reexec() -> ! {
     std::process::exit(1)
 }
 
-/// Windows has no `exec`, so the supervisor path is the only one available.
+/// Windows has no `exec`. A process started by hand has nothing to bring it
+/// back, so it starts its successor itself and exits; the successor waits for
+/// this process to end before it binds (see [`wait_for_predecessor`]).
+///
+/// Standard output on a console is how "started by hand" is told apart: the
+/// scheduled task `service install` writes redirects output to a log file, and
+/// Task Scheduler would lose track of a successor it did not start. There the
+/// supervisor path is still the only one.
 #[cfg(not(unix))]
 fn reexec() -> ! {
+    use std::io::IsTerminal as _;
+    if std::io::stdout().is_terminal()
+        && let Ok(executable) = std::env::current_exe()
+    {
+        match std::process::Command::new(executable)
+            .args(std::env::args_os().skip(1))
+            .env(PREDECESSOR, std::process::id().to_string())
+            .spawn()
+        {
+            Ok(_) => std::process::exit(0),
+            Err(error) => tracing::error!(%error, "cannot start the successor process"),
+        }
+    }
     std::process::exit(42)
 }
+
+/// The process id a successor waits on, set by [`reexec`] on Windows.
+#[cfg(not(unix))]
+const PREDECESSOR: &str = "GPROXY_RESTART_PREDECESSOR";
+
+/// Wait for the process that started this one as its successor to exit, so
+/// its listening socket is free. A no-op for every other start.
+#[cfg(windows)]
+pub fn wait_for_predecessor() {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+    };
+    let Some(pid) = std::env::var(PREDECESSOR)
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+    else {
+        return;
+    };
+    // SAFETY: plain Win32 calls on a handle this function opens and closes.
+    // A null handle means the process is already gone.
+    unsafe {
+        std::env::remove_var(PREDECESSOR);
+        let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if !handle.is_null() {
+            WaitForSingleObject(handle, 10_000);
+            CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn wait_for_predecessor() {}
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now()

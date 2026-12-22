@@ -11,10 +11,15 @@ import { ResizableColumns } from "@/components/resizable-columns"
 import { toast } from "sonner"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronRight, ChevronsUpDown, CircleUserRound, Languages, LogOut, Menu, Monitor, Moon, Sun } from "lucide-react"
+import { ChevronRight, ChevronsUpDown, CircleUserRound, Languages, LogOut, Menu, Monitor, Moon, RotateCw, Sun } from "lucide-react"
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { INFO_KEY, instanceInfo } from "@/api/settings"
 import { signOut } from "@/api/session"
+import { RESTART_KEY, restartMode, restartService } from "@/api/restart"
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { inShell } from "@/lib/transport"
 import { useConsoleContext } from "@/capability/session"
 import { sectionsFor, type NavSection } from "@/capability/navigation"
@@ -53,6 +58,38 @@ function ThemeToggle() {
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/// Shown only where the host can restart itself: the route answers 404 on a
+/// host without a restart service and 403 below instance scope.
+function RestartButton() {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const mode = useQuery({ queryKey: RESTART_KEY, queryFn: restartMode, retry: false, staleTime: Infinity })
+  const restart = useMutation({
+    mutationFn: restartService,
+    onSuccess: (value) => { toast.success(t("update.restarting", { restart: value.restart })) },
+    onError: (error) => { toast.error(error instanceof Error ? error.message : String(error)) },
+  })
+  if (!mode.isSuccess || mode.data.restart === "none") return null
+  return (
+    <>
+      <Button variant="ghost" size="icon-sm" aria-label={t("update.restart")} title={t("update.restart")} disabled={restart.isPending} onClick={() => setOpen(true)}>
+        <RotateCw />
+      </Button>
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent aria-describedby={undefined}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("update.restartConfirm")}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("actions.cancel")}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => { setOpen(false); restart.mutate() }}>{t("update.restart")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 
@@ -284,6 +321,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           ) : null}
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {sections.some((group) => group.items.some((entry) => entry.id === "update")) ? <RestartButton /> : null}
             <LanguageMenu />
             <ThemeToggle />
           </div>

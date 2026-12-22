@@ -75,6 +75,7 @@ pub mod oauth;
 pub mod policy;
 pub mod portal;
 pub mod response;
+pub mod restart;
 pub mod runtime_settings;
 pub mod serve;
 pub mod session;
@@ -83,6 +84,7 @@ pub mod websocket;
 
 pub use error::{ErrorResponse, OAuthEnvelope};
 pub use mount::Mount;
+pub use restart::{RestartMode, RestartService};
 pub use update::{
     Announcement, AnnouncementContent, AnnouncementSeverity, AppliedUpdate, UpdateFailure,
     UpdateProgress, UpdateReport, UpdateSchedule, UpdateService,
@@ -125,6 +127,8 @@ pub struct HostState<C> {
     /// replace. `None` otherwise, and the routes are then never mounted. See
     /// [`update`].
     updates: Option<Arc<dyn update::UpdateService>>,
+    /// How the host restarts itself, when it can. See [`restart`].
+    restart: Option<Arc<dyn restart::RestartService>>,
     derived: Arc<Derived>,
 }
 
@@ -145,6 +149,7 @@ impl<C> Clone for HostState<C> {
             app: self.app.clone(),
             console: self.console.clone(),
             updates: self.updates.clone(),
+            restart: self.restart.clone(),
             derived: self.derived.clone(),
         }
     }
@@ -167,6 +172,7 @@ impl<C> HostState<C> {
             app,
             console,
             updates: None,
+            restart: None,
             derived: Arc::default(),
         }
     }
@@ -181,6 +187,17 @@ impl<C> HostState<C> {
     pub fn with_updates(mut self, service: Arc<dyn update::UpdateService>) -> Self {
         self.updates = Some(service);
         self
+    }
+
+    /// Supply a way to restart the process, which mounts `/admin/api/restart`.
+    pub fn with_restart(mut self, service: Arc<dyn restart::RestartService>) -> Self {
+        self.restart = Some(service);
+        self
+    }
+
+    /// The host's restart implementation, if it supplied one.
+    pub fn restart(&self) -> Option<&Arc<dyn restart::RestartService>> {
+        self.restart.as_ref()
     }
 
     pub fn app(&self) -> &Arc<App<C>> {

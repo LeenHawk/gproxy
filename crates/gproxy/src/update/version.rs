@@ -64,6 +64,24 @@ pub(super) fn compatible(required: u32, current: u32) -> Result<(), UpdateError>
 /// unrecognised platform gets "this release has no artifact for …", which is
 /// true, rather than being offered somebody else's binary.
 pub(super) fn target() -> String {
+    match triple() {
+        Ok(target) if cfg!(feature = "embedded-console") => target.to_owned(),
+        Ok(target) => format!("{target}-headless"),
+        Err(unknown) => unknown,
+    }
+}
+
+/// The artifact key of the desktop application for this platform. Its
+/// packages have entries of their own: `-deb` and `-apk` are appended for the
+/// forms a package manager installs.
+pub(super) fn application_target() -> String {
+    match triple() {
+        Ok(target) => format!("{target}-tauri"),
+        Err(unknown) => unknown,
+    }
+}
+
+fn triple() -> Result<&'static str, String> {
     let arch = std::env::consts::ARCH;
     let os = std::env::consts::OS;
     let environment = if cfg!(target_env = "ohos") {
@@ -92,13 +110,9 @@ pub(super) fn target() -> String {
         ("aarch64", "macos", _) => "aarch64-apple-darwin",
         ("x86_64", "windows", "msvc") => "x86_64-pc-windows-msvc",
         ("aarch64", "windows", "msvc") => "aarch64-pc-windows-msvc",
-        _ => return format!("{arch}-{os}"),
+        _ => return Err(format!("{arch}-{os}")),
     };
-    if cfg!(feature = "embedded-console") {
-        target.to_owned()
-    } else {
-        format!("{target}-headless")
-    }
+    Ok(target)
 }
 
 #[cfg(test)]

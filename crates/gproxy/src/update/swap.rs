@@ -103,6 +103,47 @@ fn replace_running(_target: &Path, replacement: &Path) -> Result<(), UpdateError
     self_replace::self_replace(replacement).map_err(|_| UpdateError::Swap)
 }
 
+/// Replace a file beside the executable, keeping what was there as `.prev`.
+///
+/// A library the running process has loaded cannot be overwritten on Windows
+/// but can be renamed, so the old file is moved aside first and removed when
+/// that is allowed; one that is still loaded is removed by the next update.
+pub(super) fn install_sibling(target: &Path, staged: &Path) -> Result<(), UpdateError> {
+    if target.is_file() {
+        copy(target, &previous(target))?;
+        move_aside(target)?;
+    }
+    copy(staged, target)
+}
+
+/// Put back the file [`install_sibling`] kept, keeping the one it replaces.
+pub(super) fn rollback_sibling(target: &Path) -> Result<(), UpdateError> {
+    let previous = previous(target);
+    if !previous.is_file() {
+        return Ok(());
+    }
+    let current = appended(target, ".rollback-current");
+    if target.is_file() {
+        copy(target, &current)?;
+        move_aside(target)?;
+    }
+    copy(&previous, target)?;
+    if current.is_file() {
+        std::fs::rename(&current, &previous)
+            .map_err(|error| UpdateError::io(format!("renaming {}", current.display()), error))?;
+    }
+    Ok(())
+}
+
+fn move_aside(target: &Path) -> Result<(), UpdateError> {
+    let aside = appended(target, ".old");
+    let _ = std::fs::remove_file(&aside);
+    std::fs::rename(target, &aside)
+        .map_err(|error| UpdateError::io(format!("moving {} aside", target.display()), error))?;
+    let _ = std::fs::remove_file(&aside);
+    Ok(())
+}
+
 fn restore(target: &Path, previous: &Path) -> Result<(), UpdateError> {
     copy(previous, target)?;
     make_executable(target)
