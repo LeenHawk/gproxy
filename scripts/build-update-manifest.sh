@@ -79,6 +79,26 @@ while IFS=$'\t' read -r target artifact os; do
   fi
 done < <(jq -r '.include[] | select(.artifact) | [.target,.artifact,.os] | @tsv' scripts/release-targets.json)
 
+# The desktop application updates itself from entries of its own: the portable
+# archive, and the package a system package manager installs (DEB, or the
+# Alpine APK of a musl build). Android's APK entry is written above.
+while IFS=$'\t' read -r triple artifact os; do
+  for form in zip deb apk; do
+    [ "$form:$os" != apk:android ] || continue
+    package="$assets_dir/$artifact.$form"
+    # Other build pipelines may publish only the full CLI.
+    if [ ! -f "$package" ] || [ ! -f "$package.sha256" ]; then continue; fi
+    target="$triple-tauri"
+    [ "$form" = zip ] || target="$target-$form"
+    sha="$(awk '{print $1}' "$package.sha256")"
+    size="$(stat -c%s "$package")"
+    url="$asset_base_url/$artifact.$form"
+    printf '%s|%s|%s|%s\n' "$target" "$url" "$sha" "$size" >> "$payload"
+    artifacts="$(jq -c --arg t "$target" --arg u "$url" --arg s "$sha" --argjson z "$size" \
+      '. + [{target_triple:$t,url:$u,sha256:$s,size:$z}]' <<<"$artifacts")"
+  done
+done < <(jq -r '.include[] | select(.application_artifact) | [.target,.application_artifact,.os] | @tsv' scripts/release-targets.json)
+
 # Headless packages have separate update keys so they never acquire the console.
 while IFS=$'\t' read -r triple artifact; do
   package="$assets_dir/$artifact.zip"

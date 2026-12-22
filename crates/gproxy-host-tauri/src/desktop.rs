@@ -181,10 +181,27 @@ impl Desktop {
 
         // Idle sessions are renewed on a timer, as the server does.
         let keepalive = gproxy::runtime::keepalive(Arc::downgrade(&instance.app));
+        // An application that can relaunch itself can also replace itself.
+        // The updater follows the instance's update settings, as the server's
+        // does; mobile shells install through their platform instead.
+        let updater = match crate::restart::relaunch() {
+            Some(relaunch) => Some(gproxy::update::Updater::application(
+                &data_dir,
+                Default::default(),
+                relaunch,
+            )?),
+            None => None,
+        };
+        let following = updater.clone().map(|updater| {
+            gproxy::runtime::follow_update_settings(Arc::downgrade(&instance.app), updater)
+        });
         let stopped = Arc::clone(&stop);
         tokio::spawn(async move {
             stopped.notified().await;
             keepalive.abort();
+            if let Some(following) = following {
+                following.abort();
+            }
         });
 
         let caller = local_administrator(&instance.app).await?;
@@ -196,9 +213,16 @@ impl Desktop {
         );
 
         Ok(Self {
-            management: gproxy_host_axum::router(gproxy_host_axum::HostState::new(
-                instance.app.clone(),
-            )),
+            management: gproxy_host_axum::router({
+                let mut state = gproxy_host_axum::HostState::new(instance.app.clone());
+                if let Some(restart) = crate::restart::service() {
+                    state = state.with_restart(restart);
+                }
+                if let Some(updater) = updater {
+                    state = state.with_updates(updater);
+                }
+                state
+            }),
             app: instance.app,
             admin_created,
             caller,

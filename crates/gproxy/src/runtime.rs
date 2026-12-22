@@ -38,6 +38,34 @@ pub fn keepalive(app: std::sync::Weak<App<DatabaseConnection>>) -> tokio::task::
     })
 }
 
+/// Keep an updater on the channel, source and schedule the instance's settings
+/// name, until the instance is dropped. For a host that runs none of the
+/// server's other process policy.
+pub fn follow_update_settings(
+    app: std::sync::Weak<App<DatabaseConnection>>,
+    updater: Arc<Updater>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            let Some(app) = app.upgrade() else {
+                return;
+            };
+            if let Some(settings) = app.data().settings.clone()
+                && let Err(error) = updater.configure(
+                    settings.update_channel.as_deref(),
+                    settings.update_source.as_deref(),
+                    settings.enable_auto_update_check,
+                    settings.update_verify_signature,
+                )
+            {
+                tracing::error!(%error, "could not apply update settings");
+            }
+            drop(app);
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    })
+}
+
 pub fn start(app: &Arc<App<DatabaseConnection>>, updater: Arc<Updater>) -> RuntimeTask {
     let app = Arc::downgrade(app);
     let keepalive = keepalive(app.clone());

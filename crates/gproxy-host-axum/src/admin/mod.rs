@@ -482,6 +482,9 @@ where
     if state.updates().is_some() {
         families = families.merge(crate::update::routes::<C>());
     }
+    if state.restart().is_some() {
+        families = families.merge(crate::restart::routes::<C>());
+    }
     let scoped = families.route_layer(axum::middleware::from_fn_with_state(
         state.clone(),
         guard::<C>,

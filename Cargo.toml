@@ -228,7 +228,7 @@ wasm-streams = "0.7"
 web-sys = "0.3"
 web-time = "1"
 windows = "0.101"
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_System_Threading"] }
 wreq = { version = "0.16", features = ["stream", "ws", "gzip", "brotli", "zstd", "deflate", "socks"] }
 wreq-util = { version = "0.2", features = ["emulation"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }

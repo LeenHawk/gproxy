@@ -53,8 +53,9 @@
 //! instances start directly. The wizard configures the listener, database,
 //! administrator, gateway key, startup behavior and optional import.
 //! Desktop builds support a system tray and launch at login; Android uses a
-//! foreground service, boot receiver and permission prompts. Desktop automatic
-//! updates remain outside this host.
+//! foreground service, boot receiver and permission prompts. The desktop
+//! application updates and restarts itself from the console: see [`restart`]
+//! and `gproxy::update::Updater::application`.
 //!
 //! It also does not build the console. `pnpm build` in `console/` does, into
 //! `ui/`, from the same source the server serves — see [`console`] for how its
@@ -101,6 +102,7 @@ pub mod ipc;
 #[cfg(target_env = "ohos")]
 mod ohos;
 pub mod preferences;
+mod restart;
 pub mod secrets;
 pub mod setup;
 mod startup;
@@ -160,6 +162,8 @@ pub fn run() -> StartResult<()> {
                 gproxy_host_axum::console::Console::from_config(&Default::default())
                     .with_font_cache(data_dir.join("fonts")),
             )));
+            #[cfg(desktop)]
+            restart::install(app.handle());
             let setup = setup::Setup::new(data_dir);
             app.manage(preferences::RuntimeStatus::default());
             let choices = setup.choices()?;

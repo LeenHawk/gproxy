@@ -97,6 +97,9 @@ pub async fn run_with(
 pub fn main_with(
     channels: Vec<std::sync::Arc<dyn gproxy_sdk::BaseChannel>>,
 ) -> std::process::ExitCode {
+    // Before anything that could bind or open: a successor started by a
+    // restart on Windows waits for its predecessor to exit.
+    update::wait_for_predecessor();
     // Before the runtime, before `clap`: see the module note.
     if let Err(error) = env::load_default().and_then(|()| env::adopt_platform()) {
         eprintln!("gproxy: {error}");

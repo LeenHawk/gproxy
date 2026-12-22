@@ -91,6 +91,7 @@ pub fn openapi() -> Value {
     crate::portal::document(&mut api);
     crate::oauth::document(&mut api);
     crate::update::document(&mut api);
+    crate::restart::document(&mut api);
     crate::document_system(&mut api);
     api.document["components"]["schemas"] = json!(api.schemas.definitions());
     let expected: std::collections::BTreeSet<_> =

@@ -59,7 +59,9 @@ pub async fn run(settings: Settings, updates: update::UpdateOptions) -> Result<(
     let updater = update::Updater::for_settings(&settings, updates)?;
     let runtime = crate::runtime::start(&instance.app, updater.clone());
 
-    let state = HostState::new(instance.app.clone()).with_updates(updater.clone());
+    let state = HostState::new(instance.app.clone())
+        .with_updates(updater.clone())
+        .with_restart(updater.clone());
     let console = state.console().is_enabled();
     tracing::info!(
         address = %bound,
