@@ -1,3 +1,0 @@
-build:
-  docker:
-    web: deploy/container/Dockerfile.heroku

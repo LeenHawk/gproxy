@@ -1,1 +1,0 @@
-Reproducible builds, deterministic packaging, and a signed F-Droid APK. Build and dependency updates.
