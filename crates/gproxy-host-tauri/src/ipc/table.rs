@@ -482,6 +482,7 @@ ipc_table! {
         desktop instance status => desktop_instance_status;
         desktop instance gateway_key => desktop_instance_gateway_key;
         desktop instance reload => desktop_instance_reload;
+        desktop instance export_database => desktop_instance_export_database;
         // The console in the window: one request through the server's own
         // router, so its paths, scopes and envelopes are the server's.
         desktop console request => desktop_console_request;
@@ -798,9 +799,7 @@ pub async fn desktop_instance_status(
             secrets_are_sealed: desktop.secrets().secrets_are_sealed(),
             secrets: desktop.secrets(),
             data_dir: desktop.data_dir().display().to_string(),
-            config_file: desktop
-                .data_dir()
-                .join(crate::config::CONFIG_FILE)
+            config_file: crate::config::config_path(desktop.data_dir())
                 .display()
                 .to_string(),
         }))
@@ -849,6 +848,118 @@ pub async fn desktop_instance_reload(
     super::audit(&desktop, "desktop.instance.reload", &answer).await;
     answer
 }
+
+/// What became of a database export.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseExport {
+    /// `saved`, `cancelled`, or `staged` when the copy waits at `path` for the
+    /// shell's own save dialog (Android).
+    pub status: &'static str,
+    pub name: String,
+    pub path: Option<String>,
+}
+
+/// Copy the whole database to a file the person chooses.
+///
+/// The way out for an installation the renamed project's application cannot
+/// read in place: a store package or a phone, where the new application is a
+/// different one to the system. Unlike the configuration export this carries
+/// the users, the keys and the history.
+#[tauri::command]
+pub async fn desktop_instance_export_database<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    desktop: tauri::State<'_, Desktop>,
+) -> IpcResult<serde_json::Value> {
+    let answer = export_database(&app, &desktop)
+        .await
+        .and_then(|export| serde_json::to_value(export).map_err(crate::IpcError::internal));
+    super::audit(&desktop, "desktop.instance.export_database", &answer).await;
+    answer
+}
+
+async fn export_database<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    desktop: &Desktop,
+) -> IpcResult<DatabaseExport> {
+    let failed = |error: &dyn std::fmt::Display| crate::IpcError {
+        code: "database_export_failed".into(),
+        message: error.to_string(),
+        status: 400,
+    };
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let name = format!("gproxy-{seconds}.db");
+    let connection = desktop.app().gproxy().store().connection();
+
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let dialog = app.dialog().file().set_file_name(&name);
+        let selected = tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file())
+            .await
+            .map_err(crate::IpcError::internal)?;
+        let Some(selected) = selected else {
+            return Ok(DatabaseExport {
+                status: "cancelled",
+                name,
+                path: None,
+            });
+        };
+        let destination = selected.into_path().map_err(|error| failed(&error))?;
+        gproxy::transfer::copy_database(connection, &destination)
+            .await
+            .map_err(|error| failed(&error))?;
+        Ok(DatabaseExport {
+            status: "saved",
+            name,
+            path: Some(destination.to_string_lossy().into_owned()),
+        })
+    }
+    // A phone has no path to offer: the copy is staged in private storage and
+    // the system's document picker decides where it goes.
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        let staging = desktop.data_dir().join(EXPORT_STAGING);
+        // Whatever an earlier export left behind: a copy the person never
+        // saved is a whole database lying in private storage.
+        let _ = std::fs::remove_dir_all(&staging);
+        std::fs::create_dir_all(&staging).map_err(|error| failed(&error))?;
+        let staged = staging.join(&name);
+        gproxy::transfer::copy_database(connection, &staged)
+            .await
+            .map_err(|error| failed(&error))?;
+        let path = staged.to_string_lossy().into_owned();
+        #[cfg(target_env = "ohos")]
+        {
+            let saved = crate::ohos::call(&format!("export-database\n{name}\n{path}")).await;
+            let _ = std::fs::remove_file(&staged);
+            Ok(DatabaseExport {
+                status: if saved? == "saved" {
+                    "saved"
+                } else {
+                    "cancelled"
+                },
+                name,
+                path: None,
+            })
+        }
+        #[cfg(not(target_env = "ohos"))]
+        {
+            Ok(DatabaseExport {
+                status: "staged",
+                name,
+                path: Some(path),
+            })
+        }
+    }
+}
+
+/// Where a phone stages a database export, inside the data directory.
+#[cfg(not(desktop))]
+const EXPORT_STAGING: &str = "exports";
 
 /// One console request, answered by the same router a server mounts.
 ///

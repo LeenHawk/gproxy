@@ -195,6 +195,43 @@ impl Source {
     }
 }
 
+impl Source {
+    /// Where this channel's manifest is published once the project is
+    /// `aetherhan/gpmux`, under the file name [`SUCCESSOR_MANIFEST`].
+    ///
+    /// Read before [`Self::manifest_url`], which from then on stays at the
+    /// last release that still answers to the old name: the releases after it
+    /// rename what an older updater looks for inside an archive, so they are
+    /// offered only to a build that knows both names. Until the rename is
+    /// published this address has nothing at it, and the old one is read.
+    ///
+    /// GitHub is the only host with a new address. The other two keep theirs
+    /// and are asked for the new file name beside the old one.
+    pub fn successor_manifest_url(self, channel: Channel) -> String {
+        match (self, channel) {
+            (Self::Github, Channel::Release) => format!(
+                "https://github.com/aetherhan/gpmux/releases/latest/download/{SUCCESSOR_MANIFEST}"
+            ),
+            (Self::Github, channel) => format!(
+                "https://github.com/aetherhan/gpmux/releases/download/{}/{SUCCESSOR_MANIFEST}",
+                if channel == Channel::Dev {
+                    "nightly"
+                } else {
+                    "staging"
+                },
+            ),
+            (source, channel) => {
+                let legacy = source.manifest_url(channel);
+                let directory = legacy.strip_suffix("manifest.json").unwrap_or(&legacy);
+                format!("{directory}{SUCCESSOR_MANIFEST}")
+            }
+        }
+    }
+}
+
+/// The manifest's file name from the release that renames the project on.
+pub const SUCCESSOR_MANIFEST: &str = "gpmux-manifest.json";
+
 impl Default for Source {
     fn default() -> Self {
         Self::parse(option_env!("GPROXY_BUILD_UPDATE_SOURCE").unwrap_or("github"))
@@ -292,6 +329,14 @@ impl UpdateOptions {
         self.manifest_url
             .clone()
             .unwrap_or_else(|| source.manifest_url(channel))
+    }
+
+    /// The renamed project's manifest for `channel`, tried first. `None` when
+    /// the operator named a manifest themselves: that URL is the only one read.
+    pub fn successor_manifest_url(&self, channel: Channel, source: Source) -> Option<String> {
+        self.manifest_url
+            .is_none()
+            .then(|| source.successor_manifest_url(channel))
     }
 
     /// Layer the parsed command line into update options.

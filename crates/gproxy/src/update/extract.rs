@@ -30,11 +30,15 @@ use super::config::UpdateError;
 /// The names an artifact's executable can have. Windows first only in the
 /// `.exe` sense — the search is by exact file name, so the order only decides
 /// which wins in an archive that somehow carries both.
+///
+/// The `gpmux` names are what the project's releases carry once it is renamed.
+/// The executable is written over the running one wherever that is, so the
+/// name inside the archive never reaches the installation.
 // Android ZIPs carry a shell launcher named `gproxy`; replace the ELF it runs.
 #[cfg(target_os = "android")]
-const EXECUTABLE_NAMES: &[&str] = &["gproxy.bin", "gproxy"];
+const EXECUTABLE_NAMES: &[&str] = &["gproxy.bin", "gproxy", "gpmux.bin", "gpmux"];
 #[cfg(not(target_os = "android"))]
-const EXECUTABLE_NAMES: &[&str] = &["gproxy", "gproxy.exe"];
+const EXECUTABLE_NAMES: &[&str] = &["gproxy", "gproxy.exe", "gpmux", "gpmux.exe"];
 
 /// Unpack the executable into `directory`, returning the staged path.
 pub(super) fn binary(archive: &[u8], directory: &Path) -> Result<PathBuf, UpdateError> {

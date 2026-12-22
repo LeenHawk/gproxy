@@ -8,6 +8,7 @@ import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import java.io.File
 
 /**
  * Saving a file the console produced, somewhere the user can reach.
@@ -34,15 +35,22 @@ class GproxyFiles(private val activity: ComponentActivity) {
     /** The text waiting for the picker to answer. One at a time; a newer save replaces it. */
     private var pending: String? = null
 
+    /** A file in private storage waiting for the picker to answer, instead of [pending]. */
+    private var pendingFile: File? = null
+
     private val create =
         activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val text = pending
+            val file = pendingFile
             pending = null
+            pendingFile = null
             val uri = result.data?.data
-            if (result.resultCode != Activity.RESULT_OK || uri == null || text == null) {
+            if (result.resultCode != Activity.RESULT_OK || uri == null) {
+                // Cancelled: a staged copy must not stay behind.
+                file?.delete()
                 return@registerForActivityResult
             }
-            write(uri, text)
+            if (file != null) copy(uri, file) else if (text != null) write(uri, text)
         }
 
     /**
@@ -52,6 +60,8 @@ class GproxyFiles(private val activity: ComponentActivity) {
     @JavascriptInterface
     fun save(name: String, mime: String, text: String) {
         activity.runOnUiThread {
+            pendingFile?.delete()
+            pendingFile = null
             pending = text
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
@@ -61,6 +71,39 @@ class GproxyFiles(private val activity: ComponentActivity) {
                 create.launch(intent)
             } catch (error: Exception) {
                 pending = null
+                Log.e(TAG, "this device offers no document picker", error)
+                toast(R.string.gproxy_save_failed)
+            }
+        }
+    }
+
+    /**
+     * Save a file the instance staged in its own storage, which is how the
+     * whole database leaves the phone: it is too large to cross the bridge as
+     * a string. Only a file under this application's private directory is
+     * accepted, and it is deleted once the picker has answered either way.
+     */
+    @JavascriptInterface
+    fun saveFile(name: String, mime: String, path: String) {
+        activity.runOnUiThread {
+            val file = File(path).canonicalFile
+            val root = activity.filesDir.canonicalFile
+            if (!file.isFile || !file.startsWith(root)) {
+                Log.e(TAG, "refusing to save $path: not a file of this application")
+                toast(R.string.gproxy_save_failed)
+                return@runOnUiThread
+            }
+            pending = null
+            pendingFile = file
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(mime)
+                .putExtra(Intent.EXTRA_TITLE, name)
+            try {
+                create.launch(intent)
+            } catch (error: Exception) {
+                pendingFile = null
+                file.delete()
                 Log.e(TAG, "this device offers no document picker", error)
                 toast(R.string.gproxy_save_failed)
             }
@@ -101,6 +144,22 @@ class GproxyFiles(private val activity: ComponentActivity) {
                 Log.e(TAG, "could not write $uri", error)
                 false
             }
+            activity.runOnUiThread { toast(if (saved) R.string.gproxy_save_done else R.string.gproxy_save_failed) }
+        }.start()
+    }
+
+    /** Off the main thread, and streamed: a database can be hundreds of megabytes. */
+    private fun copy(uri: Uri, file: File) {
+        Thread {
+            val saved = try {
+                activity.contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                } != null
+            } catch (error: Exception) {
+                Log.e(TAG, "could not write $uri", error)
+                false
+            }
+            file.delete()
             activity.runOnUiThread { toast(if (saved) R.string.gproxy_save_done else R.string.gproxy_save_failed) }
         }.start()
     }

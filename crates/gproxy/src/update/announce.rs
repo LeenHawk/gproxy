@@ -56,12 +56,18 @@ use super::{config::Source, signature};
 const FEED: &str = "notifications.json";
 const SIGNATURE: &str = "notifications.json.sig";
 
-/// One host's `notifications` release, to which a file name is appended.
-fn release(source: Source) -> &'static str {
+/// One host's `notifications` releases, to which a file name is appended.
+/// GitHub has two: the renamed project's address, then the one it had before.
+fn releases(source: Source) -> &'static [&'static str] {
     match source {
-        Source::Github => "https://github.com/LeenHawk/gproxy/releases/download/notifications",
-        Source::Cnb => "https://cnb.cool/LeenHawk/gproxy/-/releases/download/notifications",
-        Source::Gitlab => "https://gitlab.com/leenhawk1/gproxy/-/releases/notifications/downloads",
+        Source::Github => &[
+            "https://github.com/aetherhan/gpmux/releases/download/notifications",
+            "https://github.com/LeenHawk/gproxy/releases/download/notifications",
+        ],
+        Source::Cnb => &["https://cnb.cool/LeenHawk/gproxy/-/releases/download/notifications"],
+        Source::Gitlab => {
+            &["https://gitlab.com/leenhawk1/gproxy/-/releases/notifications/downloads"]
+        }
     }
 }
 
@@ -140,25 +146,32 @@ pub(super) async fn applicable(
 
 async fn fetch(client: &reqwest::Client, key: Option<&str>, preferred: Source) -> Option<Feed> {
     for source in hosts(preferred) {
-        let base = release(source);
-        let Some(bytes) = get(client, &format!("{base}/{FEED}")).await else {
-            continue;
-        };
-        let Some(signature) = get(client, &format!("{base}/{SIGNATURE}")).await else {
-            continue;
-        };
-        let Ok(signature) = String::from_utf8(signature) else {
-            continue;
-        };
-        match verified(&bytes, &signature, key) {
-            Some(feed) => return Some(feed),
-            None => tracing::warn!(
-                source = source.as_str(),
-                "announcement feed failed signature verification; ignoring it"
-            ),
+        for base in releases(source) {
+            if let Some(feed) = fetch_from(client, key, source, base).await {
+                return Some(feed);
+            }
         }
     }
     None
+}
+
+async fn fetch_from(
+    client: &reqwest::Client,
+    key: Option<&str>,
+    source: Source,
+    base: &str,
+) -> Option<Feed> {
+    let bytes = get(client, &format!("{base}/{FEED}")).await?;
+    let signature = get(client, &format!("{base}/{SIGNATURE}")).await?;
+    let signature = String::from_utf8(signature).ok()?;
+    let feed = verified(&bytes, &signature, key);
+    if feed.is_none() {
+        tracing::warn!(
+            source = source.as_str(),
+            "announcement feed failed signature verification; ignoring it"
+        );
+    }
+    feed
 }
 
 async fn get(client: &reqwest::Client, url: &str) -> Option<Vec<u8>> {

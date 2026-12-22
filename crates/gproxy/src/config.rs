@@ -111,7 +111,40 @@ pub fn settings(cli: &Cli) -> Result<Settings> {
         Some(path) => Some(read_file(path)?),
         None => None,
     };
-    layer(options, file)
+    let mut settings = layer(options, file)?;
+    adopt_successor_database(&mut settings.config);
+    Ok(settings)
+}
+
+/// The SQLite file's name by default, and the one the renamed project gives it.
+const DATABASE_FILE: &str = "gproxy.db";
+const SUCCESSOR_DATABASE_FILE: &str = "gpmux.db";
+
+/// Open `gpmux.db` where `gproxy.db` is configured, absent, and the other is
+/// there.
+///
+/// The renamed project's releases rename the file. A deployment that then goes
+/// back to this build would otherwise find nothing under the old name, create
+/// an empty database beside the real one, and look as if it had lost
+/// everything. A path with any other file name was chosen by the operator and
+/// is left alone.
+pub fn adopt_successor_database(config: &mut AppConfig) {
+    let StoreBackendConfig::Sqlite { path } = &mut config.store else {
+        return;
+    };
+    let configured = Path::new(path.as_str());
+    if configured.file_name() != Some(std::ffi::OsStr::new(DATABASE_FILE)) {
+        return;
+    }
+    let successor = configured.with_file_name(SUCCESSOR_DATABASE_FILE);
+    let root = config.data_dir.as_deref().map(Path::new);
+    let on_disk = |file: &Path| match root {
+        Some(root) => root.join(file),
+        None => file.to_owned(),
+    };
+    if !on_disk(configured).exists() && on_disk(&successor).is_file() {
+        *path = successor.to_string_lossy().into_owned();
+    }
 }
 
 /// The pure half, for tests and for a host that parsed its own arguments.
@@ -213,7 +246,7 @@ fn store_backend(options: &cli::Options) -> Result<Option<StoreBackendConfig>> {
                 // A v2/v3 deployment may still carry a `sqlite://…` DSN. The
                 // file path inside it is what this build needs.
                 Some(dsn) => sqlite_path(&dsn)?,
-                None => "gproxy.db".to_owned(),
+                None => DATABASE_FILE.to_owned(),
             },
         },
         "postgres" | "postgresql" | "mysql" => StoreBackendConfig::Url {
@@ -372,10 +405,16 @@ fn default_data_dir() -> String {
     if (packaged() || package_manager_installed())
         && let Some(local) = std::env::var_os("LOCALAPPDATA")
     {
-        return Path::new(&local)
-            .join("GPROXY")
-            .to_string_lossy()
-            .into_owned();
+        // The renamed project's releases move the directory; a return to
+        // this build goes on using it there.
+        let local = Path::new(&local);
+        let (own, successor) = (local.join("GPROXY"), local.join("gpmux"));
+        let directory = if !own.exists() && successor.is_dir() {
+            successor
+        } else {
+            own
+        };
+        return directory.to_string_lossy().into_owned();
     }
     DEFAULT_DATA_DIR.to_owned()
 }

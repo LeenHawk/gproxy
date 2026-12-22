@@ -256,7 +256,10 @@ fn key_source(settings: &Settings, env_file: &Path) -> KeySource {
         return KeySource::Absent;
     }
     match std::fs::read_to_string(env_file) {
-        Ok(text) if assigns(&text, cli::MASTER_KEY) => KeySource::EnvFile,
+        // Either spelling: see `env::adopt_successor_names`.
+        Ok(text) if assigns(&text, cli::MASTER_KEY) || assigns(&text, "GPMUX_MASTER_KEY") => {
+            KeySource::EnvFile
+        }
         _ => KeySource::Ambient,
     }
 }
