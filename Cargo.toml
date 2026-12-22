@@ -28,11 +28,15 @@ publish = false
 [workspace.dependencies]
 gpmux-file = { path = "crates/gpmux-file" }
 gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+arc-swap = "1"
+blake3 = "1"
 opendal-core = { version = "0.60", default-features = false }
 opendal-service-fs = { version = "0.60", default-features = false }
 opendal-service-s3 = { version = "0.60", default-features = false }
 opendal-http-transport-reqwest = { version = "0.60", default-features = false }
 opendal-executor-tokio = { version = "0.60", default-features = false }
+tracing = "0.1"
 wasm-bindgen-futures = "0.4"
 gpmux-expression = { path = "crates/gpmux-expression" }
 gpmux-rewrite = { path = "crates/gpmux-rewrite" }

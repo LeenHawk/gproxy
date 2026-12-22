@@ -12,8 +12,12 @@ pub mod engine;
 pub mod management;
 pub use gpmux_file as file;
 pub use gpmux_tokenizer as tokenizer;
+#[cfg(not(target_arch = "wasm32"))]
+mod tokenizers;
 pub use gpmux_ir as ir;
 pub use gpmux_protocol::{self as protocol, transport, wire};
 pub use gpmux_resource as resource;
+#[cfg(not(target_arch = "wasm32"))]
+pub use tokenizers::{TokenCount, TokenizerConfig, TokenizerManager, VocabularySource};
 
 pub use api::{Call, Connect, Connection, Error, Gateway, Reply, Resource, Route};
