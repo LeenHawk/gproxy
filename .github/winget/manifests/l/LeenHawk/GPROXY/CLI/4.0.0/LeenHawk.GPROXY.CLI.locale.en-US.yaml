@@ -10,6 +10,7 @@ PackageName: GPROXY CLI
 PackageUrl: https://gproxy.leenhawk.com/
 License: AGPL-3.0-or-later
 LicenseUrl: https://github.com/LeenHawk/gproxy/blob/main/LICENSE
+PrivacyUrl: https://gproxy.leenhawk.com/legal/privacy/
 ShortDescription: Open-source AI API gateway for the command line, with a browser management console.
 Description: 'GPROXY CLI runs an AI API gateway from a terminal. Start it with gproxy serve and open http://127.0.0.1:8787/console/
   to manage the instance in your browser.
