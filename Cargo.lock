@@ -2218,7 +2218,7 @@ dependencies = [
  "curve25519-dalek",
  "ed25519",
  "rand_core 0.10.1",
- "sha2 0.11.3",
+ "sha2",
  "signature",
  "subtle",
  "zeroize",
@@ -3005,7 +3005,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -3048,7 +3048,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3100,7 +3100,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1 0.11.0",
- "sha2 0.11.3",
+ "sha2",
  "thiserror 2.0.21",
  "time",
  "tokio",
@@ -3159,7 +3159,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "sha2 0.11.3",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "ts-rs",
@@ -3220,7 +3220,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "sha2 0.11.3",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -3298,7 +3298,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "sha2 0.11.3",
+ "sha2",
  "syn 3.0.10",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -3361,7 +3361,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "wasm-bindgen",
@@ -3442,7 +3442,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3513,7 +3513,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "ts-rs",
@@ -5179,6 +5179,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-system-configuration"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7216bd11cbda54ccabcab84d523dc93b858ec75ecfb3a7d89513fa22464da396"
+dependencies = [
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-ui-kit"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5462,7 +5471,7 @@ dependencies = [
  "elliptic-curve",
  "primefield",
  "primeorder",
- "sha2 0.11.3",
+ "sha2",
 ]
 
 [[package]]
@@ -6353,7 +6362,7 @@ dependencies = [
  "reqsign-core",
  "rsa",
  "sha1 0.11.0",
- "sha2 0.11.3",
+ "sha2",
 ]
 
 [[package]]
@@ -6615,7 +6624,7 @@ dependencies = [
  "pkcs1",
  "pkcs8",
  "rand_core 0.10.1",
- "sha2 0.11.3",
+ "sha2",
  "signature",
  "spki",
  "zeroize",
@@ -6653,7 +6662,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "915e33dccbe7deb2b8a342dc4c517503fe85e0230ddbae40a4fb0220493dad9b"
 dependencies = [
  "globset",
- "sha2 0.11.3",
+ "sha2",
  "walkdir",
 ]
 
@@ -7066,7 +7075,7 @@ dependencies = [
  "num",
  "once_cell",
  "serde",
- "sha2 0.11.3",
+ "sha2",
  "zbus",
 ]
 
@@ -7353,17 +7362,6 @@ checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
 
 [[package]]
 name = "sha2"
-version = "0.10.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "digest 0.10.7",
-]
-
-[[package]]
-name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
@@ -7562,8 +7560,8 @@ dependencies = [
 
 [[package]]
 name = "sqlx"
-version = "0.9.0"
-source = "git+https://github.com/LeenHawk/sqlx?rev=278e61a175c7e52dbfcedd94d332922f58ccf4e9#278e61a175c7e52dbfcedd94d332922f58ccf4e9"
+version = "0.9.1"
+source = "git+https://github.com/LeenHawk/sqlx?rev=f1a2734d60ffc5632ec8d607b7fc6dff62df7edd#f1a2734d60ffc5632ec8d607b7fc6dff62df7edd"
 dependencies = [
  "sqlx-core",
  "sqlx-macros",
@@ -7574,8 +7572,8 @@ dependencies = [
 
 [[package]]
 name = "sqlx-core"
-version = "0.9.0"
-source = "git+https://github.com/LeenHawk/sqlx?rev=278e61a175c7e52dbfcedd94d332922f58ccf4e9#278e61a175c7e52dbfcedd94d332922f58ccf4e9"
+version = "0.9.1"
+source = "git+https://github.com/LeenHawk/sqlx?rev=f1a2734d60ffc5632ec8d607b7fc6dff62df7edd#f1a2734d60ffc5632ec8d607b7fc6dff62df7edd"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -7599,7 +7597,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2",
  "smallvec",
  "thiserror 2.0.21",
  "time",
@@ -7613,8 +7611,8 @@ dependencies = [
 
 [[package]]
 name = "sqlx-macros"
-version = "0.9.0"
-source = "git+https://github.com/LeenHawk/sqlx?rev=278e61a175c7e52dbfcedd94d332922f58ccf4e9#278e61a175c7e52dbfcedd94d332922f58ccf4e9"
+version = "0.9.1"
+source = "git+https://github.com/LeenHawk/sqlx?rev=f1a2734d60ffc5632ec8d607b7fc6dff62df7edd#f1a2734d60ffc5632ec8d607b7fc6dff62df7edd"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7625,8 +7623,8 @@ dependencies = [
 
 [[package]]
 name = "sqlx-macros-core"
-version = "0.9.0"
-source = "git+https://github.com/LeenHawk/sqlx?rev=278e61a175c7e52dbfcedd94d332922f58ccf4e9#278e61a175c7e52dbfcedd94d332922f58ccf4e9"
+version = "0.9.1"
+source = "git+https://github.com/LeenHawk/sqlx?rev=f1a2734d60ffc5632ec8d607b7fc6dff62df7edd#f1a2734d60ffc5632ec8d607b7fc6dff62df7edd"
 dependencies = [
  "cfg-if",
  "dotenvy",
@@ -7637,7 +7635,7 @@ dependencies = [
  "quote",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2",
  "sqlx-core",
  "sqlx-mysql",
  "sqlx-postgres",
@@ -7649,8 +7647,8 @@ dependencies = [
 
 [[package]]
 name = "sqlx-mysql"
-version = "0.9.0"
-source = "git+https://github.com/LeenHawk/sqlx?rev=278e61a175c7e52dbfcedd94d332922f58ccf4e9#278e61a175c7e52dbfcedd94d332922f58ccf4e9"
+version = "0.9.1"
+source = "git+https://github.com/LeenHawk/sqlx?rev=f1a2734d60ffc5632ec8d607b7fc6dff62df7edd#f1a2734d60ffc5632ec8d607b7fc6dff62df7edd"
 dependencies = [
  "bitflags",
  "byteorder",
@@ -7668,7 +7666,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "sha1 0.11.0",
- "sha2 0.11.3",
+ "sha2",
  "sqlx-core",
  "thiserror 2.0.21",
  "time",
@@ -7678,8 +7676,8 @@ dependencies = [
 
 [[package]]
 name = "sqlx-postgres"
-version = "0.9.0"
-source = "git+https://github.com/LeenHawk/sqlx?rev=278e61a175c7e52dbfcedd94d332922f58ccf4e9#278e61a175c7e52dbfcedd94d332922f58ccf4e9"
+version = "0.9.1"
+source = "git+https://github.com/LeenHawk/sqlx?rev=f1a2734d60ffc5632ec8d607b7fc6dff62df7edd#f1a2734d60ffc5632ec8d607b7fc6dff62df7edd"
 dependencies = [
  "atoi 2.0.0",
  "base64 0.22.1",
@@ -7703,7 +7701,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "smallvec",
  "sqlx-core",
  "stringprep",
@@ -7716,8 +7714,8 @@ dependencies = [
 
 [[package]]
 name = "sqlx-sqlite"
-version = "0.9.0"
-source = "git+https://github.com/LeenHawk/sqlx?rev=278e61a175c7e52dbfcedd94d332922f58ccf4e9#278e61a175c7e52dbfcedd94d332922f58ccf4e9"
+version = "0.9.1"
+source = "git+https://github.com/LeenHawk/sqlx?rev=f1a2734d60ffc5632ec8d607b7fc6dff62df7edd#f1a2734d60ffc5632ec8d607b7fc6dff62df7edd"
 dependencies = [
  "atoi 2.0.0",
  "chrono",
@@ -8094,7 +8092,7 @@ dependencies = [
  "quote",
  "semver",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "syn 2.0.119",
  "tauri-utils",
  "thiserror 2.0.21",
@@ -9471,6 +9469,12 @@ name = "whoami"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "626c4bac6755d76ffc12cb01b2eac751db1996b9e0041de9aa02c8c211ddc82c"
+dependencies = [
+ "libc",
+ "libredox",
+ "objc2-system-configuration",
+ "web-sys",
+]
 
 [[package]]
 name = "wide"
@@ -10130,7 +10134,7 @@ dependencies = [
  "objc2-web-kit",
  "percent-encoding",
  "raw-window-handle",
- "sha2 0.11.3",
+ "sha2",
  "soup3",
  "tao-macros",
  "thiserror 2.0.21",
@@ -10527,7 +10531,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow",
 ]
-
-[[patch.unused]]
-name = "glib"
-version = "0.18.5"
