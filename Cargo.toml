@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/gpmux-protocol", "crates/gpmux-channel", "crates/gpmux-engine"]
+
+[workspace.package]
+version = "5.0.0-alpha.0"
+authors = ["Leen Hawk <leenhawk@leenhawk.com>"]
+edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/aetherhan/gpmux"
+publish = false
+
+[workspace.dependencies]
+bytes = "1"
+futures-core = "0.3"
+gpmux-channel = { path = "crates/gpmux-channel" }
+gpmux-protocol = { path = "crates/gpmux-protocol" }
+http = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio-util = { version = "0.7", default-features = false }
