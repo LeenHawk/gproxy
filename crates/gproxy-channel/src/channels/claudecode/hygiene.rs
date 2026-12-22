@@ -17,6 +17,7 @@ use sha2::{Digest, Sha256};
 const FAST_MODE_BETA: &str = "fast-mode-2026-02-01";
 const CONTEXT_1M_BETA: &str = "context-1m-2025-08-07";
 const THINKING_DISPLAY_UPDATES_BETA: &str = "thinking-display-updates-2026-08-18";
+const THINKING_DISPLAY_TITLES_BETA: &str = "thinking-display-titles-2026-12-01";
 /// Salt of the CLI's `cc_version` build suffix (v3 `cch.rs`).
 const SUFFIX_SALT: &str = "59cf53e54c78";
 
@@ -99,7 +100,9 @@ const BILLING_PREFIX: &str = "x-anthropic-billing-header:";
 /// after compaction; preserve validated client values without inferring them
 /// from the compacted transcript. CLI 2.1.353 adds the `cc_scheduled_run=true`
 /// flag of a host-scheduled run, kept when sent. Unknown keys and
-/// invalid values are dropped; they would only fingerprint the proxy. Gateway
+/// invalid values are dropped; they would only fingerprint the proxy. That
+/// includes `cc_expect_cached` and `cc_sidecar`, which CLI 2.1.354 names
+/// but never sent in a capture, so their values are not known. Gateway
 /// attribution (`cc_gateway`) is also dropped: this channel impersonates the
 /// default direct OAuth client, not a gateway-configured CLI. Two
 /// fragments the CLI's main loop sends on the OAuth path are synthesized when the
@@ -587,8 +590,10 @@ fn append_fast_beta(body: &Value, headers: &mut HeaderMap) {
 }
 
 fn append_thinking_display_beta(body: &Value, headers: &mut HeaderMap) {
-    if body.pointer("/thinking/display").and_then(Value::as_str) == Some("updates") {
-        append_beta(headers, THINKING_DISPLAY_UPDATES_BETA);
+    match body.pointer("/thinking/display").and_then(Value::as_str) {
+        Some("updates") => append_beta(headers, THINKING_DISPLAY_UPDATES_BETA),
+        Some("titles") => append_beta(headers, THINKING_DISPLAY_TITLES_BETA),
+        _ => {}
     }
 }
 
