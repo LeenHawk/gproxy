@@ -1,10 +1,11 @@
 //! Only host-projected metadata and the current decoded unit are visible to predicates.
-use crate::{Direction, Edit, Stage};
+use crate::{Direction, Edit, state::State};
 use gpmux_expression::{Kind, Scalar, Value};
 use http::HeaderMap;
 
-/// Supply the same original request facts on each call. Only pass headers approved for rules.
-#[derive(Default)]
+/// Metadata for the selected upstream operation, before request edits.
+/// Supply only rule-visible headers, never channel credentials or signing material.
+#[derive(Clone, Copy, Default)]
 pub struct Facts<'a> {
     pub model: Option<&'a str>,
     pub operation: Option<&'a str>,
@@ -25,18 +26,11 @@ pub struct Facts<'a> {
 }
 
 impl Edit {
-    /// Check variable scope and record whether the reply reads the request value.
-    pub(super) fn validate_when(
-        &self,
-        direction: Direction,
-        paired: bool,
-    ) -> Result<bool, &'static str> {
+    pub(super) fn validate_when(&self, direction: Direction) -> Result<(), &'static str> {
         let Some(when) = &self.when else {
-            return Ok(false);
+            return Ok(());
         };
         let response = direction == Direction::Response;
-        let selected = response || self.stage != Stage::Client;
-        let mut capture = false;
         when.validate(Kind::Bool, |field| match field {
             "request.model"
             | "request.operation"
@@ -46,12 +40,12 @@ impl Edit {
             | "caller.organization"
             | "event.type" => Some(Kind::Text),
             "request.streaming" => Some(Kind::Bool),
-            "provider.id" | "provider.channel" | "credential.id" if selected => Some(Kind::Text),
-            _ if selected && field.starts_with("credential.tags.") => Some(Kind::Bool),
+            "provider.id" | "provider.channel" | "credential.id" => Some(Kind::Text),
+            _ if field.starts_with("credential.tags.") => Some(Kind::Bool),
             "request.changed" if response => Some(Kind::Bool),
             "response.status" if response => Some(Kind::Number),
-            "state.original" if paired => {
-                capture = true;
+            _ if field.starts_with("changed.") => Some(Kind::Bool),
+            _ if field.starts_with("original.") || field.starts_with("vars.") => {
                 Some(Kind::Dynamic)
             }
             _ if field.starts_with("request.body.")
@@ -65,8 +59,7 @@ impl Edit {
                 Some(Kind::Text)
             }
             _ => None,
-        })?;
-        Ok(capture)
+        })
     }
 }
 
@@ -77,7 +70,7 @@ impl crate::edit::Compiled {
         event: Option<&str>,
         facts: &Facts<'_>,
         changed: bool,
-        original: Option<&Value>,
+        state: &State,
     ) -> bool {
         let Some(when) = &self.when else { return true };
         let request = self.direction == Direction::Request;
@@ -94,7 +87,6 @@ impl crate::edit::Compiled {
             "request.changed" => Some(Scalar::Bool(changed)),
             "response.status" => facts.status.map(|v| Scalar::Number(v.into())),
             "event.type" => event.map(Scalar::Text),
-            "state.original" => original.and_then(Scalar::from_json),
             "caller.user" => facts.user.map(Scalar::Text),
             "caller.team" => facts.team.map(Scalar::Text),
             "caller.organization" => facts.organization.map(Scalar::Text),
@@ -102,6 +94,15 @@ impl crate::edit::Compiled {
             "provider.channel" => facts.channel.map(Scalar::Text),
             "credential.id" => facts.credential_id.map(Scalar::Text),
             _ => {
+                if let Some(key) = field.strip_prefix("changed.") {
+                    return Some(Scalar::Bool(state.changed(key)));
+                }
+                if let Some(key) = field.strip_prefix("original.") {
+                    return Scalar::from_json(state.original(key)?);
+                }
+                if let Some(key) = field.strip_prefix("vars.") {
+                    return Scalar::from_json(state.variable(key)?);
+                }
                 if let Some(tag) = field.strip_prefix("credential.tags.") {
                     return facts
                         .credential_id

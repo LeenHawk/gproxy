@@ -1,29 +1,36 @@
-//! Native-message rewrites at the client, upstream and wire boundaries.
+//! Rewrite the selected upstream's standard request before channel preparation and
+//! its normalized response before client conversion. Both directions share one context.
 //!
 //! ```
-//! use gpmux_rewrite::{Direction, Facts, Rule, Rules, Stage, Unit};
+//! use gpmux_rewrite::{Direction, Facts, Rule, Rules, Unit};
 //! use serde_json::json;
 //!
-//! let rule: Rule = serde_json::from_value(json!({
-//!     "name": "model-alias",
-//!     "request": {"stage": "upstream", "target": {"json": {"path": "model"}},
-//!                 "when": "request.model == \"alias\"", "action": {"set": "native"}},
-//!     "response": {"stage": "client", "target": {"json": {"path": "model"}},
-//!                  "when": "request.changed && response.status == 200", "action": "restore"}
-//! })).unwrap();
-//! let mut cx = Rules::new(vec![rule]).unwrap().begin();
+//! let rules: Vec<Rule> = serde_json::from_value(json!([{
+//!     "name": "alias",
+//!     "request": {"target": {"json": {"path": "model"}},
+//!                 "when": "request.model == \"alias\"", "action": {"set": "native"}}
+//! }, {
+//!     "name": "restore_model",
+//!     "response": {"target": {"json": {"path": "model"}},
+//!                  "when": "changed.alias && response.status == 200", "action": {"restore": "alias"}}
+//! }])).unwrap();
+//! let mut cx = Rules::new(rules).unwrap().begin();
 //! let facts = Facts { model: Some("alias"), status: Some(200), ..Facts::default() };
 //! let mut request = json!({"model": "alias"});
-//! cx.apply_with(Stage::Upstream, Direction::Request, Unit::Json { value: &mut request, event: None }, &facts);
+//! cx.apply_with(Direction::Request, Unit::Json { value: &mut request, event: None }, &facts);
 //! assert_eq!(request["model"], "native");
 //! let mut reply = json!({"model": "native"});
-//! cx.apply_with(Stage::Client, Direction::Response, Unit::Json { value: &mut reply, event: None }, &facts);
+//! cx.apply_with(Direction::Response, Unit::Json { value: &mut reply, event: None }, &facts);
 //! assert_eq!(reply["model"], "alias");
 //! ```
 #![forbid(unsafe_code)]
 
 mod condition;
 mod edit;
+mod state;
+
+pub use state::Attempt;
+use state::{Inputs, Record, State};
 
 pub use condition::Facts;
 pub use gpmux_expression::Expression;
@@ -33,17 +40,6 @@ use http::HeaderMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Stage {
-    /// The caller's dialect, outside conversion.
-    Client,
-    /// The standard operation consumed or produced by a channel.
-    Upstream,
-    /// The channel's network representation, before signing or after receipt.
-    Wire,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
@@ -55,25 +51,13 @@ pub enum Direction {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Rule {
-    Paired {
-        name: String,
-        request: Edit,
-        response: Edit,
-    },
-    Request {
-        name: String,
-        request: Edit,
-    },
-    Response {
-        name: String,
-        response: Edit,
-    },
+    Request { name: String, request: Edit },
+    Response { name: String, response: Edit },
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Edit {
-    pub stage: Stage,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<Expression>,
     pub target: Target,
@@ -101,8 +85,12 @@ pub enum Action {
         to: Value,
     },
     Remove,
-    /// Restore an echoed replacement only when this request changed the original.
-    Restore,
+    /// Save a JSON field under this rule's name without mutating the message.
+    Capture,
+    /// Copy a previously captured JSON field from this exchange or a published step.
+    SetFrom(String),
+    /// Restore a value only if it echoes the named replacement.
+    Restore(String),
 }
 
 /// Supply one decoded record at a time. Never split on transport chunk boundaries.
@@ -123,16 +111,10 @@ pub struct Error {
 
 #[derive(Default)]
 struct Plan {
-    requests: [Vec<RequestRule>; 3],
-    responses: [Vec<Compiled>; 3],
-    count: usize,
-}
-
-struct RequestRule {
-    id: usize,
-    name: String,
-    edit: Compiled,
-    reply: Option<Compiled>,
+    request: Vec<Compiled>,
+    response: Vec<Compiled>,
+    request_json: bool,
+    response_json: bool,
 }
 
 #[derive(Clone, Default)]
@@ -141,130 +123,107 @@ pub struct Rules(Arc<Plan>);
 impl Rules {
     pub fn new(rules: Vec<Rule>) -> Result<Self, Error> {
         let mut plan = Plan::default();
+        let mut names = std::collections::HashSet::new();
         for rule in rules {
-            let (name, request, response) = match rule {
-                Rule::Response { name, response } => {
-                    let stage = response.stage as usize;
-                    plan.responses[stage].push(
-                        response
-                            .compile(Direction::Response, None)
-                            .map_err(|reason| Error { rule: name, reason })?,
-                    );
-                    continue;
-                }
-                Rule::Request { name, request } => (name, request, None),
-                Rule::Paired {
-                    name,
-                    request,
-                    response,
-                } => (name, request, Some(response)),
+            let (name, direction, edit) = match rule {
+                Rule::Request { name, request } => (name, Direction::Request, request),
+                Rule::Response { name, response } => (name, Direction::Response, response),
             };
-            let error = |reason| Error {
-                rule: name.clone(),
-                reason,
+            let name: Arc<str> = name.into();
+            if !state::identifier(&name) || !names.insert(name.clone()) {
+                return Err(Error {
+                    rule: name.to_string(),
+                    reason: "invalid or duplicate rule name",
+                });
+            }
+            let edit = edit
+                .compile(direction, name.clone())
+                .map_err(|reason| Error {
+                    rule: name.to_string(),
+                    reason,
+                })?;
+            let (list, json) = match direction {
+                Direction::Request => (&mut plan.request, &mut plan.request_json),
+                Direction::Response => (&mut plan.response, &mut plan.response_json),
             };
-            let stage = request.stage as usize;
-            let reply = response
-                .map(|edit| edit.compile(Direction::Response, Some(&request)))
-                .transpose()
-                .map_err(error)?;
-            let edit = request.compile(Direction::Request, None).map_err(error)?;
-            plan.requests[stage].push(RequestRule {
-                id: plan.count,
-                name,
-                edit,
-                reply,
-            });
-            plan.count += 1;
+            *json |= edit.is_json();
+            list.push(edit);
         }
         Ok(Self(Arc::new(plan)))
     }
 
+    /// Standalone exchange without dependencies on other calls.
     pub fn begin(&self) -> Context {
-        Context {
-            rules: self.clone(),
-            changed: Vec::new(),
-            seen: Vec::new(),
-        }
+        Context::new(self.clone(), None)
     }
 }
 
-#[derive(Clone)]
-struct Applied {
-    stage: Stage,
-    index: usize,
-    original: Option<Arc<Value>>,
-}
-
-/// A fork inherits the request edits that ran before the attempt.
-#[derive(Clone)]
+/// One physical exchange or WebSocket turn. Each unit sees earlier edits in order.
 pub struct Context {
     rules: Rules,
-    changed: Vec<Applied>,
-    seen: Vec<bool>,
+    state: State,
+    request_changed: bool,
 }
 
 impl Context {
-    pub fn fork(&self) -> Self {
-        self.clone()
+    fn new(rules: Rules, inputs: Option<Inputs>) -> Self {
+        Self {
+            rules,
+            state: State {
+                inputs,
+                ..State::default()
+            },
+            request_changed: false,
+        }
+    }
+
+    pub fn needs_json(&self, direction: Direction) -> bool {
+        match direction {
+            Direction::Request => self.rules.0.request_json,
+            Direction::Response => self.rules.0.response_json,
+        }
     }
 
     pub fn changed(&self) -> impl Iterator<Item = &str> {
-        self.changed.iter().map(|entry| {
-            self.rules.0.requests[entry.stage as usize][entry.index]
-                .name
-                .as_str()
-        })
+        self.state.local.changes.iter().map(AsRef::as_ref)
     }
 
-    pub fn apply(&mut self, stage: Stage, direction: Direction, unit: Unit<'_>) -> bool {
-        self.apply_with(stage, direction, unit, &Facts::default())
+    pub fn apply(&mut self, direction: Direction, unit: Unit<'_>) -> bool {
+        self.apply_with(direction, unit, &Facts::default())
     }
 
-    /// All configuration errors are resolved before execution.
     pub fn apply_with(
         &mut self,
-        stage: Stage,
         direction: Direction,
         mut unit: Unit<'_>,
         facts: &Facts<'_>,
     ) -> bool {
-        let plan = &self.rules.0;
+        let edits = match direction {
+            Direction::Request => &self.rules.0.request,
+            Direction::Response => &self.rules.0.response,
+        };
         let mut changed = false;
-        match direction {
-            Direction::Request => {
-                for (index, rule) in plan.requests[stage as usize].iter().enumerate() {
-                    let mut original = None;
-                    if !rule.edit.run(&mut unit, facts, false, None, &mut original) {
-                        continue;
-                    }
-                    changed = true;
-                    if self.seen.is_empty() {
-                        self.seen.resize(plan.count, false);
-                    }
-                    if !std::mem::replace(&mut self.seen[rule.id], true) {
-                        self.changed.push(Applied {
-                            stage,
-                            index,
-                            original: rule.reply.as_ref().and_then(|r| r.capture(original)),
-                        });
-                    }
-                }
-            }
-            Direction::Response => {
-                for entry in self.changed.iter().rev() {
-                    let rule = &plan.requests[entry.stage as usize][entry.index];
-                    if let Some(reply) = &rule.reply
-                        && reply.stage == stage
-                    {
-                        changed |=
-                            reply.run(&mut unit, facts, true, entry.original.as_deref(), &mut None);
-                    }
-                }
-                for edit in &plan.responses[stage as usize] {
-                    changed |=
-                        edit.run(&mut unit, facts, !self.changed.is_empty(), None, &mut None);
-                }
+        for edit in edits {
+            let mut original = None;
+            let applied = edit.run(
+                &mut unit,
+                facts,
+                self.request_changed,
+                &self.state,
+                &mut original,
+            );
+            if applied {
+                changed = true;
+                self.request_changed |= direction == Direction::Request;
+                let replacement = edit.replacement(&self.state);
+                self.state
+                    .local
+                    .record(edit.name.clone(), original, replacement);
+            } else if let Some(value) = original {
+                self.state
+                    .local
+                    .values
+                    .insert(edit.name.clone(), Record::Captured(Arc::new(value)));
             }
         }
         changed
