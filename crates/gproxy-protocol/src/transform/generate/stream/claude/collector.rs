@@ -28,6 +28,11 @@ impl Default for ClaudeStreamLimits {
 
 /// Native Claude lifecycle collector. Every failed push poisons the stream;
 /// EOF never substitutes for message_stop or an unclosed content block.
+///
+/// One block may stay open: on models later than Claude 5.5 a strict tool
+/// call that is cut off gets no content_block_stop and nothing follows it.
+/// The collected message leaves that call out, as the non-streaming response
+/// does.
 pub struct ClaudeStreamCollector {
     message: Option<stream::StreamMessage>,
 
@@ -196,7 +201,23 @@ impl ClaudeStreamCollector {
                     .as_mut()
                     .ok_or_else(|| invalid("message_delta", "missing message_start"))?;
                 if self.closed.len() != message.content.len() {
-                    return Err(invalid("message_delta", "content blocks remain open"));
+                    let last = message.content.len() - 1;
+                    let cut_off = self.closed.len() == last
+                        && !self.closed.contains(&last)
+                        && matches!(message.content[last], c::ResponseContentBlock::ToolUse(_))
+                        && event.delta.stop_reason != Some(Some(c::StopReason::ToolUse));
+                    if !cut_off {
+                        return Err(invalid("message_delta", "content blocks remain open"));
+                    }
+                    if let Some(id) = message
+                        .content
+                        .pop()
+                        .as_ref()
+                        .and_then(super::blocks::call_id)
+                    {
+                        self.call_ids.remove(id);
+                    }
+                    self.json_buffers.remove(&last);
                 }
                 self.message_delta = true;
                 super::usage::merge(message, *event)?;

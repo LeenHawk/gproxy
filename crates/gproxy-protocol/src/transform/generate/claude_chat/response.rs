@@ -75,9 +75,10 @@ pub fn claude_response_to_openai(
         }
     }
     let finish_reason = match input.stop_reason {
-        cg::StopReason::MaxTokens | cg::StopReason::ModelContextWindowExceeded => {
-            chat::FinishReason::Length
-        }
+        // Anthropic's own Chat Completions layer ends such a response with `length`.
+        cg::StopReason::MaxTokens
+        | cg::StopReason::ModelContextWindowExceeded
+        | cg::StopReason::SchemaEnforcementFailed => chat::FinishReason::Length,
         cg::StopReason::ToolUse if tool_calls.is_empty() && input.content.iter().any(|block| matches!(block, cg::ResponseContentBlock::ToolUse(v) if v.toolset_name.as_ref().is_some_and(Option::is_some))) => chat::FinishReason::Stop,
         cg::StopReason::ToolUse => chat::FinishReason::ToolCalls,
         cg::StopReason::Refusal => chat::FinishReason::ContentFilter,

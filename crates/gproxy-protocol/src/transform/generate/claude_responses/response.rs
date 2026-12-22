@@ -44,7 +44,7 @@ pub fn claude_to_responses_response(
         | c::StopReason::ToolUse
         | c::StopReason::StopSequence
         | c::StopReason::Refusal => false,
-        c::StopReason::ModelContextWindowExceeded => true,
+        c::StopReason::ModelContextWindowExceeded | c::StopReason::SchemaEnforcementFailed => true,
         c::StopReason::PauseTurn | c::StopReason::Compaction => true,
     };
     let mut ids = flow.clone();
@@ -93,11 +93,22 @@ pub fn claude_to_responses_response(
     } else {
         r::ResponseStatus::Completed
     });
-    target.incomplete_details =
-        (input.stop_reason == c::StopReason::MaxTokens).then(|| r::ResponseIncompleteDetails {
-            reason: Some(r::ResponseIncompleteReason::MaxOutputTokens),
-            rest: Default::default(),
-        });
+    // Responses has no reason for output that never matched its schema. The
+    // token limit is what Anthropic's own Chat Completions layer reports.
+    if input.stop_reason == c::StopReason::SchemaEnforcementFailed {
+        report.changed(
+            "stop_reason",
+            "schema_enforcement_failed becomes incomplete/max_output_tokens",
+        );
+    }
+    target.incomplete_details = matches!(
+        input.stop_reason,
+        c::StopReason::MaxTokens | c::StopReason::SchemaEnforcementFailed
+    )
+    .then(|| r::ResponseIncompleteDetails {
+        reason: Some(r::ResponseIncompleteReason::MaxOutputTokens),
+        rest: Default::default(),
+    });
     for (present, field) in [
         (input.container.is_some(), "container"),
         (input.context_management.is_some(), "context_management"),

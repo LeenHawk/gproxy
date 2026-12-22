@@ -125,9 +125,9 @@ pub(super) fn claude_policy() -> TargetIdPolicy {
 pub(super) fn chat_finish(reason: c::StopReason) -> Result<o::FinishReason, TransformError> {
     Ok(match reason {
         c::StopReason::EndTurn | c::StopReason::StopSequence => o::FinishReason::Stop,
-        c::StopReason::MaxTokens | c::StopReason::ModelContextWindowExceeded => {
-            o::FinishReason::Length
-        }
+        c::StopReason::MaxTokens
+        | c::StopReason::ModelContextWindowExceeded
+        | c::StopReason::SchemaEnforcementFailed => o::FinishReason::Length,
         c::StopReason::ToolUse => o::FinishReason::ToolCalls,
         c::StopReason::Refusal => o::FinishReason::ContentFilter,
         c::StopReason::PauseTurn | c::StopReason::Compaction => o::FinishReason::Stop,

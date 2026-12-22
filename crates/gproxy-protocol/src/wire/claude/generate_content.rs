@@ -344,6 +344,10 @@ pub enum StopReason {
     Refusal,
     #[serde(rename = "model_context_window_exceeded")]
     ModelContextWindowExceeded,
+    /// Models later than Claude 5.5: the output never matched the schema of
+    /// the output format or of a strict tool.
+    #[serde(rename = "schema_enforcement_failed")]
+    SchemaEnforcementFailed,
 }
 
 #[derive(

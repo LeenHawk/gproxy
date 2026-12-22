@@ -7,6 +7,46 @@ use crate::Rest;
 // Extended catalog fields follow `samples/codex/codex-rs/protocol/src/openai_models.rs`.
 pub type ListModelsRequest = crate::WireRequest<()>;
 
+/// Query parameters of `GET /models`. Sending any of them is how a client
+/// asks for a paged list.
+#[derive(
+    Debug,
+    Clone,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    gproxy_protocol_macros::WireBuilder,
+)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ListModelsQuery {
+    /// The previous page's `last_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    /// 1 through 10000; the upstream default is 10000.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    /// By creation time; the upstream default is `desc`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<ListOrder>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[derive(gproxy_protocol_macros::DeclaredFields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ListOrder {
+    Asc,
+    Desc,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
@@ -42,6 +82,21 @@ pub struct ListModelsResponseBody {
     pub object: ListObject,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models: Option<Vec<Model>>,
+    /// `first_id`, `last_id` and `has_more` are only present on a paged list.
+    #[serde(
+        default,
+        deserialize_with = "super::chat::content::present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub first_id: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_more: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "super::chat::content::present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub last_id: Option<Option<String>>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
     pub rest: Rest,
 }

@@ -141,6 +141,14 @@ impl ClaudeToResponsesStream {
             .ok_or_else(|| invalid("source consumed"))?
             .push(event.clone())?;
         let mut out = Vec::new();
+        // The collector accepted a message_delta with a block still open: a
+        // cut-off strict tool call. A deferred one was never sent, so it goes.
+        if matches!(event, cs::StreamEvent::MessageDelta(_))
+            && let Some(index) = self.deferred_block.take()
+        {
+            self.blocks.remove(&index);
+            self.output_items -= 1;
+        }
         if self.deferred_block.is_some() && block_index(&event) != self.deferred_block {
             let size = measure(
                 &event,
@@ -251,13 +259,23 @@ impl ClaudeToResponsesStream {
         Ok(())
     }
     pub fn finish(mut self) -> Result<StreamEnd<s::StreamEvent>, TransformError> {
+        // A cut-off strict tool call stays open and is the last block; its
+        // item was already announced, so it ends as an incomplete item.
+        let cut_off = self
+            .blocks
+            .last_key_value()
+            .and_then(|(index, block)| (!block.closed).then_some(*index));
         if self.failed
             || !self.stopped
             || !self.pending_events.is_empty()
-            || self.blocks.values().any(|v| !v.closed)
+            || self
+                .blocks
+                .iter()
+                .any(|(index, block)| !block.closed && Some(*index) != cut_off)
         {
             return Err(invalid("failed stream or premature EOF"));
         }
+        let cut_off = cut_off.and_then(|index| self.blocks.remove(&index));
         let mut source = self
             .source
             .take()
@@ -325,8 +343,36 @@ impl ClaudeToResponsesStream {
                 _ => {}
             }
         }
+        let cut_off = match cut_off {
+            Some(Block {
+                output_index: Some(index),
+                item: Some(r::ResponseOutputItem::FunctionCall(mut call)),
+                ..
+            }) if index as usize == expected.output.len() => {
+                call.status = Some(i::ItemStatus::Incomplete);
+                expected
+                    .output
+                    .push(r::ResponseOutputItem::FunctionCall(call));
+                report.changed(
+                    "content.tool_use",
+                    "cut-off tool call ends as an incomplete item with partial arguments",
+                );
+                true
+            }
+            // A call with no output item was never announced.
+            Some(Block {
+                output_index: None, ..
+            })
+            | None => false,
+            Some(_) => return Err(invalid("open block is not a cut-off tool call")),
+        };
         measure(&expected, self.limits.max_bytes)?;
         let mut out = Vec::new();
+        if cut_off && let Some(item) = expected.output.last() {
+            let index = expected.output.len() as i64 - 1;
+            self.events
+                .arguments_done(&mut self.budget, &mut out, index, item)?;
+        }
         for (index, item) in expected.output.iter().cloned().enumerate() {
             self.events
                 .item_done(&mut self.budget, &mut out, index as i64, item)?;
@@ -348,6 +394,12 @@ impl ClaudeToResponsesStream {
                 }
             })?;
         let mut actual = self.events.finish()?;
+        // Partial arguments are not a JSON object; compare that item as sent.
+        if cut_off && actual.output.pop() != expected.output.pop() {
+            return Err(invalid(
+                "native Responses output differs from canonical source conversion",
+            ));
+        }
         normalize_arguments(&mut actual)?;
         normalize_arguments(&mut expected)?;
         if actual != expected {

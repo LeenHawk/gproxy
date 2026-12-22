@@ -17,7 +17,7 @@
 //! newer models reject, so it becomes a user turn for them. Two features are
 //! requested through `anthropic-beta` rather than through the body, and the
 //! body is what says they are wanted: `speed: "fast"` and
-//! `thinking.display: "updates"`. Server-side fallback is configuration, not
+//! `thinking.display: "updates"` or `"titles"`. Server-side fallback is configuration, not
 //! a client concern, so `config.fallback_mode` decides whether a `fallbacks`
 //! field and its beta are added to a request that has none.
 //!

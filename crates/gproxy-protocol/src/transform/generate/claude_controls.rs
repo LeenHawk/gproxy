@@ -242,7 +242,8 @@ fn project_blocks(
 }
 
 /// Newer models reject disabled thinking and forced tool choice. Sonnet 5.5
-/// replaces disabled thinking with between-tools thinking. Manual budgets are
+/// replaces disabled thinking with between-tools thinking; Sonnet 5.6 always
+/// thinks and rejects between-tools. Manual budgets are
 /// fitted to what each Claude model accepts (see [`thinking_budget`]).
 /// Apply only to cross-protocol output; native Claude requests stay untouched.
 pub(crate) fn target(
@@ -265,6 +266,8 @@ pub(crate) fn target(
     if !sonnet
         && ![
             "claude-opus-5-5",
+            "claude-opus-5-6",
+            "claude-sonnet-5-6",
             "claude-fable-5-1",
             "claude-mythos-5-1",
             "claude-fable-5-2",

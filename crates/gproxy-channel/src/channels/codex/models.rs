@@ -106,7 +106,7 @@ pub(super) async fn invoke(
         }
     } else {
         let mut rest=catalog.rest;rest.remove("data");rest.remove("object");
-        serde_json::to_vec(&ListModelsResponseBody {data,object:ListObject::List,models:None,rest})
+        serde_json::to_vec(&ListModelsResponseBody {data,object:ListObject::List,models:None,first_id:None,has_more:None,last_id:None,rest})
     }.map_err(|e|invalid_response(e.to_string()))?;
     for name in [
         header::CONTENT_LENGTH,

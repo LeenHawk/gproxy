@@ -248,6 +248,16 @@ impl Blocks {
             Ok(())
         }
     }
+    /// Drop the cut-off tool call the collector accepted as the last block. Its
+    /// part is only emitted at block stop, so nothing of it was sent.
+    pub fn discard_open_tool(&mut self) {
+        if let Some(entry) = self.values.last_entry()
+            && !entry.get().closed
+            && matches!(entry.get().payload, Payload::Tool { .. })
+        {
+            self.pending_bytes -= entry.remove().bytes;
+        }
+    }
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }

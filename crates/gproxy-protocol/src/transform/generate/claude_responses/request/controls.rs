@@ -112,7 +112,11 @@ pub(super) fn to_responses(
     };
     if matches!(
         display,
-        Some(cc::ThinkingDisplay::Summarized | cc::ThinkingDisplay::Updates)
+        Some(
+            cc::ThinkingDisplay::Summarized
+                | cc::ThinkingDisplay::Updates
+                | cc::ThinkingDisplay::Titles
+        )
     ) {
         out.reasoning
             .get_or_insert_with(|| Some(i::ReasoningConfig::builder().build()))

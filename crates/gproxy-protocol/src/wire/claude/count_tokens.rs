@@ -455,6 +455,8 @@ pub enum ThinkingDisplay {
     Summarized,
     Omitted,
     Updates,
+    /// `thinking-display-titles-2026-12-01` beta.
+    Titles,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
