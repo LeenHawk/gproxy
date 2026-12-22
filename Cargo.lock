@@ -247,6 +247,7 @@ dependencies = [
  "gpmux-expression",
  "gpmux-ir",
  "gpmux-protocol",
+ "gpmux-rewrite",
  "gpmux-scheduler",
  "serde",
 ]
@@ -305,6 +306,17 @@ dependencies = [
  "futures-sink",
  "http",
  "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "gpmux-rewrite"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "form_urlencoded",
+ "gpmux-expression",
+ "http",
  "serde",
  "serde_json",
 ]

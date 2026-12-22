@@ -28,6 +28,8 @@ pub trait Engine {
     type Scheduler: Scheduler;
     type Candidates: Candidates;
 
+    /// Select a fixed rule snapshot for a request or WebSocket turn.
+    fn rewrites(&self, route: &Route) -> crate::rewrite::Rules;
     fn scheduler(&self) -> &Self::Scheduler;
     fn policy(&self) -> &Policy;
     /// Assess each authorized path against the decoded input before projecting it to the scheduler.

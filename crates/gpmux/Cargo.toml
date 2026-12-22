@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 gpmux-expression.workspace = true
+gpmux-rewrite.workspace = true
 gpmux-ir.workspace = true
 gpmux-protocol.workspace = true
 gpmux-channel.workspace = true
