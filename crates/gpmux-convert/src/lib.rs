@@ -79,13 +79,17 @@ pub enum Outcome {
 pub trait Context: Send + Sync {
     fn target(&self) -> &Target;
     fn report(&self, report: Report<'_>);
+    /// The step name identifies this exchange's outputs within the current attempt.
+    /// The executor publishes them after success, never from partial or failed streams.
     fn exchange(
         &self,
+        step: &str,
         operation: &Operation,
         request: Request,
     ) -> impl Future<Output = Result<Response, Error>> + Send;
     fn connect(
         &self,
+        step: &str,
         operation: &Operation,
         handshake: Handshake,
     ) -> impl Future<Output = Result<Session, Error>> + Send;

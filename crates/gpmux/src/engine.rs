@@ -1,10 +1,12 @@
 //! The engine keeps the full target and conversion plan behind a scheduling ID.
+mod upstream;
 pub use crate::channel::Target;
 use crate::{
     Error, Route,
     convert::Plan,
     scheduler::{CandidateId, DecisionView, Scheduler, policy::Policy},
 };
+pub use upstream::{UpstreamReply, prepare};
 
 pub struct Candidate {
     pub id: CandidateId,
@@ -28,8 +30,16 @@ pub trait Engine {
     type Scheduler: Scheduler;
     type Candidates: Candidates;
 
-    /// Select a fixed rule snapshot for a request or WebSocket turn.
-    fn rewrites(&self, route: &Route) -> crate::rewrite::Rules;
+    /// Bind rules to the actual target of each call, including conversion subcalls.
+    /// Use a separate rewrite attempt for each retry or provider switch.
+    fn rewrites(&self, target: &Target) -> &crate::rewrite::Rules;
+    fn begin_exchange(
+        &self,
+        attempt: &crate::rewrite::Attempt,
+        target: &Target,
+    ) -> crate::rewrite::Context {
+        attempt.begin(self.rewrites(target))
+    }
     fn scheduler(&self) -> &Self::Scheduler;
     fn policy(&self) -> &Policy;
     /// Assess each authorized path against the decoded input before projecting it to the scheduler.

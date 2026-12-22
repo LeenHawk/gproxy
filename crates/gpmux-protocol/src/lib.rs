@@ -111,3 +111,69 @@ pub enum OperationKind {
     CreateDecision,
     WebSearch,
 }
+
+impl Dialect {
+    /// Stable name for configuration and rule predicates.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OpenAi => "openai",
+            Self::OpenAiChat => "openai_chat",
+            Self::OpenAiResponses => "openai_responses",
+            Self::Claude => "claude",
+            Self::Gemini => "gemini",
+        }
+    }
+}
+
+impl OperationKind {
+    /// Stable name for configuration and rule predicates.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::GenerateContent => "generate_content",
+            Self::CountTokens => "count_tokens",
+            Self::CreateEmbedding => "create_embedding",
+            Self::BatchEmbedContents => "batch_embed_contents",
+            Self::ListModels => "list_models",
+            Self::GetModel => "get_model",
+            Self::UploadFile => "upload_file",
+            Self::ListFiles => "list_files",
+            Self::RetrieveFile => "retrieve_file",
+            Self::RetrieveFileContent => "retrieve_file_content",
+            Self::DeleteFile => "delete_file",
+            Self::CreateConversation => "create_conversation",
+            Self::CompactContent => "compact_content",
+            Self::SummarizeMemory => "summarize_memory",
+            Self::CreateVoice => "create_voice",
+            Self::ListVoices => "list_voices",
+            Self::GetVoice => "get_voice",
+            Self::DeleteVoice => "delete_voice",
+            Self::CreateSpeech => "create_speech",
+            Self::CreateTranscription => "create_transcription",
+            Self::CreateTranslation => "create_translation",
+            Self::CreateImage => "create_image",
+            Self::EditImage => "edit_image",
+            Self::CreateVideo => "create_video",
+            Self::RetrieveVideo => "retrieve_video",
+            Self::ListVideos => "list_videos",
+            Self::DeleteVideo => "delete_video",
+            Self::DownloadVideoContent => "download_video_content",
+            Self::ConnectRealtime => "connect_realtime",
+            Self::CreateRealtimeCall => "create_realtime_call",
+            Self::HangupRealtimeCall => "hangup_realtime_call",
+            Self::CreateRealtimeClientSecret => "create_realtime_client_secret",
+            Self::ConnectRealtimeTranslation => "connect_realtime_translation",
+            Self::CreateRealtimeTranslationClientSecret => {
+                "create_realtime_translation_client_secret"
+            }
+            Self::ConnectLive => "connect_live",
+            Self::CreateLiveCall => "create_live_call",
+            Self::CreateLiveSession => "create_live_session",
+            Self::HangupLiveSession => "hangup_live_session",
+            Self::CreateModeration => "create_moderation",
+            Self::Rerank => "rerank",
+            Self::CreateInteraction => "create_interaction",
+            Self::CreateDecision => "create_decision",
+            Self::WebSearch => "web_search",
+        }
+    }
+}

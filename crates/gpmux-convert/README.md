@@ -12,3 +12,8 @@ The diagram shows interface boundaries. No provider mappings, policy evaluator o
 6. [SessionConverter](src/lib.rs) keeps connection state across turns. Session codecs handle client and server events independently. A connection may use an upstream socket or multiple HTTP calls.
 
 The engine owns the attempt deadline, call budget and side effects. Reports refer to the same mapping definitions used during assessment. Only eligible upstream failures can trigger a new decision.
+
+
+## Named exchanges
+
+Each physical call in an attempt has a step name. The engine runs [standard upstream rewrites](../gpmux-rewrite/README.md) on the request and normalized response. It publishes the step's rewrite state only after successful completion. The converter determines when dependent calls start. This state lasts for one attempt and is distinct from durable history and externally confirmed resource ownership.

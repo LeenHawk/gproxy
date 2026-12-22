@@ -249,7 +249,9 @@ dependencies = [
  "gpmux-protocol",
  "gpmux-rewrite",
  "gpmux-scheduler",
+ "http",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

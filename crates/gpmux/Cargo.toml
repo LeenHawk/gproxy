@@ -16,3 +16,5 @@ gpmux-channel.workspace = true
 gpmux-convert.workspace = true
 gpmux-scheduler.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+http.workspace = true

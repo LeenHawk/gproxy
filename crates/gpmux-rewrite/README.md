@@ -1,55 +1,96 @@
-# Native message rewrites
+# Standard upstream rewrites
 
-Compile the rules once with `Rules::new`. Start a context with `Rules::begin` for each request or WebSocket turn. The request and response can use different stages. Only a request edit that changes data activates its paired response edit.
+Rules see the selected upstream protocol. Native Claude Messages and a Chat request converted to Messages use the same Messages rules. A request is edited after target encoding and before channel preparation. A response is edited after channel normalization and before client conversion. Client payloads, IR and private network frames have no rewrite hooks.
 
-| Stage | Request | Response |
-| --- | --- | --- |
-| `client` | Before protocol conversion | After conversion to the client dialect |
-| `upstream` | After target encoding, before channel preparation | After channel normalization, before conversion |
-| `wire` | After channel preparation, before final signing | Before channel normalization |
+## Independent rules
 
-Use the same stage order on passthrough paths. Apply each stage exactly once per corresponding message. The execution layer owns signing, transport framing and content lengths. Pass decoded JSON records to the rewriter, never arbitrary stream chunks or conversion IR.
+Each rule names one request or response edit. Use unique names containing ASCII letters, digits and underscores. Rules run in declaration order within each direction and unit. Each edit sees previous edits. If a chain of renames needs reversing, declare the inverses in reverse order.
 
-## Example
-
-The following rule shortens an exact tool name in an upstream request and restores it in a client's tool call. The response path may differ from the request path.
+This example renames a tool and changes the model. Two response rules can restore the name in different representations. A third requires both request changes.
 
 ```json
-{
-  "name": "tool-alias",
-  "request": {
-    "stage": "upstream",
-    "when": "request.model == \"my-model\" && provider.channel == \"codex\"",
-    "target": { "json": { "path": "tools.*.name" } },
-    "action": { "replace": { "from": "filesystem_read", "to": "read" } }
+[
+  {
+    "name": "tool",
+    "request": {
+      "when": "request.dialect == \"claude\" && request.operation == \"generate_content\"",
+      "target": { "json": { "path": "tools.*.name" } },
+      "action": { "replace": { "from": "filesystem_read", "to": "read" } }
+    }
   },
-  "response": {
-    "stage": "client",
-    "when": "request.changed && response.status == 200",
-    "target": { "json": { "path": "choices.*.message.tool_calls.*.function.name" } },
-    "action": "restore"
+  {
+    "name": "alias",
+    "request": {
+      "target": { "json": { "path": "model" } },
+      "action": { "replace": { "from": "my-model", "to": "native" } }
+    }
+  },
+  {
+    "name": "whole_tool",
+    "response": {
+      "target": { "json": { "path": "content.*.name" } },
+      "action": { "restore": "tool" }
+    }
+  },
+  {
+    "name": "stream_tool",
+    "response": {
+      "target": { "json": { "path": "content_block.name", "event": "content_block_start" } },
+      "action": { "restore": "tool" }
+    }
+  },
+  {
+    "name": "both",
+    "response": {
+      "when": "changed.tool && changed.alias && response.status == 200",
+      "target": { "json": { "path": "model" } },
+      "action": { "restore": "alias" }
+    }
   }
-}
+]
 ```
 
-- Use `Rule::Request`, `Rule::Response` or `Rule::Paired`. Omit the unused side in JSON for a one-way edit. A paired response can also use its own set, replace or remove action.
-- Replace compares the complete JSON value. Use unique aliases within a request. Restore only changes echoes equal to the replacement. A single JSON field set can also restore its captured original. An inserted field has no original value.
-- A JSON target can specify an event name. Keep the same context across all related response events. Use separate contexts for concurrent turns.
-- Fork the context after client edits for each retry and per upstream exchange. Carry the matching branch back with its response. Paired response edits run in reverse activation order within a stage, followed by standalone response edits in configuration order.
-- Header and query edits use strings. Query edits are request-only. `apply` and `apply_with` return whether the unit changed.
+- `changed.name` means that the named edit actually changed data. A skipped rule or an identical replacement never activates it. `request.changed` refers to any request edit in the current exchange.
+- `original.name` reads the original scalar of the first change. `restore` compares the current value with the recorded replacement and only restores matching echoes. Use unique aliases. A wildcard set cannot identify which original belongs to an echo. Use exact replacements for reversible wildcard edits.
+- `capture` takes one JSON value, including an explicit null, without changing the payload. A later capture with the same name in a stream replaces the earlier value. `vars.name` reads the captured scalar in predicates. `set_from` copies the captured JSON value. A missing source skips the copy.
+- JSON targets support dot paths, indexes and single-level wildcards. Header and query mutations accept strings. Queries are request-only. Capture and set_from target JSON. Restore supports JSON and matching text headers. Match conditions can gate edits of any target.
+- To migrate an earlier paired rule, split it into named request and response rules. Use a named restore or guard the response with `changed.name`. Remove the former `stage` key and check paths against the upstream schema.
+
+## Multiple calls in one attempt
+
+Compile each rule set once with `Rules::new`. Use `Rules::begin` for a standalone call. For conversions with multiple calls, create one `Attempt` per selected target attempt or WebSocket turn. Never reuse it across retries or provider changes.
+
+For example, both uploads can use the same response rule.
+
+```json
+[
+  {"name":"file_id","response":{"target":{"json":{"path":"id"}},"action":"capture"}}
+]
+```
+
+Two later generation calls can each read both uploads. Step names distinguish identical rule names.
+
+```json
+[
+  {"name":"first","request":{"target":{"json":{"path":"files.0.id"}},"action":{"set_from":"left.file_id"}}},
+  {"name":"second","request":{"target":{"json":{"path":"files.1.id"}},"action":{"set_from":"right.file_id"}}},
+  {"name":"confirm","response":{"when":"changed.first && changed.second && vars.left.file_id != vars.right.file_id","target":{"json":{"path":"metadata.bound"}},"action":{"set":true}}}
+]
+```
+
+1. Call `attempt.begin(&rules)` for each upload. Each call has private writes and an immutable snapshot of previously published steps.
+2. Pass each context through [prepare and normalize](../gpmux/src/engine/upstream.rs). Pass decoded streaming events to the matching context until completion. Never process arbitrary byte chunks as JSON.
+3. The executor calls `attempt.publish("left", left_context)` and `attempt.publish("right", right_context)` only after success. Drop failed, cancelled or partial exchanges. Publishing consumes the context. Duplicate step names are rejected.
+4. Start each dependent call after its inputs are published. Use `changed.step.name`, `original.step.name` and `vars.step.name` in conditions. In `set_from` and `restore`, use `step.name` directly. Already running siblings never see later publications. The executor owns dependencies and scheduling.
 
 ## Conditions
 
-Each edit accepts an optional boolean `when` from [gpmux-expression](../gpmux-expression/README.md). Supply host metadata via `Context::apply_with` and `Facts`. The shorter `apply` uses empty facts. An omitted condition is unconditional within its stage and target.
+Each edit accepts an optional read-only [expression](../gpmux-expression/README.md). The engine supplies selected target metadata through `Facts`. The host may also provide approved headers and an original request snapshot. The short `apply` method has no external facts. Both apply methods report actual mutations.
 
 | Scope | Fields |
 | --- | --- |
-| All edits | `request.model`, `request.operation`, `request.dialect`, `request.streaming`, `caller.user`, `caller.team`, `caller.organization`, `event.type` |
-| After target selection | `provider.id`, `provider.channel`, `credential.id`, `credential.tags.<tag>` |
-| Response edits | `response.status`, `request.changed` |
-| Paired response | `state.original` for an exact replacement or a captured single JSON field |
+| Both directions | `request.model`, `request.operation`, `request.dialect`, `request.streaming`, `caller.user`, `caller.team`, `caller.organization`, `event.type`, `provider.id`, `provider.channel`, `credential.id`, `credential.tags.<tag>` |
+| Response only | `response.status`, `request.changed` |
 | Decoded data | `request.body.tools.0.name`, `response.body.model`, `request.headers.x_client`, `response.headers.content_type` |
 
-Body paths read the current record for the active direction. On responses, request body paths use the snapshot explicitly supplied by the host. Headers are a host-approved projection with underscores mapped to hyphens. Sensitive header values are unavailable. The host should pass only metadata appropriate for the selected policy.
-
-For a paired response, `request.changed` refers to its own request edit. For a standalone response it means any request edit changed the current branch. A paired response never runs if the request edit did not change anything, even with `when: "true"`.
+Body paths read the current record in the active direction. Header underscores map to hyphens. Sensitive header values are unavailable.
