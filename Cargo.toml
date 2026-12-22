@@ -5,6 +5,7 @@ members = [
     "crates/gpmux-protocol",
     "crates/gpmux-ir",
     "crates/gpmux-resource",
+    "crates/gpmux-file",
     "crates/gpmux-channel",
     "crates/gpmux-convert",
     "crates/gpmux-scheduler",
@@ -24,6 +25,13 @@ repository = "https://github.com/aetherhan/gpmux"
 publish = false
 
 [workspace.dependencies]
+gpmux-file = { path = "crates/gpmux-file" }
+opendal-core = { version = "0.60", default-features = false }
+opendal-service-fs = { version = "0.60", default-features = false }
+opendal-service-s3 = { version = "0.60", default-features = false }
+opendal-http-transport-reqwest = { version = "0.60", default-features = false }
+opendal-executor-tokio = { version = "0.60", default-features = false }
+wasm-bindgen-futures = "0.4"
 gpmux-expression = { path = "crates/gpmux-expression" }
 gpmux-rewrite = { path = "crates/gpmux-rewrite" }
 form_urlencoded = "1"

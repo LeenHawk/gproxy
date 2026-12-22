@@ -10,6 +10,7 @@ pub use gpmux_rewrite as rewrite;
 pub use gpmux_scheduler as scheduler;
 pub mod engine;
 pub mod management;
+pub use gpmux_file as file;
 pub use gpmux_ir as ir;
 pub use gpmux_protocol::{self as protocol, transport, wire};
 pub use gpmux_resource as resource;
