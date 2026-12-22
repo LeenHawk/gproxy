@@ -82,7 +82,8 @@ pub fn payloads(s: &mut Schemas, key: OperationKey, path: &str) -> Payloads {
         };
     }
     match (key.operation, key.dialect) {
-        (ListModels, OpenAi) => output!(o::models::ListModelsResponseBody),
+        (ListModels, OpenAi) => output!(o::models::ListModelsResponseBody)
+            .query(s.query::<o::models::ListModelsQuery>()),
         (GetModel, OpenAi) => output!(o::models::Model),
         (ListModels, Claude) => output!(c::models::ListModelsResponseBody)
             .query(s.query::<c::models::ListModelsQuery>()),

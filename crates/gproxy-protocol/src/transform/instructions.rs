@@ -39,6 +39,8 @@ pub(crate) fn claude(messages: &mut [c::Message], model: &str, report: &mut Repo
     // simply because they are absent from an old-model denylist.
     let supported = [
         "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
+        "claude-haiku-5-5",
         "claude-opus-4-8",
         "claude-opus-5",
         "claude-fable-5",

@@ -4,7 +4,7 @@
 //! Unlike the Claude Code surface, nothing here impersonates a client: there
 //! is no billing block and no `metadata.user_id`. What remains are the
 //! corrections the API itself demands — removed sampling parameters and
-//! assistant prefills that newer models refuse — and the two betas whose trigger lives
+//! assistant prefills that newer models refuse — and the betas whose trigger lives
 //! in the body rather than in a header.
 
 use crate::channels::shared::{cache, claude_fallback::fallbacks};
@@ -18,6 +18,7 @@ const FAST_MODE_BETA: &str = "fast-mode-2026-02-01";
 /// a client that sends it would otherwise be refused outright.
 const CONTEXT_1M_BETA: &str = "context-1m-2025-08-07";
 const THINKING_DISPLAY_UPDATES_BETA: &str = "thinking-display-updates-2026-08-18";
+const THINKING_DISPLAY_TITLES_BETA: &str = "thinking-display-titles-2026-12-01";
 /// Models that still accept an assistant prefill. Matched as a substring, so
 /// a namespaced id keeps its meaning.
 const PREFILL_TOLERANT: &[&str] = &[
@@ -142,8 +143,10 @@ fn betas(body: &Value, headers: &mut HeaderMap) {
     if body.get("speed").and_then(Value::as_str) == Some("fast") {
         push(&mut values, FAST_MODE_BETA);
     }
-    if body.pointer("/thinking/display").and_then(Value::as_str) == Some("updates") {
-        push(&mut values, THINKING_DISPLAY_UPDATES_BETA);
+    match body.pointer("/thinking/display").and_then(Value::as_str) {
+        Some("updates") => push(&mut values, THINKING_DISPLAY_UPDATES_BETA),
+        Some("titles") => push(&mut values, THINKING_DISPLAY_TITLES_BETA),
+        _ => {}
     }
     write_beta(headers, values);
 }

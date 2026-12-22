@@ -96,7 +96,9 @@ pub(super) fn to_gemini(
 
 fn display(v: cc::ThinkingDisplay) -> bool {
     match v {
-        cc::ThinkingDisplay::Summarized | cc::ThinkingDisplay::Updates => true,
+        cc::ThinkingDisplay::Summarized
+        | cc::ThinkingDisplay::Updates
+        | cc::ThinkingDisplay::Titles => true,
         cc::ThinkingDisplay::Omitted => false,
     }
 }

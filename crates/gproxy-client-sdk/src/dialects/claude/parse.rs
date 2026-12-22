@@ -62,6 +62,9 @@ pub(crate) fn finish_reason(reason: r::StopReason) -> FinishReason {
         r::StopReason::ModelContextWindowExceeded => {
             (FinishReasonKind::Length, "model_context_window_exceeded")
         }
+        r::StopReason::SchemaEnforcementFailed => {
+            (FinishReasonKind::Other, "schema_enforcement_failed")
+        }
     };
     FinishReason::new(kind, Some(raw.into()))
 }

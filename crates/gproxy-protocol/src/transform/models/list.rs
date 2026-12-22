@@ -149,12 +149,18 @@ pub fn claude_to_openai_list(
         data.push(converted.value);
     }
 
-    report.omitted("pagination", "OpenAI model lists have no cursor envelope");
+    report.omitted(
+        "pagination",
+        "the whole directory is one unpaged OpenAI list",
+    );
     Ok(common::converted(
         openai_models::ListModelsResponseBody {
             data,
             object: openai_models::ListObject::List,
             models: None,
+            first_id: None,
+            has_more: None,
+            last_id: None,
             rest: Default::default(),
         },
         report,
@@ -265,12 +271,18 @@ pub fn gemini_to_openai_list(
         data.push(converted.value);
     }
 
-    report.omitted("pagination", "OpenAI model lists have no cursor envelope");
+    report.omitted(
+        "pagination",
+        "the whole directory is one unpaged OpenAI list",
+    );
     Ok(common::converted(
         openai_models::ListModelsResponseBody {
             data,
             object: openai_models::ListObject::List,
             models: None,
+            first_id: None,
+            has_more: None,
+            last_id: None,
             rest: Default::default(),
         },
         report,

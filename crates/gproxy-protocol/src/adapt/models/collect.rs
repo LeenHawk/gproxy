@@ -253,7 +253,9 @@ pub async fn collect_gemini<U: Upstream>(
     }
 }
 
-/// OpenAI model lists are unpaged, but still obey aggregate/model limits.
+/// An OpenAI model list is one page unless the upstream pages it; then
+/// `has_more` continues with `after`, the previous page's `last_id`. The
+/// collected directory is whole, so it carries no paging fields.
 pub async fn collect_openai<U: Upstream>(
     upstream: &U,
     target: &U::Target,
@@ -261,14 +263,45 @@ pub async fn collect_openai<U: Upstream>(
     limits: ModelListLimits,
 ) -> Result<ModelDirectory<o::ListModelsResponseBody>, ModelListError> {
     let mut progress = Progress::new(&request, limits)?;
-    let page: o::ListModelsResponseBody = progress.page(upstream, target, request).await?;
-    let page = crate::transform::models::normalize_openai_list(page)
-        .map_err(|error| progress.error(error))?;
-    for model in &page.data {
-        progress.item(&model.id)?;
+    let mut cursor: Option<String> = None;
+    let mut cursors = BTreeSet::new();
+    let mut directory: Option<o::ListModelsResponseBody> = None;
+    loop {
+        let mut next = WireRequest {
+            method: request.method.clone(),
+            path: request.path.clone(),
+            query: None,
+            headers: request.headers.clone(),
+            body: (),
+        };
+        if let Some(cursor) = &cursor {
+            next.query = query::encode(&[("after", String::clone(cursor))]);
+        }
+        let page: o::ListModelsResponseBody = progress.page(upstream, target, next).await?;
+        let mut page = crate::transform::models::normalize_openai_list(page)
+            .map_err(|error| progress.error(error))?;
+        for model in &page.data {
+            progress.item(&model.id)?;
+        }
+        let more = page.has_more.take() == Some(true);
+        let last_id = page.last_id.take().flatten();
+        page.first_id = None;
+        match &mut directory {
+            Some(directory) => directory.data.append(&mut page.data),
+            None => directory = Some(page),
+        }
+        if !more {
+            return Ok(ModelDirectory {
+                value: directory.expect("at least one page was collected"),
+                completed_calls: progress.calls,
+            });
+        }
+        let next_cursor = last_id.filter(|id| !id.is_empty()).ok_or_else(|| {
+            progress.invalid("pagination.last_id", "missing or empty continuation cursor")
+        })?;
+        if !cursors.insert(next_cursor.clone()) {
+            return Err(progress.invalid("pagination.last_id", "repeated continuation cursor"));
+        }
+        cursor = Some(next_cursor);
     }
-    Ok(ModelDirectory {
-        value: page,
-        completed_calls: progress.calls,
-    })
 }

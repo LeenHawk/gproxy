@@ -25,6 +25,7 @@ pub fn claude_to_gemini_response(
             g::FinishReason::MaxTokens
         }
         c::StopReason::Refusal => g::FinishReason::Safety,
+        c::StopReason::SchemaEnforcementFailed => g::FinishReason::MalformedResponse,
         c::StopReason::PauseTurn | c::StopReason::Compaction => g::FinishReason::Stop,
     };
     let mut parts = Vec::new();

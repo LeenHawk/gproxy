@@ -194,6 +194,7 @@ impl ClaudeToGeminiStream {
         Ok(())
     }
     pub fn finish(mut self) -> Result<StreamEnd<g::GenerateContentResponseBody>, TransformError> {
+        self.blocks.discard_open_tool();
         if self.failed || !self.stopped || !self.blocks.is_empty() {
             return Err(invalid(
                 "stream",
