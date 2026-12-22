@@ -20,6 +20,7 @@ pub fn inventory() {
     }
     collect(&PathBuf::from("src/portal.rs"), "/portal/api", &mut routes);
     collect(&PathBuf::from("src/update.rs"), "/admin/api", &mut routes);
+    collect(&PathBuf::from("src/restart.rs"), "/admin/api", &mut routes);
     let output = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("documented-routes.txt");
     fs::write(output, routes.into_iter().collect::<Vec<_>>().join("\n")).unwrap();
 }
