@@ -5,6 +5,7 @@ members = [
     "crates/gpmux-protocol-macros",
     "crates/gpmux-channel",
     "crates/gpmux-convert",
+    "crates/gpmux-scheduler",
 ]
 
 [workspace.package]

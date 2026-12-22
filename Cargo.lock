@@ -66,6 +66,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpmux-scheduler"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "http"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
