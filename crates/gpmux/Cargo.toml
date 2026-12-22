@@ -1,0 +1,15 @@
+[package]
+name = "gpmux"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpmux-protocol.workspace = true
+gpmux-channel.workspace = true
+gpmux-convert.workspace = true
+gpmux-scheduler.workspace = true
+serde.workspace = true

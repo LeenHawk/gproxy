@@ -27,6 +27,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
 
 [[package]]
+name = "gpmux"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "gpmux-channel",
+ "gpmux-convert",
+ "gpmux-protocol",
+ "gpmux-scheduler",
+ "serde",
+]
+
+[[package]]
 name = "gpmux-channel"
 version = "5.0.0-alpha.0"
 dependencies = [
