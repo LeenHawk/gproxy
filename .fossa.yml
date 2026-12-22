@@ -10,7 +10,5 @@ paths:
     - ./deploy
     # The out-of-tree channel plugin template.
     - ./examples
-    # Patched crates are analyzed through the root workspace's Cargo.lock.
-    - ./vendor
     # The gproxy-docs submodule is a separate site.
     - ./docs

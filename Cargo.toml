@@ -1,6 +1,5 @@
 [workspace]
 resolver = "3"
-exclude = ["vendor/glib"]
 members = [
     "crates/gproxy-protocol",
     "crates/gproxy-protocol-macros",
@@ -242,23 +241,18 @@ panic = "abort"
 strip = "symbols"
 
 [patch.crates-io]
-# Temporary glib 0.18 backport for GHSA-wrw7-89jp-8q8g (Dependabot #81).
-# Upstream fix: https://github.com/gtk-rs/gtk-rs-core/pull/1343
-# Remove this entry, vendor/glib and its workspace exclusion, then regenerate
-# Cargo.lock once Tauri/GTK resolves to a fixed upstream glib (0.20+ or backport).
-glib = { path = "vendor/glib" }
-# SQLx 0.9.0 plus `SqliteConnection::execute_batch` (one SQLite worker command per
+# SQLx 0.9.1 plus `SqliteConnection::execute_batch` (one SQLite worker command per
 # batch, with per-statement cache reuse), proposed upstream in
-# https://github.com/transact-rs/sqlx/pull/4511. Branch `gproxy-0.9` of the fork is
-# v0.9.0 + that commit + upstream #4317 (time 0.3.48+ format builders). All SQLx
-# crates must come from the same source, or two `sqlx-core` copies are built.
+# https://github.com/transact-rs/sqlx/pull/4511. Branch `gproxy-0.9.1` of the fork is
+# v0.9.1 + that commit. All SQLx crates must come from the same source, or two
+# `sqlx-core` copies are built.
 # Remove these entries once a release includes `execute_batch`.
-sqlx = { git = "https://github.com/LeenHawk/sqlx", rev = "278e61a175c7e52dbfcedd94d332922f58ccf4e9" }
-sqlx-core = { git = "https://github.com/LeenHawk/sqlx", rev = "278e61a175c7e52dbfcedd94d332922f58ccf4e9" }
-sqlx-macros = { git = "https://github.com/LeenHawk/sqlx", rev = "278e61a175c7e52dbfcedd94d332922f58ccf4e9" }
-sqlx-macros-core = { git = "https://github.com/LeenHawk/sqlx", rev = "278e61a175c7e52dbfcedd94d332922f58ccf4e9" }
-sqlx-mysql = { git = "https://github.com/LeenHawk/sqlx", rev = "278e61a175c7e52dbfcedd94d332922f58ccf4e9" }
-sqlx-postgres = { git = "https://github.com/LeenHawk/sqlx", rev = "278e61a175c7e52dbfcedd94d332922f58ccf4e9" }
-sqlx-sqlite = { git = "https://github.com/LeenHawk/sqlx", rev = "278e61a175c7e52dbfcedd94d332922f58ccf4e9" }
+sqlx = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
+sqlx-core = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
+sqlx-macros = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
+sqlx-macros-core = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
+sqlx-mysql = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
+sqlx-postgres = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
+sqlx-sqlite = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
 # Native BoringSSL prefixing fixes macOS/Windows and cross-compiled archive layouts.
 btls-sys = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
