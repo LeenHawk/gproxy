@@ -489,7 +489,7 @@ async fn the_catalogues_are_readable_and_the_prices_are_idempotent() {
 
     let request = ApplyDefaultPricesRequest {
         provider_id: None,
-        model_ids: vec!["anthropic/claude-sonnet-4.5".to_owned()],
+        model_ids: vec!["anthropic/claude-haiku-5.5".to_owned()],
         overwrite: false,
     };
     let first = catalog.apply_default_prices(request.clone()).await.unwrap();
@@ -505,7 +505,7 @@ async fn the_catalogues_are_readable_and_the_prices_are_idempotent() {
         .unwrap();
     assert_eq!(rules.items.len(), 1);
     let rule = &rules.items[0];
-    assert!(rule.model_pattern.contains("claude-sonnet-4.5"));
+    assert!(rule.model_pattern.contains("claude-haiku-5.5"));
     assert_eq!(rule.currency, "USD");
     let rates = gproxy
         .manage()
@@ -646,7 +646,7 @@ async fn catalog_audio_tiers_keep_their_units_when_applied() {
         .catalog()
         .apply_default_prices(ApplyDefaultPricesRequest {
             provider_id: None,
-            model_ids: vec!["google/gemini-2.5-pro".to_owned()],
+            model_ids: vec!["google/gemini-2.5-pro-preview".to_owned()],
             overwrite: false,
         })
         .await
