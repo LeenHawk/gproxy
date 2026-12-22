@@ -1,0 +1,19 @@
+[package]
+name = "gpmux-tokenizer"
+description = "Runtime-independent local token counting for gpmux"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = ["local"]
+tiktoken = ["dep:tiktoken-rs"]
+huggingface = ["dep:tokenizers"]
+bundled-deepseek = ["huggingface"]
+local = ["tiktoken", "huggingface", "bundled-deepseek"]
+
+[dependencies]
+tiktoken-rs = { workspace = true, optional = true }
+tokenizers = { workspace = true, optional = true }

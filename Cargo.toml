@@ -5,6 +5,7 @@ members = [
     "crates/gpmux-protocol",
     "crates/gpmux-ir",
     "crates/gpmux-resource",
+    "crates/gpmux-tokenizer",
     "crates/gpmux-file",
     "crates/gpmux-channel",
     "crates/gpmux-convert",
@@ -26,6 +27,7 @@ publish = false
 
 [workspace.dependencies]
 gpmux-file = { path = "crates/gpmux-file" }
+gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
 opendal-core = { version = "0.60", default-features = false }
 opendal-service-fs = { version = "0.60", default-features = false }
 opendal-service-s3 = { version = "0.60", default-features = false }
@@ -54,3 +56,5 @@ futures-sink = "0.3"
 futures-util = { version = "0.3", features = ["sink"] }
 http = "1"
 serde = { version = "1", features = ["derive"] }
+tiktoken-rs = "0.12"
+tokenizers = { version = "1.0", default-features = false, features = ["bpe", "unigram", "wordpiece", "wordlevel", "normalizers", "unicode-scripts", "convert", "regex"] }

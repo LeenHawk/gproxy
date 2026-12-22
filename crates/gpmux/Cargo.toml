@@ -12,6 +12,7 @@ s3 = ["gpmux-file/s3"]
 
 [dependencies]
 gpmux-file = { workspace = true, features = ["fs"] }
+gpmux-tokenizer.workspace = true
 gpmux-expression.workspace = true
 gpmux-rewrite.workspace = true
 gpmux-ir.workspace = true
