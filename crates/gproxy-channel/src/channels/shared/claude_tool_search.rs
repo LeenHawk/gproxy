@@ -121,6 +121,22 @@ mod tests {
     }
 
     #[test]
+    fn discovery_preserves_adaptive_thinking_and_auto_choice_on_5_6() {
+        for model in ["claude-opus-5-6", "claude-sonnet-5-6"] {
+            let mut body = catalog(30);
+            body["model"] = json!(model);
+            body["thinking"] = json!({"type":"adaptive", "display":"titles"});
+            body["tool_choice"] = json!({"type":"auto"});
+            let before = body.clone();
+            apply(&mut body, None);
+            assert_eq!(body["tools"][30]["name"], SEARCH);
+            assert_eq!(body["tools"][0]["defer_loading"], true);
+            assert_eq!(body["thinking"], before["thinking"]);
+            assert_eq!(body["tool_choice"], before["tool_choice"]);
+        }
+    }
+
+    #[test]
     fn preserves_explicit_policies_and_ineligible_requests() {
         for (path, value) in [
             ("/model", json!("unknown")),
