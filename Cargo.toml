@@ -8,6 +8,8 @@ members = [
     "crates/gpmux-convert",
     "crates/gpmux-scheduler",
     "crates/gpmux-axum",
+    "crates/cli",
+    "crates/app",
 ]
 
 [workspace.package]
@@ -30,6 +32,7 @@ gpmux-channel = { path = "crates/gpmux-channel" }
 gpmux-convert = { path = "crates/gpmux-convert" }
 gpmux-scheduler = { path = "crates/gpmux-scheduler" }
 gpmux = { path = "crates/gpmux" }
+gpmux-axum = { path = "crates/gpmux-axum" }
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "json", "query", "ws"] }
 tokio = { version = "1", features = ["net"] }
 tower = { version = "0.5", features = ["util"] }

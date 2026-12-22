@@ -1,0 +1,11 @@
+[package]
+name = "app"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpmux-axum.workspace = true
