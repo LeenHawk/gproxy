@@ -33,6 +33,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "gpmux-protocol-macros",
  "http",
  "schemars",
  "serde",

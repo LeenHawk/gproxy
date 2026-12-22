@@ -14,6 +14,7 @@ repository = "https://github.com/aetherhan/gpmux"
 publish = false
 
 [workspace.dependencies]
+gpmux-protocol-macros = { path = "crates/gpmux-protocol-macros" }
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "3", features = ["full", "visit-mut"] }

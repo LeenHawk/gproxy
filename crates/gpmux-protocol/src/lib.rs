@@ -2,9 +2,18 @@
 //! Preserve unresolved references and source-specific fields until target selection.
 #![forbid(unsafe_code)]
 
+extern crate self as gpmux_protocol;
+
 pub mod generation;
 pub mod media;
 pub mod transport;
+pub mod wire;
+
+pub use transport::{Request as WireRequest, Response as WireResponse};
+pub use wire::{claude, gemini, openai};
+
+/// Undeclared fields retained by native codecs for same-dialect round trips.
+pub type Rest = serde_json::Map<String, serde_json::Value>;
 
 use crate::transport::{Message, Request, Response};
 use std::future::Future;
