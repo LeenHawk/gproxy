@@ -1,7 +1,9 @@
 //! Scheduling uses a read-only projection. No request bodies, secrets or network clients enter it.
 #![forbid(unsafe_code)]
 
+mod expression;
 pub mod policy;
+pub use expression::Fields;
 
 use policy::{Metric, Policy};
 use std::time::Instant;
@@ -73,7 +75,9 @@ pub enum Action {
 
 /// Internal policy evaluator. The engine revalidates each selection and acquires permits.
 pub trait Scheduler {
-    fn validate(&self, policy: &Policy) -> Result<(), PolicyError>;
+    fn validate(&self, policy: &Policy) -> Result<(), PolicyError> {
+        policy.validate_expressions()
+    }
     fn decide(&self, policy: &Policy, view: &DecisionView<'_>) -> Result<Decision, PolicyError>;
 }
 

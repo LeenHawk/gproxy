@@ -1,4 +1,5 @@
 //! Presets and user-edited policies share one closed configuration language.
+pub use gpmux_expression::Expression;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
 
@@ -14,7 +15,7 @@ pub struct Policy {
 #[serde(deny_unknown_fields)]
 pub struct Rule {
     pub name: String,
-    pub when: Condition,
+    pub when: Expression,
     pub strategy: Strategy,
 }
 
@@ -32,13 +33,15 @@ pub struct Strategy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Selection {
-    pub filter: Option<Condition>,
+    pub filter: Option<Expression>,
+    #[serde(default)]
     pub order: Vec<Order>,
-    pub choose: Choose,
+    pub select: Select,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum Choose {
+#[serde(rename_all = "snake_case")]
+pub enum Select {
     First,
     RoundRobin,
     Random,
@@ -60,22 +63,7 @@ pub enum Fallback {
     NextProvider,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum Condition {
-    All(Vec<Condition>),
-    Any(Vec<Condition>),
-    Not(Box<Condition>),
-    Team(String),
-    Model(String),
-    Operation(String),
-    Streaming,
-    Healthy,
-    Lossless,
-    AtLeast(Metric, u64),
-    AtMost(Metric, u64),
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Metric {
     Weight,
     ActiveRequests,
@@ -88,17 +76,8 @@ pub enum Metric {
 
 /// Missing measurements sort after known values in either direction.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Order {
-    Ascending(Score),
-    Descending(Score),
-}
-
-/// The evaluator only accepts named metrics and bounded arithmetic expressions.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum Score {
-    Metric(Metric),
-    Constant(i64),
-    Add(Box<Score>, Box<Score>),
-    Multiply(Box<Score>, Box<Score>),
-    Divide(Box<Score>, Box<Score>),
+    Asc(Expression),
+    Desc(Expression),
 }
