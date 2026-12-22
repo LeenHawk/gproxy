@@ -11,6 +11,7 @@ publish.workspace = true
 gpmux-expression.workspace = true
 gpmux-rewrite.workspace = true
 gpmux-ir.workspace = true
+gpmux-resource.workspace = true
 gpmux-protocol.workspace = true
 gpmux-channel.workspace = true
 gpmux-convert.workspace = true

@@ -14,12 +14,14 @@ pub struct Route {
     pub operation: Operation,
     pub model: Option<String>,
     pub session: Option<String>,
-    /// Existing resources constrain the target even when session affinity is optional.
-    pub resource: Option<Resource>,
+    /// Intersect all native ownership constraints before scheduling a multi-file call.
+    pub resources: Vec<Resource>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resource {
+    /// A managed resource can be delivered in a different representation per target.
+    Managed(crate::resource::ResourceId),
     File(String),
     Job(String),
     RealtimeCall(String),
@@ -62,6 +64,7 @@ pub enum Error {
     NoTarget,
     Conversion(ConversionError),
     State(convert::state::StateError),
+    Resource(crate::resource::Error),
     Policy(scheduler::PolicyError),
     Limit,
     Upstream(channel::Failure),
@@ -73,6 +76,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Policy(_) => "invalid scheduling policy",
+            Self::Resource(_) => "resource access failed",
             Self::State(_) => "state access failed",
             Self::Limit => "execution limit reached",
             Self::Forbidden => "access denied",
@@ -91,6 +95,7 @@ impl From<convert::Error> for Error {
     fn from(error: convert::Error) -> Self {
         match error {
             convert::Error::Conversion(detail) => Self::Conversion(detail),
+            convert::Error::Resource(detail) => Self::Resource(detail),
             convert::Error::State(detail) => Self::State(detail),
             convert::Error::Upstream(detail) => Self::Upstream(detail),
             convert::Error::Limit => Self::Limit,

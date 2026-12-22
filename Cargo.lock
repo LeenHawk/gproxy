@@ -247,6 +247,7 @@ dependencies = [
  "gpmux-expression",
  "gpmux-ir",
  "gpmux-protocol",
+ "gpmux-resource",
  "gpmux-rewrite",
  "gpmux-scheduler",
  "http",
@@ -281,6 +282,7 @@ dependencies = [
  "gpmux-channel",
  "gpmux-ir",
  "gpmux-protocol",
+ "gpmux-resource",
 ]
 
 [[package]]
@@ -310,6 +312,14 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "gpmux-resource"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "bytes",
+ "gpmux-ir",
 ]
 
 [[package]]

@@ -12,5 +12,6 @@ pub mod engine;
 pub mod management;
 pub use gpmux_ir as ir;
 pub use gpmux_protocol::{self as protocol, transport, wire};
+pub use gpmux_resource as resource;
 
 pub use api::{Call, Connect, Connection, Error, Gateway, Reply, Resource, Route};

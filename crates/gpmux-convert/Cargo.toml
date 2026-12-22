@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 gpmux-ir.workspace = true
+gpmux-resource.workspace = true
 futures-core.workspace = true
 gpmux-protocol.workspace = true
 gpmux-channel.workspace = true

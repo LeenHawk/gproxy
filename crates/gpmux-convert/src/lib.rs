@@ -15,6 +15,7 @@ use gpmux_protocol::{
     Operation,
     transport::{Handshake, Request, Response, Socket},
 };
+use gpmux_resource::Resources;
 use state::{Commit, Scope, StateError};
 use std::future::Future;
 
@@ -77,6 +78,24 @@ pub enum Outcome {
 /// All subcalls share the attempt's target, deadline and call budget.
 /// Implement `State<K>` for the specific state keys a converter needs.
 pub trait Context: Send + Sync {
+    type Resources: Resources<Error = Error>;
+
+    /// Bound to the caller and selected destination for this attempt.
+    ///
+    /// ```
+    /// use gpmux_convert::{Context, Error};
+    /// use gpmux_ir::media::Media;
+    /// use gpmux_resource::{Delivered, Delivery, Native, Resources, Retention};
+    /// use std::time::SystemTime;
+    ///
+    /// async fn video(cx: &impl Context, media: Media, fetch_by: SystemTime, retain_until: SystemTime) -> Result<Delivered, Error> {
+    ///     let files = cx.resources();
+    ///     let file = files.resolve(media, Retention::Until(retain_until)).await?;
+    ///     let forms = [Delivery::Url, Delivery::Native(Native::FileId)];
+    ///     files.deliver("video", &file, "input", &forms, fetch_by).await
+    /// }
+    /// ```
+    fn resources(&self) -> &Self::Resources;
     fn target(&self) -> &Target;
     fn report(&self, report: Report<'_>);
     /// The step name identifies this exchange's outputs within the current attempt.
@@ -131,7 +150,14 @@ pub struct Session {
 pub enum Error {
     Conversion(ConversionError),
     State(StateError),
+    Resource(gpmux_resource::Error),
     Upstream(Failure),
     Cancelled,
     Limit,
+}
+
+impl From<gpmux_resource::Error> for Error {
+    fn from(error: gpmux_resource::Error) -> Self {
+        Self::Resource(error)
+    }
 }
