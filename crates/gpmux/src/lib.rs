@@ -5,6 +5,7 @@
 pub mod api;
 pub use gpmux_channel as channel;
 pub use gpmux_convert as convert;
+pub use gpmux_expression as expression;
 pub use gpmux_scheduler as scheduler;
 pub mod engine;
 pub mod management;

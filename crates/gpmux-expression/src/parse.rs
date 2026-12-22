@@ -1,0 +1,117 @@
+use super::{Node, Value};
+
+type Result<T> = std::result::Result<T, &'static str>;
+
+pub(super) fn parse(source: &str) -> Result<Node> {
+    if source.len() > 4096 {
+        return Err("expression exceeds 4096 bytes");
+    }
+    let mut parser = Parser {
+        rest: source,
+        remaining: 128,
+    };
+    let root = parser.expr(0, 0)?;
+    if !parser.rest.trim().is_empty() {
+        return Err("unexpected expression token");
+    }
+    Ok(root)
+}
+
+struct Parser<'a> {
+    rest: &'a str,
+    remaining: usize,
+}
+
+const OPERATORS: &[(&str, u8)] = &[
+    ("||", 1),
+    ("&&", 2),
+    ("==", 3),
+    ("!=", 3),
+    ("<=", 4),
+    (">=", 4),
+    ("<", 4),
+    (">", 4),
+    ("+", 5),
+    ("-", 5),
+    ("*", 6),
+    ("/", 6),
+];
+
+impl Parser<'_> {
+    fn expr(&mut self, min: u8, depth: usize) -> Result<Node> {
+        if depth >= 32 || self.remaining == 0 {
+            return Err("expression too complex");
+        }
+        self.remaining -= 1;
+        self.rest = self.rest.trim_start();
+        let mut node = if let Some(rest) = self.rest.strip_prefix('(') {
+            self.rest = rest;
+            let inner = self.expr(0, depth + 1)?;
+            self.rest = self
+                .rest
+                .trim_start()
+                .strip_prefix(')')
+                .ok_or("expected closing parenthesis")?;
+            inner
+        } else if self.rest.starts_with(['!', '-']) {
+            let op = if self.rest.starts_with('!') { "!" } else { "-" };
+            self.rest = &self.rest[1..];
+            Node::Unary(op, Box::new(self.expr(7, depth + 1)?))
+        } else {
+            self.atom()?
+        };
+        loop {
+            self.rest = self.rest.trim_start();
+            let Some(&(op, prec)) = OPERATORS.iter().find(|(op, _)| self.rest.starts_with(op))
+            else {
+                break;
+            };
+            if prec < min {
+                break;
+            }
+            self.rest = &self.rest[op.len()..];
+            let rhs = self.expr(prec + 1, depth + 1)?;
+            node = Node::Binary(op, Box::new(node), Box::new(rhs));
+        }
+        Ok(node)
+    }
+
+    fn atom(&mut self) -> Result<Node> {
+        let first = self.rest.as_bytes().first().ok_or("expected expression")?;
+        if first.is_ascii_digit() {
+            let len = self
+                .rest
+                .bytes()
+                .take_while(|b| b.is_ascii_digit() || *b == b'.')
+                .count();
+            let (number, rest) = self.rest.split_at(len);
+            self.rest = rest;
+            return serde_json::from_str(number)
+                .map(Node::Literal)
+                .map_err(|_| "invalid number");
+        }
+        if *first == b'"' {
+            let mut input = serde_json::Deserializer::from_str(self.rest).into_iter::<Value>();
+            let value = input
+                .next()
+                .ok_or("expected literal")?
+                .map_err(|_| "invalid literal")?;
+            self.rest = &self.rest[input.byte_offset()..];
+            return Ok(Node::Literal(value));
+        }
+        let len = self
+            .rest
+            .bytes()
+            .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.'))
+            .count();
+        let (word, rest) = self.rest.split_at(len);
+        self.rest = rest;
+        match word {
+            "true" => Ok(Node::Literal(true.into())),
+            "false" => Ok(Node::Literal(false.into())),
+            "null" => Ok(Node::Literal(Value::Null)),
+            _ if word.split('.').any(str::is_empty) => Err("expected field or literal"),
+            _ => Ok(Node::Field(word.to_owned())),
+        }
+    }
+}
