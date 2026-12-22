@@ -1,9 +1,5 @@
-//! What is asked for, and in whose dialect.
-
 use serde::{Deserialize, Serialize};
 
-/// Adding a variant must not add a method to any trait: channels and the
-/// engine take the operation as a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
@@ -26,4 +22,22 @@ pub enum Dialect {
 pub struct OperationKey {
     pub operation: Operation,
     pub dialect: Dialect,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Vendor {
+    OpenAi,
+    Claude,
+    Gemini,
+}
+
+impl Dialect {
+    pub fn vendor(self) -> Vendor {
+        match self {
+            Self::OpenAiChat | Self::OpenAiResponses => Vendor::OpenAi,
+            Self::Claude => Vendor::Claude,
+            Self::Gemini => Vendor::Gemini,
+        }
+    }
 }

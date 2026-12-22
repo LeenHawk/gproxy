@@ -1,40 +1,52 @@
-use super::{Citation, Error, PartKind, Signature, Stop};
+use super::{Citation, Error, Media, Part, ReasoningKind, Sealed, Stop, Tier, TokenLogprob};
 use crate::Usage;
+use bytes::Bytes;
 
-/// Order: `Start`, then parts, then `Finish` or `Error`. Parts may overlap;
-/// `index` says which one a delta belongs to. `Usage` may come at any point.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     Start {
         id: Option<String>,
         model: Option<String>,
+        created_at: Option<i64>,
     },
-    /// The part as it stands when it opens, usually still empty.
     PartStart {
-        index: usize,
-        part: PartKind,
+        at: PartIndex,
+        part: Part,
     },
     Delta {
-        index: usize,
+        at: PartIndex,
         delta: Delta,
     },
     PartEnd {
-        index: usize,
+        at: PartIndex,
     },
-    Usage(Usage),
-    Finish {
+    Stop {
+        candidate: u32,
         stop: Option<Stop>,
     },
-    /// The answer failed after it began. Nothing follows.
+    Usage(Usage),
+    Tier(Tier),
+    Container(String),
+    Ping,
+    End,
     Error(Error),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PartIndex {
+    pub candidate: u32,
+    pub part: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Delta {
-    /// Appended to text, refusal or reasoning, whichever the part is.
     Text(String),
-    /// Appended to a tool call's input.
+    ReasoningBlock(ReasoningKind),
     ToolInput(String),
-    Signature(Signature),
+    Sealed(Sealed),
     Citation(Citation),
+    Logprobs(Vec<TokenLogprob>),
+    Audio(Bytes),
+    Transcript(String),
+    ImagePreview(Media),
 }

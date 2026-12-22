@@ -1,52 +1,53 @@
-use super::Part;
+use super::{Part, Tier};
 use crate::Usage;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Response {
     pub id: Option<String>,
     pub model: Option<String>,
-    pub parts: Vec<Part>,
-    /// `None`: the upstream gave no reason.
-    pub stop: Option<Stop>,
+    pub created_at: Option<i64>,
+    pub candidates: Vec<Candidate>,
     pub usage: Option<Usage>,
+    pub tier: Option<Tier>,
+    pub container: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    pub parts: Vec<Part>,
+    pub stop: Option<Stop>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
     End,
     MaxTokens,
+    ContextFull,
     ToolCall,
     Sequence(Option<String>),
-    Refused,
-    /// The vendor's own word for a reason not listed here.
+    Paused,
+    Compacted,
+    Refused {
+        category: Option<String>,
+        explanation: Option<String>,
+    },
+    Filtered(Option<String>),
+    MalformedToolCall,
+    Interrupted,
     Other(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Model {
-    pub id: String,
-    pub display_name: Option<String>,
-    pub created_at: Option<i64>,
-    pub context_window: Option<u64>,
-    pub max_output_tokens: Option<u64>,
+#[derive(Debug, Clone, PartialEq)]
+pub struct TokenLogprob {
+    pub token: String,
+    pub bytes: Option<Vec<u8>>,
+    pub logprob: f64,
+    pub top: Vec<TopLogprob>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Error {
-    pub kind: ErrorKind,
-    pub message: String,
-    /// The vendor's own code, passed on where the target has a field for it.
-    pub code: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ErrorKind {
-    InvalidRequest,
-    Authentication,
-    Permission,
-    NotFound,
-    TooLarge,
-    RateLimited,
-    Overloaded,
-    Upstream,
+#[derive(Debug, Clone, PartialEq)]
+pub struct TopLogprob {
+    pub token: String,
+    pub bytes: Option<Vec<u8>>,
+    pub logprob: f64,
 }

@@ -1,9 +1,7 @@
-//! What the engine needs from storage. Object safe, so the engine is not
-//! generic over a database connection.
-
 use crate::{Outcome, Snapshot};
+use bytes::Bytes;
 use gpmux_channel::BoxFuture;
-use gpmux_protocol::{OperationKey, Usage};
+use gpmux_protocol::{Dialect, OperationKey, Usage};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -14,20 +12,14 @@ pub struct StoreError(#[source] pub Box<dyn std::error::Error + Send + Sync>);
 pub type StoreResult<'a, T> = BoxFuture<'a, Result<T, StoreError>>;
 
 pub trait ConfigSource: Send + Sync {
-    /// Cheap; polled to notice changes made elsewhere.
     fn revision(&self) -> StoreResult<'_, i64>;
-    /// Everything, read at a single revision.
     fn load(&self) -> StoreResult<'_, Snapshot>;
 }
 
-/// Renewal is `lease`, `get`, renew upstream, `replace`, and only then use.
-/// The lease avoids duplicate renewals; `replace` is what makes them safe.
 pub trait CredentialStore: Send + Sync {
     fn get<'a>(&'a self, id: &'a str) -> StoreResult<'a, Option<StoredCredential>>;
-    /// `false`: someone else is renewing it. Expires by itself after `ttl`.
     fn lease<'a>(&'a self, id: &'a str, ttl: Duration) -> StoreResult<'a, bool>;
     fn release<'a>(&'a self, id: &'a str) -> StoreResult<'a, ()>;
-    /// `false`: `version` is no longer current and nothing was written.
     fn replace<'a>(
         &'a self,
         id: &'a str,
@@ -38,7 +30,6 @@ pub trait CredentialStore: Send + Sync {
     fn disable<'a>(&'a self, id: &'a str, version: i64, reason: &'a str) -> StoreResult<'a, ()>;
 }
 
-/// Decrypted. No `Debug`.
 pub struct StoredCredential {
     pub version: i64,
     pub secret: Value,
@@ -46,7 +37,6 @@ pub struct StoredCredential {
 }
 
 pub trait Ledger: Send + Sync {
-    /// Idempotent by `call_id`.
     fn record(&self, record: UsageRecord) -> StoreResult<'_, ()>;
 }
 
@@ -56,7 +46,6 @@ pub struct UsageRecord {
     pub caller: String,
     pub key: OperationKey,
     pub model: Option<String>,
-    /// `None` when no attempt was made.
     pub provider: Option<String>,
     pub credential: Option<String>,
     pub upstream_model: Option<String>,
@@ -65,4 +54,18 @@ pub struct UsageRecord {
     pub attempts: u32,
     pub started_at_ms: i64,
     pub finished_at_ms: i64,
+}
+
+pub trait HistoryStore: Send + Sync {
+    fn get<'a>(&'a self, caller: &'a str, id: &'a str) -> StoreResult<'a, Option<Turn>>;
+    fn put<'a>(&'a self, caller: &'a str, id: &'a str, turn: Turn) -> StoreResult<'a, ()>;
+}
+
+#[derive(Debug, Clone)]
+pub struct Turn {
+    pub previous: Option<String>,
+    pub dialect: Dialect,
+    pub input: Bytes,
+    pub output: Bytes,
+    pub expires_at_ms: i64,
 }

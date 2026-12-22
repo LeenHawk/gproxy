@@ -6,17 +6,12 @@ use std::sync::Arc;
 pub enum Outcome {
     Completed,
     Failed,
-    /// The client left. Usage seen up to then still counts.
     Cancelled,
 }
 
-/// Opened before the first attempt and moved into the response body. The
-/// record starts as `Cancelled`, so dropping this at any point settles the
-/// call correctly and no path can skip it.
 pub struct Settlement {
     record: Option<UsageRecord>,
     ledger: Arc<dyn Ledger>,
-    /// Runs the write after the body is gone.
     spawn: fn(Arc<dyn Ledger>, UsageRecord),
 }
 
@@ -34,7 +29,6 @@ impl Settlement {
         }
     }
 
-    /// The facts of the current attempt, filled in as they become known.
     pub fn record(&mut self) -> Option<&mut UsageRecord> {
         self.record.as_mut()
     }

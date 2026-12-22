@@ -1,21 +1,23 @@
-//! The meaning of a generation, independent of dialect.
-//!
-//! Rules:
-//! - Same-dialect traffic never comes through here.
-//! - No unknown-field bag. A `Value` appears only where the vendors' own
-//!   contract is "any JSON" (a JSON Schema). What the IR cannot hold is
-//!   reported as a `Loss` by the codec that met it.
-//! - `Option::None` means the client did not say. Codecs must not turn it into
-//!   a default, except as `LossKind::Supplied`.
-//! - Codecs destructure these types without `..`, so a new field fails to
-//!   compile in every dialect until each has decided what to do with it.
-
+mod citation;
 mod content;
+mod error;
 mod event;
+mod media;
+mod model;
+mod output;
 mod request;
 mod response;
+mod tool;
+mod tool_call;
 
+pub use citation::*;
 pub use content::*;
+pub use error::*;
 pub use event::*;
+pub use media::*;
+pub use model::*;
+pub use output::*;
 pub use request::*;
 pub use response::*;
+pub use tool::*;
+pub use tool_call::*;
