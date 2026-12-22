@@ -4,6 +4,7 @@ members = [
     "crates/gpmux-protocol",
     "crates/gpmux-protocol-macros",
     "crates/gpmux-channel",
+    "crates/gpmux-convert",
 ]
 
 [workspace.package]
@@ -22,6 +23,7 @@ syn = { version = "3", features = ["full", "visit-mut"] }
 serde_json = "1"
 schemars = "1"
 gpmux-protocol = { path = "crates/gpmux-protocol" }
+gpmux-channel = { path = "crates/gpmux-channel" }
 bytes = "1"
 futures-core = "0.3"
 futures-sink = "0.3"

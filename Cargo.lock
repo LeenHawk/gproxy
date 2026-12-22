@@ -35,6 +35,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpmux-convert"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "gpmux-channel",
+ "gpmux-protocol",
+]
+
+[[package]]
 name = "gpmux-protocol"
 version = "5.0.0-alpha.0"
 dependencies = [
