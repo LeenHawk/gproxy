@@ -659,10 +659,31 @@ impl Updater {
         channel: Channel,
         source: Source,
     ) -> Outcome<manifest::Manifest> {
+        // The renamed project's manifest first. Whatever goes wrong with it —
+        // nothing published there yet, a host that is down, a document that
+        // does not verify — the old address is still the answer.
+        if let Some(url) = self.options.successor_manifest_url(channel, source) {
+            match self.fetch_manifest_from(&url, channel).await {
+                Ok(manifest) => return Ok(manifest),
+                Err(error) => tracing::debug!(
+                    %url,
+                    %error,
+                    "the renamed project's manifest was not read; reading the old address"
+                ),
+            }
+        }
         let url = self.options.manifest_url(channel, source);
+        self.fetch_manifest_from(&url, channel).await
+    }
+
+    async fn fetch_manifest_from(
+        &self,
+        url: &str,
+        channel: Channel,
+    ) -> Outcome<manifest::Manifest> {
         let manifest = download::manifest(
             &self.client,
-            &url,
+            url,
             self.signing_key.as_deref(),
             self.verify_signature(),
         )

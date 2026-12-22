@@ -5,6 +5,8 @@ import { navigate } from "@/lib/router"
 import { normalizeSourceMasterKey, parseConfiguration } from "@/api/transfer"
 import { api, json } from "@/api/client"
 import { saveTextFile } from "@/lib/save-file"
+import { exportDatabase } from "@/api/database-export"
+import { inShell } from "@/lib/transport"
 import type { ConfigurationExportDto, ImportReportDto } from "@/generated/sdk"
 import { PageSection } from "@/components/page"
 import { ConfirmButton } from "@/components/confirm"
@@ -39,9 +41,11 @@ export function TransferPanel() {
     try { return await api<ImportReportDto>("/admin/api/import", json("POST", { export: document, mode, sourceMasterKey })) }
     finally { setMasterKey("") }
   }, onSuccess: async () => { setDocument(null); await client.invalidateQueries(); window.dispatchEvent(new Event("gproxy:context-refresh")) } })
-  const busy = imported.isPending || exported.isPending
+  const database = useMutation({ mutationFn: exportDatabase })
+  const busy = imported.isPending || exported.isPending || database.isPending
   return <div className="flex min-w-0 flex-col gap-6"><p className="text-sm text-muted-foreground">{t("management.transferHelp")}</p>
     <PageSection title={t("management.export")}><Field orientation="horizontal"><FieldLabel htmlFor="transfer-secrets">{t("management.includeSecrets")}</FieldLabel><Switch id="transfer-secrets" checked={includeSecrets} onCheckedChange={setIncludeSecrets} disabled={busy} /></Field><Button disabled={busy} onClick={() => exported.mutate()}>{t("management.export")}</Button></PageSection>
+    {inShell ? <PageSection title={t("management.exportDatabase")}><p className="text-sm text-muted-foreground">{t("management.exportDatabaseHelp")}</p><Button variant="outline" disabled={busy} onClick={() => database.mutate()}>{t("management.exportDatabase")}</Button>{database.data === "saved" ? <p className="text-sm">{t("management.exportDatabaseSaved")}</p> : null}</PageSection> : null}
     <PageSection title={t("management.import")}><FieldGroup>
       <Field><FieldLabel htmlFor="transfer-file">{t("management.configurationFile")}</FieldLabel><Input id="transfer-file" type="file" accept=".json,application/json" disabled={busy} onChange={async event => {
         const file = event.target.files?.[0]; setDocument(null); setParseError(null); imported.reset(); setMasterKey("")
@@ -53,7 +57,7 @@ export function TransferPanel() {
       <Field><FieldLabel htmlFor="transfer-key">{t("management.sourceKey")}</FieldLabel><Input id="transfer-key" type="password" autoComplete="off" value={masterKey} disabled={busy} onChange={event => setMasterKey(event.target.value)} /></Field>
       <ConfirmButton disabled={busy || !document} title={t(mode === "replace" ? "management.replaceConfirm" : "management.mergeConfirm")} confirmLabel={t("management.import")} onConfirm={() => imported.mutate()}>{t("management.import")}</ConfirmButton>
     </FieldGroup></PageSection>
-    {parseError || exported.error || imported.error ? <ErrorNotice error={parseError ?? exported.error ?? imported.error} /> : null}
+    {parseError || exported.error || database.error || imported.error ? <ErrorNotice error={parseError ?? exported.error ?? database.error ?? imported.error} /> : null}
     {imported.data ? <PageSection title={t("management.importResult")}><p>{t("management.importCounts", imported.data)}</p>{imported.data.warnings.map((warning, index) => <p key={index} className="break-words text-sm">{warning}</p>)}</PageSection> : null}
   </div>
 }

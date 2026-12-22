@@ -22,11 +22,12 @@ use std::path::{Path, PathBuf};
 
 use super::config::UpdateError;
 
-/// The executable's file name inside every application archive.
+/// The executable's file name inside every application archive: today's, and
+/// the one the renamed project's releases carry.
 #[cfg(not(windows))]
-pub(super) const EXECUTABLE_NAMES: &[&str] = &["gproxy-desktop"];
+pub(super) const EXECUTABLE_NAMES: &[&str] = &["gproxy-desktop", "gpmux-desktop"];
 #[cfg(windows)]
-pub(super) const EXECUTABLE_NAMES: &[&str] = &["gproxy-desktop.exe"];
+pub(super) const EXECUTABLE_NAMES: &[&str] = &["gproxy-desktop.exe", "gpmux-desktop.exe"];
 
 /// A package manager that owns the installed files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

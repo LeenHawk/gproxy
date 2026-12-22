@@ -82,6 +82,54 @@ pub fn load(path: &Path) -> Result<()> {
     })
 }
 
+/// The prefix every variable of this program has, and the one the project's
+/// next name gives them.
+const PREFIX: &str = "GPROXY_";
+const SUCCESSOR_PREFIX: &str = "GPMUX_";
+
+/// What [`adopt_successor_names`] found set before `.env` was read.
+pub struct Ambient(std::collections::HashSet<std::ffi::OsString>);
+
+/// Read every `GPMUX_…` variable as the `GPROXY_…` one of the same name.
+///
+/// The project is being renamed, and a deployment may be given the new names
+/// before it is given the new program. Where both spellings of one variable
+/// are set, the new one is used.
+///
+/// Called twice, around [`load_default`]. Before it, so that `GPMUX_ENV_FILE`
+/// can name the file; that call takes no `ambient` and returns what the real
+/// environment set. After it, with that answer, so that a name the file
+/// spelled the new way is read too — without the file overriding a variable
+/// the real environment had already set under either spelling.
+///
+/// # Safety
+///
+/// Same rule as [`load_default`]: single-threaded, before the runtime.
+pub fn adopt_successor_names(ambient: Option<&Ambient>) -> Ambient {
+    let renamed: Vec<_> = std::env::vars_os()
+        .filter(|(_, value)| !value.is_empty())
+        .filter_map(|(name, value)| {
+            let rest = name.to_str()?.strip_prefix(SUCCESSOR_PREFIX)?;
+            Some((std::ffi::OsString::from(format!("{PREFIX}{rest}")), value))
+        })
+        .collect();
+    for (name, value) in renamed {
+        if ambient.is_some_and(|ambient| ambient.0.contains(&name)) {
+            continue;
+        }
+        // SAFETY: called from `main` before any thread exists.
+        unsafe { std::env::set_var(name, value) };
+    }
+    Ambient(
+        std::env::vars_os()
+            .filter(|(name, value)| {
+                !value.is_empty() && name.to_str().is_some_and(|name| name.starts_with(PREFIX))
+            })
+            .map(|(name, _)| name)
+            .collect(),
+    )
+}
+
 /// Adopt the variables a hosting platform assigns, when [`cli::PLATFORM_ENV`]
 /// asks for it. Heroku picks the port itself and passes it as `PORT`, and its
 /// database add-on provides `DATABASE_URL`; the release image has no shell to

@@ -1,6 +1,7 @@
 import { common, wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { preferences } from '@kit.ArkData';
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import native from 'libgproxy_host_tauri.so';
 import type { GproxyTray } from './GproxyTray';
@@ -68,6 +69,20 @@ export class GproxyBackground {
     catch (error) { this.error = (error as Error).message; }
   }
 
+  // Copy a file the engine staged in the sandbox to wherever the system's
+  // document picker is told. Answers 'saved', or 'cancelled' when the picker
+  // was dismissed.
+  private async saveFile(name: string, source: string): Promise<string> {
+    const options = new picker.DocumentSaveOptions();
+    options.newFileNames = [name];
+    const uris = await new picker.DocumentViewPicker(this.context).save(options);
+    if (!uris || uris.length === 0) return 'cancelled';
+    const target = fileIo.openSync(uris[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    try { await fileIo.copyFile(source, target.fd); }
+    finally { fileIo.closeSync(target); }
+    return 'saved';
+  }
+
   private supported(): boolean {
     // Capability detection only. Let startBackgroundRunning check the installed
     // profile and device policy, including developer/debug signing configurations.
@@ -80,6 +95,10 @@ export class GproxyBackground {
       // Teardown stops the engine and ends the process (EntryAbility.onDestroy).
       this.context.terminateSelf().catch((error: Error) => console.error(error.message));
       return '';
+    }
+    if (command.startsWith('export-database\n')) {
+      const parts = command.split('\n');
+      return this.saveFile(parts[1], parts[2]);
     }
     const desktop = deviceInfo.deviceType === '2in1' || deviceInfo.deviceType === 'pc';
     if (!this.storage) {

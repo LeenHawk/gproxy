@@ -137,7 +137,33 @@ pub fn data_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> StartResult<Pat
     use tauri::Manager;
     app.path()
         .app_data_dir()
+        .map(successor_root)
         .map_err(|error| StartError::App(gproxy_app::AppError::internal(error.to_string())))
+}
+
+/// The directory name Tauri derives from the renamed project's identifier.
+#[cfg(desktop)]
+const SUCCESSOR_IDENTIFIER: &str = "com.aetherhan.gpmux.desktop";
+
+/// `own`, unless nothing was ever set up there and the renamed project's
+/// directory beside it holds an installation.
+///
+/// Its releases move this directory to their own identifier. Without this, an
+/// installation that came back to this build would open the first-run wizard
+/// over an empty directory while its data sat next to it.
+#[cfg(desktop)]
+fn successor_root(own: PathBuf) -> PathBuf {
+    let set_up = |root: &std::path::Path| {
+        [crate::setup::FILE, "gproxy.db", "gpmux.db"]
+            .iter()
+            .any(|name| root.join(name).is_file())
+    };
+    let successor = own.with_file_name(SUCCESSOR_IDENTIFIER);
+    if !set_up(&own) && set_up(&successor) {
+        successor
+    } else {
+        own
+    }
 }
 
 /// OpenHarmony supplies the private files directory through the native Ability.

@@ -234,3 +234,41 @@ mod tests {
         assert!(standard_base64("   ").is_err());
     }
 }
+
+/// Write a consistent copy of the whole SQLite database to `destination`.
+///
+/// Everything the instance stores, unlike [`export`]: users, keys, usage and
+/// the sealed credentials, exactly as the live file has them. The copy opens
+/// with whatever master key the instance runs under, so it is as sensitive as
+/// the database itself. Anything already at `destination` is replaced.
+pub async fn copy_database(
+    connection: &sea_orm::DatabaseConnection,
+    destination: &Path,
+) -> Result<()> {
+    use sea_orm::{ConnectionTrait as _, DbBackend, Statement};
+    if connection.get_database_backend() != DbBackend::Sqlite {
+        return Err(Error::other(
+            "only a SQLite database is a file that can be copied; back this one up with its \
+             server's own tools",
+        ));
+    }
+    // `VACUUM INTO` refuses a file that already has anything in it.
+    match std::fs::remove_file(destination) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(Error::io(
+                format!("replacing {}", destination.display()),
+                error,
+            ));
+        }
+        _ => {}
+    }
+    // SQLite copies a consistent snapshot, including committed WAL contents.
+    connection
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "VACUUM INTO ?",
+            [destination.to_string_lossy().into_owned().into()],
+        ))
+        .await?;
+    Ok(())
+}

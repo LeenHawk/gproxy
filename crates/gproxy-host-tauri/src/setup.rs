@@ -324,7 +324,7 @@ fn write_config(
     port: u16,
     database: &StoreBackendConfig,
 ) -> StartResult<()> {
-    let path = data_dir.join(config::CONFIG_FILE);
+    let path = config::config_path(data_dir);
     let mut table = match std::fs::read_to_string(&path) {
         Ok(text) => toml::from_str::<toml::Table>(&text)
             .map_err(|error| StartError::App(AppError::invalid(error.to_string())))?,
