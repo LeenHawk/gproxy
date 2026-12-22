@@ -197,44 +197,6 @@ fn display(path: &Path) -> String {
     path.display().to_string()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use base64::Engine;
-
-    #[test]
-    fn a_hex_source_key_becomes_the_standard_base64_the_sdk_reads() {
-        let raw = [0x7b_u8; 32];
-        let hex: String = raw.iter().map(|byte| format!("{byte:02x}")).collect();
-        let expected = base64::engine::general_purpose::STANDARD.encode(raw);
-        assert_eq!(standard_base64(&hex).unwrap(), expected);
-    }
-
-    #[test]
-    fn a_url_safe_base64_source_key_is_re_encoded() {
-        let raw = [0xfb_u8; 32];
-        let url_safe = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
-        let expected = base64::engine::general_purpose::STANDARD.encode(raw);
-        assert_eq!(standard_base64(&url_safe).unwrap(), expected);
-        // And a key already in the target encoding survives the round trip.
-        assert_eq!(standard_base64(&expected).unwrap(), expected);
-    }
-
-    #[test]
-    fn a_source_key_of_the_wrong_length_is_refused_before_the_import_starts() {
-        let error = standard_base64("abcd").unwrap_err();
-        assert!(
-            error.to_string().starts_with("--source-master-key /"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn an_empty_source_key_is_not_a_key() {
-        assert!(standard_base64("   ").is_err());
-    }
-}
-
 /// Write a consistent copy of the whole SQLite database to `destination`.
 ///
 /// Everything the instance stores, unlike [`export`]: users, keys, usage and
@@ -271,4 +233,42 @@ pub async fn copy_database(
         ))
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine;
+
+    #[test]
+    fn a_hex_source_key_becomes_the_standard_base64_the_sdk_reads() {
+        let raw = [0x7b_u8; 32];
+        let hex: String = raw.iter().map(|byte| format!("{byte:02x}")).collect();
+        let expected = base64::engine::general_purpose::STANDARD.encode(raw);
+        assert_eq!(standard_base64(&hex).unwrap(), expected);
+    }
+
+    #[test]
+    fn a_url_safe_base64_source_key_is_re_encoded() {
+        let raw = [0xfb_u8; 32];
+        let url_safe = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
+        let expected = base64::engine::general_purpose::STANDARD.encode(raw);
+        assert_eq!(standard_base64(&url_safe).unwrap(), expected);
+        // And a key already in the target encoding survives the round trip.
+        assert_eq!(standard_base64(&expected).unwrap(), expected);
+    }
+
+    #[test]
+    fn a_source_key_of_the_wrong_length_is_refused_before_the_import_starts() {
+        let error = standard_base64("abcd").unwrap_err();
+        assert!(
+            error.to_string().starts_with("--source-master-key /"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_empty_source_key_is_not_a_key() {
+        assert!(standard_base64("   ").is_err());
+    }
 }
