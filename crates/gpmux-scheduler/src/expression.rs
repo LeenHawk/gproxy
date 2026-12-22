@@ -1,9 +1,9 @@
 //! Request matching, provider filtering and candidate ordering share a bounded evaluator.
 use crate::{
     Candidate, Metrics, PolicyError, Provider, Request,
-    policy::{Metric, Order, Policy, Selection, Strategy},
+    policy::{Order, Policy, Selection, Strategy},
 };
-use gpmux_expression::{Expression, Kind, Number, Value, compare_numbers};
+use gpmux_expression::{Expression, Kind, Number, Scalar, compare_numbers};
 use std::cmp::Ordering;
 
 #[derive(Clone, Copy)]
@@ -13,15 +13,15 @@ enum Scope {
     Credential,
 }
 
-fn metric(name: &str) -> Option<Metric> {
+fn metric(name: &str) -> Option<fn(&Metrics) -> Option<u64>> {
     Some(match name {
-        "weight" => Metric::Weight,
-        "active_requests" => Metric::ActiveRequests,
-        "available_slots" => Metric::AvailableSlots,
-        "first_token_millis" => Metric::FirstTokenMillis,
-        "remaining_quota" => Metric::RemainingQuota,
-        "quota_reset_millis" => Metric::QuotaResetMillis,
-        "estimated_calls" => Metric::EstimatedCalls,
+        "weight" => |m| m.weight,
+        "active_requests" => |m| m.active_requests,
+        "available_slots" => |m| m.available_slots,
+        "first_token_millis" => |m| m.first_token_millis,
+        "remaining_quota" => |m| m.remaining_quota,
+        "quota_reset_millis" => |m| m.quota_reset_millis,
+        "estimated_calls" => |m| m.estimated_calls,
         _ => return None,
     })
 }
@@ -53,15 +53,17 @@ impl Policy {
     /// Check all rules, including unselected branches, when loading configuration.
     pub fn validate_expressions(&self) -> Result<(), PolicyError> {
         for (i, rule) in self.rules.iter().enumerate() {
-            check(
-                &rule.when,
-                Kind::Bool,
-                Scope::Request,
-                format!("rules.{i}.when"),
-            )?;
-            validate_strategy(&rule.strategy, &format!("rules.{i}.strategy"))?;
+            rule.when
+                .validate(Kind::Bool, |name| kind(Scope::Request, name))
+                .map_err(|reason| PolicyError {
+                    field: format!("rules.{i}.when"),
+                    reason: reason.into(),
+                })?;
+            validate_strategy(&rule.strategy, |field| {
+                format!("rules.{i}.strategy.{field}")
+            })?;
         }
-        validate_strategy(&self.default, "default")
+        validate_strategy(&self.default, |field| format!("default.{field}"))
     }
 
     pub fn strategy(&self, request: &Request<'_>) -> &Strategy {
@@ -77,40 +79,38 @@ impl Policy {
     }
 }
 
-fn check(
-    expr: &Expression,
-    expected: Kind,
-    scope: Scope,
-    field: String,
+fn validate_strategy(
+    strategy: &Strategy,
+    path: impl Fn(&str) -> String,
 ) -> Result<(), PolicyError> {
-    expr.validate(expected, |name| kind(scope, name))
-        .map_err(|reason| PolicyError {
-            field,
-            reason: reason.into(),
-        })
-}
-
-fn validate_strategy(strategy: &Strategy, path: &str) -> Result<(), PolicyError> {
     for (name, scope, selection) in [
         ("providers", Scope::Provider, &strategy.providers),
         ("credentials", Scope::Credential, &strategy.credentials),
     ] {
+        let field = |key: &str| kind(scope, key);
         if let Some(filter) = &selection.filter {
-            check(filter, Kind::Bool, scope, format!("{path}.{name}.filter"))?;
+            filter
+                .validate(Kind::Bool, field)
+                .map_err(|reason| PolicyError {
+                    field: path(&format!("{name}.filter")),
+                    reason: reason.into(),
+                })?;
         }
         for (i, order) in selection.order.iter().enumerate() {
-            check(
-                order.expression(),
-                Kind::Number,
-                scope,
-                format!("{path}.{name}.order.{i}"),
-            )?;
+            order
+                .expression()
+                .validate(Kind::Number, field)
+                .map_err(|reason| PolicyError {
+                    field: path(&format!("{name}.order.{i}")),
+                    reason: reason.into(),
+                })?;
         }
     }
     Ok(())
 }
 
 /// Read-only projection for evaluating one candidate at a time.
+#[derive(Clone, Copy)]
 pub struct Fields<'a> {
     pub request: &'a Request<'a>,
     pub provider: Option<&'a Provider<'a>>,
@@ -118,34 +118,28 @@ pub struct Fields<'a> {
 }
 
 impl Fields<'_> {
-    fn get(&self, name: &str) -> Option<Value> {
+    fn get(&self, name: &str) -> Option<Scalar<'_>> {
         Some(match name {
-            "caller.team" => self.request.team?.into(),
-            "request.model" => self.request.model?.into(),
-            "request.operation" => self.request.operation.into(),
-            "request.streaming" => self.request.streaming.into(),
-            "provider.id" => self.provider?.id.into(),
-            "provider.pool" => self.provider?.pool.into(),
-            "provider.healthy" => self.provider?.metrics.healthy.into(),
-            "credential.id" => self.credential?.credential_id.into(),
-            "credential.healthy" => self.credential?.metrics.healthy.into(),
-            "conversion.path" => self.credential?.path.into(),
-            "conversion.lossless" => self.credential?.lossless?.into(),
-            "session.affinity" => self.credential?.session_affinity.into(),
+            "caller.team" => Scalar::Text(self.request.team?),
+            "request.model" => Scalar::Text(self.request.model?),
+            "request.operation" => Scalar::Text(self.request.operation),
+            "request.streaming" => Scalar::Bool(self.request.streaming),
+            "provider.id" => Scalar::Text(self.provider?.id),
+            "provider.pool" => Scalar::Text(self.provider?.pool),
+            "provider.healthy" => Scalar::Bool(self.provider?.metrics.healthy),
+            "credential.id" => Scalar::Text(self.credential?.credential_id),
+            "credential.healthy" => Scalar::Bool(self.credential?.metrics.healthy),
+            "conversion.path" => Scalar::Text(self.credential?.path),
+            "conversion.lossless" => Scalar::Bool(self.credential?.lossless?),
+            "session.affinity" => Scalar::Bool(self.credential?.session_affinity),
             _ => {
                 let (prefix, key) = name.split_once('.')?;
-                let metrics: &Metrics<'_> = match prefix {
+                let metrics = match prefix {
                     "provider" => &self.provider?.metrics,
                     "credential" => &self.credential?.metrics,
                     _ => return None,
                 };
-                let requested = metric(key)?;
-                metrics
-                    .values
-                    .iter()
-                    .find(|(m, _)| *m == requested)?
-                    .1
-                    .into()
+                Scalar::Number(metric(key)?(metrics)?.into())
             }
         })
     }
@@ -158,23 +152,28 @@ impl Selection {
             .is_none_or(|expr| expr.test(|name| fields.get(name)))
     }
 
-    /// Compare in declaration order. A tie leaves selection to the configured chooser.
-    pub fn compare(&self, left: &Fields<'_>, right: &Fields<'_>) -> Ordering {
-        for order in &self.order {
-            let result = match (order.key(left), order.key(right)) {
+    /// Sort from the least significant key to the most significant one.
+    /// Stable passes preserve earlier ties and evaluate each key once per candidate.
+    pub fn sort(&self, fields: &mut [Fields<'_>]) {
+        if self.order.is_empty() || fields.len() < 2 {
+            return;
+        }
+        let mut keyed = Vec::with_capacity(fields.len());
+        for order in self.order.iter().rev() {
+            keyed.extend(fields.iter().map(|&f| (f, order.key(&f))));
+            keyed.sort_by(|(_, a), (_, b)| match (a, b) {
                 (Some(a), Some(b)) => match order {
-                    Order::Asc(_) => compare_numbers(&a, &b),
-                    Order::Desc(_) => compare_numbers(&b, &a),
+                    Order::Asc(_) => compare_numbers(a, b),
+                    Order::Desc(_) => compare_numbers(b, a),
                 },
                 (Some(_), None) => Ordering::Less,
                 (None, Some(_)) => Ordering::Greater,
                 (None, None) => Ordering::Equal,
-            };
-            if !result.is_eq() {
-                return result;
+            });
+            for (dest, (f, _)) in fields.iter_mut().zip(keyed.drain(..)) {
+                *dest = f;
             }
         }
-        Ordering::Equal
     }
 }
 

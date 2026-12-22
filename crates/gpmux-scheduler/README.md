@@ -1,6 +1,6 @@
 # Scheduling
 
-Use `Policy::validate_expressions` before activating a snapshot. Match requests in declaration order, filter providers and credentials separately, then compare eligible candidates with `Selection::compare`.
+Use `Policy::validate_expressions` before activating a snapshot. Match requests in declaration order, filter providers and credentials separately, then sort eligible candidates with `Selection::sort`.
 
 | Scope | Example |
 | --- | --- |

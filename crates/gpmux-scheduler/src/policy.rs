@@ -63,17 +63,6 @@ pub enum Fallback {
     NextProvider,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Metric {
-    Weight,
-    ActiveRequests,
-    AvailableSlots,
-    FirstTokenMillis,
-    RemainingQuota,
-    QuotaResetMillis,
-    EstimatedCalls,
-}
-
 /// Missing measurements sort after known values in either direction.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

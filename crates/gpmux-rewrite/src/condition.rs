@@ -1,6 +1,6 @@
 //! Only host-projected metadata and the current decoded unit are visible to predicates.
-use crate::{Direction, Edit, Stage, Unit};
-use gpmux_expression::{Kind, Value};
+use crate::{Direction, Edit, Stage};
+use gpmux_expression::{Kind, Scalar, Value};
 use http::HeaderMap;
 
 /// Supply the same original request facts on each call. Only pass headers approved for rules.
@@ -25,16 +25,18 @@ pub struct Facts<'a> {
 }
 
 impl Edit {
+    /// Check variable scope and record whether the reply reads the request value.
     pub(super) fn validate_when(
         &self,
         direction: Direction,
         paired: bool,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let Some(when) = &self.when else {
-            return Ok(());
+            return Ok(false);
         };
         let response = direction == Direction::Response;
         let selected = response || self.stage != Stage::Client;
+        let mut capture = false;
         when.validate(Kind::Bool, |field| match field {
             "request.model"
             | "request.operation"
@@ -48,7 +50,10 @@ impl Edit {
             _ if selected && field.starts_with("credential.tags.") => Some(Kind::Bool),
             "request.changed" if response => Some(Kind::Bool),
             "response.status" if response => Some(Kind::Number),
-            "state.original" if response && paired => Some(Kind::Dynamic),
+            "state.original" if paired => {
+                capture = true;
+                Some(Kind::Dynamic)
+            }
             _ if field.starts_with("request.body.")
                 || (response && field.starts_with("response.body.")) =>
             {
@@ -60,50 +65,47 @@ impl Edit {
                 Some(Kind::Text)
             }
             _ => None,
-        })
+        })?;
+        Ok(capture)
     }
+}
 
+impl crate::edit::Compiled {
     pub(super) fn matches(
         &self,
-        direction: Direction,
-        unit: &Unit<'_>,
+        body: Option<&Value>,
+        event: Option<&str>,
         facts: &Facts<'_>,
         changed: bool,
         original: Option<&Value>,
     ) -> bool {
         let Some(when) = &self.when else { return true };
-        let (body, event) = match unit {
-            Unit::Json { value, event } => (Some(&**value), *event),
-            _ => (None, None),
-        };
-        let request = direction == Direction::Request;
+        let request = self.direction == Direction::Request;
         let request_body = if request {
             body.or(facts.request_body)
         } else {
             facts.request_body
         };
         when.test(|field| match field {
-            "request.model" => facts.model.map(Value::from),
-            "request.operation" => facts.operation.map(Value::from),
-            "request.dialect" => facts.dialect.map(Value::from),
-            "request.streaming" => facts.streaming.map(Value::from),
-            "request.changed" => Some(changed.into()),
-            "response.status" => facts.status.map(Value::from),
-            "event.type" => event.map(Value::from),
-            "state.original" => original
-                .filter(|v| !v.is_array() && !v.is_object())
-                .cloned(),
-            "caller.user" => facts.user.map(Value::from),
-            "caller.team" => facts.team.map(Value::from),
-            "caller.organization" => facts.organization.map(Value::from),
-            "provider.id" => facts.provider.map(Value::from),
-            "provider.channel" => facts.channel.map(Value::from),
-            "credential.id" => facts.credential_id.map(Value::from),
+            "request.model" => facts.model.map(Scalar::Text),
+            "request.operation" => facts.operation.map(Scalar::Text),
+            "request.dialect" => facts.dialect.map(Scalar::Text),
+            "request.streaming" => facts.streaming.map(Scalar::Bool),
+            "request.changed" => Some(Scalar::Bool(changed)),
+            "response.status" => facts.status.map(|v| Scalar::Number(v.into())),
+            "event.type" => event.map(Scalar::Text),
+            "state.original" => original.and_then(Scalar::from_json),
+            "caller.user" => facts.user.map(Scalar::Text),
+            "caller.team" => facts.team.map(Scalar::Text),
+            "caller.organization" => facts.organization.map(Scalar::Text),
+            "provider.id" => facts.provider.map(Scalar::Text),
+            "provider.channel" => facts.channel.map(Scalar::Text),
+            "credential.id" => facts.credential_id.map(Scalar::Text),
             _ => {
                 if let Some(tag) = field.strip_prefix("credential.tags.") {
                     return facts
                         .credential_id
-                        .map(|_| facts.credential_tags.contains(&tag).into());
+                        .map(|_| Scalar::Bool(facts.credential_tags.contains(&tag)));
                 }
                 if let Some(path) = field.strip_prefix("request.body.") {
                     return scalar(request_body?, path);
@@ -123,13 +125,13 @@ impl Edit {
                 if value.is_sensitive() {
                     return None;
                 }
-                Some(value.to_str().ok()?.into())
+                Some(Scalar::Text(value.to_str().ok()?))
             }
         })
     }
 }
 
-fn scalar(mut v: &Value, path: &str) -> Option<Value> {
+fn scalar<'a>(mut v: &'a Value, path: &str) -> Option<Scalar<'a>> {
     for key in path.split('.') {
         v = match v {
             Value::Array(items) => items.get(key.parse::<usize>().ok()?)?,
@@ -137,5 +139,5 @@ fn scalar(mut v: &Value, path: &str) -> Option<Value> {
             _ => return None,
         };
     }
-    (!v.is_object() && !v.is_array()).then(|| v.clone())
+    Scalar::from_json(v)
 }

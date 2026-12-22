@@ -17,6 +17,27 @@ pub enum Kind {
     Dynamic,
 }
 
+/// Expression inputs borrow text from the current record or configuration.
+#[derive(Debug, PartialEq)]
+pub enum Scalar<'a> {
+    Text(&'a str),
+    Number(Number),
+    Bool(bool),
+    Null,
+}
+
+impl<'a> Scalar<'a> {
+    pub fn from_json(value: &'a Value) -> Option<Self> {
+        Some(match value {
+            Value::String(s) => Self::Text(s),
+            Value::Number(n) => Self::Number(n.clone()),
+            Value::Bool(b) => Self::Bool(*b),
+            Value::Null => Self::Null,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Expression {
@@ -56,20 +77,20 @@ impl Expression {
     pub fn validate(
         &self,
         expected: Kind,
-        field: impl Fn(&str) -> Option<Kind>,
+        mut field: impl FnMut(&str) -> Option<Kind>,
     ) -> Result<(), &'static str> {
-        require(self.root.kind(&field)?, expected)
+        require(self.root.kind(&mut field)?, expected)
     }
 
     /// Missing data and type mismatches never authorize a match.
-    pub fn test(&self, field: impl Fn(&str) -> Option<Value>) -> bool {
-        self.root.eval(&field) == Some(Value::Bool(true))
+    pub fn test<'a>(&'a self, field: impl Fn(&str) -> Option<Scalar<'a>>) -> bool {
+        self.root.eval(&field) == Some(Scalar::Bool(true))
     }
 
     /// Preserve integer precision for direct field lookups.
-    pub fn number(&self, field: impl Fn(&str) -> Option<Value>) -> Option<Number> {
+    pub fn number<'a>(&'a self, field: impl Fn(&str) -> Option<Scalar<'a>>) -> Option<Number> {
         match self.root.eval(&field)? {
-            Value::Number(n) => Some(n),
+            Scalar::Number(n) => Some(n),
             _ => None,
         }
     }
@@ -84,7 +105,7 @@ fn require(actual: Kind, expected: Kind) -> Result<(), &'static str> {
 }
 
 impl Node {
-    fn kind(&self, field: &impl Fn(&str) -> Option<Kind>) -> Result<Kind, &'static str> {
+    fn kind(&self, field: &mut impl FnMut(&str) -> Option<Kind>) -> Result<Kind, &'static str> {
         use Kind::*;
         Ok(match self {
             Self::Literal(Value::Bool(_)) => Bool,
@@ -125,67 +146,63 @@ impl Node {
         })
     }
 
-    fn eval(&self, field: &impl Fn(&str) -> Option<Value>) -> Option<Value> {
+    fn eval<'a>(&'a self, field: &impl Fn(&str) -> Option<Scalar<'a>>) -> Option<Scalar<'a>> {
+        use Scalar::*;
         match self {
-            Self::Literal(value) => Some(value.clone()),
-            Self::Field(name) => field(name).filter(|v| !v.is_object() && !v.is_array()),
-            Self::Unary(op, node) => {
-                let v = node.eval(field)?;
-                Some(if *op == "!" {
-                    (!v.as_bool()?).into()
-                } else {
-                    (-v.as_f64()?).into()
-                })
+            Self::Literal(value) => Scalar::from_json(value),
+            Self::Field(name) => field(name),
+            Self::Unary(op, node) => match (*op, node.eval(field)?) {
+                ("!", Bool(b)) => Some(Bool(!b)),
+                ("-", Number(n)) => serde_json::Number::from_f64(-n.as_f64()?).map(Number),
+                _ => None,
+            },
+            Self::Binary(op @ ("&&" | "||"), left, right) => {
+                let decisive = *op == "||";
+                let left = left.eval(field);
+                if left == Some(Bool(decisive)) {
+                    return left;
+                }
+                let Bool(b) = right.eval(field)? else {
+                    return None;
+                };
+                (matches!(left, Some(Bool(_))) || b == decisive).then_some(Bool(b))
             }
             Self::Binary(op, left, right) => {
-                let a = left.eval(field);
-                if matches!(*op, "&&" | "||") {
-                    let decisive = *op == "||";
-                    let l = a.as_ref().and_then(Value::as_bool);
-                    if l == Some(decisive) {
-                        return Some(decisive.into());
-                    }
-                    let r = right.eval(field)?.as_bool()?;
-                    return (l.is_some() || r == decisive).then(|| r.into());
+                let (a, b) = (left.eval(field)?, right.eval(field)?);
+                match (&a, &b) {
+                    (Number(x), Number(y)) => numeric(op, x, y),
+                    (Text(_), Text(_)) | (Bool(_), Bool(_)) | (Null, _) | (_, Null) => match *op {
+                        "==" => Some(Bool(a == b)),
+                        "!=" => Some(Bool(a != b)),
+                        _ => None,
+                    },
+                    _ => None,
                 }
-                let (a, b) = (a?, right.eval(field)?);
-                if matches!(*op, "==" | "!=") {
-                    let equal = if a.is_number() && b.is_number() {
-                        compare_numbers(a.as_number()?, b.as_number()?).is_eq()
-                    } else if std::mem::discriminant(&a) == std::mem::discriminant(&b)
-                        || a.is_null()
-                        || b.is_null()
-                    {
-                        a == b
-                    } else {
-                        return None;
-                    };
-                    return Some((equal == (*op == "==")).into());
-                }
-                if matches!(*op, "<" | "<=" | ">" | ">=") {
-                    let order = compare_numbers(a.as_number()?, b.as_number()?);
-                    return Some(
-                        match *op {
-                            "<" => order.is_lt(),
-                            "<=" => order.is_le(),
-                            ">" => order.is_gt(),
-                            _ => order.is_ge(),
-                        }
-                        .into(),
-                    );
-                }
-                let (x, y) = (a.as_f64()?, b.as_f64()?);
-                let n = match *op {
-                    "+" => x + y,
-                    "-" => x - y,
-                    "*" => x * y,
-                    "/" if y != 0.0 => x / y,
-                    _ => return None,
-                };
-                n.is_finite().then(|| n.into())
             }
         }
     }
+}
+
+fn numeric(op: &str, x: &Number, y: &Number) -> Option<Scalar<'static>> {
+    let n = match op {
+        "+" => x.as_f64()? + y.as_f64()?,
+        "-" => x.as_f64()? - y.as_f64()?,
+        "*" => x.as_f64()? * y.as_f64()?,
+        "/" => x.as_f64()? / y.as_f64()?,
+        _ => {
+            let order = compare_numbers(x, y);
+            return Some(Scalar::Bool(match op {
+                "==" => order.is_eq(),
+                "!=" => !order.is_eq(),
+                "<" => order.is_lt(),
+                "<=" => order.is_le(),
+                ">" => order.is_gt(),
+                ">=" => order.is_ge(),
+                _ => return None,
+            }));
+        }
+    };
+    Number::from_f64(n).map(Scalar::Number)
 }
 
 /// Both predicates and ordering compare integers without rounding through f64.

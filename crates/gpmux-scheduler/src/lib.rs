@@ -5,7 +5,7 @@ mod expression;
 pub mod policy;
 pub use expression::Fields;
 
-use policy::{Metric, Policy};
+use policy::Policy;
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub struct Request<'a> {
 pub struct Provider<'a> {
     pub id: &'a str,
     pub pool: &'a str,
-    pub metrics: Metrics<'a>,
+    pub metrics: Metrics,
     pub candidates: &'a [Candidate<'a>],
 }
 
@@ -33,13 +33,20 @@ pub struct Candidate<'a> {
     pub path: &'a str,
     pub lossless: Option<bool>,
     pub session_affinity: bool,
-    pub metrics: Metrics<'a>,
+    pub metrics: Metrics,
 }
 
-pub struct Metrics<'a> {
+/// A missing measurement is distinct from a measured zero.
+#[derive(Default)]
+pub struct Metrics {
     pub healthy: bool,
-    /// Omitted metrics are unknown. A measured zero remains meaningful.
-    pub values: &'a [(Metric, u64)],
+    pub weight: Option<u64>,
+    pub active_requests: Option<u64>,
+    pub available_slots: Option<u64>,
+    pub first_token_millis: Option<u64>,
+    pub remaining_quota: Option<u64>,
+    pub quota_reset_millis: Option<u64>,
+    pub estimated_calls: Option<u64>,
 }
 
 pub struct DecisionView<'a> {
@@ -75,9 +82,6 @@ pub enum Action {
 
 /// Internal policy evaluator. The engine revalidates each selection and acquires permits.
 pub trait Scheduler {
-    fn validate(&self, policy: &Policy) -> Result<(), PolicyError> {
-        policy.validate_expressions()
-    }
     fn decide(&self, policy: &Policy, view: &DecisionView<'_>) -> Result<Decision, PolicyError>;
 }
 

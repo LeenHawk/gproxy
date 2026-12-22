@@ -63,7 +63,6 @@ pub enum Error {
     Conversion(ConversionError),
     State(convert::state::StateError),
     Policy(scheduler::PolicyError),
-    Rewrite(crate::rewrite::Error),
     Limit,
     Upstream(channel::Failure),
     ClientTransport(String),
@@ -73,7 +72,6 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Rewrite(_) => "message rewrite failed",
             Self::Policy(_) => "invalid scheduling policy",
             Self::State(_) => "state access failed",
             Self::Limit => "execution limit reached",
@@ -98,11 +96,5 @@ impl From<convert::Error> for Error {
             convert::Error::Limit => Self::Limit,
             convert::Error::Cancelled => Self::Cancelled,
         }
-    }
-}
-
-impl From<crate::rewrite::Error> for Error {
-    fn from(error: crate::rewrite::Error) -> Self {
-        Self::Rewrite(error)
     }
 }

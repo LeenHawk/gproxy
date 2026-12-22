@@ -21,10 +21,8 @@ impl Management {
 
     /// Run the same authentication and handlers without opening a socket.
     pub async fn dispatch(&self, request: Request) -> Response {
-        match self.0.clone().oneshot(request).await {
-            Ok(response) => response,
-            Err(never) => match never {},
-        }
+        let Ok(response) = self.0.clone().oneshot(request).await;
+        response
     }
 }
 
