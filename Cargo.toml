@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/gpmux",
     "crates/gpmux-protocol",
+    "crates/gpmux-ir",
     "crates/gpmux-protocol-macros",
     "crates/gpmux-channel",
     "crates/gpmux-convert",
@@ -21,6 +22,7 @@ repository = "https://github.com/aetherhan/gpmux"
 publish = false
 
 [workspace.dependencies]
+gpmux-ir = { path = "crates/gpmux-ir" }
 gpmux-protocol-macros = { path = "crates/gpmux-protocol-macros" }
 proc-macro2 = "1"
 quote = "1"

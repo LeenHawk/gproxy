@@ -72,7 +72,7 @@ pub struct Close {
 pub enum StreamError {
     Client(String),
     Upstream(String),
-    Conversion(crate::ConversionError),
+    Processing(Box<dyn std::error::Error + Send + Sync>),
     Cancelled,
 }
 
@@ -81,13 +81,20 @@ impl std::fmt::Display for StreamError {
         f.write_str(match self {
             Self::Client(_) => "client transport failed",
             Self::Upstream(_) => "upstream transport failed",
-            Self::Conversion(_) => "stream conversion failed",
+            Self::Processing(_) => "stream processing failed",
             Self::Cancelled => "stream cancelled",
         })
     }
 }
 
-impl std::error::Error for StreamError {}
+impl std::error::Error for StreamError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Processing(error) => Some(error.as_ref()),
+            _ => None,
+        }
+    }
+}
 
 pub type ByteStream = Incoming<Bytes>;
 

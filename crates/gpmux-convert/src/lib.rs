@@ -2,11 +2,17 @@
 //! A converter owns its local values. The engine owns I/O, commit timing and retries.
 #![forbid(unsafe_code)]
 
+pub mod codec;
+pub mod mapping;
 pub mod state;
+
+pub use codec::Output;
+use gpmux_ir::Ir;
+pub use mapping::{Action, Conversion, ConversionError, Converted, Mapping};
 
 use gpmux_channel::{Failure, Target};
 use gpmux_protocol::{
-    ConversionError, Ir, Mapping, Operation, Output,
+    Operation,
     transport::{Handshake, Request, Response, Socket},
 };
 use state::{Commit, Scope, StateError};

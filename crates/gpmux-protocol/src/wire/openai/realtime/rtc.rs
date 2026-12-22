@@ -176,20 +176,16 @@ impl<'a> RealtimeRoute<'a> {
                 .map(|id| Self::Live { call_id: Some(id) }),
         }
     }
-    pub fn operation(self) -> crate::Operation {
-        use crate::Transport::{Http, WebSocket};
-        let (name, transport) = match self {
-            Self::CreateCall | Self::CreateLiveCall => ("create_realtime_call", Http),
-            Self::HangupCall { .. } => ("hangup_realtime_call", Http),
-            Self::CreateLiveSession => ("create_live_session", Http),
-            Self::LiveSession { .. } => ("connect_live", WebSocket),
-            Self::HangupLiveSession { .. } => ("hangup_live_session", Http),
-            Self::Connect | Self::Live { .. } => ("connect_realtime", WebSocket),
-        };
-        crate::Operation {
-            dialect: "openai".into(),
-            name: name.into(),
-            transport,
+    pub const fn operation(self) -> crate::Operation {
+        use crate::{DuplexOperation, HttpOperation, operation::openai};
+        match self {
+            Self::CreateCall => openai::CreateRealtimeCall::OPERATION,
+            Self::CreateLiveCall => openai::CreateLiveCall::OPERATION,
+            Self::HangupCall { .. } => openai::HangupRealtimeCall::OPERATION,
+            Self::CreateLiveSession => openai::CreateLiveSession::OPERATION,
+            Self::LiveSession { .. } => openai::Live::OPERATION,
+            Self::HangupLiveSession { .. } => openai::HangupLiveSession::OPERATION,
+            Self::Connect | Self::Live { .. } => openai::Realtime::OPERATION,
         }
     }
 }

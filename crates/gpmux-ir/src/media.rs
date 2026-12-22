@@ -1,5 +1,10 @@
 //! Shared media values for operation-specific IRs. Wire codecs own base64 and multipart framing.
-use crate::transport::Body;
+use bytes::Bytes;
+use futures_core::Stream;
+use std::pin::Pin;
+
+/// One-shot content, independent of HTTP framing.
+pub type MediaStream = Pin<Box<dyn Stream<Item = std::io::Result<Bytes>> + Send>>;
 
 /// Preserve the exact media type when supplied, including codec parameters.
 pub struct Media {
@@ -8,7 +13,8 @@ pub struct Media {
 }
 
 pub enum Source {
-    Inline(Body),
+    Inline(Bytes),
+    Stream(MediaStream),
     Uri(String),
     FileId(String),
 }

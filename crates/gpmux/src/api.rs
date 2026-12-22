@@ -1,8 +1,9 @@
 //! Proxy operations available to an authenticated API caller.
 use crate::{
-    channel, convert,
+    channel,
+    convert::{self, ConversionError},
     engine::Target,
-    protocol::{ConversionError, Operation},
+    protocol::Operation,
     scheduler,
     transport::{Handshake, Request, Response, Socket},
 };

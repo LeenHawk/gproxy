@@ -60,9 +60,9 @@ pub trait State<K: Key> {
 pub struct HistoryKey(pub String);
 
 pub struct History {
-    pub input: Vec<gpmux_protocol::generation::Item>,
+    pub input: Vec<gpmux_ir::generation::Item>,
     /// Preserve candidate boundaries until the continuation selects a branch.
-    pub output: Vec<gpmux_protocol::generation::Candidate>,
+    pub output: Vec<gpmux_ir::generation::Candidate>,
 }
 
 impl Key for HistoryKey {

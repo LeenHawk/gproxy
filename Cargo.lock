@@ -244,6 +244,7 @@ version = "5.0.0-alpha.0"
 dependencies = [
  "gpmux-channel",
  "gpmux-convert",
+ "gpmux-ir",
  "gpmux-protocol",
  "gpmux-scheduler",
  "serde",
@@ -272,8 +273,18 @@ dependencies = [
 name = "gpmux-convert"
 version = "5.0.0-alpha.0"
 dependencies = [
+ "futures-core",
  "gpmux-channel",
+ "gpmux-ir",
  "gpmux-protocol",
+]
+
+[[package]]
+name = "gpmux-ir"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "bytes",
+ "futures-core",
 ]
 
 [[package]]

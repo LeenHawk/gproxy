@@ -1,5 +1,5 @@
 //! The [api] and [management] interfaces use independent caller sessions.
-//! [engine] selects targets, [protocol] translates semantics, and [channel] handles provider-specific behavior.
+//! [engine] selects targets, [protocol] defines native operations, [convert] translates through [ir], and [channel] handles provider-specific behavior.
 #![forbid(unsafe_code)]
 
 pub mod api;
@@ -8,6 +8,7 @@ pub use gpmux_convert as convert;
 pub use gpmux_scheduler as scheduler;
 pub mod engine;
 pub mod management;
-pub use gpmux_protocol::{self as protocol, media, transport, wire};
+pub use gpmux_ir as ir;
+pub use gpmux_protocol::{self as protocol, transport, wire};
 
 pub use api::{Call, Connect, Connection, Error, Gateway, Reply, Resource, Route};

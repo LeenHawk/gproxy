@@ -4,7 +4,7 @@
 
 The diagram shows interface boundaries. No provider mappings, policy evaluator or state backend are implemented here.
 
-1. A [protocol codec](../gpmux-protocol/src/lib.rs) preserves source semantics and unresolved references. [Generation](../gpmux-protocol/src/generation/mod.rs) illustrates one IR family. A native path can bypass conversion.
+1. A [typed mapping](src/codec.rs) preserves source semantics and unresolved references. [Generation](../gpmux-ir/src/generation/mod.rs) illustrates one IR family. A native path can bypass conversion.
 2. [Converter::assess](src/lib.rs) borrows input. An unsupported path can be excluded before selection. A conversion error ends the entire request. Neither assessment nor scheduling consumes an upload.
 3. The [scheduler](../gpmux-scheduler/src/lib.rs) sees eligible candidates and metrics. Presets and user configurations use the same [policy types](../gpmux-scheduler/src/policy.rs). The engine checks ownership, permits and replay safety.
 4. The selected converter owns its input. Ordinary async functions can resolve history, upload media and issue a generation call. The plan describes those steps for review. No step interpreter is involved.

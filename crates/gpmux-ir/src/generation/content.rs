@@ -1,6 +1,6 @@
 //! Items preserve response-level ordering. Content blocks preserve message-level ordering.
 use super::{CacheControl, Extension, Field, OutputConfig, Reasoning, Tool, ToolCall, ToolResult};
-use crate::{Operation, media::Media};
+use crate::{Origin, media::Media};
 use bytes::Bytes;
 
 pub struct Item {
@@ -137,7 +137,7 @@ pub struct Thought {
 
 /// Reuse requires a compatible issuer and unchanged signed content.
 pub struct Sealed {
-    pub source: Operation,
+    pub source: Origin,
     pub model: Option<String>,
     pub value: Bytes,
 }

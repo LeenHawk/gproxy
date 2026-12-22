@@ -13,7 +13,7 @@ pub use request::*;
 pub use response::*;
 pub use tools::*;
 
-use crate::{Ir, Operation};
+use crate::{Ir, Origin};
 use bytes::Bytes;
 
 pub struct Generation;
@@ -39,7 +39,7 @@ pub struct Json(pub Bytes);
 /// Unmodeled source fields require an explicit mapping decision at the destination.
 /// The path includes item indexes so nested fields retain their original location.
 pub struct Extension {
-    pub source: Operation,
+    pub source: Origin,
     pub path: String,
     pub value: Bytes,
 }
