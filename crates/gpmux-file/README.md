@@ -6,6 +6,6 @@ Private file storage for gpmux. Reuse one OpenDAL `Operator` per configured root
 let files = gpmux_file::filesystem("/srv/gpmux/files")?;
 ```
 
-Use distinct prefixes for instance data and user resources. The [tokenizer manager](../gpmux/src/tokenizers/README.md) reserves `tokenizers/` for private vocabularies. Only explicitly authorized resource objects may be published. File keys alone carry no download authority.
+Share the operator with the [resource layer](../gpmux-resource/README.md), which stores user media under `media/`. The [tokenizer manager](../gpmux/src/tokenizers/README.md) reserves `tokenizers/` for private vocabularies. Only explicitly authorized resource objects may be published. File keys alone carry no download authority.
 
 The host owns storage configuration. The resource layer owns resource identities, expiration and upstream bindings. The tokenizer manager owns model mappings and refresh policy.

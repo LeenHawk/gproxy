@@ -21,6 +21,13 @@ Two generation calls need the same 100 MiB video. Resolve the input once and ret
 
 Publish only when the specific target operation accepts an external URL and can reach it. A local desktop listener is usually unreachable from the provider. A vendor file URI is distinct from an external URL. Refresh links as needed and limit their expiry to the resource lifetime. A provider may fetch a URL again on each call.
 
-Content deduplication belongs to storage. Compute identity over the actual bytes while ingesting, keep access grants separate from content identity, and never use a client-supplied digest as authorization. Enforce the byte cap while reading an inline source of unknown size. A one-shot stream needs retained bytes or a replayable reference before it can serve multiple consumers.
+## Private file storage
 
-This crate defines contracts and a delivery planner. Storage backends, binding persistence, upload coalescing, media transforms and URL signing are not implemented here.
+Supply the [file operator](../gpmux-file/README.md) directly. The application must authorize the owner and resolve the resource metadata before exposing bytes or a link. The [media operations](src/files.rs) derive a key under `media/` from the owner and immutable gateway ID. The filename and client-supplied paths never select a storage key. The tokenizer cache uses a separate private `tokenizers/` prefix.
+
+- `resource.ingest(&files, input)` streams chunks into a conditional writer, checks any declared length and closes the writer on success. Reusing the same ID cannot overwrite a stored object.
+- `resource.stream(&files)` returns a lazy byte stream. `resource.inline(&files, max_bytes)` limits the read before materializing bytes, including for unknown lengths.
+- Use the operator directly for metadata, ranges and deletion. For instance, after revoking all grants and resolving the last reference, call `files.delete(&resource.object_key()).await`.
+- `Publisher::sign_read(&files, resource, fetch_by)` uses OpenDAL presigning when supported. A bare URL cannot carry additional signed headers. Allow time for signing and whole-second rounding before the resource expires. The host must provide its own publisher if it wants to expose local files.
+
+The object key separates owners. It does not establish authorization or deduplicate identical uploads with different IDs. Binding persistence, upload coalescing, content deduplication, media transforms and a local signed HTTP endpoint remain host responsibilities.

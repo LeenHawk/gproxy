@@ -1,7 +1,8 @@
-//! Media ownership, authorized reuse and delivery. The host supplies storage and signing.
+//! Media ownership, scoped reuse and delivery on a host-provided file operator.
 #![forbid(unsafe_code)]
 
 mod delivery;
+mod files;
 pub use delivery::{Binding, Delivery, Destination, Native, Plan, Reference, plan};
 
 use bytes::Bytes;
@@ -44,6 +45,8 @@ pub enum Error {
     Expired,
     Unsupported,
     TooLarge,
+    AlreadyExists,
+    LengthMismatch,
     Storage,
 }
 
@@ -75,18 +78,8 @@ pub trait Resources: Send + Sync {
     fn release(&self, id: &ResourceId) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
-/// Host boundary for private storage. The host maps gateway IDs to local paths or object keys.
-pub trait Storage: Send + Sync {
-    fn put(
-        &self,
-        resource: &Resource,
-        body: MediaStream,
-    ) -> impl Future<Output = Result<(), Error>> + Send;
-    fn open(&self, id: &ResourceId) -> impl Future<Output = Result<MediaStream, Error>> + Send;
-    fn remove(&self, id: &ResourceId) -> impl Future<Output = Result<(), Error>> + Send;
-}
-
-/// Implemented by an optional S3 presigner or a host serving signed downloads.
+/// The file operator can presign native reads. A host can also publish an
+/// authorized download route for backends without native signing.
 pub trait Publisher: Send + Sync {
     /// Grant read access only. Link expiry must never exceed the resource's lifetime.
     fn sign_read(

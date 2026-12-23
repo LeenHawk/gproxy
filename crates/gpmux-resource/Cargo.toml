@@ -8,5 +8,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+gpmux-file.workspace = true
+futures-util.workspace = true
+blake3.workspace = true
 bytes.workspace = true
 gpmux-ir.workspace = true

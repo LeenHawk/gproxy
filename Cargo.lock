@@ -1192,7 +1192,10 @@ dependencies = [
 name = "gpmux-resource"
 version = "5.0.0-alpha.0"
 dependencies = [
+ "blake3",
  "bytes",
+ "futures-util",
+ "gpmux-file",
  "gpmux-ir",
 ]
 
