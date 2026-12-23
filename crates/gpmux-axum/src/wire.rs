@@ -1,6 +1,6 @@
 //! Streaming HTTP and WebSocket adapters for both hosts.
 use axum::{
-    body::Body,
+    body::{Body, Bytes},
     extract::ws::{CloseFrame, Message as Ws, WebSocket, WebSocketUpgrade},
     http::StatusCode,
     response::Response,
@@ -60,7 +60,11 @@ async fn relay(client: WebSocket, socket: Socket) -> Result<(), StreamError> {
     let upload = async {
         while let Some(item) = rx.next().await {
             let message = match item.map_err(client_error)? {
-                Ws::Text(text) => Message::Text(text.to_string()),
+                Ws::Text(text) => Message::Text(
+                    Bytes::from(text)
+                        .try_into()
+                        .expect("a text message is valid UTF-8"),
+                ),
                 Ws::Binary(bytes) => Message::Binary(bytes),
                 Ws::Ping(_) | Ws::Pong(_) => continue,
                 Ws::Close(close) => {
@@ -79,7 +83,11 @@ async fn relay(client: WebSocket, socket: Socket) -> Result<(), StreamError> {
     let download = async {
         while let Some(item) = incoming.next().await {
             let message = match item? {
-                Frame::Data(Message::Text(text)) => Ws::Text(text.into()),
+                Frame::Data(Message::Text(text)) => Ws::Text(
+                    text.into_bytes()
+                        .try_into()
+                        .expect("a text message is valid UTF-8"),
+                ),
                 Frame::Data(Message::Binary(bytes)) => Ws::Binary(bytes),
                 Frame::Close(close) => {
                     return tx

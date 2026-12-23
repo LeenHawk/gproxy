@@ -158,10 +158,10 @@ mod native {
     // The three backends share this API shape but no types.
     macro_rules! response {
         ($response:expr) => {{
-            let response = $response;
+            let mut response = $response;
             Response {
                 status: response.status(),
-                headers: response.headers().clone(),
+                headers: std::mem::take(response.headers_mut()),
                 body: Body::Stream(Box::pin(
                     response
                         .bytes_stream()
@@ -234,7 +234,7 @@ mod native {
             .split();
         let incoming = stream.filter_map(|message| {
             ready(match message {
-                Ok(Message::Text(text)) => Some(Ok(Frame::Data(Data::Text(text)))),
+                Ok(Message::Text(text)) => Some(Ok(Frame::Data(Data::Text(text.into())))),
                 Ok(Message::Binary(bytes)) => Some(Ok(Frame::Data(Data::Binary(bytes)))),
                 Ok(Message::Ping(_) | Message::Pong(_)) => None,
                 Ok(Message::Close { code, reason }) => Some(Ok(Frame::Close(Some(Close {
@@ -246,7 +246,10 @@ mod native {
         });
         let outgoing = sink.sink_map_err(stream_error).with(|frame: Frame| {
             ready(Ok::<_, StreamError>(match frame {
-                Frame::Data(Data::Text(text)) => Message::Text(text),
+                Frame::Data(Data::Text(text)) => Message::Text(
+                    String::from_utf8(text.into_bytes().into())
+                        .expect("a text message is valid UTF-8"),
+                ),
                 Frame::Data(Data::Binary(bytes)) => Message::Binary(bytes),
                 Frame::Close(Some(close)) => Message::Close {
                     code: CloseCode::from(close.code),
@@ -273,6 +276,7 @@ mod native {
         endpoint: &str,
         mut request: Handshake,
     ) -> Result<Connection, Error> {
+        use bytes::Bytes;
         use wreq::ws::message::{CloseCode, CloseFrame, Message};
         let url = url(endpoint, &request);
         let protocols = split_handshake_headers(&mut request.headers);
@@ -290,7 +294,7 @@ mod native {
             return Ok(Connection::Rejected(Response {
                 status,
                 headers,
-                body: Body::Complete(bytes::Bytes::new()),
+                body: Body::Complete(Bytes::new()),
             }));
         }
         let (sink, stream) = response
@@ -300,9 +304,11 @@ mod native {
             .split();
         let incoming = stream.filter_map(|message| {
             ready(match message {
-                Ok(Message::Text(text)) => {
-                    Some(Ok(Frame::Data(Data::Text(text.as_str().to_owned()))))
-                }
+                Ok(Message::Text(text)) => Some(Ok(Frame::Data(Data::Text(
+                    Bytes::from(text)
+                        .try_into()
+                        .expect("a text message is valid UTF-8"),
+                )))),
                 Ok(Message::Binary(bytes)) => Some(Ok(Frame::Data(Data::Binary(bytes)))),
                 Ok(Message::Ping(_) | Message::Pong(_)) => None,
                 Ok(Message::Close(close)) => Some(Ok(Frame::Close(close.map(|close| Close {
@@ -314,7 +320,11 @@ mod native {
         });
         let outgoing = sink.sink_map_err(stream_error).with(|frame: Frame| {
             ready(Ok::<_, StreamError>(match frame {
-                Frame::Data(Data::Text(text)) => Message::Text(text.into()),
+                Frame::Data(Data::Text(text)) => Message::Text(
+                    text.into_bytes()
+                        .try_into()
+                        .expect("a text message is valid UTF-8"),
+                ),
                 Frame::Data(Data::Binary(bytes)) => Message::Binary(bytes),
                 Frame::Close(close) => Message::Close(close.map(|close| CloseFrame {
                     code: CloseCode::from(close.code),

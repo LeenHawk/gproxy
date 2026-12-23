@@ -57,6 +57,7 @@ schemars = "1"
 
 # HTTP types and encoding.
 bytes = "1"
+bytestring = "1"
 http = "1"
 url = "2"
 form_urlencoded = "1"
