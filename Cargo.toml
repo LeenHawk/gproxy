@@ -12,6 +12,7 @@ members = [
     "crates/gpmux-file",
     "crates/gpmux-resource",
     "crates/gpmux-tokenizer",
+    "crates/gpmux-metering",
     "crates/gpmux",
     "crates/gpmux-axum",
     "crates/cli",
@@ -45,6 +46,7 @@ gpmux-scheduler = { path = "crates/gpmux-scheduler" }
 gpmux-file = { path = "crates/gpmux-file" }
 gpmux-resource = { path = "crates/gpmux-resource" }
 gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
+gpmux-metering = { path = "crates/gpmux-metering" }
 
 # Workspace crates: engine and hosts.
 gpmux = { path = "crates/gpmux" }

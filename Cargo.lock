@@ -1957,6 +1957,7 @@ dependencies = [
  "gpmux-expression",
  "gpmux-file",
  "gpmux-ir",
+ "gpmux-metering",
  "gpmux-protocol",
  "gpmux-resource",
  "gpmux-rewrite",
@@ -2055,6 +2056,15 @@ version = "5.0.0-alpha.0"
 dependencies = [
  "bytes",
  "futures-core",
+]
+
+[[package]]
+name = "gpmux-metering"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "gpmux-protocol",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

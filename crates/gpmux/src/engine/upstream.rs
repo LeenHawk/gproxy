@@ -1,4 +1,5 @@
 //! One standard upstream request and its matching normalized response.
+use super::metering::{Format, Metering, Tap};
 use crate::{
     channel::{Channel, ChannelReply, Failure, Outbound, SocketChannel, Target},
     rewrite::{Context, Direction, Facts, Unit},
@@ -15,10 +16,26 @@ use http::{
 pub fn prepare<'a, C: Channel>(
     channel: &C,
     target: &'a Target,
+    context: Context,
+    facts: Facts<'a>,
+    request: Request,
+) -> Result<(Outbound, UpstreamReply<'a, C::Reply>), Failure> {
+    prepare_with(channel, target, context, facts, request, None)
+}
+
+/// Observe the effective standard request and normalized response when enabled.
+/// A transport error before normalization produces no report.
+pub fn prepare_with<'a, C: Channel>(
+    channel: &C,
+    target: &'a Target,
     mut context: Context,
     facts: Facts<'a>,
     mut request: Request,
+    metering: Option<Metering>,
 ) -> Result<(Outbound, UpstreamReply<'a, C::Reply>), Failure> {
+    let mut tap = metering
+        .and_then(|config| config.start(target.operation))
+        .map(Box::new);
     let facts = target_facts(target, facts);
     context.apply_with(Direction::Request, Unit::Query(&mut request.query), &facts);
     rewrite(
@@ -27,12 +44,14 @@ pub fn prepare<'a, C: Channel>(
         &mut request.headers,
         &mut request.body,
         &facts,
+        &mut tap,
     );
     let (outbound, reply) = channel.prepare(target, request)?;
     Ok((
         outbound,
         UpstreamReply {
             reply,
+            tap,
             context,
             facts,
         },
@@ -75,6 +94,7 @@ fn target_facts<'a>(target: &'a Target, facts: Facts<'a>) -> Facts<'a> {
 pub struct UpstreamReply<'a, R> {
     facts: Facts<'a>,
     reply: R,
+    tap: Option<Box<Tap>>,
     context: Context,
 }
 
@@ -83,12 +103,26 @@ impl<R: ChannelReply> UpstreamReply<'_, R> {
     pub fn normalize(mut self, response: Response) -> Result<(Response, Context), Failure> {
         let mut response = self.reply.normalize(response)?;
         self.facts.status = Some(response.status.as_u16());
+        if let Some(tap) = &mut self.tap
+            && tap.meter.operation().kind() == crate::protocol::OperationKind::CreateSpeech
+            && response.status.is_success()
+            && response
+                .headers
+                .get(CONTENT_TYPE)
+                .and_then(|h| h.to_str().ok())
+                .is_some_and(|mime| {
+                    mime.starts_with("audio/") || mime.starts_with("application/octet-stream")
+                })
+        {
+            tap.meter.speech_returned();
+        }
         rewrite(
             &mut self.context,
             Direction::Response,
             &mut response.headers,
             &mut response.body,
             &self.facts,
+            &mut self.tap,
         );
         Ok((response, self.context))
     }
@@ -100,56 +134,71 @@ fn rewrite(
     headers: &mut HeaderMap,
     body: &mut Body,
     facts: &Facts<'_>,
+    tap: &mut Option<Box<Tap>>,
 ) {
-    let changed = context.needs_json(direction, facts)
-        && rewrite_body(context, direction, headers, body, facts);
+    let edit = matches!(body, Body::Complete(_)) && context.needs_json(direction, facts);
+    if !edit && tap.is_none() {
+        context.apply_with(direction, Unit::Headers(headers), facts);
+        return;
+    }
+    let format = format(headers);
+    let mut parsed = match &*body {
+        Body::Complete(bytes) if format == Format::Json && edit => {
+            serde_json::from_slice(bytes).ok()
+        }
+        _ => None,
+    };
+    if direction == Direction::Response
+        && let Some(tap) = tap.take()
+    {
+        tap.response(body, format, parsed.as_ref());
+    }
+    let changed = parsed.as_mut().is_some_and(|value| {
+        context.apply_with(direction, Unit::Json { value, event: None }, facts)
+    });
+    if direction == Direction::Request
+        && let Some(tap) = tap
+    {
+        if let Some(value) = &parsed {
+            tap.meter.json(crate::metering::Part::Request, value);
+        } else if format == Format::Json {
+            tap.request(body, None);
+        } else if !headers.contains_key(CONTENT_ENCODING)
+            && let Some(form) = headers
+                .get(CONTENT_TYPE)
+                .and_then(|h| h.to_str().ok())
+                .and_then(crate::metering::Multipart::new)
+        {
+            tap.request(body, Some(form));
+        }
+    }
     context.apply_with(direction, Unit::Headers(headers), facts);
-    if changed {
+    if changed && let Some(value) = parsed {
+        *body = Body::Complete(value.to_string().into_bytes().into());
         headers.remove(CONTENT_LENGTH);
     }
 }
 
-/// Only complete JSON reaches this path. Stream codecs supply decoded events separately.
-fn rewrite_body(
-    context: &mut Context,
-    direction: Direction,
-    headers: &HeaderMap,
-    body: &mut Body,
-    facts: &Facts<'_>,
-) -> bool {
-    let Body::Complete(bytes) = body else {
-        return false;
-    };
-    if headers.contains_key(CONTENT_ENCODING) || !is_json(headers) {
-        return false;
+fn format(headers: &HeaderMap) -> Format {
+    if headers.contains_key(CONTENT_ENCODING) {
+        return Format::Other;
     }
-    let Ok(mut value) = serde_json::from_slice(bytes) else {
-        return false;
-    };
-    let changed = context.apply_with(
-        direction,
-        Unit::Json {
-            value: &mut value,
-            event: None,
-        },
-        facts,
-    );
-    if changed {
-        *bytes = value.to_string().into_bytes().into();
-    }
-    changed
-}
-
-fn is_json(headers: &HeaderMap) -> bool {
     let Some(content_type) = headers.get(CONTENT_TYPE) else {
-        return true;
+        return Format::Json;
     };
     let Ok(value) = content_type.to_str() else {
-        return false;
+        return Format::Other;
     };
     let mime = value.split_once(';').map_or(value, |(mime, _)| mime).trim();
-    mime.eq_ignore_ascii_case("application/json")
+    if mime.eq_ignore_ascii_case("application/json")
         || mime
             .rsplit_once('+')
             .is_some_and(|(_, suffix)| suffix.eq_ignore_ascii_case("json"))
+    {
+        Format::Json
+    } else if mime.eq_ignore_ascii_case("text/event-stream") {
+        Format::Sse
+    } else {
+        Format::Other
+    }
 }

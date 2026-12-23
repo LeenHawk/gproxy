@@ -1,5 +1,8 @@
 //! Long-lived channels and clients, resolved when configuration is applied.
-use super::upstream::{prepare, prepare_connection};
+use super::{
+    Metering,
+    upstream::{prepare_connection, prepare_with},
+};
 use crate::{
     api::Connection,
     channel::{Channel, ChannelUpgrade, Failure, SocketChannel, Target},
@@ -112,7 +115,27 @@ impl<C: Channel, S> Upstream<C, S> {
         facts: Facts<'_>,
         request: Request,
     ) -> Result<(Response, Context), Failure> {
-        let (outbound, reply) = prepare(self.channel.as_ref(), target, context, facts, request)?;
+        self.execute_with(target, context, facts, request, None)
+            .await
+    }
+
+    /// Install an optional observer for this call. Unmetered operations skip it.
+    pub async fn execute_with(
+        &self,
+        target: &Target,
+        context: Context,
+        facts: Facts<'_>,
+        request: Request,
+        metering: Option<Metering>,
+    ) -> Result<(Response, Context), Failure> {
+        let (outbound, reply) = prepare_with(
+            self.channel.as_ref(),
+            target,
+            context,
+            facts,
+            request,
+            metering,
+        )?;
         let response = self
             .http
             .send(&outbound.endpoint, outbound.request)
@@ -123,6 +146,20 @@ impl<C: Channel, S> Upstream<C, S> {
 }
 
 impl<C: SocketChannel, S> Upstream<C, S> {
+    /// Observe each standard turn after the channel has normalized the socket.
+    pub async fn connect_metered(
+        &self,
+        target: &Target,
+        context: Context,
+        facts: Facts<'_>,
+        handshake: Handshake,
+        publish: impl FnMut(crate::metering::SocketUsage) + Send + 'static,
+    ) -> Result<Connection, Failure> {
+        let mut connection = self.connect(target, context, facts, handshake).await?;
+        connection.socket = super::meter_socket(target.operation, connection.socket, publish);
+        Ok(connection)
+    }
+
     /// The context covers the handshake only. Each turn begins its own.
     pub async fn connect(
         &self,

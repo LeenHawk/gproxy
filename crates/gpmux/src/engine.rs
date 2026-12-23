@@ -1,5 +1,7 @@
 //! The engine keeps the full target and conversion plan behind a scheduling ID.
+mod metering;
 mod pool;
+mod socket;
 mod upstream;
 pub use crate::channel::Target;
 use crate::{
@@ -7,8 +9,10 @@ use crate::{
     convert::Plan,
     scheduler::{CandidateId, DecisionView, Scheduler, policy::Policy},
 };
+pub use metering::Metering;
 pub use pool::{Upstream, UpstreamConfig, UpstreamPool};
-pub use upstream::{UpstreamReply, prepare, prepare_connection};
+pub use socket::meter_socket;
+pub use upstream::{UpstreamReply, prepare, prepare_connection, prepare_with};
 
 pub struct Candidate {
     pub id: CandidateId,

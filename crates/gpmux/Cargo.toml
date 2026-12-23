@@ -22,6 +22,7 @@ gpmux-scheduler.workspace = true
 gpmux-file = { workspace = true, features = ["fs"] }
 gpmux-resource.workspace = true
 gpmux-tokenizer.workspace = true
+gpmux-metering.workspace = true
 
 serde.workspace = true
 serde_json.workspace = true

@@ -12,6 +12,7 @@ pub use gpmux_scheduler as scheduler;
 pub mod engine;
 pub mod management;
 pub use gpmux_file as file;
+pub use gpmux_metering as metering;
 pub use gpmux_tokenizer as tokenizer;
 #[cfg(not(target_arch = "wasm32"))]
 mod tokenizers;
