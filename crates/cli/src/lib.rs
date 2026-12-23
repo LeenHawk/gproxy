@@ -4,5 +4,5 @@
 use gpmux_axum::{Api, Listener, Management, Server};
 
 pub fn server(listener: Listener, api: Api, management: Management) -> Server {
-    Server::new(listener, api).with_management(management)
+    Server::new(listener, api, management)
 }

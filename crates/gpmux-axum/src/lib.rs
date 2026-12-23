@@ -72,17 +72,12 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn new(listener: Listener, api: Api) -> Self {
+    /// Both hosts mount the independently authenticated routers on one listener.
+    pub fn new(listener: Listener, api: Api, management: Management) -> Self {
         Self {
             listener,
-            router: api.0,
+            router: api.0.merge(management.0),
         }
-    }
-
-    /// The CLI explicitly mounts management on the proxy listener.
-    pub fn with_management(mut self, management: Management) -> Self {
-        self.router = self.router.merge(management.0);
-        self
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {

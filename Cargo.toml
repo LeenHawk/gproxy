@@ -28,6 +28,7 @@ publish = false
 
 [workspace.dependencies]
 gpmux-client = { path = "crates/gpmux-client", default-features = false }
+tauri = { version = "2", default-features = false }
 gpmux-file = { path = "crates/gpmux-file" }
 gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }

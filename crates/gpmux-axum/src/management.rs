@@ -1,4 +1,4 @@
-//! The CLI mounts these routes on HTTP. The desktop host calls them in process.
+//! Both hosts expose these routes over HTTP. Tauri also dispatches them in process.
 use crate::{Authenticate, authenticated};
 use axum::{
     Extension, Json, Router,
@@ -11,6 +11,7 @@ use gpmux::management::{ListProviders, Management as Session, ManagementError};
 use std::sync::Arc;
 use tower::ServiceExt;
 
+#[derive(Clone)]
 pub struct Management(pub(crate) Router);
 
 impl Management {
