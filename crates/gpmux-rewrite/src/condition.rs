@@ -1,7 +1,7 @@
 //! Only host-projected metadata and the current decoded unit are visible to predicates.
-use crate::{Direction, edit::lookup, state::State};
-use gpmux_expression::{Expression, Kind, Program, Scalar, Value};
-use http::{HeaderMap, HeaderName};
+use crate::{Direction, Edit, edit::lookup, state::State};
+use gpmux_expression::{Kind, Scalar, Value};
+use http::HeaderMap;
 
 /// Metadata for the selected upstream operation, before request edits.
 /// Supply only rule-visible headers, never channel credentials or signing material.
@@ -25,7 +25,7 @@ pub struct Facts<'a> {
     pub response_body: Option<&'a Value>,
 }
 
-pub(super) enum Field {
+enum Field<'a> {
     Model,
     Operation,
     Dialect,
@@ -39,18 +39,30 @@ pub(super) enum Field {
     Provider,
     Channel,
     CredentialId,
-    CredentialTag(String),
-    Changed(String),
-    Original(String),
-    Variable(String),
-    RequestBody(Vec<String>),
-    ResponseBody(Vec<String>),
-    RequestHeader(HeaderName),
-    ResponseHeader(HeaderName),
+    CredentialTag(&'a str),
+    Changed(&'a str),
+    Original(&'a str),
+    Variable(&'a str),
+    RequestBody(&'a str),
+    ResponseBody(&'a str),
+    RequestHeader(&'a str),
+    ResponseHeader(&'a str),
 }
 
-impl Field {
-    fn parse(name: &str) -> Option<Self> {
+type WithKey<'a> = fn(&'a str) -> Field<'a>;
+
+impl<'a> Field<'a> {
+    fn parse(name: &'a str) -> Option<Self> {
+        let prefixes: [(&str, WithKey<'a>); 8] = [
+            ("credential.tags.", Self::CredentialTag),
+            ("changed.", Self::Changed),
+            ("original.", Self::Original),
+            ("vars.", Self::Variable),
+            ("request.body.", Self::RequestBody),
+            ("response.body.", Self::ResponseBody),
+            ("request.headers.", Self::RequestHeader),
+            ("response.headers.", Self::ResponseHeader),
+        ];
         Some(match name {
             "request.model" => Self::Model,
             "request.operation" => Self::Operation,
@@ -65,30 +77,11 @@ impl Field {
             "provider.id" => Self::Provider,
             "provider.channel" => Self::Channel,
             "credential.id" => Self::CredentialId,
-            _ => return Self::with_key(name),
-        })
-    }
-
-    fn with_key(name: &str) -> Option<Self> {
-        let key = |prefix| name.strip_prefix(prefix);
-        let path = |keys: &str| keys.split('.').map(str::to_owned).collect();
-        let header = |name: &str| HeaderName::from_bytes(name.replace('_', "-").as_bytes()).ok();
-        Some(if let Some(tag) = key("credential.tags.") {
-            Self::CredentialTag(tag.into())
-        } else if let Some(rule) = key("changed.") {
-            Self::Changed(rule.into())
-        } else if let Some(rule) = key("original.") {
-            Self::Original(rule.into())
-        } else if let Some(rule) = key("vars.") {
-            Self::Variable(rule.into())
-        } else if let Some(keys) = key("request.body.") {
-            Self::RequestBody(path(keys))
-        } else if let Some(keys) = key("response.body.") {
-            Self::ResponseBody(path(keys))
-        } else if let Some(name) = key("request.headers.") {
-            Self::RequestHeader(header(name)?)
-        } else {
-            Self::ResponseHeader(header(key("response.headers.")?)?)
+            _ => {
+                return prefixes
+                    .iter()
+                    .find_map(|(prefix, field)| name.strip_prefix(prefix).map(field));
+            }
         })
     }
 
@@ -136,16 +129,17 @@ impl Field {
     }
 }
 
-pub(super) fn compile(
-    when: Expression,
-    direction: Direction,
-) -> Result<Program<Field>, &'static str> {
-    let field = |name: &str| {
-        Field::parse(name)
-            .filter(|field| direction == Direction::Response || !field.response_only())
-    };
-    when.validate(Kind::Bool, |name| field(name).map(|field| field.kind()))?;
-    when.compile(field)
+impl Edit {
+    pub(super) fn validate_when(&self, direction: Direction) -> Result<(), &'static str> {
+        let Some(when) = &self.when else {
+            return Ok(());
+        };
+        when.validate(Kind::Bool, |name| {
+            Field::parse(name)
+                .filter(|field| direction == Direction::Response || !field.response_only())
+                .map(|field| field.kind())
+        })
+    }
 }
 
 impl crate::edit::Compiled {
@@ -158,7 +152,7 @@ impl crate::edit::Compiled {
         state: &State,
     ) -> bool {
         self.when.as_ref().is_none_or(|when| {
-            when.test(|field| field.read(self.direction, body, event, facts, changed, state))
+            when.test(|name| self.read(name, body, event, facts, changed, state))
         })
     }
 
@@ -166,60 +160,61 @@ impl crate::edit::Compiled {
     pub(super) fn may_match(&self, facts: &Facts<'_>, changed: bool, state: &State) -> bool {
         self.when.as_ref().is_none_or(|when| {
             when.may_match(
-                |field| field.known(self.direction),
-                |field| field.read(self.direction, None, None, facts, changed, state),
+                |name| Field::parse(name).is_some_and(|field| field.known(self.direction)),
+                |name| self.read(name, None, None, facts, changed, state),
             )
         })
     }
-}
 
-impl Field {
     fn read<'a>(
-        &'a self,
-        direction: Direction,
+        &self,
+        name: &str,
         body: Option<&'a Value>,
         event: Option<&'a str>,
         facts: &Facts<'a>,
         changed: bool,
         state: &'a State,
     ) -> Option<Scalar<'a>> {
-        match self {
-            Self::Model => facts.model.map(Scalar::Text),
-            Self::Operation => facts.operation.map(Scalar::Text),
-            Self::Dialect => facts.dialect.map(Scalar::Text),
-            Self::Streaming => facts.streaming.map(Scalar::Bool),
-            Self::RequestChanged => Some(Scalar::Bool(changed)),
-            Self::Status => facts.status.map(|v| Scalar::Number(v.into())),
-            Self::EventType => event.map(Scalar::Text),
-            Self::User => facts.user.map(Scalar::Text),
-            Self::Team => facts.team.map(Scalar::Text),
-            Self::Organization => facts.organization.map(Scalar::Text),
-            Self::Provider => facts.provider.map(Scalar::Text),
-            Self::Channel => facts.channel.map(Scalar::Text),
-            Self::CredentialId => facts.credential_id.map(Scalar::Text),
-            Self::CredentialTag(tag) => facts
+        let request = self.direction == Direction::Request;
+        let request_body = if request {
+            body.or(facts.request_body)
+        } else {
+            facts.request_body
+        };
+        match Field::parse(name)? {
+            Field::Model => facts.model.map(Scalar::Text),
+            Field::Operation => facts.operation.map(Scalar::Text),
+            Field::Dialect => facts.dialect.map(Scalar::Text),
+            Field::Streaming => facts.streaming.map(Scalar::Bool),
+            Field::RequestChanged => Some(Scalar::Bool(changed)),
+            Field::Status => facts.status.map(|v| Scalar::Number(v.into())),
+            Field::EventType => event.map(Scalar::Text),
+            Field::User => facts.user.map(Scalar::Text),
+            Field::Team => facts.team.map(Scalar::Text),
+            Field::Organization => facts.organization.map(Scalar::Text),
+            Field::Provider => facts.provider.map(Scalar::Text),
+            Field::Channel => facts.channel.map(Scalar::Text),
+            Field::CredentialId => facts.credential_id.map(Scalar::Text),
+            Field::CredentialTag(tag) => facts
                 .credential_id
-                .map(|_| Scalar::Bool(facts.credential_tags.contains(&tag.as_str()))),
-            Self::Changed(key) => Some(Scalar::Bool(state.changed(key))),
-            Self::Original(key) => Scalar::from_json(state.original(key)?),
-            Self::Variable(key) => Scalar::from_json(state.variable(key)?),
-            Self::RequestBody(path) => {
-                let body = body.filter(|_| direction == Direction::Request);
-                body_field(body.or(facts.request_body)?, path)
-            }
-            Self::ResponseBody(path) => body_field(body.or(facts.response_body)?, path),
-            Self::RequestHeader(name) => header_field(facts.request_headers?, name),
-            Self::ResponseHeader(name) => header_field(facts.response_headers?, name),
+                .map(|_| Scalar::Bool(facts.credential_tags.contains(&tag))),
+            Field::Changed(key) => Some(Scalar::Bool(state.changed(key))),
+            Field::Original(key) => Scalar::from_json(state.original(key)?),
+            Field::Variable(key) => Scalar::from_json(state.variable(key)?),
+            Field::RequestBody(path) => body_field(request_body?, path),
+            Field::ResponseBody(path) => body_field(body.or(facts.response_body)?, path),
+            Field::RequestHeader(name) => header_field(facts.request_headers?, name),
+            Field::ResponseHeader(name) => header_field(facts.response_headers?, name),
         }
     }
 }
 
-fn body_field<'a>(body: &'a Value, path: &[String]) -> Option<Scalar<'a>> {
-    Scalar::from_json(lookup(body, path.iter().map(String::as_str))?)
+fn body_field<'a>(body: &'a Value, path: &str) -> Option<Scalar<'a>> {
+    Scalar::from_json(lookup(body, path.split('.'))?)
 }
 
-fn header_field<'a>(headers: &'a HeaderMap, name: &HeaderName) -> Option<Scalar<'a>> {
-    let value = headers.get(name)?;
+fn header_field<'a>(headers: &'a HeaderMap, name: &str) -> Option<Scalar<'a>> {
+    let value = headers.get(name.replace('_', "-"))?;
     if value.is_sensitive() {
         return None;
     }

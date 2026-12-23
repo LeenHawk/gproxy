@@ -7,7 +7,7 @@
 //! Known structures are typed; `rest` retains only unknown extension fields.
 use super::tools::*;
 use crate::Rest;
-use crate::wire::decode::{ImpliedType, TextOrList, Untyped, text_or_list};
+use crate::wire::decode::{TextOrList, text_or_list};
 use serde::{Deserialize, Serialize};
 
 /// Deserialize a present non-null optional field; a missing field uses serde default.
@@ -320,16 +320,18 @@ impl Serialize for InputItem {
 
 impl<'de> Deserialize<'de> for InputItem {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::deserialize(ImpliedType {
-            inner: deserializer,
-            rule: |seen: &Untyped| {
-                if seen.role && !seen.null {
-                    Some("message")
-                } else {
-                    seen.id.then_some("item_reference")
-                }
-            },
-        })
+        let mut item = crate::JsonObject::deserialize(deserializer)?;
+        let implied = match item.get("type") {
+            None if item.contains_key("role") => Some("message"),
+            None | Some(serde_json::Value::Null) if item.contains_key("id") => {
+                Some("item_reference")
+            }
+            _ => None,
+        };
+        if let Some(kind) = implied {
+            item.insert("type".into(), kind.into());
+        }
+        Self::deserialize(serde_json::Value::Object(item)).map_err(serde::de::Error::custom)
     }
 }
 

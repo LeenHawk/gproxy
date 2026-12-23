@@ -287,7 +287,7 @@ pub(crate) mod workers {
             Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
                 let data = event.data();
                 let frame = if let Some(text) = data.as_string() {
-                    Ok(Frame::Data(Message::Text(text.into())))
+                    Ok(Frame::Data(Message::Text(text)))
                 } else if let Ok(buffer) = data.dyn_into::<js_sys::ArrayBuffer>() {
                     let bytes = Uint8Array::new(&buffer).to_vec();
                     Ok(Frame::Data(Message::Binary(bytes.into())))

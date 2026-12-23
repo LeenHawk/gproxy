@@ -4,7 +4,7 @@ use bytes::Bytes;
 use gpmux_file::{ErrorKind, Operator};
 use gpmux_tokenizer::{Tokenizer, Vocabulary};
 use http::{
-    StatusCode,
+    HeaderValue, StatusCode,
     header::{ETAG, IF_NONE_MATCH},
 };
 use std::{
@@ -24,7 +24,6 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 pub(super) struct Entry {
     url: String,
     key: String,
-    etag_key: String,
     loaded: ArcSwapOption<Loaded>,
     /// Seconds since cache creation. MAX reserves this source for one worker.
     next: AtomicU64,
@@ -34,16 +33,14 @@ pub(super) struct Entry {
 struct Loaded {
     tokenizer: Tokenizer,
     digest: blake3::Hash,
-    /// Validator for the next refresh. Empty when the source sent none.
-    etag: String,
+    etag: Option<HeaderValue>,
 }
 
 impl Entry {
     pub fn new(url: &str) -> Self {
-        let digest = blake3::hash(url.as_bytes()).to_hex();
+        let key = format!("tokenizers/{}.json", blake3::hash(url.as_bytes()).to_hex());
         Self {
-            key: format!("tokenizers/{digest}.json"),
-            etag_key: format!("tokenizers/{digest}.etag"),
+            key,
             url: url.to_owned(),
             loaded: ArcSwapOption::empty(),
             next: AtomicU64::new(0),
@@ -118,20 +115,15 @@ impl Cache {
         }
         let mut request = self.client.get(&entry.url);
         if let Some(loaded) = entry.loaded.load().as_ref()
-            && !loaded.etag.is_empty()
+            && let Some(etag) = &loaded.etag
         {
-            request = request.header(IF_NONE_MATCH, &loaded.etag);
+            request = request.header(IF_NONE_MATCH, etag);
         }
         let mut response = request.send().await?.error_for_status()?;
         if response.status() == StatusCode::NOT_MODIFIED {
             return Ok(REFRESH);
         }
-        let etag = response
-            .headers()
-            .get(ETAG)
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or_default()
-            .to_owned();
+        let etag = response.headers().get(ETAG).cloned();
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await? {
             if bytes.len() + chunk.len() > MAX_BYTES {
@@ -146,9 +138,7 @@ impl Cache {
             Some(loaded) => loaded.tokenizer.clone(),
             None => parse(bytes.clone()).await?,
         };
-        // An old validator with the new file only costs a download. The reverse would pin the old file.
         self.storage.write(&entry.key, bytes).await?;
-        self.storage.write(&entry.etag_key, etag.clone()).await?;
         entry.loaded.store(Some(Arc::new(Loaded {
             tokenizer,
             digest,
@@ -167,14 +157,10 @@ impl Cache {
         }
         let bytes = self.storage.read(&entry.key).await?.to_bytes();
         let digest = blake3::hash(&bytes);
-        let etag = match self.storage.read(&entry.etag_key).await {
-            Ok(etag) => String::from_utf8(etag.to_vec()).unwrap_or_default(),
-            Err(_) => String::new(),
-        };
         entry.loaded.store(Some(Arc::new(Loaded {
             tokenizer: parse(bytes).await?,
             digest,
-            etag,
+            etag: None,
         })));
         let age = meta
             .last_modified()

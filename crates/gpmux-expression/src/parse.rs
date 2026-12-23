@@ -1,6 +1,4 @@
-use super::{Arithmetic, BinaryOp, Comparison, UnaryOp, Value};
-
-type Node = super::Node<String>;
+use super::{Arithmetic, BinaryOp, Comparison, Node, UnaryOp, Value};
 
 type Result<T> = std::result::Result<T, &'static str>;
 

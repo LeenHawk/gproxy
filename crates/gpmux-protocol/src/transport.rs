@@ -1,6 +1,5 @@
 //! HTTP bodies and upgraded connections have different ownership and replay rules.
 use bytes::Bytes;
-use bytestring::ByteString;
 use futures_core::Stream;
 use futures_sink::Sink;
 use http::{HeaderMap, Method, StatusCode};
@@ -51,7 +50,7 @@ pub struct Socket {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Message {
-    Text(ByteString),
+    Text(String),
     Binary(Bytes),
 }
 

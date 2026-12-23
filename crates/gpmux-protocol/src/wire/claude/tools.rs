@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::cell::Cell;
 
 use super::content::{CacheControl, CitationsConfig};
-use crate::{Rest, wire::decode::ImpliedType};
+use crate::Rest;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -230,18 +229,17 @@ impl Serialize for ToolUnion {
 
 impl<'de> Deserialize<'de> for ToolUnion {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let type_ = Cell::new(Some(ToolType::Custom));
-        let mut tool = Self::deserialize(ImpliedType {
-            inner: deserializer,
-            rule: |_: &_| {
-                type_.set(None);
-                Some("custom")
-            },
-        })?;
-        if let Self::Custom(tool) = &mut tool {
-            tool.type_ = type_.get();
+        let tool = Value::deserialize(deserializer)?;
+        let custom = match tool.get("type") {
+            None | Some(Value::Null) => true,
+            Some(kind) => kind == "custom",
+        };
+        if custom {
+            Tool::deserialize(tool).map(Self::Custom)
+        } else {
+            Self::deserialize(tool)
         }
-        Ok(tool)
+        .map_err(serde::de::Error::custom)
     }
 }
 
