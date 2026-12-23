@@ -42,15 +42,19 @@ impl<'a> Scalar<'a> {
 #[serde(try_from = "String")]
 pub struct Expression {
     source: String,
-    root: Node,
+    root: Node<String>,
 }
 
+/// An expression whose field names are already resolved to the consumer's own type.
 #[derive(Debug, Clone)]
-enum Node {
+pub struct Program<F>(Node<F>);
+
+#[derive(Debug, Clone)]
+enum Node<F> {
     Literal(Value),
-    Field(String),
-    Unary(UnaryOp, Box<Node>),
-    Binary(BinaryOp, Box<Node>, Box<Node>),
+    Field(F),
+    Unary(UnaryOp, Box<Node<F>>),
+    Binary(BinaryOp, Box<Node<F>>, Box<Node<F>>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -85,6 +89,8 @@ enum Arithmetic {
     Div,
 }
 
+const UNKNOWN_FIELD: &str = "field unavailable in this expression";
+
 impl Serialize for Expression {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.source)
@@ -114,17 +120,41 @@ impl Expression {
         require(self.root.kind(&mut field)?, expected)
     }
 
+    /// Resolve every field once. `None` rejects a name outside the vocabulary.
+    pub fn compile<F>(
+        self,
+        mut field: impl FnMut(&str) -> Option<F>,
+    ) -> Result<Program<F>, &'static str> {
+        self.root.resolve(&mut field).map(Program)
+    }
+
     /// Missing data and type mismatches never authorize a match.
     pub fn test<'a>(&'a self, field: impl Fn(&str) -> Option<Scalar<'a>>) -> bool {
-        self.root.eval(&field) == Some(Scalar::Bool(true))
+        self.root.eval(&|name: &'a String| field(name)) == Some(Scalar::Bool(true))
     }
 
     /// Preserve integer precision for direct field lookups.
     pub fn number<'a>(&'a self, field: impl Fn(&str) -> Option<Scalar<'a>>) -> Option<Number> {
-        match self.root.eval(&field)? {
+        match self.root.eval(&|name: &'a String| field(name))? {
             Scalar::Number(n) => Some(n),
             _ => None,
         }
+    }
+}
+
+impl<F> Program<F> {
+    /// Missing data and type mismatches never authorize a match.
+    pub fn test<'a>(&'a self, field: impl Fn(&'a F) -> Option<Scalar<'a>>) -> bool {
+        self.0.eval(&field) == Some(Scalar::Bool(true))
+    }
+
+    /// Whether [`Self::test`] could still succeed, judged only by the fields already known.
+    pub fn may_match<'a>(
+        &'a self,
+        known: impl Fn(&F) -> bool,
+        field: impl Fn(&'a F) -> Option<Scalar<'a>>,
+    ) -> bool {
+        self.0.may_match(&known, &field)
     }
 }
 
@@ -136,7 +166,23 @@ fn require(actual: Kind, expected: Kind) -> Result<(), &'static str> {
     }
 }
 
-impl Node {
+impl Node<String> {
+    fn resolve<F>(
+        self,
+        field: &mut impl FnMut(&str) -> Option<F>,
+    ) -> Result<Node<F>, &'static str> {
+        Ok(match self {
+            Self::Literal(value) => Node::Literal(value),
+            Self::Field(name) => Node::Field(field(&name).ok_or(UNKNOWN_FIELD)?),
+            Self::Unary(op, arg) => Node::Unary(op, Box::new(arg.resolve(field)?)),
+            Self::Binary(op, left, right) => Node::Binary(
+                op,
+                Box::new(left.resolve(field)?),
+                Box::new(right.resolve(field)?),
+            ),
+        })
+    }
+
     fn kind(&self, field: &mut impl FnMut(&str) -> Option<Kind>) -> Result<Kind, &'static str> {
         use Kind::*;
         Ok(match self {
@@ -144,7 +190,7 @@ impl Node {
             Self::Literal(Value::Number(_)) => Number,
             Self::Literal(Value::String(_)) => Text,
             Self::Literal(_) => Null,
-            Self::Field(name) => field(name).ok_or("field unavailable in this expression")?,
+            Self::Field(name) => field(name).ok_or(UNKNOWN_FIELD)?,
             Self::Unary(op, arg) => {
                 let expected = match op {
                     UnaryOp::Not => Bool,
@@ -181,8 +227,35 @@ impl Node {
             }
         })
     }
+}
 
-    fn eval<'a>(&'a self, field: &impl Fn(&str) -> Option<Scalar<'a>>) -> Option<Scalar<'a>> {
+impl<F> Node<F> {
+    fn known(&self, known: &impl Fn(&F) -> bool) -> bool {
+        match self {
+            Self::Literal(_) => true,
+            Self::Field(field) => known(field),
+            Self::Unary(_, arg) => arg.known(known),
+            Self::Binary(_, left, right) => left.known(known) && right.known(known),
+        }
+    }
+
+    fn may_match<'a>(
+        &'a self,
+        known: &impl Fn(&F) -> bool,
+        field: &impl Fn(&'a F) -> Option<Scalar<'a>>,
+    ) -> bool {
+        match self {
+            Self::Binary(BinaryOp::And, left, right) => {
+                left.may_match(known, field) && right.may_match(known, field)
+            }
+            Self::Binary(BinaryOp::Or, left, right) => {
+                left.may_match(known, field) || right.may_match(known, field)
+            }
+            _ => !self.known(known) || self.eval(field) == Some(Scalar::Bool(true)),
+        }
+    }
+
+    fn eval<'a>(&'a self, field: &impl Fn(&'a F) -> Option<Scalar<'a>>) -> Option<Scalar<'a>> {
         use Scalar::*;
         match self {
             Self::Literal(value) => Scalar::from_json(value),

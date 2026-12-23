@@ -101,8 +101,8 @@ fn rewrite(
     body: &mut Body,
     facts: &Facts<'_>,
 ) {
-    let changed =
-        context.needs_json(direction) && rewrite_body(context, direction, headers, body, facts);
+    let changed = context.needs_json(direction, facts)
+        && rewrite_body(context, direction, headers, body, facts);
     context.apply_with(direction, Unit::Headers(headers), facts);
     if changed {
         headers.remove(CONTENT_LENGTH);

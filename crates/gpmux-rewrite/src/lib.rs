@@ -113,8 +113,6 @@ pub struct Error {
 struct Plan {
     request: Vec<Compiled>,
     response: Vec<Compiled>,
-    request_json: bool,
-    response_json: bool,
 }
 
 #[derive(Clone, Default)]
@@ -142,14 +140,19 @@ impl Rules {
                     rule: name.to_string(),
                     reason,
                 })?;
-            let (list, json) = match direction {
-                Direction::Request => (&mut plan.request, &mut plan.request_json),
-                Direction::Response => (&mut plan.response, &mut plan.response_json),
-            };
-            *json |= edit.is_json();
-            list.push(edit);
+            match direction {
+                Direction::Request => plan.request.push(edit),
+                Direction::Response => plan.response.push(edit),
+            }
         }
         Ok(Self(Arc::new(plan)))
+    }
+
+    fn edits(&self, direction: Direction) -> &[Compiled] {
+        match direction {
+            Direction::Request => &self.0.request,
+            Direction::Response => &self.0.response,
+        }
     }
 
     /// Standalone exchange without dependencies on other calls.
@@ -177,11 +180,12 @@ impl Context {
         }
     }
 
-    pub fn needs_json(&self, direction: Direction) -> bool {
-        match direction {
-            Direction::Request => self.rules.0.request_json,
-            Direction::Response => self.rules.0.response_json,
-        }
+    /// Whether decoding a body could lead to an edit or a capture, given the same facts.
+    pub fn needs_json(&self, direction: Direction, facts: &Facts<'_>) -> bool {
+        self.rules
+            .edits(direction)
+            .iter()
+            .any(|edit| edit.is_json() && edit.may_match(facts, self.request_changed, &self.state))
     }
 
     pub fn changed(&self) -> impl Iterator<Item = &str> {
@@ -198,12 +202,8 @@ impl Context {
         mut unit: Unit<'_>,
         facts: &Facts<'_>,
     ) -> bool {
-        let edits = match direction {
-            Direction::Request => &self.rules.0.request,
-            Direction::Response => &self.rules.0.response,
-        };
         let mut changed = false;
-        for edit in edits {
+        for edit in self.rules.edits(direction) {
             match edit.run(&mut unit, facts, self.request_changed, &self.state) {
                 Effect::Unchanged => {}
                 Effect::Captured(value) => self.state.local.capture(edit.name.clone(), value),
