@@ -1,8 +1,8 @@
 //! One standard upstream request and its matching normalized response.
 use crate::{
-    channel::{Channel, ChannelReply, Failure, Outbound, Target},
+    channel::{Channel, ChannelReply, Failure, Outbound, SocketChannel, Target},
     rewrite::{Context, Direction, Facts, Unit},
-    transport::{Body, Request, Response},
+    transport::{Body, Handshake, Request, Response},
 };
 use http::{
     HeaderMap,
@@ -19,14 +19,7 @@ pub fn prepare<'a, C: Channel>(
     facts: Facts<'a>,
     mut request: Request,
 ) -> Result<(Outbound, UpstreamReply<'a, C::Reply>), Failure> {
-    let facts = Facts {
-        dialect: Some(target.operation.dialect().as_str()),
-        operation: Some(target.operation.kind().as_str()),
-        provider: Some(&target.provider),
-        credential_id: Some(&target.credential_id),
-        model: target.model.as_deref().or(facts.model),
-        ..facts
-    };
+    let facts = target_facts(target, facts);
     context.apply_with(Direction::Request, Unit::Query(&mut request.query), &facts);
     rewrite(
         &mut context,
@@ -44,6 +37,39 @@ pub fn prepare<'a, C: Channel>(
             facts,
         },
     ))
+}
+
+/// Apply handshake query and header rewrites. Frames are rewritten per turn.
+pub fn prepare_connection<C: SocketChannel>(
+    channel: &C,
+    target: &Target,
+    mut context: Context,
+    facts: Facts<'_>,
+    mut handshake: Handshake,
+) -> Result<(Outbound<()>, C::Upgrade), Failure> {
+    let facts = target_facts(target, facts);
+    context.apply_with(
+        Direction::Request,
+        Unit::Query(&mut handshake.query),
+        &facts,
+    );
+    context.apply_with(
+        Direction::Request,
+        Unit::Headers(&mut handshake.headers),
+        &facts,
+    );
+    channel.prepare_connection(target, handshake)
+}
+
+fn target_facts<'a>(target: &'a Target, facts: Facts<'a>) -> Facts<'a> {
+    Facts {
+        dialect: Some(target.operation.dialect().as_str()),
+        operation: Some(target.operation.kind().as_str()),
+        provider: Some(&target.provider),
+        credential_id: Some(&target.credential_id),
+        model: target.model.as_deref().or(facts.model),
+        ..facts
+    }
 }
 
 pub struct UpstreamReply<'a, R> {

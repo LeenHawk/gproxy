@@ -1,0 +1,165 @@
+//! Long-lived channels and clients, resolved when configuration is applied.
+use super::upstream::{prepare, prepare_connection};
+use crate::{
+    api::Connection,
+    channel::{Channel, ChannelUpgrade, Failure, SocketChannel, Target},
+    client::{self, Client, ClientPool, ConnectionConfig, OutboundClient},
+    rewrite::{Context, Facts},
+    transport::{Handshake, Request, Response},
+};
+use arc_swap::ArcSwap;
+use futures_util::lock::Mutex;
+use http::header::SEC_WEBSOCKET_PROTOCOL;
+use std::{collections::HashMap, sync::Arc};
+
+#[derive(Clone, PartialEq)]
+pub struct UpstreamConfig<S> {
+    /// Settings shared by every credential of the provider.
+    pub channel: S,
+    pub connection: ConnectionConfig,
+    pub websocket: bool,
+}
+
+type Upstreams<C, S> = HashMap<String, Arc<Upstream<C, S>>>;
+
+pub struct UpstreamPool<C, S> {
+    clients: ClientPool,
+    updating: Mutex<()>,
+    upstreams: ArcSwap<Upstreams<C, S>>,
+}
+
+impl<C, S: PartialEq> UpstreamPool<C, S> {
+    pub fn new(clients: ClientPool) -> Self {
+        Self {
+            clients,
+            updating: Mutex::new(()),
+            upstreams: ArcSwap::from_pointee(HashMap::new()),
+        }
+    }
+
+    /// Replace the full provider set, keeping every unchanged channel and client.
+    /// An error leaves the current set in place.
+    pub async fn update(
+        &self,
+        configs: HashMap<String, UpstreamConfig<S>>,
+        build: impl Fn(&S) -> C,
+    ) -> Result<(), Arc<client::Error>> {
+        let _updating = self.updating.lock().await;
+        let current = self.upstreams.load_full();
+        let mut next = HashMap::with_capacity(configs.len());
+        for (provider, config) in configs {
+            let upstream = match current.get(&provider) {
+                Some(old) if old.config == config => old.clone(),
+                old => Arc::new(Upstream::new(&self.clients, old, config, &build).await?),
+            };
+            next.insert(provider, upstream);
+        }
+        self.upstreams.store(Arc::new(next));
+        Ok(())
+    }
+
+    /// The returned instance stays usable after an update replaces or removes it.
+    pub fn get(&self, provider: &str) -> Option<Arc<Upstream<C, S>>> {
+        self.upstreams.load().get(provider).cloned()
+    }
+}
+
+pub struct Upstream<C, S> {
+    config: UpstreamConfig<S>,
+    channel: Arc<C>,
+    http: Arc<Client>,
+    websocket: Option<Arc<Client>>,
+}
+
+impl<C, S: PartialEq> Upstream<C, S> {
+    async fn new(
+        clients: &ClientPool,
+        old: Option<&Arc<Self>>,
+        config: UpstreamConfig<S>,
+        build: &impl Fn(&S) -> C,
+    ) -> Result<Self, Arc<client::Error>> {
+        let connected = old.filter(|old| old.config.connection == config.connection);
+        let http = match connected {
+            Some(old) => old.http.clone(),
+            None => clients.get(&config.connection).await?,
+        };
+        let websocket = if config.websocket {
+            Some(match connected.and_then(|old| old.websocket.clone()) {
+                Some(client) => client,
+                None => clients.get_websocket(&config.connection).await?,
+            })
+        } else {
+            None
+        };
+        let channel = match old {
+            Some(old) if old.config.channel == config.channel => old.channel.clone(),
+            _ => Arc::new(build(&config.channel)),
+        };
+        Ok(Self {
+            config,
+            channel,
+            http,
+            websocket,
+        })
+    }
+}
+
+impl<C: Channel, S> Upstream<C, S> {
+    pub async fn execute(
+        &self,
+        target: &Target,
+        context: Context,
+        facts: Facts<'_>,
+        request: Request,
+    ) -> Result<(Response, Context), Failure> {
+        let (outbound, reply) = prepare(self.channel.as_ref(), target, context, facts, request)?;
+        let response = self
+            .http
+            .send(&outbound.endpoint, outbound.request)
+            .await
+            .map_err(transport)?;
+        reply.normalize(response)
+    }
+}
+
+impl<C: SocketChannel, S> Upstream<C, S> {
+    /// The context covers the handshake only. Each turn begins its own.
+    pub async fn connect(
+        &self,
+        target: &Target,
+        context: Context,
+        facts: Facts<'_>,
+        handshake: Handshake,
+    ) -> Result<Connection, Failure> {
+        let client = self
+            .websocket
+            .as_ref()
+            .ok_or_else(|| Failure::Transport("WebSocket is disabled for this provider".into()))?;
+        let (outbound, upgrade) =
+            prepare_connection(self.channel.as_ref(), target, context, facts, handshake)?;
+        match client
+            .connect(&outbound.endpoint, outbound.request)
+            .await
+            .map_err(transport)?
+        {
+            client::Connection::Connected { handshake, socket } => {
+                let subprotocol = handshake
+                    .headers
+                    .get(SEC_WEBSOCKET_PROTOCOL)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                Ok(Connection {
+                    target: target.clone(),
+                    subprotocol,
+                    socket: upgrade.normalize(handshake.headers, socket)?,
+                })
+            }
+            client::Connection::Rejected(response) => Err(Failure::Rejected(response.status)),
+        }
+    }
+}
+
+fn transport(error: client::Error) -> Failure {
+    // Backend error sources can include the upstream URL and query credentials.
+    Failure::Transport(error.to_string())
+}

@@ -1950,6 +1950,7 @@ dependencies = [
  "arc-swap",
  "blake3",
  "bytes",
+ "futures-util",
  "gpmux-channel",
  "gpmux-client",
  "gpmux-convert",
