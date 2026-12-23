@@ -13,6 +13,7 @@ members = [
     "crates/gpmux-resource",
     "crates/gpmux-tokenizer",
     "crates/gpmux-metering",
+    "crates/gpmux-oauth",
     "crates/gpmux",
     "crates/gpmux-axum",
     "crates/cli",
@@ -49,8 +50,17 @@ gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
 gpmux-metering = { path = "crates/gpmux-metering" }
 
 # Workspace crates: engine and hosts.
+gpmux-oauth = { path = "crates/gpmux-oauth" }
 gpmux = { path = "crates/gpmux" }
 gpmux-axum = { path = "crates/gpmux-axum" }
+
+# OAuth credentials, PKCE and workload assertions.
+base64 = "0.22"
+getrandom = "0.4"
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+percent-encoding = "2"
+sha2 = "0.11"
+subtle = "2.6"
 
 # Serialization and schema.
 serde = { version = "1", features = ["derive"] }
