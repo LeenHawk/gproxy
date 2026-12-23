@@ -1,7 +1,7 @@
 # gpmux-store
 
 Durable storage for gpmux on SQLite or PostgreSQL. It holds the configuration,
-encrypted upstream credentials and the state of the
+encrypted upstream credentials, exchange logs and the state of the
 [OAuth authorization server](../gpmux-oauth/README.md).
 
 ```rust
@@ -10,7 +10,7 @@ use gpmux_store::{Result, Store};
 
 async fn open() -> Result<Store> {
     let store = Store::connect("sqlite://gpmux.db?mode=rwc").await?;
-    store.migrate().await?;
+    store.sync_schema().await?;
     Ok(store)
 }
 
@@ -28,8 +28,9 @@ URLs are `sqlite:`, `postgres:` and `postgresql:`. SQLite uses a single
 connection in WAL mode and creates a missing file only with `mode=rwc`.
 `sqlite::memory:` keeps its data until the last clone is dropped.
 
-`connect` never changes the schema. `migrate` creates or upgrades it and may run
-in every instance at startup. All tables start with `gpmux_`.
+`connect` never changes the schema. `sync_schema` adds what is missing from the
+entities with SeaORM and may run in every instance at startup. It never changes
+or drops existing columns. All tables start with `gpmux_`.
 
 ## Configuration
 
@@ -102,3 +103,68 @@ Approval, polling, token rotation and assertion replay checks are atomic across
 instances that share a database. Call `prune_oauth` periodically with the same
 clock as the issuer. It keeps spent codes and refresh tokens as long as
 their grant is in use, so that replays are still detected.
+
+## Exchange logs
+
+`LogStore` keeps the records and bodies of
+[gpmux-observability](../gpmux-observability/README.md). Metadata, manifests and
+text are in the database. Media is in the object store passed to
+`LogStore::new`, below `logs/`. That store must not be publicly readable.
+
+```rust
+use gpmux_observability::{BodyCapture, Encoder, Record, Redactor};
+use gpmux_store::{LogStore, LogWrite, Result};
+
+async fn write(
+    logs: &LogStore,
+    record: &Record,
+    captures: &[BodyCapture],
+    redactor: Redactor,
+    now_ms: i64,
+) -> Result<()> {
+    // CPU-bound: hosts run this part on a blocking thread.
+    let encoder = Encoder::new(&record.scope(), redactor);
+    let bodies: Vec<_> = captures.iter().map(|body| encoder.encode(body)).collect();
+    let write = LogWrite {
+        record,
+        links: &[],
+        bodies: &bodies,
+    };
+    logs.save(write, now_ms).await
+}
+```
+
+Call these methods from a background task, never while forwarding. On SQLite, give
+`LogStore` a `Store` from its own `connect` call, because one `Store` has a single
+connection and cleanup would block requests that use it.
+
+| Task | Call |
+| --- | --- |
+| Save a record, its links and bodies | `save` |
+| List metadata | `records` |
+| Read metadata, body states and links | `record` |
+| Rebuild one body | `body` |
+| Read one media item | `media` |
+| Delete a record | `delete_record` |
+| Drop old bodies, keep metadata | `prune_bodies` |
+| Delete old records | `prune_records` |
+| Delete unreferenced blobs | `collect_blobs` |
+| Delete unreferenced objects | `delete_objects` |
+
+`save` is one transaction and may be repeated. Reusing an ID with a different owner, side, connection or start time, or
+writing a start after completion, returns `Error::Conflict`. A link may name a
+record that is saved later or never. Time-based pruning only removes completed
+exchanges. Explicitly delete abandoned records whose host never reported an end.
+
+Reads take a `LogAccess`. `User` and `Key` see their own downstream records;
+upstream records and links are for `Admin`. A record outside the access is
+reported as missing. Media is addressed by record and blob ID and has to belong
+to a body of that record; object names are never accepted or returned.
+
+Deleting or pruning only removes references. Run `collect_blobs` and
+`delete_objects` periodically afterwards, from any instance. A blob is deleted
+when no body refers to it. `collect_blobs` changes only the database;
+`delete_objects` performs the object store requests and also removes uploads
+that were not committed within an hour. Use the same clock as for `save`. Do not
+expire objects below `logs/` with bucket rules, because old objects may still be
+in use.

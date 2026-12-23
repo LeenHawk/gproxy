@@ -1,4 +1,7 @@
 //! The engine keeps the full target and conversion plan behind a scheduling ID.
+mod capture;
+#[cfg(not(target_arch = "wasm32"))]
+mod log_writer;
 mod metering;
 mod pool;
 mod socket;
@@ -9,6 +12,9 @@ use crate::{
     convert::Plan,
     scheduler::{CandidateId, DecisionView, Scheduler, policy::Policy},
 };
+pub use capture::{Capture, Captured};
+#[cfg(not(target_arch = "wasm32"))]
+pub use log_writer::LogWriter;
 pub use metering::Metering;
 pub use pool::{Upstream, UpstreamConfig, UpstreamPool};
 pub use socket::meter_socket;

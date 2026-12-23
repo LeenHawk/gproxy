@@ -4,11 +4,13 @@
 mod config;
 mod credential;
 mod entity;
+mod logs;
 mod oauth;
 mod schema;
 
 pub use config::ConfigSnapshot;
 pub use credential::Credential;
+pub use logs::{LogAccess, LogDetail, LogEntry, LogQuery, LogStore, LogWrite};
 
 use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction, DbErr,
@@ -24,8 +26,6 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub enum Error {
     #[error("expected a sqlite: or postgres: database URL")]
     InvalidUrl,
-    #[error("schema version {0} is not supported by this build")]
-    SchemaVersion(i64),
     /// The expected revision or version is not current, or the ID is taken.
     #[error("the record was changed concurrently")]
     Conflict,
@@ -33,6 +33,12 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("database error")]
     Database(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("cannot read a stored log body")]
+    Log(#[from] gpmux_observability::Error),
+    #[error("cannot allocate an object name")]
+    ObjectName,
+    #[error("object storage error")]
+    Object(#[source] Box<gpmux_file::Error>),
 }
 
 pub(crate) fn database(error: DbErr) -> Error {
@@ -46,7 +52,7 @@ pub struct Store {
 }
 
 impl Store {
-    /// Open the database without changing its schema. See [`Store::migrate`].
+    /// Open the database without changing its schema. See [`Store::sync_schema`].
     pub async fn connect(url: &str) -> Result<Self> {
         // The driver repeats unparseable URLs, including passwords, in its errors.
         let parsed = url::Url::parse(url).map_err(|_| Error::InvalidUrl)?;

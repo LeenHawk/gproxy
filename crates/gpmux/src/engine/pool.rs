@@ -1,6 +1,6 @@
 //! Long-lived channels and clients, resolved when configuration is applied.
 use super::{
-    Metering,
+    Capture, Metering,
     upstream::{prepare_connection, prepare_with},
 };
 use crate::{
@@ -128,7 +128,22 @@ impl<C: Channel, S> Upstream<C, S> {
         request: Request,
         metering: Option<Metering>,
     ) -> Result<(Response, Context), Failure> {
-        let (outbound, reply) = prepare_with(
+        self.execute_observed(target, context, facts, request, metering, None)
+            .await
+    }
+
+    /// Capture the physical exchange outside channel shaping. Metering stays
+    /// inside the channel boundary, on the standard protocol.
+    pub async fn execute_observed(
+        &self,
+        target: &Target,
+        context: Context,
+        facts: Facts<'_>,
+        request: Request,
+        metering: Option<Metering>,
+        capture: Option<Capture>,
+    ) -> Result<(Response, Context), Failure> {
+        let (mut outbound, reply) = prepare_with(
             self.channel.as_ref(),
             target,
             context,
@@ -136,11 +151,22 @@ impl<C: Channel, S> Upstream<C, S> {
             request,
             metering,
         )?;
-        let response = self
-            .http
-            .send(&outbound.endpoint, outbound.request)
-            .await
-            .map_err(transport)?;
+        if let Some(log) = &capture {
+            log.upstream(target);
+            log.request(&outbound.endpoint, &mut outbound.request);
+        }
+        let mut response = match self.http.send(&outbound.endpoint, outbound.request).await {
+            Ok(response) => response,
+            Err(e) => {
+                if let Some(log) = capture {
+                    log.fail(&e);
+                }
+                return Err(transport(e));
+            }
+        };
+        if let Some(log) = capture {
+            log.response(&mut response);
+        }
         reply.normalize(response)
     }
 }
@@ -168,18 +194,38 @@ impl<C: SocketChannel, S> Upstream<C, S> {
         facts: Facts<'_>,
         handshake: Handshake,
     ) -> Result<Connection, Failure> {
+        self.connect_observed(target, context, facts, handshake, None)
+            .await
+    }
+
+    /// Observe the physical upgrade and socket before channel normalization.
+    pub async fn connect_observed(
+        &self,
+        target: &Target,
+        context: Context,
+        facts: Facts<'_>,
+        handshake: Handshake,
+        capture: Option<Capture>,
+    ) -> Result<Connection, Failure> {
         let client = self
             .websocket
             .as_ref()
             .ok_or_else(|| Failure::Transport("WebSocket is disabled for this provider".into()))?;
         let (outbound, upgrade) =
             prepare_connection(self.channel.as_ref(), target, context, facts, handshake)?;
-        match client
-            .connect(&outbound.endpoint, outbound.request)
-            .await
-            .map_err(transport)?
-        {
-            client::Connection::Connected { handshake, socket } => {
+        if let Some(log) = &capture {
+            log.upstream(target);
+            log.request_head(&outbound.endpoint, &outbound.request);
+        }
+        match client.connect(&outbound.endpoint, outbound.request).await {
+            Ok(client::Connection::Connected { handshake, socket }) => {
+                let socket = match capture {
+                    Some(log) => {
+                        log.response_head(&handshake);
+                        log.socket(socket)
+                    }
+                    None => socket,
+                };
                 let subprotocol = handshake
                     .headers
                     .get(SEC_WEBSOCKET_PROTOCOL)
@@ -191,7 +237,18 @@ impl<C: SocketChannel, S> Upstream<C, S> {
                     socket: upgrade.normalize(handshake.headers, socket)?,
                 })
             }
-            client::Connection::Rejected(response) => Err(Failure::Rejected(response.status)),
+            Ok(client::Connection::Rejected(mut response)) => {
+                if let Some(log) = capture {
+                    log.response(&mut response);
+                }
+                Err(Failure::Rejected(response.status))
+            }
+            Err(e) => {
+                if let Some(log) = capture {
+                    log.fail(&e);
+                }
+                Err(transport(e))
+            }
         }
     }
 }

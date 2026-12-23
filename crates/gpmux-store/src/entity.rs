@@ -96,10 +96,13 @@ pub mod entry {
         pub digest: Vec<u8>,
         pub kind: String,
         pub client_id: String,
+        #[sea_orm(indexed)]
         pub grant_id: Option<String>,
         pub user_id: Option<String>,
         pub actor_id: Option<String>,
+        #[sea_orm(unique)]
         pub user_code: Option<String>,
+        #[sea_orm(indexed)]
         pub expires_at_ms: i64,
         pub consumed: bool,
         pub data: String,
