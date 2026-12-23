@@ -2,6 +2,7 @@
 name = "gpmux-tokenizer"
 description = "Runtime-independent local token counting for gpmux"
 version.workspace = true
+authors.workspace = true
 edition.workspace = true
 license = "MIT"
 repository.workspace = true

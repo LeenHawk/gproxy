@@ -3,6 +3,7 @@ name = "gpmux-file"
 description = "Optional local filesystem and S3/R2 storage for gpmux, powered by OpenDAL"
 readme = "README.md"
 version.workspace = true
+authors.workspace = true
 edition.workspace = true
 license = "MIT"
 repository.workspace = true
@@ -14,14 +15,14 @@ fs = ["dep:opendal-service-fs", "dep:opendal-executor-tokio"]
 s3 = ["dep:opendal-executor-tokio", "dep:opendal-service-s3", "opendal-core/reqsign-rustcrypto", "dep:opendal-http-transport-reqwest", "dep:wasm-bindgen-futures"]
 
 [dependencies]
-opendal-core = { workspace = true }
-opendal-service-s3 = { workspace = true, optional = true }
+opendal-core.workspace = true
 opendal-http-transport-reqwest = { workspace = true, optional = true }
+opendal-service-s3 = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 opendal-executor-tokio = { workspace = true, optional = true }
-opendal-service-fs = { workspace = true, optional = true }
 opendal-http-transport-reqwest = { workspace = true, optional = true, features = ["rustls"] }
+opendal-service-fs = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures = { workspace = true, optional = true }

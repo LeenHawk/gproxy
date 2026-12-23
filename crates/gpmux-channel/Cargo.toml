@@ -9,4 +9,5 @@ publish.workspace = true
 
 [dependencies]
 gpmux-protocol.workspace = true
+
 http.workspace = true

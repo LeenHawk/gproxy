@@ -1,18 +1,18 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/gpmux",
     "crates/gpmux-protocol",
     "crates/gpmux-ir",
+    "crates/gpmux-convert",
+    "crates/gpmux-channel",
+    "crates/gpmux-client",
+    "crates/gpmux-expression",
+    "crates/gpmux-rewrite",
+    "crates/gpmux-scheduler",
+    "crates/gpmux-file",
     "crates/gpmux-resource",
     "crates/gpmux-tokenizer",
-    "crates/gpmux-file",
-    "crates/gpmux-client",
-    "crates/gpmux-channel",
-    "crates/gpmux-convert",
-    "crates/gpmux-scheduler",
-    "crates/gpmux-rewrite",
-    "crates/gpmux-expression",
+    "crates/gpmux",
     "crates/gpmux-axum",
     "crates/cli",
     "crates/app",
@@ -27,60 +27,87 @@ repository = "https://github.com/aetherhan/gpmux"
 publish = false
 
 [workspace.dependencies]
+# Workspace crates: protocol and data model.
+gpmux-protocol = { path = "crates/gpmux-protocol" }
+gpmux-ir = { path = "crates/gpmux-ir" }
+gpmux-convert = { path = "crates/gpmux-convert" }
+
+# Workspace crates: channels and transport.
+gpmux-channel = { path = "crates/gpmux-channel" }
 gpmux-client = { path = "crates/gpmux-client", default-features = false }
-tauri = { version = "2", default-features = false }
-gpmux-file = { path = "crates/gpmux-file" }
-gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
-arc-swap = "1"
-blake3 = "1"
-opendal-core = { version = "0.60", default-features = false }
-opendal-service-fs = { version = "0.60", default-features = false }
-opendal-service-s3 = { version = "0.60", default-features = false }
-opendal-http-transport-reqwest = { version = "0.60", default-features = false }
-opendal-executor-tokio = { version = "0.60", default-features = false }
-tracing = "0.1"
-wasm-bindgen-futures = "0.4"
+
+# Workspace crates: routing and rewriting.
 gpmux-expression = { path = "crates/gpmux-expression" }
 gpmux-rewrite = { path = "crates/gpmux-rewrite" }
-form_urlencoded = "1"
-gpmux-ir = { path = "crates/gpmux-ir" }
-gpmux-resource = { path = "crates/gpmux-resource" }
-serde_json = "1"
-schemars = "1"
-gpmux-protocol = { path = "crates/gpmux-protocol" }
-gpmux-channel = { path = "crates/gpmux-channel" }
-gpmux-convert = { path = "crates/gpmux-convert" }
 gpmux-scheduler = { path = "crates/gpmux-scheduler" }
+
+# Workspace crates: storage and token counting.
+gpmux-file = { path = "crates/gpmux-file" }
+gpmux-resource = { path = "crates/gpmux-resource" }
+gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
+
+# Workspace crates: engine and hosts.
 gpmux = { path = "crates/gpmux" }
 gpmux-axum = { path = "crates/gpmux-axum" }
-axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "json", "query", "ws"] }
-tokio = { version = "1", features = ["net"] }
-tower = { version = "0.5", features = ["util"] }
+
+# Serialization and schema.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"
+
+# HTTP types and encoding.
 bytes = "1"
+http = "1"
+url = "2"
+form_urlencoded = "1"
+
+# Async runtime and streams.
+tokio = { version = "1", features = ["net"] }
+futures-channel = "0.3"
 futures-core = "0.3"
 futures-sink = "0.3"
 futures-util = { version = "0.3", features = ["sink"] }
-http = "1"
-serde = { version = "1", features = ["derive"] }
-tiktoken-rs = "0.12"
-tokenizers = { version = "1.0", default-features = false, features = ["bpe", "unigram", "wordpiece", "wordlevel", "normalizers", "unicode-scripts", "convert", "regex"] }
-futures-channel = "0.3"
-js-sys = "0.3"
-moka = "0.12"
-openssl-sys = "0.9"
+
+# HTTP server and desktop host.
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "json", "query", "ws"] }
+tower = { version = "0.5", features = ["util"] }
+tauri = { version = "2", default-features = false }
+
+# Outbound HTTP and WebSocket clients.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 reqwest-websocket = { version = "0.6", default-features = false }
 # reqwest 0.12 is the Codex CLI's HTTP client.
 reqwest_native = { package = "reqwest", version = "0.12", default-features = false }
+wreq = "0.16"
+wreq-util = "0.2"
+openssl-sys = "0.9"
+
+# WebAssembly.
+js-sys = "0.3"
 send_wrapper = "0.6"
-thiserror = "2"
-url = "2"
 wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 # The version reqwest uses on wasm32; two versions export colliding JS symbols.
 wasm-streams = "0.5"
 web-sys = "0.3"
-wreq = "0.16"
-wreq-util = "0.2"
+
+# Object storage.
+opendal-core = { version = "0.60", default-features = false }
+opendal-executor-tokio = { version = "0.60", default-features = false }
+opendal-http-transport-reqwest = { version = "0.60", default-features = false }
+opendal-service-fs = { version = "0.60", default-features = false }
+opendal-service-s3 = { version = "0.60", default-features = false }
+
+# Tokenizers.
+tiktoken-rs = "0.12"
+tokenizers = { version = "1", default-features = false, features = ["bpe", "unigram", "wordpiece", "wordlevel", "normalizers", "unicode-scripts", "convert", "regex"] }
+
+# Caching, hashing and diagnostics.
+arc-swap = "1"
+moka = "0.12"
+blake3 = "1"
+thiserror = "2"
+tracing = "0.1"
 
 [patch.crates-io]
 # Fixes BoringSSL symbol prefixing on macOS, Windows and cross-compiled targets.

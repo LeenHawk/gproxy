@@ -8,7 +8,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-axum.workspace = true
-serde.workspace = true
-tauri.workspace = true
 gpmux-axum.workspace = true
+
+serde.workspace = true
+axum.workspace = true
+tauri.workspace = true

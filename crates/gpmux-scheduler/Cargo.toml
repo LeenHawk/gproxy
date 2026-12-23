@@ -9,4 +9,5 @@ publish.workspace = true
 
 [dependencies]
 gpmux-expression.workspace = true
+
 serde.workspace = true

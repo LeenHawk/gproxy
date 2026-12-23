@@ -9,7 +9,8 @@ publish.workspace = true
 
 [dependencies]
 gpmux.workspace = true
-axum.workspace = true
+
 tokio.workspace = true
-tower.workspace = true
 futures-util.workspace = true
+axum.workspace = true
+tower.workspace = true
