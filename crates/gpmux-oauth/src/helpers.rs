@@ -159,7 +159,7 @@ pub(crate) fn group_user_code(code: &str) -> String {
     format!("{head}-{tail}")
 }
 
-pub(crate) fn normalize_user_code(input: &str) -> String {
+pub fn normalize_user_code(input: &str) -> String {
     input
         .chars()
         .map(|ch| ch.to_ascii_uppercase())

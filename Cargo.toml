@@ -15,6 +15,7 @@ members = [
     "crates/gpmux-resource",
     "crates/gpmux-tokenizer",
     "crates/gpmux-metering",
+    "crates/gpmux-billing",
     "crates/gpmux-observability",
     "crates/gpmux-oauth",
     "crates/gpmux",
@@ -52,6 +53,7 @@ gpmux-store = { path = "crates/gpmux-store" }
 gpmux-file = { path = "crates/gpmux-file" }
 gpmux-resource = { path = "crates/gpmux-resource" }
 gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
+gpmux-billing = { path = "crates/gpmux-billing" }
 gpmux-metering = { path = "crates/gpmux-metering" }
 gpmux-observability = { path = "crates/gpmux-observability", default-features = false }
 
@@ -112,6 +114,8 @@ wasm-streams = "0.5"
 web-sys = "0.3"
 
 # Shared state and persistent storage.
+chrono = { version = "0.4", default-features = false }
+chrono-tz = { version = "0.10", default-features = false, features = ["serde"] }
 redis = { version = "1.8", default-features = false, features = ["connection-manager", "tokio-rustls-comp"] }
 sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "schema-sync", "with-json", "sqlx-sqlite", "sqlx-postgres", "runtime-tokio-rustls"] }
 

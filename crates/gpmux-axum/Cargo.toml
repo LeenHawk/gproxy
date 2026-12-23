@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 gpmux.workspace = true
+serde.workspace = true
 
 tokio = { workspace = true, features = ["net"] }
 futures-util.workspace = true

@@ -35,9 +35,44 @@ impl Store {
             .register(garbage::Entity)
             .register(usage::entry::Entity)
             .register(usage::link::Entity)
+            .register(crate::identity::entity::organization::Entity)
+            .register(crate::identity::entity::member::Entity)
+            .register(crate::identity::entity::key::Entity)
+            .register(crate::identity::entity::binding::Entity)
+            .register(crate::identity::entity::client_account::Entity)
+            .register(crate::supply::entity::status::Entity)
+            .register(crate::supply::entity::failure::Entity)
+            .register(crate::supply::entity::reading::Entity)
+            .register(crate::supply::entity::history::Entity)
+            .register(crate::ledger::entity::unit::Entity)
+            .register(crate::ledger::entity::claim::Entity)
+            .register(crate::ledger::entity::entry::Entity)
+            .register(crate::ledger::entity::quantity::Entity)
+            .register(crate::ledger::entity::window::Entity)
+            .register(crate::ledger::entity::movement::Entity)
+            .register(crate::ledger::entity::group_set::Entity)
+            .register(crate::ledger::entity::price_version::Entity)
             .sync(&tx)
             .await
             .map_err(database)?;
+        tx.execute_unprepared(crate::identity::INDEXES)
+            .await
+            .map_err(database)?;
+        tx.execute_unprepared(crate::ledger::INDEXES)
+            .await
+            .map_err(database)?;
+        tx.execute_unprepared(
+            "
+          CREATE INDEX IF NOT EXISTS gpmux_log_records_grant
+            ON gpmux_log_records (grant_id, started_at_ms, id) WHERE grant_id IS NOT NULL;
+          CREATE INDEX IF NOT EXISTS gpmux_usage_org
+            ON gpmux_usage (organization_id, ended_at_ms, id) WHERE organization_id IS NOT NULL;
+          CREATE INDEX IF NOT EXISTS gpmux_usage_grant
+            ON gpmux_usage (grant_id, ended_at_ms, id) WHERE grant_id IS NOT NULL;
+        ",
+        )
+        .await
+        .map_err(database)?;
         // Entities cannot declare an index over several columns.
         for (name, owner) in [
             ("gpmux_log_records_time", None),

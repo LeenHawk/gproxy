@@ -19,6 +19,7 @@ mod workload;
 pub use client::RegistrationPolicy;
 pub use error::{AuthorizeError, ConfigError, IssuerError, IssuerErrorCode};
 pub use exchange::{ACCESS_TOKEN_TYPE, JWT_TOKEN_TYPE};
+pub use helpers::normalize_user_code;
 pub use jsonwebtoken::{
     Algorithm, EncodingKey,
     jwk::{Jwk, JwkSet},

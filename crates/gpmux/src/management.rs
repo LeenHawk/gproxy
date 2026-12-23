@@ -1,5 +1,8 @@
 //! The Console and management SDK share these requests, responses, and errors. Hosts handle transport and serialization.
 //! The provider list illustrates how to keep storage records and channel credentials out of the public API.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod accounts;
+
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 
@@ -34,6 +37,8 @@ pub struct Provider {
 #[derive(Debug, Serialize, Deserialize)]
 pub enum ManagementError {
     Forbidden,
+    NotFound,
+    Conflict { reason: String },
     InvalidField { field: String, reason: String },
     Unavailable,
 }

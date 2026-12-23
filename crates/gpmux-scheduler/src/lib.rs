@@ -12,7 +12,10 @@ use std::time::Instant;
 pub struct CandidateId(pub u64);
 
 pub struct Request<'a> {
-    pub team: Option<&'a str>,
+    pub user: &'a str,
+    pub organization: Option<&'a str>,
+    pub user_groups: &'a [&'a str],
+    pub model_groups: &'a [&'a str],
     pub model: Option<&'a str>,
     pub operation: &'a str,
     pub streaming: bool,
@@ -22,6 +25,7 @@ pub struct Request<'a> {
 pub struct Provider<'a> {
     pub id: &'a str,
     pub pool: &'a str,
+    pub groups: &'a [&'a str],
     pub metrics: Metrics,
     pub candidates: &'a [Candidate<'a>],
 }
@@ -30,6 +34,7 @@ pub struct Provider<'a> {
 pub struct Candidate<'a> {
     pub id: CandidateId,
     pub credential_id: &'a str,
+    pub upstream_groups: &'a [&'a str],
     pub path: &'a str,
     pub lossless: Option<bool>,
     pub session_affinity: bool,

@@ -89,7 +89,7 @@ Each edit accepts an optional read-only [expression](../gpmux-expression/README.
 
 | Scope | Fields |
 | --- | --- |
-| Both directions | `request.model`, `request.operation`, `request.dialect`, `request.streaming`, `caller.user`, `caller.team`, `caller.organization`, `event.type`, `provider.id`, `provider.channel`, `credential.id`, `credential.tags.<tag>` |
+| Both directions | `request.model`, `request.operation`, `request.dialect`, `request.streaming`, `caller.user`, `caller.groups.<id>`, `model.groups.<id>`, `provider.groups.<id>`, `upstream.groups.<id>`, `caller.organization`, `event.type`, `provider.id`, `provider.channel`, `credential.id`, `credential.tags.<tag>` |
 | Response only | `response.status`, `request.changed` |
 | Decoded data | `request.body.tools.0.name`, `response.body.model`, `request.headers.x_client`, `response.headers.content_type` |
 

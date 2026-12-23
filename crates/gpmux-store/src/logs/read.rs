@@ -21,17 +21,20 @@ const AUTHORIZED: &str = "
 WITH RECURSIVE visible(id) AS (
     SELECT id FROM gpmux_log_records WHERE id = $1
       AND ($2 = 'admin' OR (side = 'downstream' AND
-          (($2 = 'user' AND user_id = $3) OR ($2 = 'key' AND key_id = $3))))
+          (($2 = 'user' AND user_id = $3 AND organization_id IS NULL)
+           OR ($2 = 'member' AND user_id = $3 AND organization_id = $4)
+           OR ($2 = 'grant' AND grant_id = $3)
+           OR ($2 = 'key' AND key_id = $3 AND grant_id IS NULL))))
 ), ";
 
 /// Each blob once. `segment` is set for the root of a segment.
 const BODY_BLOBS: &str = "
 roots (segment, id) AS (
     SELECT 0, root_id FROM gpmux_log_bodies
-    WHERE record_id IN (SELECT id FROM visible) AND direction = $4 AND turn = $5 AND root_id IS NOT NULL
+    WHERE record_id IN (SELECT id FROM visible) AND direction = $5 AND turn = $6 AND root_id IS NOT NULL
     UNION ALL
     SELECT segment, root_id FROM gpmux_log_segments
-    WHERE record_id IN (SELECT id FROM visible) AND direction = $4 AND turn = $5 AND root_id IS NOT NULL
+    WHERE record_id IN (SELECT id FROM visible) AND direction = $5 AND turn = $6 AND root_id IS NOT NULL
 ), reachable (id) AS (
     SELECT id FROM roots
     UNION
@@ -55,34 +58,66 @@ reachable (id) AS (
 )
 SELECT b.object AS object
 FROM reachable JOIN gpmux_log_blobs b ON b.id = reachable.id
-WHERE b.id = $4 AND b.object IS NOT NULL";
+WHERE b.id = $5 AND b.object IS NOT NULL";
 
 /// Whose records a request may see. Everything else is reported as missing.
 #[derive(Debug, Clone, Copy)]
 pub enum LogAccess<'a> {
     /// All records on both sides.
     Admin,
-    /// Downstream records of a user. Upstream records show how the gateway
+    /// Personal downstream records of a user. Upstream records show how the gateway
     /// serves a request and stay with administrators.
     User(&'a str),
+    Member {
+        user: &'a str,
+        organization: &'a str,
+    },
+    Grant(&'a str),
     /// Downstream records of an API key.
     Key(&'a str),
 }
 
+impl<'a> From<&'a gpmux_billing::Identity> for LogAccess<'a> {
+    fn from(identity: &'a gpmux_billing::Identity) -> Self {
+        use gpmux_billing::Access;
+        match &identity.access {
+            Access::Grant { id, .. } => Self::Grant(id),
+            Access::Key(id) => Self::Key(id),
+            Access::Session => match &identity.organization_id {
+                Some(organization) => Self::Member {
+                    user: &identity.user_id,
+                    organization,
+                },
+                None => Self::User(&identity.user_id),
+            },
+        }
+    }
+}
+
 impl<'a> LogAccess<'a> {
-    fn binding(self) -> (&'static str, &'a str) {
+    fn binding(self) -> (&'static str, &'a str, &'a str) {
         match self {
-            Self::Admin => ("admin", ""),
-            Self::User(id) => ("user", id),
-            Self::Key(id) => ("key", id),
+            Self::Admin => ("admin", "", ""),
+            Self::User(id) => ("user", id, ""),
+            Self::Member { user, organization } => ("member", user, organization),
+            Self::Grant(id) => ("grant", id, ""),
+            Self::Key(id) => ("key", id, ""),
         }
     }
 
     fn condition(self) -> Condition {
         let owner = match self {
             Self::Admin => return Condition::all(),
-            Self::User(id) => record::Column::UserId.eq(id),
-            Self::Key(id) => record::Column::KeyId.eq(id),
+            Self::User(id) => Condition::all()
+                .add(record::Column::UserId.eq(id))
+                .add(record::Column::OrganizationId.is_null()),
+            Self::Member { user, organization } => Condition::all()
+                .add(record::Column::UserId.eq(user))
+                .add(record::Column::OrganizationId.eq(organization)),
+            Self::Grant(id) => Condition::all().add(record::Column::GrantId.eq(id)),
+            Self::Key(id) => Condition::all()
+                .add(record::Column::KeyId.eq(id))
+                .add(record::Column::GrantId.is_null()),
         };
         Condition::all()
             .add(owner)
@@ -276,7 +311,7 @@ impl LogStore {
         turn: u64,
         inline_media: bool,
     ) -> Result<Option<Body>> {
-        let (kind, owner) = access.binding();
+        let (kind, owner, organization) = access.binding();
         let rows = query(
             &self.store.db,
             &format!("{AUTHORIZED}{BODY_BLOBS}"),
@@ -284,6 +319,7 @@ impl LogStore {
                 id.into(),
                 kind.into(),
                 owner.into(),
+                organization.into(),
                 to_name(direction)?.into(),
                 (turn as i64).into(),
             ],
@@ -332,7 +368,7 @@ impl LogStore {
         id: &str,
         media: BlobId,
     ) -> Result<Option<Buffer>> {
-        let (kind, owner) = access.binding();
+        let (kind, owner, organization) = access.binding();
         let rows = query(
             &self.store.db,
             &format!("{AUTHORIZED}{MEDIA_OBJECT}"),
@@ -340,6 +376,7 @@ impl LogStore {
                 id.into(),
                 kind.into(),
                 owner.into(),
+                organization.into(),
                 media.0.to_vec().into(),
             ],
         )

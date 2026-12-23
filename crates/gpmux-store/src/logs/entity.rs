@@ -9,6 +9,8 @@ pub mod record {
         pub side: String,
         pub user_id: Option<String>,
         pub key_id: Option<String>,
+        pub organization_id: Option<String>,
+        pub grant_id: Option<String>,
         #[sea_orm(indexed)]
         pub connection_id: Option<String>,
         pub started_at_ms: i64,

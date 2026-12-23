@@ -4,11 +4,14 @@
 mod config;
 mod credential;
 mod entity;
+pub mod identity;
+pub mod ledger;
 mod logs;
 mod oauth;
 mod schema;
+pub mod supply;
 mod usage;
-pub use usage::{UsageQuery, UsageRecord};
+pub use usage::{UsageQuery, UsageRecord, UsageScope};
 
 pub use config::ConfigSnapshot;
 pub use credential::Credential;

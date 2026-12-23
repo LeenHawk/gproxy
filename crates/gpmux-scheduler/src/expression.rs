@@ -15,8 +15,13 @@ enum Scope {
 
 type Metric = fn(&Metrics) -> Option<u64>;
 
-enum Field {
-    CallerTeam,
+enum Field<'a> {
+    User,
+    Organization,
+    UserGroup(&'a str),
+    ModelGroup(&'a str),
+    ProviderGroup(&'a str),
+    UpstreamGroup(&'a str),
     RequestModel,
     RequestOperation,
     RequestStreaming,
@@ -32,10 +37,11 @@ enum Field {
     SessionAffinity,
 }
 
-impl Field {
-    fn parse(name: &str) -> Option<Self> {
+impl<'a> Field<'a> {
+    fn parse(name: &'a str) -> Option<Self> {
         Some(match name {
-            "caller.team" => Self::CallerTeam,
+            "caller.user" => Self::User,
+            "caller.organization" => Self::Organization,
             "request.model" => Self::RequestModel,
             "request.operation" => Self::RequestOperation,
             "request.streaming" => Self::RequestStreaming,
@@ -48,7 +54,13 @@ impl Field {
             "conversion.lossless" => Self::ConversionLossless,
             "session.affinity" => Self::SessionAffinity,
             _ => match name.split_once('.')? {
-                ("provider", key) => Self::ProviderMetric(metric(key)?),
+                ("caller", key) => Self::UserGroup(key.strip_prefix("groups.")?),
+                ("model", key) => Self::ModelGroup(key.strip_prefix("groups.")?),
+                ("upstream", key) => Self::UpstreamGroup(key.strip_prefix("groups.")?),
+                ("provider", key) => match key.strip_prefix("groups.") {
+                    Some(id) => Self::ProviderGroup(id),
+                    None => Self::ProviderMetric(metric(key)?),
+                },
                 ("credential", key) => Self::CredentialMetric(metric(key)?),
                 _ => return None,
             },
@@ -57,15 +69,20 @@ impl Field {
 
     fn scope(&self) -> Scope {
         match self {
-            Self::CallerTeam
+            Self::UserGroup(_)
+            | Self::ModelGroup(_)
+            | Self::User
+            | Self::Organization
             | Self::RequestModel
             | Self::RequestOperation
             | Self::RequestStreaming => Scope::Request,
-            Self::ProviderId
+            Self::ProviderGroup(_)
+            | Self::ProviderId
             | Self::ProviderPool
             | Self::ProviderHealthy
             | Self::ProviderMetric(_) => Scope::Provider,
-            Self::CredentialId
+            Self::UpstreamGroup(_)
+            | Self::CredentialId
             | Self::CredentialHealthy
             | Self::CredentialMetric(_)
             | Self::ConversionPath
@@ -76,14 +93,19 @@ impl Field {
 
     fn kind(&self) -> Kind {
         match self {
-            Self::CallerTeam
+            Self::User
+            | Self::Organization
             | Self::RequestModel
             | Self::RequestOperation
             | Self::ProviderId
             | Self::ProviderPool
             | Self::CredentialId
             | Self::ConversionPath => Kind::Text,
-            Self::RequestStreaming
+            Self::UserGroup(_)
+            | Self::ModelGroup(_)
+            | Self::ProviderGroup(_)
+            | Self::UpstreamGroup(_)
+            | Self::RequestStreaming
             | Self::ProviderHealthy
             | Self::CredentialHealthy
             | Self::ConversionLossless
@@ -184,7 +206,12 @@ pub struct Fields<'a> {
 impl Fields<'_> {
     fn get(&self, name: &str) -> Option<Scalar<'_>> {
         Some(match Field::parse(name)? {
-            Field::CallerTeam => Scalar::Text(self.request.team?),
+            Field::User => Scalar::Text(self.request.user),
+            Field::Organization => Scalar::Text(self.request.organization?),
+            Field::UserGroup(g) => Scalar::Bool(self.request.user_groups.contains(&g)),
+            Field::ModelGroup(g) => Scalar::Bool(self.request.model_groups.contains(&g)),
+            Field::ProviderGroup(g) => Scalar::Bool(self.provider?.groups.contains(&g)),
+            Field::UpstreamGroup(g) => Scalar::Bool(self.credential?.upstream_groups.contains(&g)),
             Field::RequestModel => Scalar::Text(self.request.model?),
             Field::RequestOperation => Scalar::Text(self.request.operation),
             Field::RequestStreaming => Scalar::Bool(self.request.streaming),

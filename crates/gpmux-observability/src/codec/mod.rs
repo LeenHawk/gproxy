@@ -97,6 +97,8 @@ pub struct Encoder {
 impl Encoder {
     pub fn new(scope: &Scope, redactor: Redactor) -> Self {
         let (kind, id) = match scope {
+            Scope::Member(id) => ("member", id),
+            Scope::Grant(id) => ("grant", id),
             Scope::Key(id) => ("key", id),
             Scope::User(id) => ("user", id),
             Scope::Record(id) => ("record", id),

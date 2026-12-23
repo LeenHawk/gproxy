@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const SAVE_RECORD: &str = "
 INSERT INTO gpmux_log_records
     (id, side, user_id, key_id, connection_id, started_at_ms, ended_at_ms,
-     operation, model, provider, credential_id, outcome, status, data)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     operation, model, provider, credential_id, outcome, status, data, organization_id, grant_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 ON CONFLICT (id) DO UPDATE SET
     ended_at_ms = excluded.ended_at_ms,
     operation = excluded.operation,
@@ -28,6 +28,8 @@ ON CONFLICT (id) DO UPDATE SET
     data = excluded.data
 WHERE gpmux_log_records.side = excluded.side
     AND gpmux_log_records.user_id IS NOT DISTINCT FROM excluded.user_id
+    AND gpmux_log_records.organization_id IS NOT DISTINCT FROM excluded.organization_id
+    AND gpmux_log_records.grant_id IS NOT DISTINCT FROM excluded.grant_id
     AND gpmux_log_records.key_id IS NOT DISTINCT FROM excluded.key_id
     AND gpmux_log_records.connection_id IS NOT DISTINCT FROM excluded.connection_id
     AND gpmux_log_records.started_at_ms = excluded.started_at_ms
@@ -281,6 +283,8 @@ async fn save_record(tx: &impl ConnectionTrait, record: &Record) -> Result<()> {
         to_name(record.outcome)?.into(),
         status.map(i32::from).into(),
         serde_json::to_string(record)?.into(),
+        record.identity.organization_id.clone().into(),
+        record.identity.grant_id.clone().into(),
     ];
     if execute(tx, SAVE_RECORD, values).await? == 0 {
         return Err(Error::Conflict);

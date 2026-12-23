@@ -156,8 +156,10 @@ writing a start after completion, returns `Error::Conflict`. A link may name a
 record that is saved later or never. Time-based pruning only removes completed
 exchanges. Abandoned exchanges can be removed under the optional host lifetime policy.
 
-Reads take a `LogAccess`. `User` and `Key` see their own downstream records;
-upstream records and links are for `Admin`. A record outside the access is
+Reads take a `LogAccess`. Use `LogAccess::from(&identity)` for a verified caller.
+`User` only covers personal activity. `Member` requires both IDs. `Key` and
+`Grant` each cover their own downstream records. Upstream records and links
+are for `Admin`. A record outside the access is
 reported as missing. Media is addressed by record and blob ID and has to belong
 to a body of that record; object names are never accepted or returned.
 
@@ -202,3 +204,21 @@ Keep the `gpmux::engine::Maintenance::spawn` guard alive for automatic periodic
 cleanup. Instances with a shared cache coordinate through a renewable lease.
 Only set `abandoned_after_secs` above the maximum lifetime the host enforces for
 an exchange, including the maximum delay of its final write.
+
+## Accounts, upstream state and accounting
+
+See [gpmux-billing](../gpmux-billing/README.md) for the configuration and
+execution sequence. Use the identity module to bind a session, gateway key
+or OAuth grant to one account. Supply readings are per upstream credential or
+shared provider account. An account ID must be namespaced by its issuer.
+
+Use `Store::admit` and `Store::settle` for durable work. The latter projects
+only the accepted revision to the usage table. Do not also send this unit to
+`UsageWriter`. The ledger retains earlier observations and manual adjustments.
+Its pruning policy is independent of exchange and usage retention.
+
+Use `LedgerAccess::from(&identity)` for the caller's sales and grant
+organization or operator access only after separate authorization.
+`ledger_stats` uses opening time, while `ledger_postings` uses posting time.
+A group report can contain the same unit in more than one group. Query the
+ungrouped total independently. Amounts are separate for each currency.

@@ -19,11 +19,17 @@ pub struct Identity {
     pub user_id: Option<String>,
     /// The ID of the API key, never the key itself.
     pub key_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_id: Option<String>,
 }
 
 /// The boundary of deduplication. Equal content has unrelated IDs in two scopes.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Scope {
+    Member(String),
+    Grant(String),
     Key(String),
     User(String),
     /// A record without a known caller shares with no other record.
@@ -86,6 +92,16 @@ impl Record {
     }
 
     pub fn scope(&self) -> Scope {
+        if let Some(id) = &self.identity.grant_id {
+            return Scope::Grant(id.clone());
+        }
+        if let (Some(org), Some(user), None) = (
+            &self.identity.organization_id,
+            &self.identity.user_id,
+            &self.identity.key_id,
+        ) {
+            return Scope::Member(format!("{}:{org}{user}", org.len()));
+        }
         match &self.identity {
             Identity {
                 key_id: Some(id), ..

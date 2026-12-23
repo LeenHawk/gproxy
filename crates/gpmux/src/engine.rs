@@ -1,4 +1,7 @@
 //! The engine keeps the full target and conversion plan behind a scheduling ID.
+pub mod access;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod accounting;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod log_writer;
@@ -6,6 +9,7 @@ mod log_writer;
 mod maintenance;
 #[cfg(not(target_arch = "wasm32"))]
 pub use maintenance::Maintenance;
+pub mod limits;
 mod metering;
 mod pool;
 mod socket;

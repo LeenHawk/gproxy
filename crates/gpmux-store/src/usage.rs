@@ -49,6 +49,16 @@ impl UsageRecord {
     }
 }
 
+/// A trusted query may aggregate across accounts. A personal query must
+/// explicitly exclude organization traffic, even for the same user.
+#[derive(Debug, Default, Clone, Copy)]
+pub enum UsageScope<'a> {
+    #[default]
+    All,
+    Personal,
+    Organization(&'a str),
+}
+
 /// Filters are combined. Records are returned with the latest end first.
 #[derive(Debug, Clone, Copy)]
 pub struct UsageQuery<'a> {
@@ -56,6 +66,8 @@ pub struct UsageQuery<'a> {
     pub downstream_id: Option<&'a str>,
     pub user_id: Option<&'a str>,
     pub key_id: Option<&'a str>,
+    pub scope: UsageScope<'a>,
+    pub grant_id: Option<&'a str>,
     pub provider: Option<&'a str>,
     pub credential_id: Option<&'a str>,
     pub operation: Option<&'a str>,
@@ -76,6 +88,8 @@ impl Default for UsageQuery<'_> {
             downstream_id: None,
             user_id: None,
             key_id: None,
+            scope: UsageScope::All,
+            grant_id: None,
             provider: None,
             credential_id: None,
             operation: None,
@@ -103,6 +117,8 @@ fn to_row(record: &UsageRecord) -> Result<entry::Model> {
         upstream_id: record.upstream_id.clone(),
         user_id: record.identity.user_id.clone(),
         key_id: record.identity.key_id.clone(),
+        organization_id: record.identity.organization_id.clone(),
+        grant_id: record.identity.grant_id.clone(),
         provider: record.provider.clone(),
         credential_id: record.credential_id.clone(),
         operation: record.operation.clone(),
@@ -127,6 +143,8 @@ fn from_row(row: entry::Model, downstream_ids: Vec<String>) -> Result<UsageRecor
         identity: Identity {
             user_id: row.user_id,
             key_id: row.key_id,
+            organization_id: row.organization_id,
+            grant_id: row.grant_id,
         },
         provider: row.provider,
         credential_id: row.credential_id,
@@ -141,43 +159,81 @@ fn from_row(row: entry::Model, downstream_ids: Vec<String>) -> Result<UsageRecor
     })
 }
 
+pub(crate) async fn save_in(
+    tx: &sea_orm::DatabaseTransaction,
+    record: &UsageRecord,
+) -> Result<bool> {
+    let inserted = insert_new(tx, to_row(record)?).await?;
+    if !inserted {
+        let stored = entry::Entity::find_by_id(record.id.as_str())
+            .one(tx)
+            .await
+            .map_err(database)?;
+        if stored != Some(to_row(record)?) {
+            return Err(Error::Conflict);
+        }
+    }
+    link_record(tx, record).await?;
+    Ok(inserted)
+}
+
+// Called with the ledger unit locked and only after winning revision ordering.
+pub(crate) async fn project(tx: &sea_orm::DatabaseTransaction, record: &UsageRecord) -> Result<()> {
+    use sea_orm::sea_query::OnConflict;
+    entry::Entity::insert(to_row(record)?.into_active_model())
+        .on_conflict(
+            OnConflict::column(entry::Column::Id)
+                .update_columns([
+                    entry::Column::Data,
+                    entry::Column::EndedAtMs,
+                    entry::Column::Model,
+                ])
+                .to_owned(),
+        )
+        .exec_without_returning(tx)
+        .await
+        .map_err(database)?;
+    link_record(tx, record).await
+}
+
+async fn link_record(tx: &sea_orm::DatabaseTransaction, record: &UsageRecord) -> Result<()> {
+    if !record.downstream_ids.is_empty() {
+        let links = record.downstream_ids.iter().map(|downstream_id| {
+            link::Model {
+                usage_id: record.id.clone(),
+                downstream_id: downstream_id.clone(),
+            }
+            .into_active_model()
+        });
+        link::Entity::insert_many(links)
+            .on_conflict_do_nothing()
+            .exec_without_returning(tx)
+            .await
+            .map_err(database)?;
+    }
+    Ok(())
+}
+
 impl Store {
     /// Save a final record with its links in one transaction. Returns false if
     /// it was already stored; links that are new are still added. Fails with
     /// [`Error::Conflict`], changing nothing, if the ID holds another record.
     pub async fn save_usage(&self, record: &UsageRecord) -> Result<bool> {
         let tx = self.begin().await?;
-        let inserted = insert_new(&tx, to_row(record)?).await?;
-        if !inserted {
-            let stored = entry::Entity::find_by_id(record.id.as_str())
-                .one(&tx)
-                .await
-                .map_err(database)?;
-            if stored != Some(to_row(record)?) {
-                return Err(Error::Conflict);
-            }
-        }
-        if !record.downstream_ids.is_empty() {
-            let links = record.downstream_ids.iter().map(|downstream_id| {
-                link::Model {
-                    usage_id: record.id.clone(),
-                    downstream_id: downstream_id.clone(),
-                }
-                .into_active_model()
-            });
-            link::Entity::insert_many(links)
-                .on_conflict_do_nothing()
-                .exec_without_returning(&tx)
-                .await
-                .map_err(database)?;
-        }
+        let inserted = save_in(&tx, record).await?;
         tx.commit().await.map_err(database)?;
         Ok(inserted)
     }
 
     pub async fn usage(&self, query: UsageQuery<'_>) -> Result<Vec<UsageRecord>> {
         let mut condition = Condition::all();
+        condition = match query.scope {
+            UsageScope::Organization(id) => condition.add(entry::Column::OrganizationId.eq(id)),
+            UsageScope::Personal => condition.add(entry::Column::OrganizationId.is_null()),
+            UsageScope::All => condition,
+        };
         for (column, value) in [
+            (entry::Column::GrantId, query.grant_id),
             (entry::Column::UpstreamId, query.upstream_id),
             (entry::Column::UserId, query.user_id),
             (entry::Column::KeyId, query.key_id),
@@ -281,6 +337,8 @@ pub(crate) mod entry {
         pub upstream_id: String,
         pub user_id: Option<String>,
         pub key_id: Option<String>,
+        pub organization_id: Option<String>,
+        pub grant_id: Option<String>,
         pub provider: String,
         pub credential_id: String,
         pub operation: String,

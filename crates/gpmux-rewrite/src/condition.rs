@@ -12,7 +12,10 @@ pub struct Facts<'a> {
     pub dialect: Option<&'a str>,
     pub streaming: Option<bool>,
     pub user: Option<&'a str>,
-    pub team: Option<&'a str>,
+    pub user_groups: &'a [&'a str],
+    pub model_groups: &'a [&'a str],
+    pub provider_groups: &'a [&'a str],
+    pub upstream_groups: &'a [&'a str],
     pub organization: Option<&'a str>,
     pub provider: Option<&'a str>,
     pub channel: Option<&'a str>,
@@ -34,7 +37,10 @@ enum Field<'a> {
     Status,
     EventType,
     User,
-    Team,
+    UserGroup(&'a str),
+    ModelGroup(&'a str),
+    ProviderGroup(&'a str),
+    UpstreamGroup(&'a str),
     Organization,
     Provider,
     Channel,
@@ -53,7 +59,11 @@ type WithKey<'a> = fn(&'a str) -> Field<'a>;
 
 impl<'a> Field<'a> {
     fn parse(name: &'a str) -> Option<Self> {
-        let prefixes: [(&str, WithKey<'a>); 8] = [
+        let prefixes: [(&str, WithKey<'a>); 12] = [
+            ("caller.groups.", Self::UserGroup),
+            ("model.groups.", Self::ModelGroup),
+            ("provider.groups.", Self::ProviderGroup),
+            ("upstream.groups.", Self::UpstreamGroup),
             ("credential.tags.", Self::CredentialTag),
             ("changed.", Self::Changed),
             ("original.", Self::Original),
@@ -72,7 +82,6 @@ impl<'a> Field<'a> {
             "response.status" => Self::Status,
             "event.type" => Self::EventType,
             "caller.user" => Self::User,
-            "caller.team" => Self::Team,
             "caller.organization" => Self::Organization,
             "provider.id" => Self::Provider,
             "provider.channel" => Self::Channel,
@@ -110,16 +119,20 @@ impl<'a> Field<'a> {
             | Self::Dialect
             | Self::EventType
             | Self::User
-            | Self::Team
             | Self::Organization
             | Self::Provider
             | Self::Channel
             | Self::CredentialId
             | Self::RequestHeader(_)
             | Self::ResponseHeader(_) => Kind::Text,
-            Self::Streaming | Self::RequestChanged | Self::CredentialTag(_) | Self::Changed(_) => {
-                Kind::Bool
-            }
+            Self::UserGroup(_)
+            | Self::ModelGroup(_)
+            | Self::ProviderGroup(_)
+            | Self::UpstreamGroup(_)
+            | Self::Streaming
+            | Self::RequestChanged
+            | Self::CredentialTag(_)
+            | Self::Changed(_) => Kind::Bool,
             Self::Status => Kind::Number,
             Self::Original(_)
             | Self::Variable(_)
@@ -190,7 +203,10 @@ impl crate::edit::Compiled {
             Field::Status => facts.status.map(|v| Scalar::Number(v.into())),
             Field::EventType => event.map(Scalar::Text),
             Field::User => facts.user.map(Scalar::Text),
-            Field::Team => facts.team.map(Scalar::Text),
+            Field::UserGroup(g) => Some(Scalar::Bool(facts.user_groups.contains(&g))),
+            Field::ModelGroup(g) => Some(Scalar::Bool(facts.model_groups.contains(&g))),
+            Field::ProviderGroup(g) => Some(Scalar::Bool(facts.provider_groups.contains(&g))),
+            Field::UpstreamGroup(g) => Some(Scalar::Bool(facts.upstream_groups.contains(&g))),
             Field::Organization => facts.organization.map(Scalar::Text),
             Field::Provider => facts.provider.map(Scalar::Text),
             Field::Channel => facts.channel.map(Scalar::Text),
