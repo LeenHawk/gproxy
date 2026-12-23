@@ -7,7 +7,7 @@ use crate::{
     engine::{
         Capture, Path,
         access::Access,
-        accounting::{self, CostEvidence, Dispatch, Work},
+        accounting::{self, Authorized, CostEvidence, Dispatch, Work},
         duplex::Duplex,
         events, limits,
         routing::{self, Choice, Selection},
@@ -20,7 +20,11 @@ use crate::{
         Action, CandidateId, Trigger,
         policy::{Capacity, Fallback, Policy},
     },
-    store::supply::{self, Supply},
+    store::{
+        Store,
+        ledger::Side,
+        supply::{self, Supply},
+    },
     transport::{Body, Handshake, Request, Response},
 };
 use http::{Method, StatusCode};
@@ -301,6 +305,16 @@ struct Decisions {
 }
 
 impl Run<'_> {
+    fn current(&self) -> Result<(), Error> {
+        if self
+            .runtime()
+            .signal(&self.verified.caller.identity)
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return Err(Error::Unavailable);
+        }
+        Ok(())
+    }
     fn runtime(&self) -> &Runtime {
         &self.session.runtime
     }
@@ -359,6 +373,7 @@ impl Run<'_> {
                 .supply(&credentials)
                 .await
                 .map_err(|_| Error::Unavailable)?;
+            self.current()?;
             let trigger = if let Some((id, status)) = state.failed {
                 let prev = &self.plan.get(id).ok_or(Error::NoTarget)?.target;
                 Trigger::Retry {
@@ -375,7 +390,7 @@ impl Run<'_> {
                 streaming: self.streaming,
                 supply: &supply,
                 accounting: &rt.accounting,
-                scheduler: &rt.scheduler,
+                scheduler: rt.scheduler.as_ref(),
                 policy: self.policy,
                 trigger,
                 attempts_left: state.remaining,
@@ -603,6 +618,11 @@ impl Steps<'_, '_> {
                     | accounting::Refusal::Store(_) => Error::Unavailable,
                     _ => Error::Limit,
                 })?;
+        // Nothing is awaited between this check and the dispatch.
+        if let Err(error) = run.current() {
+            let _ = tokio::spawn(withdraw(rt.store.clone(), authorized)).await;
+            return Err(error);
+        }
         let video =
             (operation.kind() == OperationKind::CreateVideo).then(|| authorized.attempt.clone());
         *self.ordinal += 1;
@@ -699,6 +719,26 @@ impl Steps<'_, '_> {
             reply,
             context,
         })
+    }
+}
+
+/// Return all reservations of a dispatch that was never sent. Runs as a task,
+/// so that it completes even if the caller stops waiting.
+async fn withdraw(store: Store, authorized: Authorized) {
+    let (call, caller_permit) = authorized.call.unzip();
+    let attempt = (Side::Cost, authorized.attempt.id);
+    for (side, id) in [attempt]
+        .into_iter()
+        .chain(call.map(|call| (Side::Sale, call.id)))
+    {
+        if let Err(error) = store.release(side, &id, now_ms()).await {
+            tracing::warn!(%error, id, "unsent work not released");
+        }
+    }
+    for permit in caller_permit.into_iter().chain([authorized.permit]) {
+        if let Err(error) = permit.cancel().await {
+            tracing::warn!(%error, "permit of unsent work not released");
+        }
     }
 }
 
@@ -974,6 +1014,7 @@ impl Run<'_> {
                 Err(e) => return Err(Error::Upstream(e)),
             };
             let duplex = Duplex {
+                retired: rt.signal(&self.verified.caller.identity).clone(),
                 edits,
                 ttl: rt.config.resource_ttl,
                 entrance: self.session.entrance.clone(),

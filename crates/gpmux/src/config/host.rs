@@ -1,0 +1,257 @@
+use super::{Document, Preview, Provider, Result, Snapshot};
+use crate::{
+    TokenizerManager,
+    cache::Cache,
+    engine::{
+        LogWriter, Maintenance,
+        execution::{Adapter, Endpoint, Logging, Runtime},
+    },
+    file::Operator,
+    management::ManagementError,
+    observability::Redactor,
+    store::{LogStore, Store},
+};
+use futures_util::future::BoxFuture;
+use std::{
+    collections::{BTreeMap, HashMap},
+    num::NonZeroU64,
+    sync::Arc,
+};
+
+/// Profiles are trusted host settings. The document only contains references.
+/// Build a detached endpoint without changing the active provider set.
+/// Implementations resolve current credentials at dispatch, including rotation.
+pub trait EndpointFactory: Send + Sync {
+    fn build<'a>(&'a self, provider: &'a Provider) -> BoxFuture<'a, Result<Arc<dyn Endpoint>>>;
+}
+
+/// A factory for hosts with prebuilt clients and channels.
+#[derive(Default)]
+pub struct Registry {
+    channels: HashMap<String, BTreeMap<Option<String>, Arc<dyn Endpoint>>>,
+}
+
+impl Registry {
+    pub fn register(
+        &mut self,
+        channel: String,
+        profile: Option<String>,
+        endpoint: Arc<dyn Endpoint>,
+    ) {
+        self.channels
+            .entry(channel)
+            .or_default()
+            .insert(profile, endpoint);
+    }
+}
+
+impl EndpointFactory for Registry {
+    fn build<'a>(&'a self, provider: &'a Provider) -> BoxFuture<'a, Result<Arc<dyn Endpoint>>> {
+        Box::pin(async move {
+            self.channels
+                .get(&provider.channel)
+                .and_then(|m| m.get(&provider.profile))
+                .cloned()
+                .ok_or_else(|| {
+                    invalid(
+                        format!("providers.{}.profile", provider.id),
+                        "unknown channel or profile",
+                    )
+                })
+        })
+    }
+}
+
+pub struct Logs {
+    pub store: LogStore,
+    pub writer: LogWriter,
+    pub redactor: Redactor,
+    pub maintenance_interval_secs: NonZeroU64,
+}
+
+/// Host resources survive configuration changes. Neither database URLs nor
+/// secret material belong in a revision or a management response.
+pub struct Host {
+    pub store: Store,
+    pub cache: Arc<dyn Cache>,
+    pub endpoints: Arc<dyn EndpointFactory>,
+    pub conversion: Option<Arc<dyn Adapter>>,
+    pub logs: Option<Logs>,
+    pub tokenizer_storage: Option<Operator>,
+    pub poll_interval_secs: NonZeroU64,
+}
+
+fn invalid(field: impl Into<String>, reason: &str) -> ManagementError {
+    ManagementError::InvalidField {
+        field: field.into(),
+        reason: reason.to_owned(),
+    }
+}
+
+impl Host {
+    pub fn new(store: Store, cache: Arc<dyn Cache>, endpoints: Arc<dyn EndpointFactory>) -> Self {
+        Self {
+            store,
+            cache,
+            endpoints,
+            conversion: None,
+            logs: None,
+            tokenizer_storage: None,
+            poll_interval_secs: NonZeroU64::new(30).unwrap(),
+        }
+    }
+
+    pub(super) fn maintenance(&self, doc: &Document) -> Option<Maintenance> {
+        let logs = self.logs.as_ref()?;
+        let r = doc.retention;
+        if r.records_secs.is_none()
+            && r.bodies_secs.is_none()
+            && r.max_body_bytes.is_none()
+            && r.usage_secs.is_none()
+            && r.abandoned_after_secs.is_none()
+        {
+            return None;
+        }
+        Some(Maintenance::spawn(
+            logs.store.clone(),
+            self.cache.clone(),
+            r,
+            logs.maintenance_interval_secs,
+        ))
+    }
+
+    pub(super) async fn build(
+        &self,
+        mut document: Document,
+        revision: i64,
+        previous: Option<&Snapshot>,
+        publishing: bool,
+    ) -> Result<Snapshot> {
+        document.accounting.rules.revision = revision as u64;
+        let compiled = document.compile(revision, previous.map(|s| s.runtime.router()))?;
+        let enabled = || document.providers.iter().filter(|p| p.enabled);
+        let old: BTreeMap<_, _> = previous
+            .into_iter()
+            .flat_map(|s| s.document.providers.iter())
+            .filter(|p| p.enabled)
+            .map(|p| (&p.id, p))
+            .collect();
+        // A deleted credential is already excluded by supply. Keep a stored
+        // document loadable so the operator can repair it. Check new references
+        // before publication without fetching secrets.
+        if publishing {
+            let credentials: Vec<_> = enabled()
+                .filter(|p| {
+                    old.get(&p.id)
+                        .is_none_or(|prev| prev.credentials != p.credentials)
+                })
+                .flat_map(|p| p.credentials.iter().map(|c| c.id.as_str()))
+                .collect();
+            let versions = self.store.credential_versions(&credentials).await?;
+            if let Some(id) = credentials
+                .into_iter()
+                .find(|id| !versions.contains_key(*id))
+            {
+                return Err(invalid(
+                    format!("credentials.{id}"),
+                    "credential unavailable",
+                ));
+            }
+        }
+        let mut endpoints = HashMap::new();
+        for provider in enabled() {
+            let reused = previous
+                .filter(|_| old.get(&provider.id).copied() == Some(provider))
+                .and_then(|s| s.runtime.provider(&provider.id));
+            let endpoint = match reused {
+                Some(ep) => ep,
+                None => self.endpoints.build(provider).await?,
+            };
+            endpoints.insert(provider.id.clone(), endpoint);
+        }
+        let tokenizers = match previous {
+            Some(s) if s.document.tokenizers == document.tokenizers => s.tokenizers.clone(),
+            _ => TokenizerManager::new(document.tokenizers.clone(), self.tokenizer_storage.clone())
+                .map_err(|_| invalid("tokenizers", "tokenizer storage unavailable"))?,
+        };
+        let accounting = compiled.accounting;
+        let mut runtime = Runtime::compiled(
+            self.store.clone(),
+            self.cache.clone(),
+            accounting.clone(),
+            compiled.router,
+            endpoints,
+            compiled.execution,
+            previous.map(|s| s.runtime.as_ref()),
+        );
+        if let Some(previous) = previous {
+            let impact = super::impact::Impact::between(&previous.document, &document);
+            if !impact.global {
+                runtime.inherit(&previous.runtime, &impact.organizations);
+            }
+        }
+        runtime.set_organizations(
+            document
+                .accounting
+                .rules
+                .delegations
+                .iter()
+                .map(|d| d.organization.as_str()),
+        );
+        if let Some(adapter) = &self.conversion {
+            runtime = runtime.with_conversion(adapter.clone());
+        }
+        if document.capture.downstream.enabled() || document.capture.upstream.enabled() {
+            let logs = self
+                .logs
+                .as_ref()
+                .ok_or_else(|| invalid("capture", "no log writer configured on this host"))?;
+            runtime = runtime.with_logging(Logging {
+                writer: logs.writer.clone(),
+                config: document.capture,
+                trace: document.trace,
+                redactor: logs.redactor.clone(),
+            });
+        }
+        Ok(Snapshot {
+            revision,
+            document,
+            runtime: Arc::new(runtime),
+            accounting,
+            tokenizers,
+        })
+    }
+}
+
+impl Preview {
+    pub(super) fn between(snapshot: &Snapshot, next: &Document) -> Self {
+        let mut old: BTreeMap<_, _> = snapshot
+            .document
+            .providers
+            .iter()
+            .map(|p| (&p.id, p))
+            .collect();
+        let mut added = Vec::new();
+        let mut changed = Vec::new();
+        for provider in &next.providers {
+            match old.remove(&provider.id) {
+                None => added.push(provider.id.clone()),
+                Some(current) if current != provider => changed.push(provider.id.clone()),
+                _ => (),
+            }
+        }
+        let enabled = || next.providers.iter().filter(|p| p.enabled);
+        let impact = super::impact::Impact::between(&snapshot.document, next);
+        Self {
+            changed_sections: impact.sections,
+            global: impact.global,
+            affected_organizations: impact.organizations.into_iter().collect(),
+            base_revision: snapshot.revision,
+            added,
+            changed,
+            removed: old.into_keys().cloned().collect(),
+            enabled_providers: enabled().count(),
+            credentials: enabled().map(|p| p.credentials.len()).sum(),
+        }
+    }
+}

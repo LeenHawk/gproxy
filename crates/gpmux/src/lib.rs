@@ -4,6 +4,8 @@
 
 pub mod api;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod config;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod config_sync;
 pub use gpmux_billing as billing;
 pub use gpmux_cache as cache;

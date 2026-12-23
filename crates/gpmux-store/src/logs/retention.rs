@@ -3,7 +3,7 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 
 /// All thresholds are optional. Age is measured from completion in seconds.
-#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Retention {
     pub bodies_secs: Option<u64>,

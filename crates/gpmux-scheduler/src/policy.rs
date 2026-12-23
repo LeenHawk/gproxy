@@ -4,14 +4,14 @@ use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
 
 /// Evaluate rules in order, then use the explicit default.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     pub rules: Vec<Rule>,
     pub default: Strategy,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
     pub name: String,
@@ -19,7 +19,7 @@ pub struct Rule {
     pub strategy: Strategy,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Strategy {
     pub pools: Vec<String>,
@@ -30,7 +30,7 @@ pub struct Strategy {
     pub on_failure: Fallback,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Selection {
     pub filter: Option<Expression>,
@@ -39,7 +39,7 @@ pub struct Selection {
     pub select: Select,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Select {
     First,
@@ -48,14 +48,14 @@ pub enum Select {
     WeightedRandom,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Capacity {
     Stop,
     WaitMillis(NonZeroU64),
 }
 
 /// Applies only to upstream failures already cleared for replay by the engine.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Fallback {
     Stop,
     SameCredential,
@@ -64,7 +64,7 @@ pub enum Fallback {
 }
 
 /// Missing measurements sort after known values in either direction.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Order {
     Asc(Expression),

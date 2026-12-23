@@ -45,6 +45,12 @@ pub struct Expression {
     root: Node,
 }
 
+impl PartialEq for Expression {
+    fn eq(&self, other: &Self) -> bool {
+        self.source == other.source
+    }
+}
+
 #[derive(Debug, Clone)]
 enum Node {
     Literal(Value),

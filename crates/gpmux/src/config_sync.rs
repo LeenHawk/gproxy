@@ -24,6 +24,11 @@ impl ConfigSync {
     /// The database commit is final even if publishing the hint fails.
     pub async fn save<T: Serialize>(&self, expected: i64, value: &T) -> Result<i64> {
         let revision = self.store.save_config(expected, value).await?;
+        self.notify(revision).await;
+        Ok(revision)
+    }
+
+    pub(crate) async fn notify(&self, revision: i64) {
         if let Err(error) = self
             .cache
             .publish(TOPIC, revision.to_be_bytes().to_vec())
@@ -31,7 +36,6 @@ impl ConfigSync {
         {
             tracing::warn!(revision, %error, "configuration saved, notification failed");
         }
-        Ok(revision)
     }
 
     /// A new subscription always starts with a check of the durable revision.

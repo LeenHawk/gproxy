@@ -1,7 +1,7 @@
 //! Each billing unit has a task that owns its permits and ledger rows until
 //! they are settled. It outlives the socket, so a disconnect loses nothing
 //! that was already observed.
-use super::{Context, Signal, wire::close};
+use super::{Context, Signal, reconnect, wire::close};
 use crate::{
     Error,
     billing::pricing,
@@ -26,7 +26,10 @@ use crate::{
     },
 };
 use serde::Deserialize;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 use tokio::{sync::oneshot, time::sleep};
 
 const HEARTBEAT: Duration = Duration::from_secs(60);
@@ -144,6 +147,7 @@ impl Context {
 
     async fn run(self: Arc<Self>, open: Open, reply: oneshot::Sender<Result<Option<Unit>, Error>>) {
         let started = open.started;
+        let session = open.purpose == "session";
         let (active, refused) = match self.admit(open).await {
             Ok(Some(admitted)) => admitted,
             other => {
@@ -151,6 +155,9 @@ impl Context {
                 return;
             }
         };
+        if !session {
+            self.running.fetch_add(1, Ordering::AcqRel);
+        }
         let attempt = &active.attempt;
         let (end, mut ended) = oneshot::channel();
         let unit = Unit {
@@ -175,15 +182,25 @@ impl Context {
                 end = &mut ended => break end.ok(),
                 () = sleep(interval) => {}
             }
-            if !self.keep(&active).await {
-                let halt = Signal::Reply(close(&Error::Limit));
-                tokio::select! {
-                    biased;
-                    end = &mut ended => break end.ok(),
-                    _ = self.signals.send(halt) => {}
-                }
+            let halt = if !self.keep(&active).await {
+                close(&Error::Limit)
+            } else if session && self.expired() {
+                // The clock has no next turn that could be refused.
+                reconnect()
+            } else {
+                continue;
+            };
+            tokio::select! {
+                biased;
+                end = &mut ended => break end.ok(),
+                _ = self.signals.send(Signal::Reply(halt)) => {}
             }
         };
+        // The last event of this unit is delivered before the signal is read.
+        // Never wait here, the reader may be waiting for the settlement.
+        if !session && self.running.fetch_sub(1, Ordering::AcqRel) == 1 && self.retired() {
+            let _ = self.signals.try_send(Signal::Reply(reconnect()));
+        }
         let (evidence, done) = end.unzip();
         let evidence = evidence.unwrap_or_else(|| Evidence {
             unit: None,
@@ -306,6 +323,10 @@ impl Context {
             record.clone_from(attempt);
         }
         caller?;
+        // Helpers and warm-ups only report on work that was admitted before.
+        if self.retired() && (!open.started || open.purpose == "primary") {
+            return Err(Error::Unavailable);
+        }
         match prepared.admit(&self.store, self.cache.clone()).await {
             Ok(Authorized {
                 call,
@@ -523,8 +544,9 @@ impl Context {
                 CostEvidence::Unconsumed
             },
         };
-        let cost = self
-            .accounting
+        let historical = self.accounting.original(&self.store, attempt).await?;
+        let accounting = historical.as_ref().unwrap_or(&self.accounting);
+        let cost = accounting
             .settle_attempt(&self.store, attempt, cost, at)
             .await;
         if let Some(call) = call {
@@ -536,7 +558,7 @@ impl Context {
             let charge = attempt.quote.as_ref().filter(|_| resale).and_then(|quote| {
                 let terms = pricing::Quote::deserialize(&quote.terms).ok()?;
                 let measured = pricing::Evidence::new(&record.usage);
-                self.accounting.prices.charge(&terms, &measured).ok()
+                accounting.prices.charge(&terms, &measured).ok()
             });
             let costs = charge.as_ref().map(|charge| pricing::Cost {
                 unit: &attempt.id,
@@ -554,9 +576,7 @@ impl Context {
                     ..pricing::Evidence::new(&record.usage)
                 },
             };
-            self.accounting
-                .settle_call(&self.store, call, sale, at)
-                .await?;
+            accounting.settle_call(&self.store, call, sale, at).await?;
         }
         cost.map(|_| ())
     }

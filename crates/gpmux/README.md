@@ -74,3 +74,69 @@ physical exchange budget. A retry starts with a fresh attempt.
   task with authoritative evidence. Use `Unknown` if consumption is unclear.
   Only proof of non-dispatch permits releasing a reservation. Unresolved
   amount windows can block further use until reconciliation.
+
+## Live configuration
+
+Call `Store::sync_schema` first. Register users and sealed upstream credentials
+in the store. Build `config::Host` with a shared cache and endpoint factory.
+The supplied `Registry` resolves a channel and optional profile to an endpoint.
+Register profiles on every replica before referring to them in a document.
+Only references go into provider settings. Keep secrets out of rewrite
+constants, URLs and revision notes.
+
+Open `config::Manager` with the host and an initial `Document`. Existing
+databases ignore the initial document. The empty default allows no access.
+For example, the following entry in `accounting.rules.management` lets an
+existing operator administer configuration from their personal sign-in.
+
+```json
+{
+  "id": "publish",
+  "when": {
+    "scope": "personal",
+    "users": { "ids": ["operator"] },
+    "resources": "all",
+    "actions": ["manage_configuration", "manage_providers"]
+  },
+  "then": { "effect": "allow" }
+}
+```
+
+Use `manager.session(entrance)` for the proxy and return
+`manager.sign_in(user_id)` from the interactive authenticator passed to
+`gpmux_axum::Management::configured`. Each request picks the current
+revision. Already sent exchanges retain their original terms. Global
+execution changes require socket reconnection after active turns.
+Organization-only rule changes retire work in that organization alone.
+
+| Route below /admin/api | Purpose |
+| --- | --- |
+| GET config | Current document and revision |
+| POST config/preview | Validate a revision and replacement value without saving. Reports affected sections, organizations and provider changes |
+| PUT config | Publish expected_revision, value and reason |
+| GET config/status | Compare the active, stored and rejected revisions |
+| GET config/history?limit=50 | Authors, reasons and timestamps. Use before for pagination |
+| GET config/history/{revision} | Historical document |
+| POST config/rollback | Publish source_revision as a new revision with expected_revision and reason. Restores the entire document including delegated rules |
+| POST config/refresh | Retry loading the stored version on this host |
+| GET account/offers | Price plans, strategies and rewrites offered by the platform |
+| GET or PUT account/rules | Read or replace delegated sections for the selected organization |
+
+Global configuration requires a personal session with `view_configuration`
+or `manage_configuration`. Only the latter can publish. A stale write
+returns 409. Fetch the latest document before merging changes. Rollback
+does not reverse ledger entries, restore secrets or recreate memberships.
+
+An organization owner or administrator also needs the relevant management
+actions and platform delegations. Set `managed_by` to the selected organization.
+Omitted sections are preserved. An empty list clears that editable section.
+List available IDs in `offers` by organization. Use `before_sell`,
+`before_strategy` and `before_rewrite` to place new selections before a
+specific platform rule. Without an anchor new selections append. Priority
+still decides permission conflicts. Use visibility and delegation conditions
+for mandatory boundaries.
+
+The database stores the current revision and its history atomically. Cache
+notifications accelerate convergence. Each host polls as a fallback and
+keeps its last usable configuration on a failed reload. Check status on
+each replica. A deleted credential is unavailable until restored or replaced.

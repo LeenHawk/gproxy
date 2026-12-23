@@ -84,6 +84,8 @@ pub(super) async fn poll(
     }
     let original = cost.into_attempt()?;
     let call = sale.into_call()?;
+    let historical = accounting.original(store, &original).await?;
+    let accounting = historical.as_ref().unwrap_or(accounting);
     let final_record = UsageRecord {
         id: owner.clone(),
         upstream_id: owner,

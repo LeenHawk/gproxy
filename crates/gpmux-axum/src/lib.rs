@@ -4,7 +4,7 @@
 mod management;
 pub mod wire;
 
-pub use management::Management;
+pub use management::{Management, ORGANIZATION_HEADER};
 pub use tokio::net::TcpListener as Listener;
 
 use axum::{

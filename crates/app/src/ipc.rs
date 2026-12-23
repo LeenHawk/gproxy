@@ -38,7 +38,10 @@ async fn desktop_console_request(
         .uri(request.path)
         .header(header::AUTHORIZATION, console.authorization.clone());
     for (name, value) in request.headers {
-        if name.eq_ignore_ascii_case("accept") || name.eq_ignore_ascii_case("content-type") {
+        if name.eq_ignore_ascii_case("accept")
+            || name.eq_ignore_ascii_case("content-type")
+            || name.eq_ignore_ascii_case(gpmux_axum::ORGANIZATION_HEADER)
+        {
             builder = builder.header(name, value);
         }
     }

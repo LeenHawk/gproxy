@@ -33,7 +33,7 @@ pub enum Error {
     Json(#[from] serde_json::Error),
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Window {
     Calendar(quota::Period),
@@ -61,13 +61,13 @@ impl Window {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Constraint {
     pub scope: quota::Scope,
     pub kind: Kind,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Budget {
@@ -86,7 +86,7 @@ pub enum Kind {
     },
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub rules: policy::Config,
@@ -131,6 +131,30 @@ impl Config {
 /// The host verifies the bearer token and passes the scopes it agreed to
 /// as a ceiling. A grant must always have this restriction.
 impl Accounting {
+    /// A late result can arrive through a different runtime after a restart
+    /// or rollback. Resolve it under the pricing revision that opened it.
+    pub(super) async fn original(
+        &self,
+        store: &Store,
+        attempt: &ledger::Attempt,
+    ) -> Result<Option<Self>, Error> {
+        let Some(revision) = attempt.details.get("revision").and_then(|v| v.as_u64()) else {
+            return Ok(None);
+        };
+        if revision == self.policy.revision() {
+            return Ok(None);
+        }
+        #[derive(Deserialize)]
+        struct Historical {
+            accounting: Config,
+        }
+        let old = store
+            .config_at::<Historical>(revision as i64)
+            .await?
+            .ok_or(Error::Missing)?;
+        old.value.accounting.compile().map(Some)
+    }
+
     pub fn credential_policy(&self, id: &str) -> &supply::CredentialPolicy {
         static DEFAULT: std::sync::LazyLock<supply::CredentialPolicy> =
             std::sync::LazyLock::new(Default::default);

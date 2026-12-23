@@ -1,4 +1,5 @@
 //! Both hosts expose these routes over HTTP. Tauri also dispatches them in process.
+mod configuration;
 use crate::{Authenticate, authenticated};
 use axum::{
     Extension, Json, Router,
@@ -36,7 +37,19 @@ impl Management {
     /// Also mount the account routes. The authenticator accepts interactive
     /// sign-ins only and rejects API keys and OAuth tokens.
     pub fn with_accounts<A: Authenticate<Session = SignIn>>(self, auth: A) -> Self {
-        let routes = Router::new()
+        let routes = Self::account_routes();
+        Self(self.0.merge(authenticated(routes, auth)))
+    }
+
+    /// One interactive authenticator for account and configuration routes.
+    /// Construct SignIn with Manager::sign_in to follow configuration changes.
+    pub fn configured<A: Authenticate<Session = SignIn>>(auth: A) -> Self {
+        let routes = Self::account_routes().merge(configuration::routes());
+        Self(authenticated(routes, auth))
+    }
+
+    fn account_routes() -> Router {
+        Router::new()
             .route("/admin/api/account", get(account))
             .route("/admin/api/billing/stats", post(billing))
             .route("/admin/api/keys", get(keys).post(create_key))
@@ -53,8 +66,7 @@ impl Management {
                 "/admin/api/organizations/{id}/members/{user_id}",
                 put(set_member).delete(remove_member),
             )
-            .route("/admin/api/policy/trial", post(trial));
-        Self(self.0.merge(authenticated(routes, auth)))
+            .route("/admin/api/policy/trial", post(trial))
     }
 
     /// Run the same authentication and handlers without opening a socket.

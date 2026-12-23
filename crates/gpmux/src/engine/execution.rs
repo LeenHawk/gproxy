@@ -27,7 +27,10 @@ use futures_util::future::BoxFuture;
 use std::{
     collections::{BTreeMap, HashMap},
     num::NonZeroU32,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -114,12 +117,18 @@ pub struct Runtime {
     router: Router,
     providers: HashMap<String, Arc<dyn Endpoint>>,
     config: Config,
-    scheduler: scheduler::Runtime,
+    scheduler: Arc<scheduler::Runtime>,
     conversion: Option<Arc<dyn Adapter>>,
     logs: Option<Logging>,
+    retired: AtomicBool,
+    // Ongoing work in unchanged scopes keeps the same signal across revisions.
+    global: Arc<AtomicBool>,
+    organizations: HashMap<String, Arc<AtomicBool>>,
 }
 
 impl Runtime {
+    /// Pass a router from [`Router::reload`] to keep the measured load and
+    /// first token times of the runtime this one replaces.
     pub fn new(
         store: Store,
         cache: Arc<dyn Cache>,
@@ -135,17 +144,35 @@ impl Runtime {
         for policy in config.strategies.values() {
             policy.validate_expressions().map_err(Error::Policy)?;
         }
-        Ok(Self {
+        Ok(Self::compiled(
+            store, cache, accounting, router, providers, config, None,
+        ))
+    }
+
+    /// The configuration compiler already checked every expression.
+    pub(crate) fn compiled(
+        store: Store,
+        cache: Arc<dyn Cache>,
+        accounting: Arc<Accounting>,
+        router: Router,
+        providers: HashMap<String, Arc<dyn Endpoint>>,
+        config: Config,
+        previous: Option<&Self>,
+    ) -> Self {
+        Self {
             store,
             cache,
             accounting,
             router,
             providers,
             config,
-            scheduler: Default::default(),
+            scheduler: previous.map(|r| r.scheduler.clone()).unwrap_or_default(),
             conversion: None,
             logs: None,
-        })
+            retired: Default::default(),
+            global: Default::default(),
+            organizations: HashMap::new(),
+        }
     }
 
     pub fn with_conversion(mut self, adapter: Arc<dyn Adapter>) -> Self {
@@ -156,8 +183,61 @@ impl Runtime {
         self.logs = Some(logs);
         self
     }
+    pub(crate) fn provider(&self, id: &str) -> Option<Arc<dyn Endpoint>> {
+        self.providers.get(id).cloned()
+    }
+
     pub fn router(&self) -> &Router {
         &self.router
+    }
+
+    pub(crate) fn inherit(
+        &mut self,
+        previous: &Self,
+        changed: &std::collections::BTreeSet<String>,
+    ) {
+        self.global = previous.global.clone();
+        self.organizations = previous.organizations.clone();
+        for org in changed {
+            self.organizations.insert(org.clone(), Default::default());
+        }
+    }
+
+    pub(crate) fn supersede(&self, next: &Self) {
+        self.retired.store(true, Ordering::Release);
+        if !Arc::ptr_eq(&self.global, &next.global) {
+            self.global.store(true, Ordering::Release);
+        }
+        for (org, flag) in &self.organizations {
+            if !next
+                .organizations
+                .get(org)
+                .is_some_and(|f| Arc::ptr_eq(flag, f))
+            {
+                flag.store(true, Ordering::Release);
+            }
+        }
+    }
+
+    fn signal(&self, identity: &Identity) -> &Arc<AtomicBool> {
+        identity
+            .organization_id
+            .as_deref()
+            .and_then(|id| self.organizations.get(id))
+            .unwrap_or(&self.global)
+    }
+
+    pub(crate) fn set_organizations<'a>(&mut self, ids: impl Iterator<Item = &'a str>) {
+        for id in ids {
+            self.organizations.entry(id.to_owned()).or_default();
+        }
+    }
+
+    fn current(&self) -> Result<(), Error> {
+        if self.retired.load(Ordering::Acquire) {
+            return Err(Error::Unavailable);
+        }
+        Ok(())
     }
 
     fn capture(

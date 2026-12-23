@@ -1,7 +1,7 @@
 //! The client half. No event that names another model or starts a turn is
 //! forwarded before it was authorized.
 use super::{
-    Context, Signal,
+    Context, Signal, Turn, reconnect,
     unit::Open,
     wire::{Client, MODELS, payload, refusal},
 };
@@ -32,6 +32,14 @@ pub(super) async fn forward(
     if context.signals.is_closed() {
         return Err(StreamError::Cancelled);
     }
+    if context.expired() {
+        context
+            .signals
+            .send(Signal::Reply(super::reconnect()))
+            .await
+            .map_err(|_| StreamError::Cancelled)?;
+        return Ok(None);
+    }
     let edits = context.begin_edits(Some(&mut frame));
     let Some(bytes) = payload(&frame) else {
         return Ok(Some(frame));
@@ -46,26 +54,24 @@ pub(super) async fn forward(
             Err(invalid("event", "not a valid event")),
         ),
     };
-    match result {
-        Ok((mut turn, alias)) => {
-            if let Some(Signal::Turn(turn)) = &mut turn {
-                turn.edits = edits;
-            }
-            if let Some(turn) = turn
-                && let Err(unsent) = context.signals.send(turn).await
-            {
-                if let Signal::Turn(turn) = unsent.0 {
-                    turn.end(None, Outcome::Cancelled, false).await;
-                }
-                return Err(StreamError::Cancelled);
-            }
-            Ok(Some(if alias { context.resolve(frame) } else { frame }))
+    let result = match result {
+        Ok((Some(mut turn), alias)) => {
+            turn.edits = edits;
+            context.announce(turn).await.map(|()| alias)
         }
+        other => other.map(|(_, alias)| alias),
+    };
+    match result {
+        Ok(alias) => Ok(Some(if alias { context.resolve(frame) } else { frame })),
         Err(error) => {
             if let Error::Accounting(error) = &error {
                 tracing::warn!(connection = %context.connection_id, %error, "turn not admitted");
             }
-            let reply = refusal(context.target.operation, &event, &error);
+            let reply = if context.expired() {
+                reconnect()
+            } else {
+                refusal(context.target.operation, &event, &error)
+            };
             let sent = context.signals.send(Signal::Reply(reply)).await;
             sent.map(|()| None).map_err(|_| StreamError::Cancelled)
         }
@@ -73,11 +79,25 @@ pub(super) async fn forward(
 }
 
 impl Context {
+    /// Let the other half know the turn before the provider can answer it.
+    async fn announce(&self, turn: Box<Turn>) -> Result<(), Error> {
+        let error = match self.signals.reserve().await {
+            Ok(slot) if !self.retired() => {
+                slot.send(Signal::Turn(turn));
+                return Ok(());
+            }
+            Ok(_) => Error::Unavailable,
+            Err(_) => Error::Cancelled,
+        };
+        turn.end(None, Outcome::Cancelled, false).await;
+        Err(error)
+    }
+
     /// Returns the admitted turn, and whether a model alias has to be resolved.
     async fn authorize(
         self: &Arc<Self>,
         event: &Client<'_>,
-    ) -> Result<(Option<Signal>, bool), Error> {
+    ) -> Result<(Option<Box<Turn>>, bool), Error> {
         if let Some(id) = &event.previous_response_id {
             let bound = crate::engine::routing::bound(
                 &*self.cache,
@@ -129,7 +149,7 @@ impl Context {
         turn.stream.clone_from(&event.stream_id);
         turn.event_id.clone_from(&event.event_id);
         turn.facts.service_tier.clone_from(&event.service_tier);
-        Ok((Some(Signal::Turn(Box::new(turn))), alias))
+        Ok((Some(Box::new(turn)), alias))
     }
 
     fn bare<'a>(&self, model: &'a str) -> &'a str {

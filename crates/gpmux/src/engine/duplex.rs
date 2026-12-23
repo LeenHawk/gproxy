@@ -15,16 +15,26 @@ use crate::{
     metering::SocketMeter,
     protocol::{Dialect, Operation, OperationKind},
     store::{Store, identity::Caller},
-    transport::{Frame, Socket},
+    transport::{Close, Frame, Socket},
 };
 use download::{Download, Turn};
 use futures_util::{SinkExt, TryStreamExt, stream};
-use std::{collections::BTreeMap, future::ready, ops::Deref, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    future::ready,
+    ops::Deref,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+};
 use tokio::sync::mpsc;
 
 /// The authorized target of one connection. It never changes, while the
 /// caller is verified again for every unit.
 pub(super) struct Duplex {
+    /// Set once the configuration of this connection was replaced.
+    pub retired: Arc<AtomicBool>,
     pub store: Store,
     pub cache: Arc<dyn Cache>,
     pub accounting: Arc<Accounting>,
@@ -51,6 +61,8 @@ enum Signal {
 struct Context {
     duplex: Duplex,
     signals: mpsc::Sender<Signal>,
+    /// Open units other than the session clock.
+    running: AtomicUsize,
 }
 
 impl Deref for Context {
@@ -70,6 +82,7 @@ impl Duplex {
         let context = Arc::new(Context {
             duplex: self,
             signals,
+            running: AtomicUsize::new(0),
         });
         let session = if timed(operation) {
             let unit = context.open(unit::Open::new("session")).await?;
@@ -102,6 +115,15 @@ fn timed(operation: Operation) -> bool {
 }
 
 impl Context {
+    fn retired(&self) -> bool {
+        self.duplex.retired.load(Ordering::Acquire)
+    }
+
+    /// Replaced, and without a turn that may still finish.
+    fn expired(&self) -> bool {
+        self.retired() && self.running.load(Ordering::Acquire) == 0
+    }
+
     /// Edit a request, if a client frame begins the exchange, and keep the
     /// state for its answers. None if no rule can match them.
     fn begin_edits(&self, request: Option<&mut Frame>) -> Option<crate::rewrite::Context> {
@@ -148,6 +170,13 @@ impl Context {
         edits.retain(&facts);
         Some(edits)
     }
+}
+
+fn reconnect() -> Frame {
+    Frame::Close(Some(Close {
+        code: 1012,
+        reason: "configuration changed, reconnect".into(),
+    }))
 }
 
 fn edit_frame(

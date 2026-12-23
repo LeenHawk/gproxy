@@ -69,6 +69,13 @@ pub struct Session {
 }
 
 impl Runtime {
+    pub(crate) fn bind(self: &Arc<Self>, entrance: Arc<Entrance>, bounds: Arc<Bounds>) -> Session {
+        Session {
+            runtime: self.clone(),
+            entrance,
+            bounds,
+        }
+    }
     pub fn session(self: &Arc<Self>, entrance: Entrance) -> Session {
         Session {
             runtime: self.clone(),
@@ -84,7 +91,9 @@ impl Session {
         self
     }
 
-    fn deadline(&self) -> Result<Instant, Error> {
+    /// The start of every request. A replaced snapshot accepts none.
+    fn begin(&self) -> Result<Instant, Error> {
+        self.runtime.current()?;
         Instant::now()
             .checked_add(self.runtime.config.deadline)
             .ok_or(Error::Limit)
@@ -93,15 +102,24 @@ impl Session {
 
 impl Gateway for Session {
     async fn execute(&self, call: Call) -> Result<Reply, Error> {
-        let deadline = self.deadline()?;
+        let deadline = self.begin()?;
         self.http(call, deadline.into_std()).await
     }
     async fn connect(&self, connect: Connect) -> Result<Connection, Error> {
-        let deadline = self.deadline()?;
+        self.connect_with(connect, None).await
+    }
+}
+impl Session {
+    pub(crate) async fn connect_with(
+        &self,
+        connect: Connect,
+        manager: Option<crate::config::Manager>,
+    ) -> Result<Connection, Error> {
+        let deadline = self.begin()?;
         if connect.route.model.is_none()
             && connect.route.operation == <crate::protocol::operation::openai::ResponsesWebSocket as crate::protocol::DuplexOperation>::OPERATION {
             timeout_at(deadline,self.entrance.verify(&self.runtime.store)).await.map_err(|_|Error::Limit)??;
-            return Ok(self.deferred(connect));
+            return Ok(self.deferred(connect,manager));
         }
         timeout_at(deadline, self.open(connect, deadline.into_std()))
             .await
@@ -112,7 +130,7 @@ impl Gateway for Session {
 impl Session {
     /// Responses sends its routing metadata in response.create, after the
     /// downstream upgrade. Hand the two halves over without a forwarding task.
-    fn deferred(&self, connect: Connect) -> Connection {
+    fn deferred(&self, connect: Connect, manager: Option<crate::config::Manager>) -> Connection {
         use crate::transport::{Frame, Message, Socket, StreamError};
         use futures_util::{SinkExt, StreamExt, sink, stream};
         #[derive(serde::Deserialize)]
@@ -123,10 +141,13 @@ impl Session {
             previous_response_id: Option<String>,
         }
         let (notify, incoming) = tokio::sync::oneshot::channel();
-        let start = Some((self.clone(), connect, notify));
+        let start = Some((self.clone(), connect, notify, manager));
         let outgoing = sink::unfold((start, None), |(start, active), frame: Frame| async move {
             let mut outgoing = match start {
-                Some((session, mut connect, notify)) => {
+                Some((mut session, mut connect, notify, manager)) => {
+                    if let Some(manager) = manager {
+                        session.runtime = manager.snapshot().runtime.clone();
+                    }
                     let bytes = match &frame {
                         Frame::Data(Message::Text(s)) => s.as_bytes(),
                         Frame::Data(Message::Binary(b)) => b.as_ref(),
@@ -145,7 +166,7 @@ impl Session {
                         connect.route.resources.push(crate::Resource::Response(id));
                     }
                     let deadline = session
-                        .deadline()
+                        .begin()
                         .map_err(|e| StreamError::Processing(Box::new(e)))?;
                     let opened = timeout_at(deadline, session.open(connect, deadline.into_std()))
                         .await

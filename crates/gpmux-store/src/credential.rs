@@ -1,6 +1,7 @@
 use crate::{Error, Result, Store, database, entity::credential};
 use sea_orm::{
-    ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Statement,
+    ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect,
+    Statement,
 };
 
 /// An upstream credential, encrypted by the host.
@@ -22,6 +23,28 @@ impl Credential {
 }
 
 impl Store {
+    /// Metadata for referenced, live credentials. Never loads ciphertext.
+    pub async fn credential_versions(
+        &self,
+        ids: &[&str],
+    ) -> Result<std::collections::BTreeMap<String, i64>> {
+        use credential::Column::{Ciphertext, Id, Version};
+        let mut versions = std::collections::BTreeMap::new();
+        for batch in ids.chunks(1000) {
+            let rows = credential::Entity::find()
+                .select_only()
+                .columns([Id, Version])
+                .filter(Id.is_in(batch.iter().copied()))
+                .filter(Ciphertext.is_not_null())
+                .into_tuple::<(String, i64)>()
+                .all(&self.db)
+                .await
+                .map_err(database)?;
+            versions.extend(rows);
+        }
+        Ok(versions)
+    }
+
     pub async fn credentials(&self) -> Result<Vec<Credential>> {
         let rows = credential::Entity::find()
             .filter(credential::Column::Ciphertext.is_not_null())

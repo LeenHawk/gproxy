@@ -1,6 +1,11 @@
 use crate::{
-    Result, Store, database,
-    entity::{assertion, client, config, credential, entry, revocation, trusted_issuer, user},
+    Result, Store,
+    config::archive,
+    database,
+    entity::{
+        assertion, client, config, config_history, credential, entry, revocation, trusted_issuer,
+        user,
+    },
     logs::entity::{blob, blob_ref, body, garbage, link, record, segment},
     usage,
 };
@@ -19,6 +24,7 @@ impl Store {
         self.db
             .get_schema_builder()
             .register(config::Entity)
+            .register(config_history::Entity)
             .register(credential::Entity)
             .register(user::Entity)
             .register(client::Entity)
@@ -55,6 +61,8 @@ impl Store {
             .sync(&tx)
             .await
             .map_err(database)?;
+        // A document saved before the history existed has no known author or time.
+        archive(&tx, "", "", 0).await?;
         tx.execute_unprepared(crate::identity::INDEXES)
             .await
             .map_err(database)?;

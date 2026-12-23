@@ -3,6 +3,7 @@
 //! The policy must allow every action, including `manage_keys` on `own` keys.
 //! Only leaving an organization needs no rule. In the selected organization,
 //! managing it also takes an owner or administrator role. Platform operations require a personal sign-in with platform-wide authority.
+mod configuration;
 use super::{ManagementError, Page};
 use crate::{billing::pricing, engine::accounting::Accounting, metering::Usage, store::ledger};
 use crate::{
@@ -17,6 +18,7 @@ use crate::{
         },
     },
 };
+pub use configuration::*;
 use serde::{Deserialize, Serialize};
 use std::{num::NonZeroU32, sync::Arc};
 use web_time::{SystemTime, UNIX_EPOCH};
@@ -147,16 +149,27 @@ pub struct RulePlan {
 /// a grant. Pass the current policy on every request.
 #[derive(Clone)]
 pub struct SignIn {
-    store: Store,
-    accounting: Arc<Accounting>,
+    source: Source,
     user_id: String,
+}
+
+#[derive(Clone)]
+enum Source {
+    Fixed(Store, Arc<Accounting>),
+    Managed(crate::config::Manager),
 }
 
 impl SignIn {
     pub fn new(store: Store, accounting: Arc<Accounting>, user_id: String) -> Self {
         Self {
-            store,
-            accounting,
+            source: Source::Fixed(store, accounting),
+            user_id,
+        }
+    }
+
+    pub(crate) fn managed(manager: crate::config::Manager, user_id: String) -> Self {
+        Self {
+            source: Source::Managed(manager),
             user_id,
         }
     }
@@ -167,10 +180,22 @@ impl SignIn {
             user_id: self.user_id.clone(),
             organization_id,
         };
-        let caller = self.store.authenticate_session(&account).await?;
+        let (store, accounting, managed) = match &self.source {
+            Source::Fixed(store, accounting) => (store.clone(), accounting.clone(), None),
+            Source::Managed(manager) => {
+                let snapshot = manager.snapshot();
+                (
+                    manager.store().clone(),
+                    snapshot.accounting.clone(),
+                    Some((manager.clone(), snapshot)),
+                )
+            }
+        };
+        let caller = store.authenticate_session(&account).await?;
         Ok(Session {
-            store: self.store.clone(),
-            accounting: self.accounting.clone(),
+            store,
+            accounting,
+            managed,
             caller: caller.ok_or(ManagementError::Forbidden)?,
         })
     }
@@ -178,6 +203,7 @@ impl SignIn {
 
 /// The verified account of one request. Select again for the next one.
 pub struct Session {
+    managed: Option<(crate::config::Manager, Arc<crate::config::Snapshot>)>,
     store: Store,
     accounting: Arc<Accounting>,
     caller: Caller,
@@ -586,6 +612,15 @@ impl Session {
     }
 
     fn policy_caller(&self) -> Result<policy::Caller<'_>> {
+        if self
+            .managed
+            .as_ref()
+            .is_some_and(|(manager, snapshot)| manager.snapshot().revision != snapshot.revision)
+        {
+            return Err(ManagementError::Conflict {
+                reason: "select the account again after a configuration change".into(),
+            });
+        }
         self.accounting
             .policy
             .caller(&self.caller.identity, &[])

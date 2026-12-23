@@ -13,7 +13,7 @@ pub mod supply;
 mod usage;
 pub use usage::{UsageQuery, UsageRecord, UsageScope};
 
-pub use config::ConfigSnapshot;
+pub use config::{ConfigRevision, ConfigSnapshot};
 pub use credential::Credential;
 pub use logs::{
     LogAccess, LogDetail, LogEntry, LogQuery, LogStore, LogWrite, Pruned, Retention, StorageStats,
