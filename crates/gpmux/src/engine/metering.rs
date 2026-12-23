@@ -41,6 +41,12 @@ pub(super) struct Tap {
 }
 
 impl Tap {
+    /// A channel can reject an exchange before admission. Only admitted
+    /// exchanges receive a settlement callback.
+    pub(super) fn attach(&mut self, metering: Metering) {
+        self.config = metering;
+    }
+
     fn publish(mut self) {
         if let Some(request) = self.request
             && let Some(facts) = request.get()

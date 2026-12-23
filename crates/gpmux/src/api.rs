@@ -10,6 +10,7 @@ use crate::{
 use std::future::Future;
 
 /// Scheduling reads metadata only, leaving one-shot uploads untouched.
+#[derive(Clone)]
 pub struct Route {
     pub operation: Operation,
     pub model: Option<String>,
@@ -24,6 +25,8 @@ pub enum Resource {
     Managed(crate::resource::ResourceId),
     File(String),
     Job(String),
+    Voice(String),
+    Response(String),
     RealtimeCall(String),
 }
 
@@ -42,7 +45,7 @@ pub trait Gateway {
     fn execute(&self, call: Call) -> impl Future<Output = Result<Reply, Error>> + Send;
 
     /// Open a duplex session for Responses WebSocket, Realtime or Live.
-    /// A rejected handshake returns an error before the host upgrades the client.
+    /// For a known target the upstream accepts the handshake before the host upgrades.
     fn connect(&self, request: Connect) -> impl Future<Output = Result<Connection, Error>> + Send;
 }
 
@@ -53,13 +56,19 @@ pub struct Reply {
 
 /// Reconnect is client-driven. Closing a control socket does not hang up a WebRTC call.
 pub struct Connection {
-    pub target: Target,
+    /// None when a Responses socket must wait for the first model before routing.
+    pub target: Option<Target>,
     pub subprotocol: Option<String>,
     pub socket: Socket,
 }
 
 #[derive(Debug)]
 pub enum Error {
+    Unavailable,
+    Capacity,
+    CandidateQuota,
+    #[cfg(not(target_arch = "wasm32"))]
+    Accounting(crate::engine::accounting::Error),
     Forbidden,
     NoTarget,
     Conversion(ConversionError),
@@ -75,6 +84,11 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::Capacity => "upstream capacity unavailable",
+            Self::CandidateQuota => "upstream budget exhausted",
+            Self::Unavailable => "gateway service unavailable",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Accounting(_) => "accounting failed",
             Self::Policy(_) => "invalid scheduling policy",
             Self::Resource(_) => "resource access failed",
             Self::State(_) => "state access failed",

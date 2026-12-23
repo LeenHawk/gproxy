@@ -35,6 +35,7 @@ serde.workspace = true
 thiserror.workspace = true
 serde_json.workspace = true
 http.workspace = true
+form_urlencoded.workspace = true
 futures-util.workspace = true
 arc-swap.workspace = true
 
@@ -42,7 +43,8 @@ arc-swap.workspace = true
 gpmux-cache = { workspace = true, features = ["memory"] }
 gpmux-store.workspace = true
 gpmux-observability = { workspace = true, features = ["full"] }
-tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 reqwest.workspace = true
+getrandom.workspace = true
 blake3.workspace = true
 tracing.workspace = true

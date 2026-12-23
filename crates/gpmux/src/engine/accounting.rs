@@ -7,7 +7,7 @@ use crate::{
     store::{self, Store, identity, ledger, supply},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, num::NonZeroU32, time::Duration};
+use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -131,6 +131,12 @@ impl Config {
 /// The host verifies the bearer token and passes the scopes it agreed to
 /// as a ceiling. A grant must always have this restriction.
 impl Accounting {
+    pub fn credential_policy(&self, id: &str) -> &supply::CredentialPolicy {
+        static DEFAULT: std::sync::LazyLock<supply::CredentialPolicy> =
+            std::sync::LazyLock::new(Default::default);
+        self.credentials.get(id).unwrap_or(&DEFAULT)
+    }
+
     pub fn caller<'a>(
         &'a self,
         caller: &'a identity::Caller,
@@ -178,15 +184,16 @@ pub struct Prepared {
 
 /// A caller lease outlives every attempt lease. On fallback keep the first
 /// caller lease and release only the attempt lease.
-pub struct Authorized<'a> {
-    pub call: Option<(ledger::Call, limits::Admission<'a>)>,
+pub struct Authorized {
+    pub call: Option<(ledger::Call, limits::Admission)>,
     pub attempt: ledger::Attempt,
-    pub permit: limits::Admission<'a>,
+    pub permit: limits::Admission,
     pub rewrites: Vec<String>,
 }
 
 #[derive(Debug)]
 pub enum Refusal {
+    CallerLimited,
     Flow(limits::Refusal),
     Budget(Vec<String>),
     Existing,
@@ -197,15 +204,18 @@ pub enum Refusal {
 impl Prepared {
     /// Acquire short-lived permits before the durable reservation. Nothing
     /// may be sent unless both have succeeded.
-    pub async fn admit<'a>(
+    pub async fn admit(
         self,
         store: &Store,
-        cache: &'a dyn crate::cache::Cache,
-    ) -> Result<Authorized<'a>, Refusal> {
-        let call = limits::Admission::acquire(cache, self.call_flow)
+        cache: Arc<dyn crate::cache::Cache>,
+    ) -> Result<Authorized, Refusal> {
+        let mut call = limits::Admission::acquire(cache.clone(), self.call_flow)
             .await
-            .map_err(Refusal::Flow)?;
-        let permit = match limits::Admission::acquire(cache, self.attempt_flow).await {
+            .map_err(|error| match error {
+                limits::Refusal::Limited(_) => Refusal::CallerLimited,
+                other => Refusal::Flow(other),
+            })?;
+        let mut permit = match limits::Admission::acquire(cache, self.attempt_flow).await {
             Ok(permit) => permit,
             Err(error) => {
                 call.cancel()
@@ -216,6 +226,8 @@ impl Prepared {
         };
         let failure = match store.admit(self.call.as_ref(), Some(&self.attempt)).await {
             Ok(ledger::Admission::Opened) => {
+                call.dispatched();
+                permit.dispatched();
                 return Ok(Authorized {
                     call: self.call.map(|work| (work, call)),
                     attempt: self.attempt,
@@ -400,9 +412,8 @@ impl Accounting {
                 operation: native,
             })
             .ok_or(Error::Unavailable)?;
-        let defaults = supply::CredentialPolicy::default();
         if state
-            .block(self.credentials.get(credential).unwrap_or(&defaults), at_ms)
+            .block(self.credential_policy(credential), at_ms)
             .is_some()
         {
             return Err(Error::Unavailable);

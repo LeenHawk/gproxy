@@ -109,18 +109,13 @@ pub struct Error {
     pub reason: &'static str,
 }
 
-#[derive(Default)]
-struct Plan {
-    request: Vec<Compiled>,
-    response: Vec<Compiled>,
-}
-
+/// Compiled once in execution order. Clones and selections share the edits.
 #[derive(Clone, Default)]
-pub struct Rules(Arc<Plan>);
+pub struct Rules(Arc<[Arc<Compiled>]>);
 
 impl Rules {
     pub fn new(rules: Vec<Rule>) -> Result<Self, Error> {
-        let mut plan = Plan::default();
+        let mut edits = Vec::with_capacity(rules.len());
         let mut names = std::collections::HashSet::new();
         for rule in rules {
             let (name, direction, edit) = match rule {
@@ -140,19 +135,38 @@ impl Rules {
                     rule: name.to_string(),
                     reason,
                 })?;
-            match direction {
-                Direction::Request => plan.request.push(edit),
-                Direction::Response => plan.response.push(edit),
-            }
+            edits.push(Arc::new(edit));
         }
-        Ok(Self(Arc::new(plan)))
+        Ok(Self(edits.into()))
     }
 
-    fn edits(&self, direction: Direction) -> &[Compiled] {
-        match direction {
-            Direction::Request => &self.0.request,
-            Direction::Response => &self.0.response,
-        }
+    /// Keep the named rules, in the order given. Names must be distinct.
+    pub fn select(&self, names: &[&str]) -> Result<Self, Error> {
+        names
+            .iter()
+            .map(|&name| {
+                self.0
+                    .iter()
+                    .find(|edit| *edit.name == *name)
+                    .cloned()
+                    .ok_or_else(|| Error {
+                        rule: name.into(),
+                        reason: "unknown rule",
+                    })
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn edits(&self, direction: Direction) -> impl Iterator<Item = &Compiled> {
+        self.0
+            .iter()
+            .map(AsRef::as_ref)
+            .filter(move |edit| edit.direction == direction)
     }
 
     /// Standalone exchange without dependencies on other calls.
@@ -184,8 +198,19 @@ impl Context {
     pub fn needs_json(&self, direction: Direction, facts: &Facts<'_>) -> bool {
         self.rules
             .edits(direction)
-            .iter()
             .any(|edit| edit.is_json() && edit.may_match(facts, self.request_changed, &self.state))
+    }
+
+    /// Keep the facts that conditions on streamed response records read, so the
+    /// stream can outlive them. Pass those records to [`Self::apply`].
+    pub fn retain(&mut self, facts: &Facts<'_>) {
+        let mut known = Default::default();
+        for edit in self.rules.edits(Direction::Response) {
+            if edit.is_json() {
+                edit.retain(facts, self.request_changed, &self.state, &mut known);
+            }
+        }
+        self.state.known = known;
     }
 
     pub fn changed(&self) -> impl Iterator<Item = &str> {

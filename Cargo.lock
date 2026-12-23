@@ -2249,7 +2249,9 @@ dependencies = [
  "arc-swap",
  "blake3",
  "bytes",
+ "form_urlencoded",
  "futures-util",
+ "getrandom 0.4.4",
  "gpmux-billing",
  "gpmux-cache",
  "gpmux-channel",
@@ -2470,8 +2472,10 @@ dependencies = [
 name = "gpmux-scheduler"
 version = "5.0.0-alpha.0"
 dependencies = [
+ "getrandom 0.4.4",
  "gpmux-expression",
  "serde",
+ "web-time",
 ]
 
 [[package]]

@@ -185,6 +185,50 @@ struct Data<'a> {
 }
 
 impl Unit {
+    /// Restore the immutable inputs needed to reconcile a delayed result.
+    pub fn into_call(self) -> Result<Call> {
+        if self.side != Side::Sale {
+            return Err(Error::Conflict);
+        }
+        Ok(Call {
+            id: self.id,
+            identity: self.identity.ok_or(Error::Conflict)?,
+            product: self.model,
+            operation: self.operation,
+            provider: self.provider,
+            groups: self.groups,
+            quote: self.quote,
+            admitted_at_ms: self.opened_at_ms,
+            claim: None,
+            limits: self.limits,
+            details: self.details,
+        })
+    }
+
+    pub fn into_attempt(self) -> Result<Attempt> {
+        if self.side != Side::Cost {
+            return Err(Error::Conflict);
+        }
+        Ok(Attempt {
+            id: self.id,
+            call_id: self.call_id,
+            identity: self.identity,
+            parent_id: self.parent_id,
+            purpose: self.purpose.ok_or(Error::Conflict)?,
+            provider: self.provider.ok_or(Error::Conflict)?,
+            credential_id: self.credential_id.ok_or(Error::Conflict)?,
+            account_id: self.account_id,
+            model: self.model,
+            operation: self.operation,
+            groups: self.groups,
+            quote: self.quote,
+            dispatched_at_ms: self.opened_at_ms,
+            claim: None,
+            limits: self.limits,
+            details: self.details,
+        })
+    }
+
     pub(super) fn from_row(row: unit::Model) -> Result<Self> {
         let data: Data<'static> = serde_json::from_str(&row.data)?;
         let access = match (row.grant_id, row.client_id, row.key_id) {

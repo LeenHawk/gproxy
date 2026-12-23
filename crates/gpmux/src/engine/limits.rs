@@ -1,6 +1,6 @@
 //! Flow control for an admitted request or a single upstream dispatch.
 use crate::cache::{Cache, CacheError, IncrementOutcome, Version};
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 #[derive(Debug, Clone)]
 pub enum Limit {
@@ -29,21 +29,23 @@ enum Held {
 }
 
 #[must_use = "finish after dispatch, or cancel before dispatch"]
-pub struct Admission<'a> {
-    cache: &'a dyn Cache,
+pub struct Admission {
+    cache: Arc<dyn Cache>,
     acquired: Vec<(String, Held)>,
+    dispatched: bool,
 }
 
-impl<'a> Admission<'a> {
+impl Admission {
     /// Pass only matched limits. A failed acquisition refunds earlier rate
     /// counters in the same generation and releases all held permits.
     pub async fn acquire(
-        cache: &'a dyn Cache,
+        cache: Arc<dyn Cache>,
         limits: impl IntoIterator<Item = Limit>,
     ) -> Result<Self, Refusal> {
         let mut admission = Self {
             cache,
             acquired: Vec::new(),
+            dispatched: false,
         };
         for limit in limits {
             if let Err(error) = admission.take(limit).await {
@@ -90,6 +92,20 @@ impl<'a> Admission<'a> {
         Ok(())
     }
 
+    pub(super) fn dispatched(&mut self) {
+        self.dispatched = true;
+    }
+
+    pub fn renewal_interval(&self) -> Option<Duration> {
+        self.acquired
+            .iter()
+            .filter_map(|(_, h)| match h {
+                Held::Permit(_, ttl) => Some(*ttl / 2),
+                Held::Counter(..) => None,
+            })
+            .min()
+    }
+
     /// False means the host must stop dispatching work under this permit.
     pub async fn renew(&self) -> Result<bool, CacheError> {
         for (key, held) in &self.acquired {
@@ -110,18 +126,47 @@ impl<'a> Admission<'a> {
         self.release(false).await
     }
 
-    async fn release(self, refund: bool) -> Result<(), CacheError> {
-        let mut result = Ok(());
-        for (key, held) in self.acquired {
-            let released = match held {
-                Held::Counter(version, units) if refund => {
-                    self.cache.decrement(&key, version, units).await.map(|_| ())
-                }
-                Held::Counter(..) => continue,
-                Held::Permit(owner, _) => self.cache.release_permit(&key, owner).await.map(|_| ()),
-            };
-            result = result.and(released);
+    async fn release(mut self, refund: bool) -> Result<(), CacheError> {
+        release(&*self.cache, std::mem::take(&mut self.acquired), refund).await
+    }
+}
+
+async fn release(
+    cache: &dyn Cache,
+    mut acquired: Vec<(String, Held)>,
+    refund: bool,
+) -> Result<(), CacheError> {
+    let mut result = Ok(());
+    while let Some((key, held)) = acquired.pop() {
+        let released = match held {
+            Held::Counter(version, units) if refund => {
+                cache.decrement(&key, version, units).await.map(|_| ())
+            }
+            Held::Counter(..) => continue,
+            Held::Permit(owner, _) => cache.release_permit(&key, owner).await.map(|_| ()),
+        };
+        result = result.and(released);
+    }
+    result
+}
+
+// Cancellation can happen while another limit or the ledger is being awaited.
+// Remove a receipt before the await so an ambiguous release is never retried.
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for Admission {
+    fn drop(&mut self) {
+        if self.acquired.is_empty() {
+            return;
         }
-        result
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let refund = !self.dispatched;
+            let cache = self.cache.clone();
+            let acquired = std::mem::take(&mut self.acquired);
+            handle.spawn(async move {
+                if let Err(error) = release(&*cache, acquired, refund).await {
+                    tracing::warn!(%error,"cancelled admission cleanup failed");
+                }
+            });
+        }
     }
 }

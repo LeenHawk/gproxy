@@ -2,6 +2,7 @@
 use crate::{Direction, Edit, edit::lookup, state::State};
 use gpmux_expression::{Kind, Scalar, Value};
 use http::HeaderMap;
+use std::collections::BTreeMap;
 
 /// Metadata for the selected upstream operation, before request edits.
 /// Supply only rule-visible headers, never channel credentials or signing material.
@@ -179,6 +180,32 @@ impl crate::edit::Compiled {
         })
     }
 
+    pub(super) fn retain(
+        &self,
+        facts: &Facts<'_>,
+        changed: bool,
+        state: &State,
+        known: &mut BTreeMap<String, Value>,
+    ) {
+        let Some(when) = &self.when else { return };
+        // Already validated at compile time. This only visits the fields.
+        let _ = when.validate(Kind::Bool, |name| {
+            let field = Field::parse(name)?;
+            if field.known(self.direction)
+                && let Some(value) = self.read(name, None, None, facts, changed, state)
+            {
+                let value = match value {
+                    Scalar::Text(text) => text.into(),
+                    Scalar::Number(number) => Value::Number(number),
+                    Scalar::Bool(flag) => flag.into(),
+                    Scalar::Null => Value::Null,
+                };
+                known.insert(name.to_owned(), value);
+            }
+            Some(field.kind())
+        });
+    }
+
     fn read<'a>(
         &self,
         name: &str,
@@ -188,6 +215,9 @@ impl crate::edit::Compiled {
         changed: bool,
         state: &'a State,
     ) -> Option<Scalar<'a>> {
+        if let Some(value) = state.known.get(name) {
+            return Scalar::from_json(value);
+        }
         let request = self.direction == Direction::Request;
         let request_body = if request {
             body.or(facts.request_body)

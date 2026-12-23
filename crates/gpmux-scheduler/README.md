@@ -1,6 +1,6 @@
 # Scheduling
 
-Use `Policy::validate_expressions` before activating a snapshot. Match requests in declaration order, filter providers and credentials separately, then sort eligible candidates with `Selection::sort`.
+Call `Policy::validate_expressions` before activating a snapshot, then share one `Runtime` between all requests. Each `Scheduler::decide` call evaluates one policy against one snapshot. It is synchronous and performs no I/O.
 
 | Scope | Example |
 | --- | --- |
@@ -42,4 +42,60 @@ This alternative trades 50 milliseconds of latency for one fewer active request.
 }
 ```
 
-Omit `order` for an unordered selection such as `{"select":"round_robin"}`. Selectors are `first`, `round_robin`, `random` and `weighted_random`. If keys are configured, select among candidates tied for the best position. The engine checks replay safety before applying the strategy's failure fallback. Conversion errors are terminal.
+Omit `order` for an unordered selection such as `{"select":"round_robin"}`. The selector only decides between targets tied for the best position on every key.
+
+| `select` | Choice among ties |
+| --- | --- |
+| `first` | The earliest in the snapshot |
+| `round_robin` | The least recently selected. Turns are shared by all rules and requests of the `Runtime`, and count selections rather than completed calls |
+| `random` | Uniform |
+| `weighted_random` | Proportional to `weight`. A missing weight counts as 1, and a weight of 0 excludes the target |
+
+## Decision order
+
+1. The first matching rule supplies the strategy, otherwise `default` applies.
+2. With `prefer_session`, candidates marked `session_affinity` are tried first, across the pools of the strategy in order. If none is usable, selection continues normally.
+3. Pools are tried in order, and the first one with a usable candidate wins. An empty `pools` list treats all providers as a single pool.
+4. A provider is selected among those with at least one usable credential, then a credential within that provider. Extra credentials do not increase the share of a provider, and extra conversion paths do not increase the share of a credential.
+
+A target with `available_slots` of 0 is never selected. A missing value means no known limit. Other metrics, including `healthy`, exclude a target only through a filter.
+
+```json
+{
+  "rules": [],
+  "default": {
+    "pools": ["main", "backup"],
+    "prefer_session": true,
+    "providers": { "filter": "provider.healthy", "select": "weighted_random" },
+    "credentials": { "filter": "credential.healthy", "select": "round_robin" },
+    "on_capacity": { "WaitMillis": 2000 },
+    "on_failure": "NextCredential"
+  }
+}
+```
+
+## Without a usable candidate
+
+| Situation | Action |
+| --- | --- |
+| A candidate would qualify with free slots and no active requests | `WaitUntil` for `WaitMillis`, limited by the deadline. `Stop` if `on_capacity` is `Stop` or the deadline has passed |
+| Anything else, including an empty snapshot | `Stop` |
+
+A filter such as `provider.available_slots > 0` or `credential.active_requests < 8` therefore still permits waiting. All pools must be exhausted before a request waits.
+
+`Trigger::Retry` limits the candidates according to `on_failure`.
+
+| `on_failure` | Candidates after a failure |
+| --- | --- |
+| `Stop` | None |
+| `SameCredential` | The failed credential |
+| `NextCredential` | Other credentials of the same provider |
+| `NextProvider` | Other providers, starting again from the first pool |
+
+## Engine responsibilities
+
+- Check `attempts_left` before asking for a decision. The scheduler does not count attempts.
+- Send `Retry` only after an upstream failure that is safe to replay. A conversion error ends the request without another decision.
+- Remove targets of earlier attempts from the snapshot. Keep the one named by the current `Retry`, because `SameCredential` selects it again.
+- A decision reserves nothing. Acquire the permit for the selected ID, and decide again with a fresh snapshot if that fails.
+- After `WaitUntil`, decide again on a capacity change or when the time is reached. Pass that time as the new `deadline` until a candidate is selected, otherwise every wake starts a full wait. Use `CapacityChanged`, or repeat the same `Retry` if the wait followed a failure.

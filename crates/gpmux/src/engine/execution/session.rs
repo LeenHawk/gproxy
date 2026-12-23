@@ -1,0 +1,176 @@
+use super::{Bounds, Runtime, now_ms};
+use crate::{
+    Call, Connect, Connection, Error, Gateway, Reply,
+    billing::policy::Ceiling,
+    oauth::{Grant, Issuer},
+    store::{
+        Store,
+        identity::{Account, Caller},
+    },
+};
+use std::sync::Arc;
+use tokio::time::{Instant, timeout_at};
+
+type GrantCeiling = dyn Fn(&Grant) -> Option<Ceiling> + Send + Sync;
+
+/// An interactive account has already signed in at the host. Only the
+/// selected organization is checked here. Bearer credentials stay private.
+pub enum Entrance {
+    Session(Account),
+    Key(String),
+    OAuth {
+        issuer: Arc<Issuer<Store>>,
+        token: String,
+        resource: Option<String>,
+        /// Apply the verified grant's scopes and client/actor policy.
+        ceiling: Arc<GrantCeiling>,
+    },
+}
+
+#[derive(PartialEq, Eq)]
+pub(crate) struct Verified {
+    pub caller: Caller,
+    pub grant: Option<Ceiling>,
+}
+
+impl Entrance {
+    pub(crate) async fn verify(&self, store: &Store) -> Result<Verified, Error> {
+        let now = now_ms();
+        let mut grant = None;
+        let caller = match self {
+            Self::Session(account) => store.authenticate_session(account).await,
+            Self::Key(key) => store.authenticate_key(key, now).await,
+            Self::OAuth {
+                issuer,
+                token,
+                resource,
+                ceiling,
+            } => {
+                let verified = issuer
+                    .authenticate(token, resource.as_deref(), now)
+                    .await
+                    .map_err(|_| Error::Unavailable)?
+                    .ok_or(Error::Forbidden)?;
+                grant = Some(ceiling(&verified).ok_or(Error::Forbidden)?);
+                store.authenticate_grant(&verified, now).await
+            }
+        }
+        .map_err(|_| Error::Unavailable)?
+        .ok_or(Error::Forbidden)?;
+        Ok(Verified { caller, grant })
+    }
+}
+
+#[derive(Clone)]
+pub struct Session {
+    pub(super) runtime: Arc<Runtime>,
+    pub(super) entrance: Arc<Entrance>,
+    pub(super) bounds: Arc<Bounds>,
+}
+
+impl Runtime {
+    pub fn session(self: &Arc<Self>, entrance: Entrance) -> Session {
+        Session {
+            runtime: self.clone(),
+            entrance: Arc::new(entrance),
+            bounds: Default::default(),
+        }
+    }
+}
+
+impl Session {
+    pub fn with_bounds(mut self, bounds: Bounds) -> Self {
+        self.bounds = Arc::new(bounds);
+        self
+    }
+
+    fn deadline(&self) -> Result<Instant, Error> {
+        Instant::now()
+            .checked_add(self.runtime.config.deadline)
+            .ok_or(Error::Limit)
+    }
+}
+
+impl Gateway for Session {
+    async fn execute(&self, call: Call) -> Result<Reply, Error> {
+        let deadline = self.deadline()?;
+        self.http(call, deadline.into_std()).await
+    }
+    async fn connect(&self, connect: Connect) -> Result<Connection, Error> {
+        let deadline = self.deadline()?;
+        if connect.route.model.is_none()
+            && connect.route.operation == <crate::protocol::operation::openai::ResponsesWebSocket as crate::protocol::DuplexOperation>::OPERATION {
+            timeout_at(deadline,self.entrance.verify(&self.runtime.store)).await.map_err(|_|Error::Limit)??;
+            return Ok(self.deferred(connect));
+        }
+        timeout_at(deadline, self.open(connect, deadline.into_std()))
+            .await
+            .map_err(|_| Error::Limit)?
+    }
+}
+
+impl Session {
+    /// Responses sends its routing metadata in response.create, after the
+    /// downstream upgrade. Hand the two halves over without a forwarding task.
+    fn deferred(&self, connect: Connect) -> Connection {
+        use crate::transport::{Frame, Message, Socket, StreamError};
+        use futures_util::{SinkExt, StreamExt, sink, stream};
+        #[derive(serde::Deserialize)]
+        struct First {
+            #[serde(rename = "type")]
+            kind: String,
+            model: String,
+            previous_response_id: Option<String>,
+        }
+        let (notify, incoming) = tokio::sync::oneshot::channel();
+        let start = Some((self.clone(), connect, notify));
+        let outgoing = sink::unfold((start, None), |(start, active), frame: Frame| async move {
+            let mut outgoing = match start {
+                Some((session, mut connect, notify)) => {
+                    let bytes = match &frame {
+                        Frame::Data(Message::Text(s)) => s.as_bytes(),
+                        Frame::Data(Message::Binary(b)) => b.as_ref(),
+                        Frame::Close(_) => return Err(StreamError::Cancelled),
+                    };
+                    let first = serde_json::from_slice::<First>(bytes).map_err(|_| {
+                        StreamError::Client("expected response.create with model".into())
+                    })?;
+                    if first.kind != "response.create" || first.model.is_empty() {
+                        return Err(StreamError::Client(
+                            "expected response.create with model".into(),
+                        ));
+                    }
+                    connect.route.model = Some(first.model);
+                    if let Some(id) = first.previous_response_id {
+                        connect.route.resources.push(crate::Resource::Response(id));
+                    }
+                    let deadline = session
+                        .deadline()
+                        .map_err(|e| StreamError::Processing(Box::new(e)))?;
+                    let opened = timeout_at(deadline, session.open(connect, deadline.into_std()))
+                        .await
+                        .map_err(|_| StreamError::Upstream("upgrade deadline exceeded".into()))?
+                        .map_err(|e| StreamError::Processing(Box::new(e)))?;
+                    notify
+                        .send(opened.socket.incoming)
+                        .map_err(|_| StreamError::Cancelled)?;
+                    opened.socket.outgoing
+                }
+                None => active.ok_or(StreamError::Cancelled)?,
+            };
+            outgoing.send(frame).await?;
+            Ok((None, Some(outgoing)))
+        });
+        let incoming =
+            stream::once(async move { incoming.await.unwrap_or_else(|_| stream::empty().boxed()) })
+                .flatten();
+        Connection {
+            target: None,
+            subprotocol: None,
+            socket: Socket {
+                incoming: Box::pin(incoming),
+                outgoing: Box::pin(outgoing),
+            },
+        }
+    }
+}

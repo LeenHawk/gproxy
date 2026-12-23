@@ -3,10 +3,12 @@
 
 mod expression;
 pub mod policy;
+mod runtime;
 pub use expression::Fields;
+pub use runtime::Runtime;
 
 use policy::Policy;
-use std::time::Instant;
+use web_time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CandidateId(pub u64);
@@ -31,6 +33,7 @@ pub struct Provider<'a> {
 }
 
 /// An ID identifies one eligible target and conversion path in this snapshot.
+/// Keep the paths of one credential adjacent, preferred path first.
 pub struct Candidate<'a> {
     pub id: CandidateId,
     pub credential_id: &'a str,
@@ -42,7 +45,7 @@ pub struct Candidate<'a> {
 }
 
 /// A missing measurement is distinct from a measured zero.
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Metrics {
     pub healthy: bool,
     pub weight: Option<u64>,

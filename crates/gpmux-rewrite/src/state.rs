@@ -29,7 +29,7 @@ impl Attempt {
             rule: step.into(),
             reason,
         };
-        let State { inputs, local } = context.state;
+        let State { inputs, local, .. } = context.state;
         if !inputs.is_some_and(|i| Arc::ptr_eq(&i.owner, &self.owner)) {
             return Err(error("exchange belongs to a different attempt"));
         }
@@ -95,6 +95,8 @@ pub(super) enum Record {
 pub(super) struct State {
     pub local: Records,
     pub inputs: Option<Inputs>,
+    /// Facts retained for a stream, by field name.
+    pub known: BTreeMap<String, Value>,
 }
 
 impl State {

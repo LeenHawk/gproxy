@@ -1,7 +1,7 @@
 //! Request matching, provider filtering and candidate ordering share a bounded evaluator.
 use crate::{
     Candidate, Metrics, PolicyError, Provider, Request,
-    policy::{Order, Policy, Selection, Strategy},
+    policy::{Order, Policy, Rule, Select, Selection, Strategy},
 };
 use gpmux_expression::{Expression, Kind, Number, Scalar, compare_numbers};
 use std::cmp::Ordering;
@@ -161,6 +161,12 @@ impl Policy {
     }
 
     pub fn strategy(&self, request: &Request<'_>) -> &Strategy {
+        self.rule(request)
+            .map_or(&self.default, |rule| &rule.strategy)
+    }
+
+    /// The first matching rule, or none if the default strategy applies.
+    pub fn rule(&self, request: &Request<'_>) -> Option<&Rule> {
         let fields = Fields {
             request,
             provider: None,
@@ -169,7 +175,6 @@ impl Policy {
         self.rules
             .iter()
             .find(|rule| rule.when.test(|name| fields.get(name)))
-            .map_or(&self.default, |rule| &rule.strategy)
     }
 }
 
@@ -203,7 +208,21 @@ pub struct Fields<'a> {
     pub credential: Option<&'a Candidate<'a>>,
 }
 
-impl Fields<'_> {
+impl<'a> Fields<'a> {
+    pub(crate) fn metrics(&self) -> Metrics {
+        self.credential
+            .map(|c| c.metrics)
+            .or(self.provider.map(|p| p.metrics))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn target(&self) -> (Option<&'a str>, Option<&'a str>) {
+        (
+            self.provider.map(|p| p.id),
+            self.credential.map(|c| c.credential_id),
+        )
+    }
+
     fn get(&self, name: &str) -> Option<Scalar<'_>> {
         Some(match Field::parse(name)? {
             Field::User => Scalar::Text(self.request.user),
@@ -238,6 +257,39 @@ impl Selection {
             .is_none_or(|expr| expr.test(|name| fields.get(name)))
     }
 
+    /// A full target is never admitted. Weighted selection also drains targets of weight zero.
+    pub(crate) fn admits(&self, fields: &Fields<'_>) -> bool {
+        let metrics = fields.metrics();
+        metrics.available_slots != Some(0)
+            && !(matches!(self.select, Select::WeightedRandom) && metrics.weight == Some(0))
+            && self.matches(fields)
+    }
+
+    /// Keep the items tied for first place in their original order.
+    pub(crate) fn retain_best<T: Copy>(&self, items: &mut Vec<(T, Fields<'_>)>) {
+        for order in &self.order {
+            if items.len() < 2 {
+                return;
+            }
+            let mut best = None;
+            let mut kept = 0;
+            for i in 0..items.len() {
+                let key = order.key(&items[i].1);
+                match best.as_ref().map(|best| order.compare(&key, best)) {
+                    Some(Ordering::Greater) => continue,
+                    Some(Ordering::Equal) => {}
+                    Some(Ordering::Less) | None => {
+                        best = Some(key);
+                        kept = 0;
+                    }
+                }
+                items[kept] = items[i];
+                kept += 1;
+            }
+            items.truncate(kept);
+        }
+    }
+
     /// Sort from the least significant key to the most significant one.
     /// Stable passes preserve earlier ties and evaluate each key once per candidate.
     pub fn sort(&self, fields: &mut [Fields<'_>]) {
@@ -247,15 +299,7 @@ impl Selection {
         let mut keyed = Vec::with_capacity(fields.len());
         for order in self.order.iter().rev() {
             keyed.extend(fields.iter().map(|&f| (f, order.key(&f))));
-            keyed.sort_by(|(_, a), (_, b)| match (a, b) {
-                (Some(a), Some(b)) => match order {
-                    Order::Asc(_) => compare_numbers(a, b),
-                    Order::Desc(_) => compare_numbers(b, a),
-                },
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (None, None) => Ordering::Equal,
-            });
+            keyed.sort_by(|(_, a), (_, b)| order.compare(a, b));
             for (dest, (f, _)) in fields.iter_mut().zip(keyed.drain(..)) {
                 *dest = f;
             }
@@ -267,6 +311,18 @@ impl Order {
     fn expression(&self) -> &Expression {
         match self {
             Self::Asc(expr) | Self::Desc(expr) => expr,
+        }
+    }
+
+    fn compare(&self, a: &Option<Number>, b: &Option<Number>) -> Ordering {
+        match (a, b) {
+            (Some(a), Some(b)) => match self {
+                Self::Asc(_) => compare_numbers(a, b),
+                Self::Desc(_) => compare_numbers(b, a),
+            },
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
         }
     }
 

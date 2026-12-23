@@ -107,31 +107,39 @@ impl<R: ChannelReply> UpstreamReply<'_, R> {
     pub fn normalize(mut self, response: Response) -> Result<(Response, Context), Failure> {
         let mut response = self.reply.normalize(response)?;
         self.facts.status = Some(response.status.as_u16());
-        if let Some(tap) = &mut self.tap
-            && tap.meter.operation().kind() == crate::protocol::OperationKind::CreateSpeech
-            && response.status.is_success()
-            && response
-                .headers
-                .get(CONTENT_TYPE)
-                .and_then(|h| h.to_str().ok())
-                .is_some_and(|mime| {
-                    mime.starts_with("audio/") || mime.starts_with("application/octet-stream")
-                })
-        {
-            tap.meter.speech_returned();
-        }
-        rewrite(
-            &mut self.context,
-            Direction::Response,
-            &mut response.headers,
-            &mut response.body,
-            &self.facts,
-            &mut self.tap,
-        );
+        observe_response(&mut response, &mut self.context, &self.facts, &mut self.tap);
         Ok((response, self.context))
     }
 }
 
+pub(super) fn observe_response(
+    response: &mut Response,
+    context: &mut Context,
+    facts: &Facts<'_>,
+    tap: &mut Option<Box<Tap>>,
+) {
+    if let Some(tap) = tap
+        && tap.meter.operation().kind() == crate::protocol::OperationKind::CreateSpeech
+        && response.status.is_success()
+        && response
+            .headers
+            .get(CONTENT_TYPE)
+            .and_then(|h| h.to_str().ok())
+            .is_some_and(|mime| {
+                mime.starts_with("audio/") || mime.starts_with("application/octet-stream")
+            })
+    {
+        tap.meter.speech_returned();
+    }
+    rewrite(
+        context,
+        Direction::Response,
+        &mut response.headers,
+        &mut response.body,
+        facts,
+        tap,
+    );
+}
 fn rewrite(
     context: &mut Context,
     direction: Direction,
@@ -183,7 +191,7 @@ fn rewrite(
     }
 }
 
-fn format(headers: &HeaderMap) -> Format {
+pub(super) fn format(headers: &HeaderMap) -> Format {
     if headers.contains_key(CONTENT_ENCODING) {
         return Format::Other;
     }

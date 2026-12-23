@@ -38,6 +38,10 @@ impl<'a> Access<'a> {
         })
     }
 
+    pub fn identity(&self) -> &Identity {
+        self.caller.identity()
+    }
+
     pub fn strategy(&self) -> Option<policy::Selected<'a>> {
         self.request.strategy()
     }

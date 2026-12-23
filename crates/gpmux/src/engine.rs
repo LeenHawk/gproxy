@@ -4,9 +4,19 @@ pub mod access;
 pub mod accounting;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod duplex;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod events;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod execution;
+#[cfg(not(target_arch = "wasm32"))]
 mod log_writer;
 #[cfg(not(target_arch = "wasm32"))]
 mod maintenance;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod routing;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod settlement;
 #[cfg(not(target_arch = "wasm32"))]
 pub use maintenance::Maintenance;
 pub mod limits;

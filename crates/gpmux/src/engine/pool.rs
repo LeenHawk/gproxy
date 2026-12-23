@@ -69,9 +69,9 @@ impl<C, S: PartialEq> UpstreamPool<C, S> {
 
 pub struct Upstream<C, S> {
     config: UpstreamConfig<S>,
-    channel: Arc<C>,
-    http: Arc<Client>,
-    websocket: Option<Arc<Client>>,
+    pub(super) channel: Arc<C>,
+    pub(super) http: Arc<Client>,
+    pub(super) websocket: Option<Arc<Client>>,
 }
 
 impl<C, S: PartialEq> Upstream<C, S> {
@@ -233,7 +233,7 @@ impl<C: SocketChannel, S> Upstream<C, S> {
                     .and_then(|value| value.to_str().ok())
                     .map(str::to_owned);
                 Ok(Connection {
-                    target: target.clone(),
+                    target: Some(target.clone()),
                     subprotocol,
                     socket: upgrade.normalize(handshake.headers, socket)?,
                 })
