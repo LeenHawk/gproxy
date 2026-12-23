@@ -11,6 +11,7 @@ publish.workspace = true
 s3 = ["gpmux-file/s3"]
 
 [dependencies]
+gpmux-client = { workspace = true, features = ["reqwest", "fetch"] }
 gpmux-file = { workspace = true, features = ["fs"] }
 gpmux-tokenizer.workspace = true
 gpmux-expression.workspace = true

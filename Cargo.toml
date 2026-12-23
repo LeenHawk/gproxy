@@ -7,6 +7,7 @@ members = [
     "crates/gpmux-resource",
     "crates/gpmux-tokenizer",
     "crates/gpmux-file",
+    "crates/gpmux-client",
     "crates/gpmux-channel",
     "crates/gpmux-convert",
     "crates/gpmux-scheduler",
@@ -26,6 +27,7 @@ repository = "https://github.com/aetherhan/gpmux"
 publish = false
 
 [workspace.dependencies]
+gpmux-client = { path = "crates/gpmux-client", default-features = false }
 gpmux-file = { path = "crates/gpmux-file" }
 gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
@@ -62,3 +64,23 @@ http = "1"
 serde = { version = "1", features = ["derive"] }
 tiktoken-rs = "0.12"
 tokenizers = { version = "1.0", default-features = false, features = ["bpe", "unigram", "wordpiece", "wordlevel", "normalizers", "unicode-scripts", "convert", "regex"] }
+futures-channel = "0.3"
+js-sys = "0.3"
+moka = "0.12"
+openssl-sys = "0.9"
+reqwest-websocket = { version = "0.6", default-features = false }
+# reqwest 0.12 is the Codex CLI's HTTP client.
+reqwest_native = { package = "reqwest", version = "0.12", default-features = false }
+send_wrapper = "0.6"
+thiserror = "2"
+url = "2"
+wasm-bindgen = "0.2"
+# The version reqwest uses on wasm32; two versions export colliding JS symbols.
+wasm-streams = "0.5"
+web-sys = "0.3"
+wreq = "0.16"
+wreq-util = "0.2"
+
+[patch.crates-io]
+# Fixes BoringSSL symbol prefixing on macOS, Windows and cross-compiled targets.
+btls-sys = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }

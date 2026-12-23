@@ -4,6 +4,7 @@
 
 pub mod api;
 pub use gpmux_channel as channel;
+pub use gpmux_client as client;
 pub use gpmux_convert as convert;
 pub use gpmux_expression as expression;
 pub use gpmux_rewrite as rewrite;
