@@ -49,8 +49,40 @@ pub struct Expression {
 enum Node {
     Literal(Value),
     Field(String),
-    Unary(&'static str, Box<Node>),
-    Binary(&'static str, Box<Node>, Box<Node>),
+    Unary(UnaryOp, Box<Node>),
+    Binary(BinaryOp, Box<Node>, Box<Node>),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum UnaryOp {
+    Not,
+    Negate,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum BinaryOp {
+    And,
+    Or,
+    Compare(Comparison),
+    Arithmetic(Arithmetic),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Comparison {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Arithmetic {
+    Add,
+    Sub,
+    Mul,
+    Div,
 }
 
 impl Serialize for Expression {
@@ -114,32 +146,36 @@ impl Node {
             Self::Literal(_) => Null,
             Self::Field(name) => field(name).ok_or("field unavailable in this expression")?,
             Self::Unary(op, arg) => {
-                let expected = if *op == "!" { Bool } else { Number };
+                let expected = match op {
+                    UnaryOp::Not => Bool,
+                    UnaryOp::Negate => Number,
+                };
                 require(arg.kind(field)?, expected)?;
                 expected
             }
             Self::Binary(op, left, right) => {
                 let (a, b) = (left.kind(field)?, right.kind(field)?);
-                match *op {
-                    "==" | "!=" => {
+                match op {
+                    BinaryOp::Compare(Comparison::Eq | Comparison::Ne) => {
                         if a != Dynamic && b != Dynamic && a != b {
                             return Err("incompatible comparison");
                         }
                         Bool
                     }
-                    "&&" | "||" => {
+                    BinaryOp::And | BinaryOp::Or => {
                         require(a, Bool)?;
                         require(b, Bool)?;
                         Bool
                     }
-                    _ => {
+                    BinaryOp::Compare(_) => {
                         require(a, Number)?;
                         require(b, Number)?;
-                        if matches!(*op, "<" | "<=" | ">" | ">=") {
-                            Bool
-                        } else {
-                            Number
-                        }
+                        Bool
+                    }
+                    BinaryOp::Arithmetic(_) => {
+                        require(a, Number)?;
+                        require(b, Number)?;
+                        Number
                     }
                 }
             }
@@ -151,58 +187,76 @@ impl Node {
         match self {
             Self::Literal(value) => Scalar::from_json(value),
             Self::Field(name) => field(name),
-            Self::Unary(op, node) => match (*op, node.eval(field)?) {
-                ("!", Bool(b)) => Some(Bool(!b)),
-                ("-", Number(n)) => serde_json::Number::from_f64(-n.as_f64()?).map(Number),
+            Self::Unary(op, node) => match (op, node.eval(field)?) {
+                (UnaryOp::Not, Bool(b)) => Some(Bool(!b)),
+                (UnaryOp::Negate, Number(n)) => {
+                    serde_json::Number::from_f64(-n.as_f64()?).map(Number)
+                }
                 _ => None,
             },
-            Self::Binary(op @ ("&&" | "||"), left, right) => {
-                let decisive = *op == "||";
-                let left = left.eval(field);
-                if left == Some(Bool(decisive)) {
-                    return left;
-                }
-                let Bool(b) = right.eval(field)? else {
-                    return None;
-                };
-                (matches!(left, Some(Bool(_))) || b == decisive).then_some(Bool(b))
-            }
-            Self::Binary(op, left, right) => {
-                let (a, b) = (left.eval(field)?, right.eval(field)?);
-                match (&a, &b) {
-                    (Number(x), Number(y)) => numeric(op, x, y),
-                    (Text(_), Text(_)) | (Bool(_), Bool(_)) | (Null, _) | (_, Null) => match *op {
-                        "==" => Some(Bool(a == b)),
-                        "!=" => Some(Bool(a != b)),
-                        _ => None,
-                    },
+            Self::Binary(op, left, right) => match op {
+                BinaryOp::And => logical(false, left.eval(field), || right.eval(field)),
+                BinaryOp::Or => logical(true, left.eval(field), || right.eval(field)),
+                BinaryOp::Compare(op) => op.eval(&left.eval(field)?, &right.eval(field)?).map(Bool),
+                BinaryOp::Arithmetic(op) => match (left.eval(field)?, right.eval(field)?) {
+                    (Number(x), Number(y)) => op.eval(&x, &y).map(Number),
                     _ => None,
-                }
-            }
+                },
+            },
         }
     }
 }
 
-fn numeric(op: &str, x: &Number, y: &Number) -> Option<Scalar<'static>> {
-    let n = match op {
-        "+" => x.as_f64()? + y.as_f64()?,
-        "-" => x.as_f64()? - y.as_f64()?,
-        "*" => x.as_f64()? * y.as_f64()?,
-        "/" => x.as_f64()? / y.as_f64()?,
-        _ => {
-            let order = compare_numbers(x, y);
-            return Some(Scalar::Bool(match op {
-                "==" => order.is_eq(),
-                "!=" => !order.is_eq(),
-                "<" => order.is_lt(),
-                "<=" => order.is_le(),
-                ">" => order.is_gt(),
-                ">=" => order.is_ge(),
-                _ => return None,
-            }));
-        }
+fn logical<'a>(
+    decisive: bool,
+    left: Option<Scalar<'a>>,
+    right: impl FnOnce() -> Option<Scalar<'a>>,
+) -> Option<Scalar<'a>> {
+    if left == Some(Scalar::Bool(decisive)) {
+        return left;
+    }
+    let Scalar::Bool(b) = right()? else {
+        return None;
     };
-    Number::from_f64(n).map(Scalar::Number)
+    (matches!(left, Some(Scalar::Bool(_))) || b == decisive).then_some(Scalar::Bool(b))
+}
+
+impl Comparison {
+    fn eval(self, a: &Scalar<'_>, b: &Scalar<'_>) -> Option<bool> {
+        use Scalar::*;
+        match (a, b) {
+            (Number(x), Number(y)) => Some(self.accepts(compare_numbers(x, y))),
+            (Text(_), Text(_)) | (Bool(_), Bool(_)) | (Null, _) | (_, Null) => match self {
+                Self::Eq => Some(a == b),
+                Self::Ne => Some(a != b),
+                Self::Lt | Self::Le | Self::Gt | Self::Ge => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn accepts(self, order: Ordering) -> bool {
+        match self {
+            Self::Eq => order.is_eq(),
+            Self::Ne => order.is_ne(),
+            Self::Lt => order.is_lt(),
+            Self::Le => order.is_le(),
+            Self::Gt => order.is_gt(),
+            Self::Ge => order.is_ge(),
+        }
+    }
+}
+
+impl Arithmetic {
+    fn eval(self, x: &Number, y: &Number) -> Option<Number> {
+        let (x, y) = (x.as_f64()?, y.as_f64()?);
+        Number::from_f64(match self {
+            Self::Add => x + y,
+            Self::Sub => x - y,
+            Self::Mul => x * y,
+            Self::Div => x / y,
+        })
+    }
 }
 
 /// Both predicates and ordering compare integers without rounding through f64.

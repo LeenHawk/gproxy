@@ -1,4 +1,4 @@
-use super::{Node, Value};
+use super::{Arithmetic, BinaryOp, Comparison, Node, UnaryOp, Value};
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -22,19 +22,19 @@ struct Parser<'a> {
     remaining: usize,
 }
 
-const OPERATORS: &[(&str, u8)] = &[
-    ("||", 1),
-    ("&&", 2),
-    ("==", 3),
-    ("!=", 3),
-    ("<=", 4),
-    (">=", 4),
-    ("<", 4),
-    (">", 4),
-    ("+", 5),
-    ("-", 5),
-    ("*", 6),
-    ("/", 6),
+const OPERATORS: &[(&str, BinaryOp, u8)] = &[
+    ("||", BinaryOp::Or, 1),
+    ("&&", BinaryOp::And, 2),
+    ("==", BinaryOp::Compare(Comparison::Eq), 3),
+    ("!=", BinaryOp::Compare(Comparison::Ne), 3),
+    ("<=", BinaryOp::Compare(Comparison::Le), 4),
+    (">=", BinaryOp::Compare(Comparison::Ge), 4),
+    ("<", BinaryOp::Compare(Comparison::Lt), 4),
+    (">", BinaryOp::Compare(Comparison::Gt), 4),
+    ("+", BinaryOp::Arithmetic(Arithmetic::Add), 5),
+    ("-", BinaryOp::Arithmetic(Arithmetic::Sub), 5),
+    ("*", BinaryOp::Arithmetic(Arithmetic::Mul), 6),
+    ("/", BinaryOp::Arithmetic(Arithmetic::Div), 6),
 ];
 
 impl Parser<'_> {
@@ -53,23 +53,27 @@ impl Parser<'_> {
                 .strip_prefix(')')
                 .ok_or("expected closing parenthesis")?;
             inner
-        } else if self.rest.starts_with(['!', '-']) {
-            let op = if self.rest.starts_with('!') { "!" } else { "-" };
-            self.rest = &self.rest[1..];
-            Node::Unary(op, Box::new(self.expr(7, depth + 1)?))
+        } else if let Some(rest) = self.rest.strip_prefix('!') {
+            self.rest = rest;
+            Node::Unary(UnaryOp::Not, Box::new(self.expr(7, depth + 1)?))
+        } else if let Some(rest) = self.rest.strip_prefix('-') {
+            self.rest = rest;
+            Node::Unary(UnaryOp::Negate, Box::new(self.expr(7, depth + 1)?))
         } else {
             self.atom()?
         };
         loop {
             self.rest = self.rest.trim_start();
-            let Some(&(op, prec)) = OPERATORS.iter().find(|(op, _)| self.rest.starts_with(op))
+            let Some(&(token, op, prec)) = OPERATORS
+                .iter()
+                .find(|(token, ..)| self.rest.starts_with(token))
             else {
                 break;
             };
             if prec < min {
                 break;
             }
-            self.rest = &self.rest[op.len()..];
+            self.rest = &self.rest[token.len()..];
             let rhs = self.expr(prec + 1, depth + 1)?;
             node = Node::Binary(op, Box::new(node), Box::new(rhs));
         }

@@ -14,13 +14,37 @@ pub(super) struct Compiled {
 }
 
 enum Operation {
-    Json(Path, Change<Value>),
-    Capture(Path),
-    SetFrom(Path, String),
-    Restore(Path, String),
-    Header(HeaderName, Change<HeaderValue>),
-    RestoreHeader(HeaderName, String),
+    Json(Path, JsonAction),
+    Header(HeaderName, HeaderAction),
     Query(String, Change<String>),
+}
+
+enum JsonAction {
+    Edit(Change<Value>),
+    Capture,
+    SetFrom(String),
+    Restore(String),
+}
+
+enum HeaderAction {
+    Edit(Change<HeaderValue>),
+    Restore(String),
+}
+
+pub(super) enum Effect {
+    Unchanged,
+    Captured(Value),
+    Changed { original: Option<Value> },
+}
+
+impl Effect {
+    fn changed(applied: bool) -> Self {
+        if applied {
+            Self::Changed { original: None }
+        } else {
+            Self::Unchanged
+        }
+    }
 }
 
 enum Change<T> {
@@ -63,30 +87,28 @@ impl Edit {
                 if keys.len() > 128 || keys.iter().any(String::is_empty) {
                     return Err("invalid JSON path");
                 }
-                let path = Path { keys, event };
-                match self.action {
-                    Action::Capture if path.keys.iter().any(|s| s == "*") => {
+                let action = match self.action {
+                    Action::Capture if keys.iter().any(|s| s == "*") => {
                         return Err("capture needs a single JSON value");
                     }
-                    Action::Capture => Operation::Capture(path),
-                    Action::SetFrom(key) => Operation::SetFrom(path, key),
-                    Action::Restore(key) => Operation::Restore(path, key),
-                    action => Operation::Json(path, action.compile(Ok)?),
-                }
+                    Action::Capture => JsonAction::Capture,
+                    Action::SetFrom(key) => JsonAction::SetFrom(key),
+                    Action::Restore(key) => JsonAction::Restore(key),
+                    action => JsonAction::Edit(action.compile(Ok)?),
+                };
+                Operation::Json(Path { keys, event }, action)
             }
             Target::Header(name) => {
                 let name =
                     HeaderName::from_bytes(name.as_bytes()).map_err(|_| "invalid header name")?;
-                match self.action {
-                    Action::Restore(key) => Operation::RestoreHeader(name, key),
-                    action => Operation::Header(
-                        name,
-                        action.compile(|v| {
-                            HeaderValue::from_str(v.as_str().ok_or("expected a header string")?)
-                                .map_err(|_| "invalid header value")
-                        })?,
-                    ),
-                }
+                let action = match self.action {
+                    Action::Restore(key) => HeaderAction::Restore(key),
+                    action => HeaderAction::Edit(action.compile(|v| {
+                        HeaderValue::from_str(v.as_str().ok_or("expected a header string")?)
+                            .map_err(|_| "invalid header value")
+                    })?),
+                };
+                Operation::Header(name, action)
             }
             Target::Query(name) => {
                 if direction == Direction::Response || name.is_empty() {
@@ -114,16 +136,13 @@ impl Edit {
 impl Compiled {
     pub fn replacement(&self, state: &State) -> Option<Arc<Value>> {
         match &self.operation {
-            Operation::SetFrom(_, key) => state.variable(key).cloned(),
+            Operation::Json(_, JsonAction::SetFrom(key)) => state.variable(key).cloned(),
             _ => self.replacement.clone(),
         }
     }
 
     pub fn is_json(&self) -> bool {
-        !matches!(
-            self.operation,
-            Operation::Header(..) | Operation::RestoreHeader(..) | Operation::Query(..)
-        )
+        matches!(self.operation, Operation::Json(..))
     }
 
     pub fn run(
@@ -132,8 +151,7 @@ impl Compiled {
         facts: &Facts<'_>,
         changed: bool,
         state: &State,
-        capture: &mut Option<Value>,
-    ) -> bool {
+    ) -> Effect {
         let matches = |body: Option<&Value>, event: Option<&str>| {
             self.matches(body, event, facts, changed, state)
         };
@@ -141,73 +159,83 @@ impl Compiled {
             (Operation::Json(path, action), Unit::Json { value, event })
                 if path.accepts(*event) && matches(Some(value), *event) =>
             {
-                json(value, &path.keys, &action.borrow(), capture)
-            }
-            (Operation::Capture(path), Unit::Json { value, event })
-                if path.accepts(*event) && matches(Some(value), *event) =>
-            {
-                *capture = path.read(value).cloned();
-                false
-            }
-            (Operation::SetFrom(path, key), Unit::Json { value, event })
-                if path.accepts(*event) && matches(Some(value), *event) =>
-            {
-                state
-                    .variable(key)
-                    .is_some_and(|v| json(value, &path.keys, &Change::Set(v), capture))
-            }
-            (Operation::Restore(path, key), Unit::Json { value, event })
-                if path.accepts(*event) && matches(Some(value), *event) =>
-            {
-                state.inverse(key).is_some_and(|(from, to)| {
-                    json(value, &path.keys, &Change::Replace(from, to), capture)
-                })
-            }
-            (Operation::RestoreHeader(name, key), Unit::Headers(headers))
-                if matches(None, None) =>
-            {
-                let Some((from, to)) = state.inverse(key) else {
-                    return false;
-                };
-                let (Some(from), Some(to)) = (from.as_str(), to.as_str()) else {
-                    return false;
-                };
-                let Ok(to) = HeaderValue::from_str(to) else {
-                    return false;
-                };
-                replace_header(headers, name, from.as_bytes(), &to)
+                action.run(value, &path.keys, state)
             }
             (Operation::Header(name, action), Unit::Headers(headers)) if matches(None, None) => {
-                let applied = header(headers, name, action);
-                if applied && let Change::Replace(from, _) = action {
-                    *capture = from.to_str().ok().map(Value::from);
-                }
-                applied
+                action.run(headers, name, state)
             }
             (Operation::Query(name, action), Unit::Query(query)) if matches(None, None) => {
-                let applied = parameter(query, name, action);
-                if applied && let Change::Replace(from, _) = action {
-                    *capture = Some(Value::from(from.as_str()));
+                if !parameter(query, name, action) {
+                    return Effect::Unchanged;
                 }
-                applied
+                Effect::Changed {
+                    original: action.replaced().map(|from| from.as_str().into()),
+                }
             }
-            _ => false,
+            _ => Effect::Unchanged,
         }
     }
 }
 
-impl Path {
-    fn read<'a>(&self, mut value: &'a Value) -> Option<&'a Value> {
-        for key in &self.keys {
-            value = match value {
-                Value::Array(items) => items.get(key.parse::<usize>().ok()?)?,
-                Value::Object(map) => map.get(key)?,
-                _ => return None,
-            };
-        }
-        Some(value)
+impl JsonAction {
+    fn run(&self, value: &mut Value, keys: &[String], state: &State) -> Effect {
+        let change = match self {
+            Self::Edit(change) => Some(change.borrow()),
+            Self::Capture => {
+                return lookup(value, keys.iter().map(String::as_str))
+                    .map_or(Effect::Unchanged, |v| Effect::Captured(v.clone()));
+            }
+            Self::SetFrom(key) => state.variable(key).map(|v| Change::Set(v.as_ref())),
+            Self::Restore(key) => state
+                .inverse(key)
+                .map(|(from, to)| Change::Replace(from, to)),
+        };
+        change.map_or(Effect::Unchanged, |change| json(value, keys, &change))
     }
+}
 
+impl HeaderAction {
+    fn run(&self, headers: &mut HeaderMap, name: &HeaderName, state: &State) -> Effect {
+        match self {
+            Self::Edit(change) => {
+                if !header(headers, name, change) {
+                    return Effect::Unchanged;
+                }
+                Effect::Changed {
+                    original: change
+                        .replaced()
+                        .and_then(|from| from.to_str().ok())
+                        .map(Value::from),
+                }
+            }
+            Self::Restore(key) => {
+                let Some((Value::String(from), Value::String(to))) = state.inverse(key) else {
+                    return Effect::Unchanged;
+                };
+                let Ok(to) = HeaderValue::from_str(to) else {
+                    return Effect::Unchanged;
+                };
+                Effect::changed(replace_header(headers, name, from.as_bytes(), &to))
+            }
+        }
+    }
+}
+
+pub(super) fn lookup<'a, 'k>(
+    mut value: &'a Value,
+    keys: impl IntoIterator<Item = &'k str>,
+) -> Option<&'a Value> {
+    for key in keys {
+        value = match value {
+            Value::Array(items) => items.get(key.parse::<usize>().ok()?)?,
+            Value::Object(map) => map.get(key)?,
+            _ => return None,
+        };
+    }
+    Some(value)
+}
+
+impl Path {
     fn accepts(&self, event: Option<&str>) -> bool {
         self.event.as_deref().is_none_or(|e| Some(e) == event)
     }
@@ -221,72 +249,89 @@ impl<T> Change<T> {
             Self::Remove => Change::Remove,
         }
     }
+
+    fn replaced(&self) -> Option<&T> {
+        match self {
+            Self::Replace(from, _) => Some(from),
+            _ => None,
+        }
+    }
 }
 
-fn json(
-    value: &mut Value,
-    path: &[String],
-    action: &Change<&Value>,
-    capture: &mut Option<Value>,
-) -> bool {
+fn json(value: &mut Value, path: &[String], action: &Change<&Value>) -> Effect {
     let Some((key, tail)) = path.split_first() else {
         let next = match *action {
             Change::Set(next) => next,
             Change::Replace(from, next) if from == value => next,
-            _ => return false,
+            _ => return Effect::Unchanged,
         };
         if next == value {
-            return false;
+            return Effect::Unchanged;
         }
-        *capture = Some(std::mem::replace(value, next.clone()));
-        return true;
+        return Effect::Changed {
+            original: Some(std::mem::replace(value, next.clone())),
+        };
     };
     let remove = tail.is_empty() && matches!(action, Change::Remove);
-    let mut visit = |child: &mut Value| json(child, tail, action, capture);
+    if key == "*" {
+        return each(value, remove, |child| json(child, tail, action));
+    }
     match value {
-        Value::Object(map) if key == "*" => {
-            let mut changed = false;
-            map.retain(|_, v| {
-                changed |= remove || visit(v);
-                !remove
-            });
-            changed
-        }
-        Value::Array(items) if key == "*" => {
-            let mut changed = false;
-            items.retain_mut(|v| {
-                changed |= remove || visit(v);
-                !remove
-            });
-            changed
-        }
         Value::Object(map) => {
             if remove {
-                *capture = map.remove(key);
-                return capture.is_some();
+                return map
+                    .remove(key)
+                    .map_or(Effect::Unchanged, |old| Effect::Changed {
+                        original: Some(old),
+                    });
             }
             if let Some(child) = map.get_mut(key) {
-                return visit(child);
+                return json(child, tail, action);
             }
             if tail.is_empty()
                 && let Change::Set(next) = *action
             {
                 map.insert(key.clone(), next.clone());
-                return true;
+                return Effect::changed(true);
             }
-            false
+            Effect::Unchanged
         }
         Value::Array(items) => {
-            let Ok(index) = key.parse::<usize>() else {
-                return false;
+            let Some(index) = key.parse::<usize>().ok().filter(|&i| i < items.len()) else {
+                return Effect::Unchanged;
             };
-            if remove && index < items.len() {
-                *capture = Some(items.remove(index));
-                return true;
+            if remove {
+                return Effect::Changed {
+                    original: Some(items.remove(index)),
+                };
             }
-            items.get_mut(index).is_some_and(visit)
+            json(&mut items[index], tail, action)
         }
-        _ => false,
+        _ => Effect::Unchanged,
+    }
+}
+
+fn each(value: &mut Value, remove: bool, mut visit: impl FnMut(&mut Value) -> Effect) -> Effect {
+    let mut changed = false;
+    let mut last = None;
+    let mut keep = |child: &mut Value| {
+        if remove {
+            changed = true;
+        } else if let Effect::Changed { original } = visit(child) {
+            changed = true;
+            last = original.or(last.take());
+        }
+        !remove
+    };
+    match value {
+        Value::Object(map) => map.retain(|_, child| keep(child)),
+        Value::Array(items) => items.retain_mut(keep),
+        _ => {}
+    }
+    if changed {
+        Effect::Changed { original: last }
+    } else {
+        Effect::Unchanged
     }
 }
 

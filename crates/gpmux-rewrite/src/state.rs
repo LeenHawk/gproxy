@@ -77,6 +77,10 @@ impl Records {
             });
         }
     }
+
+    pub fn capture(&mut self, name: Arc<str>, value: Value) {
+        self.values.insert(name, Record::Captured(Arc::new(value)));
+    }
 }
 
 pub(super) enum Record {

@@ -6,14 +6,94 @@ use crate::{
 use gpmux_expression::{Expression, Kind, Number, Scalar, compare_numbers};
 use std::cmp::Ordering;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Scope {
     Request,
     Provider,
     Credential,
 }
 
-fn metric(name: &str) -> Option<fn(&Metrics) -> Option<u64>> {
+type Metric = fn(&Metrics) -> Option<u64>;
+
+enum Field {
+    CallerTeam,
+    RequestModel,
+    RequestOperation,
+    RequestStreaming,
+    ProviderId,
+    ProviderPool,
+    ProviderHealthy,
+    ProviderMetric(Metric),
+    CredentialId,
+    CredentialHealthy,
+    CredentialMetric(Metric),
+    ConversionPath,
+    ConversionLossless,
+    SessionAffinity,
+}
+
+impl Field {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "caller.team" => Self::CallerTeam,
+            "request.model" => Self::RequestModel,
+            "request.operation" => Self::RequestOperation,
+            "request.streaming" => Self::RequestStreaming,
+            "provider.id" => Self::ProviderId,
+            "provider.pool" => Self::ProviderPool,
+            "provider.healthy" => Self::ProviderHealthy,
+            "credential.id" => Self::CredentialId,
+            "credential.healthy" => Self::CredentialHealthy,
+            "conversion.path" => Self::ConversionPath,
+            "conversion.lossless" => Self::ConversionLossless,
+            "session.affinity" => Self::SessionAffinity,
+            _ => match name.split_once('.')? {
+                ("provider", key) => Self::ProviderMetric(metric(key)?),
+                ("credential", key) => Self::CredentialMetric(metric(key)?),
+                _ => return None,
+            },
+        })
+    }
+
+    fn scope(&self) -> Scope {
+        match self {
+            Self::CallerTeam
+            | Self::RequestModel
+            | Self::RequestOperation
+            | Self::RequestStreaming => Scope::Request,
+            Self::ProviderId
+            | Self::ProviderPool
+            | Self::ProviderHealthy
+            | Self::ProviderMetric(_) => Scope::Provider,
+            Self::CredentialId
+            | Self::CredentialHealthy
+            | Self::CredentialMetric(_)
+            | Self::ConversionPath
+            | Self::ConversionLossless
+            | Self::SessionAffinity => Scope::Credential,
+        }
+    }
+
+    fn kind(&self) -> Kind {
+        match self {
+            Self::CallerTeam
+            | Self::RequestModel
+            | Self::RequestOperation
+            | Self::ProviderId
+            | Self::ProviderPool
+            | Self::CredentialId
+            | Self::ConversionPath => Kind::Text,
+            Self::RequestStreaming
+            | Self::ProviderHealthy
+            | Self::CredentialHealthy
+            | Self::ConversionLossless
+            | Self::SessionAffinity => Kind::Bool,
+            Self::ProviderMetric(_) | Self::CredentialMetric(_) => Kind::Number,
+        }
+    }
+}
+
+fn metric(name: &str) -> Option<Metric> {
     Some(match name {
         "weight" => |m| m.weight,
         "active_requests" => |m| m.active_requests,
@@ -26,39 +106,31 @@ fn metric(name: &str) -> Option<fn(&Metrics) -> Option<u64>> {
     })
 }
 
-fn kind(scope: Scope, name: &str) -> Option<Kind> {
-    let provider = !matches!(scope, Scope::Request);
-    let credential = matches!(scope, Scope::Credential);
-    match name {
-        "caller.team" | "request.model" | "request.operation" => Some(Kind::Text),
-        "request.streaming" => Some(Kind::Bool),
-        "provider.id" | "provider.pool" if provider => Some(Kind::Text),
-        "provider.healthy" if provider => Some(Kind::Bool),
-        "credential.id" | "conversion.path" if credential => Some(Kind::Text),
-        "credential.healthy" | "conversion.lossless" | "session.affinity" if credential => {
-            Some(Kind::Bool)
-        }
-        _ => {
-            let (prefix, key) = name.split_once('.')?;
-            if (provider && prefix == "provider") || (credential && prefix == "credential") {
-                metric(key).map(|_| Kind::Number)
-            } else {
-                None
-            }
-        }
-    }
+fn validate(
+    expression: &Expression,
+    expected: Kind,
+    scope: Scope,
+    path: impl FnOnce() -> String,
+) -> Result<(), PolicyError> {
+    expression
+        .validate(expected, |name| {
+            Field::parse(name)
+                .filter(|field| field.scope() <= scope)
+                .map(|field| field.kind())
+        })
+        .map_err(|reason| PolicyError {
+            field: path(),
+            reason: reason.into(),
+        })
 }
 
 impl Policy {
     /// Check all rules, including unselected branches, when loading configuration.
     pub fn validate_expressions(&self) -> Result<(), PolicyError> {
         for (i, rule) in self.rules.iter().enumerate() {
-            rule.when
-                .validate(Kind::Bool, |name| kind(Scope::Request, name))
-                .map_err(|reason| PolicyError {
-                    field: format!("rules.{i}.when"),
-                    reason: reason.into(),
-                })?;
+            validate(&rule.when, Kind::Bool, Scope::Request, || {
+                format!("rules.{i}.when")
+            })?;
             validate_strategy(&rule.strategy, |field| {
                 format!("rules.{i}.strategy.{field}")
             })?;
@@ -87,23 +159,15 @@ fn validate_strategy(
         ("providers", Scope::Provider, &strategy.providers),
         ("credentials", Scope::Credential, &strategy.credentials),
     ] {
-        let field = |key: &str| kind(scope, key);
         if let Some(filter) = &selection.filter {
-            filter
-                .validate(Kind::Bool, field)
-                .map_err(|reason| PolicyError {
-                    field: path(&format!("{name}.filter")),
-                    reason: reason.into(),
-                })?;
+            validate(filter, Kind::Bool, scope, || {
+                path(&format!("{name}.filter"))
+            })?;
         }
         for (i, order) in selection.order.iter().enumerate() {
-            order
-                .expression()
-                .validate(Kind::Number, field)
-                .map_err(|reason| PolicyError {
-                    field: path(&format!("{name}.order.{i}")),
-                    reason: reason.into(),
-                })?;
+            validate(order.expression(), Kind::Number, scope, || {
+                path(&format!("{name}.order.{i}"))
+            })?;
         }
     }
     Ok(())
@@ -119,28 +183,23 @@ pub struct Fields<'a> {
 
 impl Fields<'_> {
     fn get(&self, name: &str) -> Option<Scalar<'_>> {
-        Some(match name {
-            "caller.team" => Scalar::Text(self.request.team?),
-            "request.model" => Scalar::Text(self.request.model?),
-            "request.operation" => Scalar::Text(self.request.operation),
-            "request.streaming" => Scalar::Bool(self.request.streaming),
-            "provider.id" => Scalar::Text(self.provider?.id),
-            "provider.pool" => Scalar::Text(self.provider?.pool),
-            "provider.healthy" => Scalar::Bool(self.provider?.metrics.healthy),
-            "credential.id" => Scalar::Text(self.credential?.credential_id),
-            "credential.healthy" => Scalar::Bool(self.credential?.metrics.healthy),
-            "conversion.path" => Scalar::Text(self.credential?.path),
-            "conversion.lossless" => Scalar::Bool(self.credential?.lossless?),
-            "session.affinity" => Scalar::Bool(self.credential?.session_affinity),
-            _ => {
-                let (prefix, key) = name.split_once('.')?;
-                let metrics = match prefix {
-                    "provider" => &self.provider?.metrics,
-                    "credential" => &self.credential?.metrics,
-                    _ => return None,
-                };
-                Scalar::Number(metric(key)?(metrics)?.into())
+        Some(match Field::parse(name)? {
+            Field::CallerTeam => Scalar::Text(self.request.team?),
+            Field::RequestModel => Scalar::Text(self.request.model?),
+            Field::RequestOperation => Scalar::Text(self.request.operation),
+            Field::RequestStreaming => Scalar::Bool(self.request.streaming),
+            Field::ProviderId => Scalar::Text(self.provider?.id),
+            Field::ProviderPool => Scalar::Text(self.provider?.pool),
+            Field::ProviderHealthy => Scalar::Bool(self.provider?.metrics.healthy),
+            Field::ProviderMetric(read) => Scalar::Number(read(&self.provider?.metrics)?.into()),
+            Field::CredentialId => Scalar::Text(self.credential?.credential_id),
+            Field::CredentialHealthy => Scalar::Bool(self.credential?.metrics.healthy),
+            Field::CredentialMetric(read) => {
+                Scalar::Number(read(&self.credential?.metrics)?.into())
             }
+            Field::ConversionPath => Scalar::Text(self.credential?.path),
+            Field::ConversionLossless => Scalar::Bool(self.credential?.lossless?),
+            Field::SessionAffinity => Scalar::Bool(self.credential?.session_affinity),
         })
     }
 }

@@ -30,12 +30,12 @@ mod edit;
 mod state;
 
 pub use state::Attempt;
-use state::{Inputs, Record, State};
+use state::{Inputs, State};
 
 pub use condition::Facts;
 pub use gpmux_expression::Expression;
 
-use edit::Compiled;
+use edit::{Compiled, Effect};
 use http::HeaderMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -204,26 +204,17 @@ impl Context {
         };
         let mut changed = false;
         for edit in edits {
-            let mut original = None;
-            let applied = edit.run(
-                &mut unit,
-                facts,
-                self.request_changed,
-                &self.state,
-                &mut original,
-            );
-            if applied {
-                changed = true;
-                self.request_changed |= direction == Direction::Request;
-                let replacement = edit.replacement(&self.state);
-                self.state
-                    .local
-                    .record(edit.name.clone(), original, replacement);
-            } else if let Some(value) = original {
-                self.state
-                    .local
-                    .values
-                    .insert(edit.name.clone(), Record::Captured(Arc::new(value)));
+            match edit.run(&mut unit, facts, self.request_changed, &self.state) {
+                Effect::Unchanged => {}
+                Effect::Captured(value) => self.state.local.capture(edit.name.clone(), value),
+                Effect::Changed { original } => {
+                    changed = true;
+                    self.request_changed |= direction == Direction::Request;
+                    let replacement = edit.replacement(&self.state);
+                    self.state
+                        .local
+                        .record(edit.name.clone(), original, replacement);
+                }
             }
         }
         changed
