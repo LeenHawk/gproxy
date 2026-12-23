@@ -517,8 +517,19 @@ pub type GenerateContentRequest = crate::WireRequest<GenerateContentRequestBody>
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum PromptVariableValue {
     String(String),
+    Content(PromptVariableContent),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum PromptVariableContent {
+    #[serde(rename = "input_text")]
     Text(ResponseInputText),
+    #[serde(rename = "input_image")]
     Image(ResponseInputImage),
+    #[serde(rename = "input_file")]
     File(ResponseInputFile),
 }
 

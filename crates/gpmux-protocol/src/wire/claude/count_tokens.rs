@@ -1,5 +1,5 @@
 use super::{
-    content::{CacheControl, Message, TextBlock},
+    content::{CacheControl, Message, TextOnlyBlock},
     tools::ToolUnion,
 };
 use crate::Rest;
@@ -334,7 +334,7 @@ pub enum Speed {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum SystemPrompt {
     Text(String),
-    Blocks(Vec<TextBlock>),
+    Blocks(Vec<TextOnlyBlock>),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]

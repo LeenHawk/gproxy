@@ -87,24 +87,9 @@ pub enum ReasoningPersistentDeadline {
     Other(String),
 }
 
-media_tag!(
-    ReasoningDeadlineType,
-    ReasoningDeadline,
-    "reasoning_deadline"
-);
-media_tag!(
-    CurrentTimeReminderType,
-    CurrentTimeReminder,
-    "current_time_reminder"
-);
-media_tag!(ClockCallType, ClockCall, "clock_call");
-media_tag!(ClockCallOutputType, ClockCallOutput, "clock_call_output");
-
 media_item!(
     /// The UTC deadline for the current turn of persistent reasoning.
     ReasoningDeadline {
-        #[serde(rename = "type")]
-        pub type_: ReasoningDeadlineType,
         pub id: String,
         /// RFC 3339 timestamp in UTC.
         pub deadline: String,
@@ -128,8 +113,6 @@ pub enum ReasoningDeadlineReason {
 }
 
 media_item!(CurrentTimeReminder {
-    #[serde(rename = "type")]
-    pub type_: CurrentTimeReminderType,
     pub id: String,
     /// RFC 3339 timestamp in UTC.
     pub current_time: String,
@@ -138,16 +121,12 @@ media_item!(CurrentTimeReminder {
 media_item!(
     /// The model checked the hosted clock; no client tool result is expected.
     ClockCall {
-        #[serde(rename = "type")]
-        pub type_: ClockCallType,
         pub id: String,
         pub call_id: String,
     }
 );
 
 media_item!(ClockCallOutput {
-    #[serde(rename = "type")]
-    pub type_: ClockCallOutputType,
     pub id: String,
     pub call_id: String,
     /// RFC 3339 timestamp in UTC.
@@ -162,8 +141,6 @@ media_object!(
     /// Audio in a user message or tool result: exactly one of a base64 data
     /// URL (`audio_url`) or an uploaded file (`file_id`).
     ResponseInputAudio {
-        #[serde(rename = "type")]
-        pub type_: ResponseInputAudioType,
         #[serde(
             default,
             deserialize_with = "present_optional",
@@ -216,34 +193,10 @@ media_object!(
     }
 );
 
-media_tag!(
-    ResponseInputVideoReferenceType,
-    InputVideoReference,
-    "input_video_reference"
-);
-media_tag!(
-    VideoMetadataCallType,
-    VideoMetadataCall,
-    "video_metadata_call"
-);
-media_tag!(
-    VideoMetadataCallOutputType,
-    VideoMetadataCallOutput,
-    "video_metadata_call_output"
-);
-media_tag!(VideoReadCallType, VideoReadCall, "video_read_call");
-media_tag!(
-    VideoReadCallOutputType,
-    VideoReadCallOutput,
-    "video_read_call_output"
-);
-
 media_object!(
     /// A video in a user message: `video_id` for a client read, `file_id` for
     /// a server read through the Files API.
     ResponseInputVideoReference {
-        #[serde(rename = "type")]
-        pub type_: ResponseInputVideoReferenceType,
         pub execution: ToolExecution,
         #[serde(
             default,
@@ -267,8 +220,6 @@ media_object!(
 );
 
 media_item!(VideoMetadataCall {
-    #[serde(rename = "type")]
-    pub type_: VideoMetadataCallType,
     pub id: String,
     pub call_id: String,
     pub execution: ToolExecution,
@@ -287,8 +238,6 @@ media_item!(VideoMetadataCall {
 });
 
 media_item!(VideoMetadataCallOutput {
-    #[serde(rename = "type")]
-    pub type_: VideoMetadataCallOutputType,
     pub call_id: String,
     pub output: VideoMetadataOutput,
     #[serde(
@@ -332,8 +281,6 @@ media_item!(
     /// A request to read an interval of video. Requests replay completed calls
     /// with every field; responses may omit the interval fields.
     VideoReadCall {
-        #[serde(rename = "type")]
-        pub type_: VideoReadCallType,
         pub id: String,
         pub call_id: String,
         pub status: ItemStatus,
@@ -429,8 +376,6 @@ media_object!(VideoSize {
 });
 
 media_item!(VideoReadCallOutput {
-    #[serde(rename = "type")]
-    pub type_: VideoReadCallOutputType,
     pub call_id: String,
     pub execution: ToolExecution,
     pub status: ItemStatus,
@@ -671,19 +616,11 @@ media_object!(WebSearchImageResult {
 
 // ---- WebSocket content part buffers ---------------------------------------
 
-media_tag!(
-    ContentPartBufferReferenceType,
-    ContentPartBufferReference,
-    "content_part_buffer_reference"
-);
-
 media_object!(
     /// A reference to one temporary content buffer on this WebSocket
     /// connection and lane; only valid inside user-message content in
     /// `response.create`.
     ContentPartBufferReference {
-        #[serde(rename = "type")]
-        pub type_: ContentPartBufferReferenceType,
         pub buffer_id: String,
     }
 );

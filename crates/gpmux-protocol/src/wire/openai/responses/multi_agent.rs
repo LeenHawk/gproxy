@@ -37,42 +37,8 @@ pub enum Action {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum MultiAgentCallType {
-    #[serde(rename = "multi_agent_call")]
-    MultiAgentCall,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum MultiAgentCallOutputType {
-    #[serde(rename = "multi_agent_call_output")]
-    MultiAgentCallOutput,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum AgentMessageType {
-    #[serde(rename = "agent_message")]
-    AgentMessage,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum EncryptedContentType {
-    #[serde(rename = "encrypted_content")]
-    EncryptedContent,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MultiAgentCall {
-    #[serde(rename = "type")]
-    pub type_: MultiAgentCallType,
     #[serde(
         default,
         deserialize_with = "super::input::present_nullable",
@@ -95,8 +61,6 @@ pub struct MultiAgentCall {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MultiAgentCallOutput {
-    #[serde(rename = "type")]
-    pub type_: MultiAgentCallOutputType,
     #[serde(
         default,
         deserialize_with = "super::input::present_nullable",
@@ -105,7 +69,7 @@ pub struct MultiAgentCallOutput {
     pub id: Option<Option<String>> = None,
     pub action: Action,
     pub call_id: String,
-    pub output: Vec<ReplayOutputText>,
+    pub output: Vec<ReplayOutput>,
     #[serde(
         default,
         deserialize_with = "super::input::present_nullable",
@@ -119,8 +83,6 @@ pub struct MultiAgentCallOutput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AgentMessage {
-    #[serde(rename = "type")]
-    pub type_: AgentMessageType,
     #[serde(
         default,
         deserialize_with = "super::input::present_nullable",
@@ -143,8 +105,6 @@ pub struct AgentMessage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseMultiAgentCall {
-    #[serde(rename = "type")]
-    pub type_: MultiAgentCallType,
     pub id: String,
     pub action: Action,
     pub arguments: String,
@@ -162,12 +122,10 @@ pub struct ResponseMultiAgentCall {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseMultiAgentCallOutput {
-    #[serde(rename = "type")]
-    pub type_: MultiAgentCallOutputType,
     pub id: String,
     pub action: Action,
     pub call_id: String,
-    pub output: Vec<input::ResponseOutputText>,
+    pub output: Vec<AgentOutput>,
     #[serde(
         default,
         deserialize_with = "super::input::present_nullable",
@@ -181,8 +139,6 @@ pub struct ResponseMultiAgentCallOutput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseAgentMessage {
-    #[serde(rename = "type")]
-    pub type_: AgentMessageType,
     pub id: String,
     pub author: String,
     pub recipient: String,
@@ -198,10 +154,24 @@ pub struct ResponseAgentMessage {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ReplayOutput {
+    OutputText(ReplayOutputText),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum AgentOutput {
+    OutputText(input::ResponseOutputText),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReplayOutputText {
-    #[serde(rename = "type")]
-    pub type_: input::ResponseOutputTextType,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub annotations: Option<Vec<input::OutputAnnotation>> = None,
@@ -213,44 +183,38 @@ pub struct ReplayOutputText {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AgentContent {
     InputText(input::ResponseInputText),
     OutputText(ReplayOutputText),
     Text(AgentText),
+    #[serde(rename = "summary_text")]
     Summary(input::SummaryText),
+    #[serde(rename = "reasoning_text")]
     Reasoning(input::ReasoningContent),
     Refusal(input::ResponseOutputRefusal),
+    #[serde(rename = "input_image")]
     Image(input::ResponseInputImage),
+    #[serde(rename = "computer_screenshot")]
     Screenshot(input::ComputerScreenshot),
+    #[serde(rename = "input_file")]
     File(input::ResponseInputFile),
+    #[serde(rename = "encrypted_content")]
     Encrypted(EncryptedContent),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AgentText {
-    #[serde(rename = "type")]
-    pub type_: AgentTextType,
     pub text: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum AgentTextType {
-    Text,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EncryptedContent {
-    #[serde(rename = "type")]
-    pub type_: EncryptedContentType,
     pub encrypted_content: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),

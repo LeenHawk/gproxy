@@ -351,29 +351,22 @@ agent_event_struct!(McpListToolsEvent {
 pub type ResponseStream = crate::WireResponse<crate::transport::ByteStream>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum OutputContentPart {
+    #[serde(rename = "output_text")]
     Text(super::input::ResponseOutputText),
     Refusal(super::input::ResponseOutputRefusal),
+    #[serde(rename = "reasoning_text")]
     Reasoning(ReasoningText),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReasoningText {
     pub text: String,
-    #[serde(rename = "type")]
-    pub type_: ReasoningTextType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ReasoningTextType {
-    #[serde(rename = "reasoning_text")]
-    ReasoningText,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

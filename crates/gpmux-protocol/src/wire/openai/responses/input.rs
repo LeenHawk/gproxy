@@ -7,6 +7,7 @@
 //! Known structures are typed; `rest` retains only unknown extension fields.
 use super::tools::*;
 use crate::Rest;
+use crate::wire::decode::text_or_list;
 use serde::{Deserialize, Serialize};
 
 /// Deserialize a present non-null optional field; a missing field uses serde default.
@@ -61,7 +62,7 @@ pub enum ConversationParam {
     Object(ResponseConversationParam),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -70,7 +71,9 @@ pub enum Input {
     Items(Vec<InputItem>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+text_or_list!(Input { Text, Items });
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -79,8 +82,10 @@ pub enum MessageContent {
     Parts(Vec<InputContent>),
 }
 
+text_or_list!(MessageContent { Text, Parts });
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InputContent {
@@ -103,8 +108,6 @@ pub enum InputContent {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseInputText {
-    #[serde(rename = "type")]
-    pub type_: ResponseInputTextType,
     pub text: String,
     #[serde(
         default,
@@ -120,8 +123,6 @@ pub struct ResponseInputText {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseInputImage {
-    #[serde(rename = "type")]
-    pub type_: ResponseInputImageType,
     /// Defaults to `auto` when omitted, as in the Responses image-input API.
     #[serde(default)]
     pub detail: ImageDetail,
@@ -151,8 +152,6 @@ pub struct ResponseInputImage {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseInputFile {
-    #[serde(rename = "type")]
-    pub type_: ResponseInputFileType,
     #[serde(
         default,
         deserialize_with = "present_optional",
@@ -236,13 +235,6 @@ pub struct EasyInputMessage {
         skip_serializing_if = "Option::is_none"
     )]
     pub phase: Option<Option<MessagePhase>> = None,
-    #[serde(
-        rename = "type",
-        default,
-        deserialize_with = "present_optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub type_: Option<MessageType> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -265,19 +257,12 @@ pub struct InputMessage {
         skip_serializing_if = "Option::is_none"
     )]
     pub status: Option<OutputMessageStatus> = None,
-    #[serde(
-        rename = "type",
-        default,
-        deserialize_with = "present_optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub type_: Option<MessageType> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case", remote = "Self")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum InputItem {
@@ -285,15 +270,7 @@ pub enum InputItem {
     MultiAgentCallOutput(super::multi_agent::MultiAgentCallOutput),
     AgentMessage(super::multi_agent::AgentMessage),
     ConfigurationUpdate(ConfigurationUpdate),
-    OutputMessage(
-        #[serde(
-            deserialize_with = "output_message_history",
-            serialize_with = "serialize_history_item"
-        )]
-        ResponseOutputMessage,
-    ),
-    Message(InputMessage),
-    Easy(EasyInputMessage),
+    Message(MessageItem),
     FunctionCall(FunctionCall),
     FunctionCallOutput(FunctionCallOutput),
     Reasoning(
@@ -345,6 +322,74 @@ pub enum InputItem {
     VideoReadCallOutput(super::media::VideoReadCallOutput),
 }
 
+impl Serialize for InputItem {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for InputItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = serde_json::Value::deserialize(deserializer)?;
+        if let Some(object) = value.as_object_mut() {
+            let implied = match object.get("type") {
+                None if object.contains_key("role") => Some("message"),
+                None | Some(serde_json::Value::Null) if object.contains_key("id") => {
+                    Some("item_reference")
+                }
+                _ => None,
+            };
+            if let Some(kind) = implied {
+                object.insert("type".into(), kind.into());
+            }
+        }
+        Self::deserialize(value).map_err(serde::de::Error::custom)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum MessageItem {
+    Output(#[serde(serialize_with = "serialize_history_item")] ResponseOutputMessage),
+    Input(InputMessage),
+    Easy(EasyInputMessage),
+}
+
+impl<'de> Deserialize<'de> for MessageItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let parts = value.get("content").and_then(serde_json::Value::as_array);
+        let is_output = value["role"] == "assistant"
+            && parts.is_some_and(|parts| {
+                parts
+                    .iter()
+                    .all(|part| part["type"] == "output_text" || part["type"] == "refusal")
+            });
+        let message = if is_output {
+            output_message_history(value).map(Self::Output)
+        } else if parts.is_some()
+            && let Ok(message) = InputMessage::deserialize(&value)
+        {
+            Ok(Self::Input(message))
+        } else {
+            serde_json::from_value(value).map(Self::Easy)
+        };
+        message.map_err(serde::de::Error::custom)
+    }
+}
+
+impl MessageItem {
+    pub fn agent(&self) -> Option<&super::multi_agent::Agent> {
+        match self {
+            Self::Output(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::Input(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::Easy(v) => v.agent.as_ref().and_then(Option::as_ref),
+        }
+    }
+}
+
 // Missing history IDs use an internal empty sentinel, omitted again on the wire.
 // Live output items still deserialize through their strict native types.
 fn history_item<'de, D, T>(deserializer: D) -> Result<T, D::Error>
@@ -374,43 +419,33 @@ where
 /// Codex replays assistant history without output-only ID/status/annotation
 /// bookkeeping. Accept that compact request form without relaxing live
 /// response parsing or dropping its output_text content.
-fn output_message_history<'de, D>(deserializer: D) -> Result<ResponseOutputMessage, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let mut value = serde_json::Value::deserialize(deserializer)?;
-    if value.get("role").and_then(serde_json::Value::as_str) == Some("assistant")
-        && (value.get("type").is_none()
-            || value.get("type").and_then(serde_json::Value::as_str) == Some("message"))
-    {
-        let object = value.as_object_mut().expect("message object");
-        object.entry("type").or_insert_with(|| "message".into());
+fn output_message_history(
+    mut value: serde_json::Value,
+) -> Result<ResponseOutputMessage, serde_json::Error> {
+    if let Some(object) = value.as_object_mut() {
         object.entry("id").or_insert_with(|| "".into());
         object.entry("status").or_insert_with(|| "completed".into());
-        if let Some(parts) = object
-            .get_mut("content")
-            .and_then(serde_json::Value::as_array_mut)
+    }
+    let parts = value
+        .get_mut("content")
+        .and_then(serde_json::Value::as_array_mut);
+    for part in parts.into_iter().flatten() {
+        if part["type"] == "output_text"
+            && let Some(part) = part.as_object_mut()
         {
-            for part in parts {
-                if part.get("type").and_then(serde_json::Value::as_str) == Some("output_text") {
-                    let part = part.as_object_mut().expect("text object");
-                    part.entry("annotations")
-                        .or_insert_with(|| serde_json::json!([]));
-                    part.entry("logprobs")
-                        .or_insert_with(|| serde_json::json!([]));
-                }
-            }
+            part.entry("annotations")
+                .or_insert_with(|| serde_json::json!([]));
+            part.entry("logprobs")
+                .or_insert_with(|| serde_json::json!([]));
         }
     }
-    serde_json::from_value(value).map_err(serde::de::Error::custom)
+    serde_json::from_value(value)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseOutputText {
-    #[serde(rename = "type")]
-    pub type_: ResponseOutputTextType,
     pub text: String,
     pub annotations: Vec<OutputAnnotation>,
     pub logprobs: Vec<OutputLogprob>,
@@ -482,8 +517,6 @@ pub struct TopLogprob {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseOutputRefusal {
-    #[serde(rename = "type")]
-    pub type_: ResponseOutputRefusalType,
     pub refusal: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
@@ -501,8 +534,6 @@ pub struct FunctionCall {
     #[serde(rename = "async", skip_serializing_if = "Option::is_none")]
     pub async_: Option<bool> = None,
 
-    #[serde(rename = "type")]
-    pub type_: FunctionCallType,
     pub arguments: String,
     pub call_id: String,
     pub name: String,
@@ -543,8 +574,6 @@ pub struct FunctionCallOutput {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: FunctionCallOutputType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -585,7 +614,7 @@ pub struct FunctionCallOutput {
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -593,21 +622,25 @@ pub enum FunctionOutput {
     Text(String),
     Content(Vec<FunctionOutputContent>),
 }
+
+text_or_list!(FunctionOutput { Text, Content });
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FunctionOutputContent {
+    #[serde(rename = "input_text")]
     Text(FunctionOutputText),
+    #[serde(rename = "input_image")]
     Image(FunctionOutputImage),
+    #[serde(rename = "input_file")]
     File(FunctionOutputFile),
+    #[serde(rename = "input_audio")]
     Audio(super::media::ResponseInputAudio),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FunctionOutputImage {
-    #[serde(rename = "type")]
-    pub type_: ResponseInputImageType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -639,8 +672,6 @@ pub struct FunctionOutputImage {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FunctionOutputFile {
-    #[serde(rename = "type")]
-    pub type_: ResponseInputFileType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -735,16 +766,14 @@ pub struct ReasoningItem {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: ReasoningItemType,
     pub id: String,
-    pub summary: Vec<SummaryText>,
+    pub summary: Vec<ReasoningSummaryItem>,
     #[serde(
         default,
         deserialize_with = "present_optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub content: Option<Vec<ReasoningContent>> = None,
+    pub content: Option<Vec<ReasoningPart>> = None,
     #[serde(
         default,
         deserialize_with = "present_optional",
@@ -761,20 +790,28 @@ pub struct ReasoningItem {
     pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ReasoningSummaryItem {
+    SummaryText(SummaryText),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ReasoningPart {
+    ReasoningText(ReasoningContent),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReasoningContent {
-    #[serde(rename = "type")]
-    pub type_: ReasoningTextType,
     pub text: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ReasoningTextType {
-    #[serde(rename = "reasoning_text")]
-    ReasoningText,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -790,8 +827,6 @@ pub enum ReasoningStatus {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SummaryText {
-    #[serde(rename = "type")]
-    pub type_: SummaryTextType,
     pub text: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
@@ -806,13 +841,6 @@ pub struct ItemReference {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(
-        rename = "type",
-        default,
-        deserialize_with = "present_nullable",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub type_: Option<Option<ItemReferenceType>> = None,
     pub id: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
@@ -827,8 +855,6 @@ pub struct Compaction {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: CompactionType,
     pub encrypted_content: String,
     #[serde(
         default,
@@ -908,12 +934,6 @@ pub enum ComputerAction {
     #[serde(rename = "wait")]
     Wait(WaitAction),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ComputerScreenshotType {
-    #[serde(rename = "computer_screenshot")]
-    ComputerScreenshot,
-}
 macro_rules! action_struct { ($name:ident { $($field:tt)* }) => { #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)] #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct $name { $($field)* #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")] pub rest: Rest = Rest::new() } }; }
@@ -929,13 +949,18 @@ action_struct!(TypeAction { pub text: String, });
 action_struct!(WaitAction {});
 action_struct!(Coordinate { pub x: i64, pub y: i64, });
 
-pub type ComputerToolCallOutput = ComputerScreenshot;
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ComputerToolCallOutput {
+    ComputerScreenshot(ComputerScreenshot),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ComputerScreenshot {
-    #[serde(rename = "type")]
-    pub type_: ComputerScreenshotType,
     #[serde(
         default,
         deserialize_with = "present_optional",
@@ -1009,8 +1034,6 @@ pub struct ComputerCall {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: ComputerCallType,
     pub id: String,
     pub call_id: String,
     #[serde(
@@ -1040,8 +1063,6 @@ pub struct ComputerCallOutput {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: ComputerCallOutputType,
     pub call_id: String,
     pub output: ComputerToolCallOutput,
     #[serde(
@@ -1075,8 +1096,6 @@ pub struct WebSearchCall {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: WebSearchCallType,
     pub id: String,
     /// The initial in-progress stream item precedes its search action.
     #[serde(
@@ -1106,8 +1125,6 @@ pub struct FileSearchCall {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: FileSearchCallType,
     pub id: String,
     pub queries: Vec<String>,
     pub status: FileSearchStatus,
@@ -1210,8 +1227,6 @@ pub struct ImageGenerationCall {
     )]
     pub size: Option<Option<String>> = None,
 
-    #[serde(rename = "type")]
-    pub type_: ImageGenerationCallType,
     pub id: String,
     // OpenAI documents the key as always there; OpenRouter does not, and
     // an item that has only begun comes without it from some upstreams.
@@ -1233,8 +1248,6 @@ pub struct CodeInterpreterCall {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: CodeInterpreterCallType,
     pub id: String,
 
     #[cfg_attr(feature = "schema", schemars(extend("x-gproxy-required" = true)))]
@@ -1262,8 +1275,6 @@ pub struct CustomToolCall {
     #[serde(rename = "async", skip_serializing_if = "Option::is_none")]
     pub async_: Option<bool> = None,
 
-    #[serde(rename = "type")]
-    pub type_: CustomToolCallType,
     pub call_id: String,
     pub input: String,
     pub name: String,
@@ -1298,8 +1309,6 @@ pub struct CustomToolCallOutput {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: CustomToolCallOutputType,
     pub call_id: String,
     pub output: CustomOutput,
     #[serde(
@@ -1338,16 +1347,15 @@ pub struct ResponseOutputMessage {
         skip_serializing_if = "Option::is_none"
     )]
     pub phase: Option<Option<MessagePhase>> = None,
-    #[serde(rename = "type")]
-    pub type_: MessageType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum OutputContent {
+    #[serde(rename = "output_text")]
     Text(ResponseOutputText),
     Refusal(ResponseOutputRefusal),
 }
@@ -1381,7 +1389,6 @@ pub struct $name { #[serde(default, deserialize_with = "present_nullable", skip_
 }
 
 simple_item!(ToolSearchCall {
-    #[serde(rename = "type")] pub type_: ToolSearchCallType,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub id: Option<Option<String>> = None,
     // Get input token counts.md:1183 explicitly declares arbitrary unknown JSON.
     pub arguments: serde_json::Value,
@@ -1390,7 +1397,6 @@ simple_item!(ToolSearchCall {
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub status: Option<Option<ItemStatus>> = None,
 });
 simple_item!(ToolSearchOutput {
-    #[serde(rename = "type")] pub type_: ToolSearchOutputType,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub id: Option<Option<String>> = None,
     pub tools: Vec<Tool>,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub call_id: Option<Option<String>> = None,
@@ -1398,21 +1404,17 @@ simple_item!(ToolSearchOutput {
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub status: Option<Option<ItemStatus>> = None,
 });
 simple_item!(AdditionalTools {
-    #[serde(rename = "type")] pub type_: AdditionalToolsType,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub id: Option<Option<String>> = None,
     pub role: AdditionalToolsRole, pub tools: Vec<Tool>,
 });
 simple_item!(LocalShellCall {
-    #[serde(rename = "type")] pub type_: LocalShellCallType,
     pub id: String, pub call_id: String, pub action: LocalShellAction,
     pub status: ItemStatus,
 });
 simple_item!(LocalShellCallOutput {
-    #[serde(rename = "type")] pub type_: LocalShellCallOutputType,
     pub id: String, pub output: String, #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub status: Option<Option<ItemStatus>> = None,
 });
 simple_item!(ShellCall {
-    #[serde(rename = "type")] pub type_: ShellCallType,
     pub call_id: String, pub action: ShellAction,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub caller: Option<Option<Caller>> = None,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub environment: Option<Option<ShellCallEnvironment>> = None,
@@ -1420,7 +1422,6 @@ simple_item!(ShellCall {
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub status: Option<Option<ItemStatus>> = None,
 });
 simple_item!(ShellCallOutput {
-    #[serde(rename = "type")] pub type_: ShellCallOutputType,
     pub call_id: String, pub output: Vec<ShellOutputContent>,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub caller: Option<Option<Caller>> = None,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub max_output_length: Option<Option<i64>> = None,
@@ -1428,46 +1429,38 @@ simple_item!(ShellCallOutput {
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub status: Option<Option<ItemStatus>> = None,
 });
 simple_item!(ApplyPatchCall {
-    #[serde(rename = "type")] pub type_: ApplyPatchCallType,
     pub call_id: String, pub operation: ApplyPatchOperation, pub status: ApplyPatchStatus,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub caller: Option<Option<Caller>> = None,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub id: Option<Option<String>> = None,
 });
 simple_item!(ApplyPatchCallOutput {
-    #[serde(rename = "type")] pub type_: ApplyPatchCallOutputType,
     pub call_id: String, pub status: ApplyPatchOutputStatus, #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub output: Option<Option<String>> = None,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub caller: Option<Option<Caller>> = None,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub id: Option<Option<String>> = None,
 });
 simple_item!(McpListTools {
-    #[serde(rename = "type")] pub type_: McpListToolsType,
     pub id: String, pub server_label: String, pub tools: Vec<McpToolDefinition>, #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub error: Option<Option<String>> = None,
 });
 simple_item!(McpApprovalRequest {
-    #[serde(rename = "type")] pub type_: McpApprovalRequestType,
     pub id: String, pub arguments: String, pub name: String, pub server_label: String,
 });
 simple_item!(McpApprovalResponse {
-    #[serde(rename = "type")] pub type_: McpApprovalResponseType,
     pub approval_request_id: String, pub approve: bool,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub id: Option<Option<String>> = None,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub reason: Option<Option<String>> = None,
 });
 simple_item!(McpCall {
-    #[serde(rename = "type")] pub type_: McpCallType,
     pub id: String, pub arguments: String, pub name: String, pub server_label: String,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub approval_request_id: Option<Option<String>> = None,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub error: Option<Option<super::errors::McpToolCallError>> = None,
     #[serde(default, deserialize_with = "present_nullable", skip_serializing_if = "Option::is_none")] pub output: Option<Option<String>> = None,
     #[serde(default, deserialize_with = "present_optional", skip_serializing_if = "Option::is_none")] pub status: Option<McpCallStatus> = None,
 });
-simple_item!(CompactionTrigger { #[serde(rename = "type")] pub type_: CompactionTriggerType, });
+simple_item!(CompactionTrigger {});
 simple_item!(Program {
-    #[serde(rename = "type")] pub type_: ProgramType,
     pub id: String, pub call_id: String, pub code: String, pub fingerprint: String,
 });
 simple_item!(ProgramOutput {
-    #[serde(rename = "type")] pub type_: ProgramOutputType,
     pub id: String, pub call_id: String, pub result: String, pub status: ProgramOutputStatus,
 });
 
@@ -1748,153 +1741,9 @@ pub struct ToolChoiceCustom {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseInputTextType {
-    #[serde(rename = "input_text")]
-    ResponseInputText,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseInputImageType {
-    #[serde(rename = "input_image")]
-    ResponseInputImage,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseInputFileType {
-    #[serde(rename = "input_file")]
-    ResponseInputFile,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FunctionCallType {
-    #[serde(rename = "function_call")]
-    FunctionCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FunctionCallOutputType {
-    #[serde(rename = "function_call_output")]
-    FunctionCallOutput,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ReasoningItemType {
-    #[serde(rename = "reasoning")]
-    ReasoningItem,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ItemReferenceType {
-    #[serde(rename = "item_reference")]
-    ItemReference,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CompactionType {
     #[serde(rename = "compaction")]
     Compaction,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ComputerCallType {
-    #[serde(rename = "computer_call")]
-    ComputerCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ComputerCallOutputType {
-    #[serde(rename = "computer_call_output")]
-    ComputerCallOutput,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WebSearchCallType {
-    #[serde(rename = "web_search_call")]
-    WebSearchCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FileSearchCallType {
-    #[serde(rename = "file_search_call")]
-    FileSearchCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ImageGenerationCallType {
-    #[serde(rename = "image_generation_call")]
-    ImageGenerationCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CodeInterpreterCallType {
-    #[serde(rename = "code_interpreter_call")]
-    CodeInterpreterCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CustomToolCallType {
-    #[serde(rename = "custom_tool_call")]
-    CustomToolCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CustomToolCallOutputType {
-    #[serde(rename = "custom_tool_call_output")]
-    CustomToolCallOutput,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum SummaryTextType {
-    #[serde(rename = "summary_text")]
-    SummaryText,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseOutputTextType {
-    #[serde(rename = "output_text")]
-    ResponseOutputText,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseOutputRefusalType {
-    #[serde(rename = "refusal")]
-    ResponseOutputRefusal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1940,42 +1789,6 @@ macro_rules! item_tag {
         }
     };
 }
-item_tag!(ToolSearchCallType, ToolSearchCall, "tool_search_call");
-item_tag!(ToolSearchOutputType, ToolSearchOutput, "tool_search_output");
-item_tag!(AdditionalToolsType, AdditionalTools, "additional_tools");
-item_tag!(LocalShellCallType, LocalShellCall, "local_shell_call");
-item_tag!(
-    LocalShellCallOutputType,
-    LocalShellCallOutput,
-    "local_shell_call_output"
-);
-item_tag!(ShellCallType, ShellCall, "shell_call");
-item_tag!(ShellCallOutputType, ShellCallOutput, "shell_call_output");
-item_tag!(ApplyPatchCallType, ApplyPatchCall, "apply_patch_call");
-item_tag!(
-    ApplyPatchCallOutputType,
-    ApplyPatchCallOutput,
-    "apply_patch_call_output"
-);
-item_tag!(McpListToolsType, McpListTools, "mcp_list_tools");
-item_tag!(
-    McpApprovalRequestType,
-    McpApprovalRequest,
-    "mcp_approval_request"
-);
-item_tag!(
-    McpApprovalResponseType,
-    McpApprovalResponse,
-    "mcp_approval_response"
-);
-item_tag!(McpCallType, McpCall, "mcp_call");
-item_tag!(
-    CompactionTriggerType,
-    CompactionTrigger,
-    "compaction_trigger"
-);
-item_tag!(ProgramType, Program, "program");
-item_tag!(ProgramOutputType, ProgramOutput, "program_output");
 item_tag!(LocalShellActionType, Exec, "exec");
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -2123,8 +1936,6 @@ pub enum ToolChoiceShellType {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FunctionOutputText {
-    #[serde(rename = "type")]
-    pub type_: ResponseInputTextType,
     pub text: String,
     #[serde(
         default,
@@ -2136,13 +1947,15 @@ pub struct FunctionOutputText {
     pub rest: Rest = Rest::new(),
 }
 // D:3896-3917 uses ordinary input content rather than the function-output variants.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CustomOutput {
     Text(String),
     Content(Vec<InputContent>),
 }
+
+text_or_list!(CustomOutput { Text, Content });
 // D:3469-3475: input shell calls accept local/reference, never container_auto.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -2319,14 +2132,6 @@ pub enum TextVerbosity {
     High,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConfigurationUpdateType {
-    ConfigurationUpdate,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConfigurationUpdate {
@@ -2336,8 +2141,6 @@ pub struct ConfigurationUpdate {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    #[serde(rename = "type")]
-    pub type_: ConfigurationUpdateType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -2375,9 +2178,7 @@ impl InputItem {
     pub fn agent(&self) -> Option<&super::multi_agent::Agent> {
         match self {
             Self::ConfigurationUpdate(v) => v.agent.as_ref().and_then(Option::as_ref),
-            Self::OutputMessage(v) => v.agent.as_ref().and_then(Option::as_ref),
-            Self::Message(v) => v.agent.as_ref().and_then(Option::as_ref),
-            Self::Easy(v) => v.agent.as_ref().and_then(Option::as_ref),
+            Self::Message(v) => v.agent(),
             Self::FunctionCall(v) => v.agent.as_ref().and_then(Option::as_ref),
             Self::FunctionCallOutput(v) => v.agent.as_ref().and_then(Option::as_ref),
             Self::Reasoning(v) => v.agent.as_ref().and_then(Option::as_ref),

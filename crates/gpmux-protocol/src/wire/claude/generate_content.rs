@@ -938,7 +938,7 @@ pub enum FallbackNotAppliedReason {
 // The response union deliberately excludes request-only image/document/tool-result
 // and conversation-edit blocks. Shared leaves below have identical wire contracts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseContentBlock {
@@ -962,20 +962,10 @@ pub enum ResponseContentBlock {
     Fallback(ResponseFallbackBlock),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseTextBlockType {
-    #[serde(rename = "text")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseTextBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseTextBlockType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -1157,14 +1147,6 @@ pub struct ResponseSearchCitation {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseToolUseBlockType {
-    #[serde(rename = "tool_use")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1176,8 +1158,6 @@ pub struct ResponseToolUseBlock {
     )]
     pub toolset_name: Option<Option<String>> = None,
 
-    #[serde(rename = "type")]
-    pub type_: ResponseToolUseBlockType,
     pub id: String,
     pub input: serde_json::Map<String, serde_json::Value>,
     pub name: String,
@@ -1191,20 +1171,10 @@ pub struct ResponseToolUseBlock {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseServerToolUseBlockType {
-    #[serde(rename = "server_tool_use")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseServerToolUseBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseServerToolUseBlockType,
     pub id: String,
     pub input: serde_json::Map<String, serde_json::Value>,
     pub name: content::ServerToolName,
@@ -1218,20 +1188,10 @@ pub struct ResponseServerToolUseBlock {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseWebSearchToolResultBlockType {
-    #[serde(rename = "web_search_tool_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseWebSearchToolResultBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseWebSearchToolResultBlockType,
     pub content: ResponseWebSearchResultContent,
     pub tool_use_id: String,
     #[serde(
@@ -1280,20 +1240,10 @@ pub struct ResponseWebSearchResult {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseWebFetchToolResultBlockType {
-    #[serde(rename = "web_fetch_tool_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseWebFetchToolResultBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseWebFetchToolResultBlockType,
     pub content: ResponseWebFetchResultContent,
     pub tool_use_id: String,
     #[serde(
@@ -1392,20 +1342,10 @@ pub enum ResponseDocumentSource {
     Text(content::PlainTextSource),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseAdvisorToolResultBlockType {
-    #[serde(rename = "advisor_tool_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseAdvisorToolResultBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseAdvisorToolResultBlockType,
     pub content: ResponseAdvisorResultContent,
     pub tool_use_id: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
@@ -1472,60 +1412,30 @@ pub struct ResponseAdvisorRedactedResult {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseCodeExecutionToolResultBlockType {
-    #[serde(rename = "code_execution_tool_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseCodeExecutionToolResultBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseCodeExecutionToolResultBlockType,
     pub content: content::CodeExecutionResultContent,
     pub tool_use_id: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseBashCodeExecutionToolResultBlockType {
-    #[serde(rename = "bash_code_execution_tool_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseBashCodeExecutionToolResultBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseBashCodeExecutionToolResultBlockType,
     pub content: content::BashCodeExecutionResultContent,
     pub tool_use_id: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseTextEditorCodeExecutionToolResultBlockType {
-    #[serde(rename = "text_editor_code_execution_tool_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseTextEditorCodeExecutionToolResultBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseTextEditorCodeExecutionToolResultBlockType,
     pub content: ResponseTextEditorResultContent,
     pub tool_use_id: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
@@ -1654,20 +1564,10 @@ pub struct ResponseTextEditorReplaceResult {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseToolSearchToolResultBlockType {
-    #[serde(rename = "tool_search_tool_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseToolSearchToolResultBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseToolSearchToolResultBlockType,
     pub content: ResponseToolSearchResultContent,
     pub tool_use_id: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
@@ -1746,20 +1646,10 @@ pub struct ResponseToolReferenceBlock {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseMcpToolUseBlockType {
-    #[serde(rename = "mcp_tool_use")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseMcpToolUseBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseMcpToolUseBlockType,
     pub id: String,
     pub input: serde_json::Map<String, serde_json::Value>,
     pub name: String,
@@ -1768,20 +1658,10 @@ pub struct ResponseMcpToolUseBlock {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseMcpToolResultBlockType {
-    #[serde(rename = "mcp_tool_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseMcpToolResultBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseMcpToolResultBlockType,
     pub content: ResponseMcpResultContent,
     pub is_error: bool,
     pub tool_use_id: String,
@@ -1800,7 +1680,7 @@ pub enum ResponseMcpResultContent {
 
 /// An MCP tool returns images under the `mcp-client-2026-11-21` beta.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseMcpResultContentBlock {
@@ -1821,38 +1701,18 @@ pub enum ResponseMcpToolResultImageSource {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseMcpToolResultImageBlock {
-    #[serde(rename = "type")]
-    pub type_: content::ImageBlockType,
     pub source: ResponseMcpToolResultImageSource,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseContainerUploadBlockType {
-    #[serde(rename = "container_upload")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseContainerUploadBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseContainerUploadBlockType,
     pub file_id: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseCompactionBlockType {
-    #[serde(rename = "compaction")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1866,8 +1726,6 @@ pub struct ResponseCompactionBlock {
     )]
     pub signature: Option<Option<String>> = None,
 
-    #[serde(rename = "type")]
-    pub type_: ResponseCompactionBlockType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -1892,20 +1750,10 @@ pub struct ResponseCompactionBlock {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseFallbackBlockType {
-    #[serde(rename = "fallback")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseFallbackBlock {
-    #[serde(rename = "type")]
-    pub type_: ResponseFallbackBlockType,
     pub from: content::FallbackInfo,
     pub to: content::FallbackInfo,
     pub trigger: FallbackRefusalTrigger,

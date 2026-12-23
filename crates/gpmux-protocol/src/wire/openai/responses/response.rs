@@ -601,7 +601,7 @@ pub struct ResponseOutputTokensDetails {
 /// Native output items; input-only messages/references/triggers are excluded.
 /// Same-shape items are reused; response-specific required fields use separate structs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseOutputItem {
@@ -665,8 +665,6 @@ pub struct ResponseFunctionCallOutput {
     pub call_id: Option<String> = None,
     pub output: input::CustomOutput,
     pub status: input::ItemStatus,
-    #[serde(rename = "type")]
-    pub type_: input::FunctionCallOutputType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -706,10 +704,8 @@ pub struct ResponseComputerCallOutput {
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
     pub id: String,
     pub call_id: String,
-    pub output: input::ComputerScreenshot,
+    pub output: input::ComputerToolCallOutput,
     pub status: ResponseComputerOutputStatus,
-    #[serde(rename = "type")]
-    pub type_: input::ComputerCallOutputType,
     #[serde(
         default,
         deserialize_with = "present_optional",
@@ -758,8 +754,6 @@ pub struct ResponseToolSearchCall {
     pub call_id: Option<String>,
     pub execution: tools::ToolExecution,
     pub status: input::ItemStatus,
-    #[serde(rename = "type")]
-    pub type_: input::ToolSearchCallType,
     #[serde(
         default,
         deserialize_with = "present_optional",
@@ -787,8 +781,6 @@ pub struct ResponseToolSearchOutput {
     pub execution: tools::ToolExecution,
     pub status: input::ItemStatus,
     pub tools: Vec<tools::Tool>,
-    #[serde(rename = "type")]
-    pub type_: input::ToolSearchOutputType,
     #[serde(
         default,
         deserialize_with = "present_optional",
@@ -811,8 +803,6 @@ pub struct ResponseAdditionalTools {
     pub id: String,
     pub role: ResponseAdditionalToolsRole,
     pub tools: Vec<tools::Tool>,
-    #[serde(rename = "type")]
-    pub type_: input::AdditionalToolsType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -850,8 +840,6 @@ pub struct ResponseCompaction {
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
     pub id: String,
     pub encrypted_content: String,
-    #[serde(rename = "type")]
-    pub type_: input::CompactionType,
     #[serde(
         default,
         deserialize_with = "present_optional",
@@ -879,8 +867,6 @@ pub struct ResponseShellCall {
     #[serde(deserialize_with = "required_nullable")]
     pub environment: Option<ResponseShellEnvironment>,
     pub status: input::ItemStatus,
-    #[serde(rename = "type")]
-    pub type_: input::ShellCallType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -948,8 +934,6 @@ pub struct ResponseShellCallOutput {
     pub max_output_length: Option<i64>,
     pub output: Vec<ResponseShellOutputContent>,
     pub status: input::ItemStatus,
-    #[serde(rename = "type")]
-    pub type_: input::ShellCallOutputType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -995,8 +979,6 @@ pub struct ResponseApplyPatchCall {
     pub call_id: String,
     pub operation: input::ApplyPatchOperation,
     pub status: input::ApplyPatchStatus,
-    #[serde(rename = "type")]
-    pub type_: input::ApplyPatchCallType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -1025,8 +1007,6 @@ pub struct ResponseApplyPatchCallOutput {
     pub id: String,
     pub call_id: String,
     pub status: input::ApplyPatchOutputStatus,
-    #[serde(rename = "type")]
-    pub type_: input::ApplyPatchCallOutputType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -1061,8 +1041,6 @@ pub struct ResponseMcpApprovalResponse {
     pub id: String,
     pub approval_request_id: String,
     pub approve: bool,
-    #[serde(rename = "type")]
-    pub type_: input::McpApprovalResponseType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -1086,8 +1064,6 @@ pub struct ResponseCustomToolCallOutput {
     pub call_id: String,
     pub output: input::CustomOutput,
     pub status: input::ItemStatus,
-    #[serde(rename = "type")]
-    pub type_: input::CustomToolCallOutputType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
