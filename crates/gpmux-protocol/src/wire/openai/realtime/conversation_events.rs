@@ -13,8 +13,6 @@ use serde::{Deserialize, Serialize};
 pub struct ConversationCreatedEvent {
     pub conversation: ConversationCreatedEventConversation,
     pub event_id: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationCreatedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -25,8 +23,6 @@ pub struct ConversationCreatedEvent {
 pub struct ConversationItemCreatedEvent {
     pub event_id: String,
     pub item: ConversationItem,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemCreatedEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -43,8 +39,6 @@ pub struct ConversationItemCreatedEvent {
 pub struct ConversationItemDeletedEvent {
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemDeletedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -57,8 +51,6 @@ pub struct ConversationItemTruncatedEvent {
     pub content_index: i64,
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemTruncatedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -69,8 +61,6 @@ pub struct ConversationItemTruncatedEvent {
 pub struct ConversationItemAdded {
     pub event_id: String,
     pub item: ConversationItem,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemAddedType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -87,8 +77,6 @@ pub struct ConversationItemAdded {
 pub struct ConversationItemDone {
     pub event_id: String,
     pub item: ConversationItem,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemDoneType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -117,54 +105,6 @@ pub struct ConversationCreatedEventConversation {
     pub object: Option<Option<ConversationCreatedEventConversationObject>> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationCreatedEventType {
-    #[serde(rename = "conversation.created")]
-    ConversationCreated,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemCreatedEventType {
-    #[serde(rename = "conversation.item.created")]
-    ConversationItemCreated,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemDeletedEventType {
-    #[serde(rename = "conversation.item.deleted")]
-    ConversationItemDeleted,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemTruncatedEventType {
-    #[serde(rename = "conversation.item.truncated")]
-    ConversationItemTruncated,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemAddedType {
-    #[serde(rename = "conversation.item.added")]
-    ConversationItemAdded,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemDoneType {
-    #[serde(rename = "conversation.item.done")]
-    ConversationItemDone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -437,7 +437,7 @@ pub enum ReasoningEffort {
     Max,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseFormat {
@@ -449,34 +449,16 @@ pub enum ResponseFormat {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextResponseFormat {
-    #[serde(rename = "type")]
-    pub type_: TextResponseType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum TextResponseType {
-    #[serde(rename = "text")]
-    Text,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct JsonSchemaResponseFormat {
-    #[serde(rename = "type")]
-    pub type_: JsonSchemaResponseType,
     pub json_schema: JsonSchemaFormat,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum JsonSchemaResponseType {
-    #[serde(rename = "json_schema")]
-    JsonSchema,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -500,17 +482,8 @@ pub struct JsonSchemaFormat {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct JsonObjectResponseFormat {
-    #[serde(rename = "type")]
-    pub type_: JsonObjectResponseType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum JsonObjectResponseType {
-    #[serde(rename = "json_object")]
-    JsonObject,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]

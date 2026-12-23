@@ -7,7 +7,7 @@
 //! Known structures are typed; `rest` retains only unknown extension fields.
 use super::tools::*;
 use crate::Rest;
-use crate::wire::decode::text_or_list;
+use crate::wire::decode::{ImpliedType, TextOrList, Untyped, text_or_list};
 use serde::{Deserialize, Serialize};
 
 /// Deserialize a present non-null optional field; a missing field uses serde default.
@@ -270,16 +270,12 @@ pub enum InputItem {
     MultiAgentCallOutput(super::multi_agent::MultiAgentCallOutput),
     AgentMessage(super::multi_agent::AgentMessage),
     ConfigurationUpdate(ConfigurationUpdate),
+    #[cfg_attr(feature = "schema", schemars(transform = crate::wire::decode::optional_type))]
     Message(MessageItem),
     FunctionCall(FunctionCall),
     FunctionCallOutput(FunctionCallOutput),
-    Reasoning(
-        #[serde(
-            deserialize_with = "history_item",
-            serialize_with = "serialize_history_item"
-        )]
-        ReasoningItem,
-    ),
+    Reasoning(ReasoningItem),
+    #[cfg_attr(feature = "schema", schemars(transform = crate::wire::decode::nullable_type))]
     ItemReference(ItemReference),
     Compaction(Compaction),
     ComputerCall(ComputerCall),
@@ -293,13 +289,7 @@ pub enum InputItem {
     ToolSearchCall(ToolSearchCall),
     ToolSearchOutput(ToolSearchOutput),
     AdditionalTools(AdditionalTools),
-    LocalShellCall(
-        #[serde(
-            deserialize_with = "history_item",
-            serialize_with = "serialize_history_item"
-        )]
-        LocalShellCall,
-    ),
+    LocalShellCall(LocalShellCall),
     LocalShellCallOutput(LocalShellCallOutput),
     ShellCall(ShellCall),
     ShellCallOutput(ShellCallOutput),
@@ -330,20 +320,16 @@ impl Serialize for InputItem {
 
 impl<'de> Deserialize<'de> for InputItem {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut value = serde_json::Value::deserialize(deserializer)?;
-        if let Some(object) = value.as_object_mut() {
-            let implied = match object.get("type") {
-                None if object.contains_key("role") => Some("message"),
-                None | Some(serde_json::Value::Null) if object.contains_key("id") => {
-                    Some("item_reference")
+        Self::deserialize(ImpliedType {
+            inner: deserializer,
+            rule: |seen: &Untyped| {
+                if seen.role && !seen.null {
+                    Some("message")
+                } else {
+                    seen.id.then_some("item_reference")
                 }
-                _ => None,
-            };
-            if let Some(kind) = implied {
-                object.insert("type".into(), kind.into());
-            }
-        }
-        Self::deserialize(value).map_err(serde::de::Error::custom)
+            },
+        })
     }
 }
 
@@ -352,32 +338,152 @@ impl<'de> Deserialize<'de> for InputItem {
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum MessageItem {
-    Output(#[serde(serialize_with = "serialize_history_item")] ResponseOutputMessage),
+    Output(ResponseOutputMessage),
     Input(InputMessage),
     Easy(EasyInputMessage),
 }
 
+/// Every message shape at once. The role and the parts decide which one it is.
+#[derive(Deserialize)]
+struct RawMessage {
+    #[serde(default, deserialize_with = "present_nullable")]
+    agent: Option<Option<super::multi_agent::Agent>>,
+    content: TextOrList<RawPart>,
+    role: MessageRole,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum RawPart {
+    OutputText(HistoryText),
+    Refusal(ResponseOutputRefusal),
+    InputText(ResponseInputText),
+    InputImage(ResponseInputImage),
+    InputFile(ResponseInputFile),
+    InputAudio(super::media::ResponseInputAudio),
+    InputVideoReference(super::media::ResponseInputVideoReference),
+    ContentPartBufferReference(super::media::ContentPartBufferReference),
+}
+
+/// Codex replays assistant text without its annotations or logprobs.
+/// Live responses still require both.
+#[derive(Deserialize)]
+struct HistoryText {
+    text: String,
+    #[serde(default)]
+    annotations: Vec<OutputAnnotation>,
+    #[serde(default)]
+    logprobs: Vec<OutputLogprob>,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+impl RawPart {
+    fn output(self) -> Option<OutputContent> {
+        Some(match self {
+            Self::OutputText(part) => OutputContent::Text(ResponseOutputText {
+                text: part.text,
+                annotations: part.annotations,
+                logprobs: part.logprobs,
+                rest: part.rest,
+            }),
+            Self::Refusal(part) => OutputContent::Refusal(part),
+            _ => return None,
+        })
+    }
+
+    fn input(self) -> Option<InputContent> {
+        Some(match self {
+            Self::InputText(part) => InputContent::Text(part),
+            Self::InputImage(part) => InputContent::Image(part),
+            Self::InputFile(part) => InputContent::File(part),
+            Self::InputAudio(part) => InputContent::Audio(part),
+            Self::InputVideoReference(part) => InputContent::VideoReference(part),
+            Self::ContentPartBufferReference(part) => InputContent::BufferReference(part),
+            Self::OutputText(_) | Self::Refusal(_) => return None,
+        })
+    }
+}
+
 impl<'de> Deserialize<'de> for MessageItem {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        let parts = value.get("content").and_then(serde_json::Value::as_array);
-        let is_output = value["role"] == "assistant"
-            && parts.is_some_and(|parts| {
-                parts
-                    .iter()
-                    .all(|part| part["type"] == "output_text" || part["type"] == "refusal")
-            });
-        let message = if is_output {
-            output_message_history(value).map(Self::Output)
-        } else if parts.is_some()
-            && let Ok(message) = InputMessage::deserialize(&value)
-        {
-            Ok(Self::Input(message))
-        } else {
-            serde_json::from_value(value).map(Self::Easy)
+        let RawMessage {
+            agent,
+            content,
+            role,
+            mut rest,
+        } = RawMessage::deserialize(deserializer)?;
+        let content = match content {
+            TextOrList::Text(text) => MessageContent::Text(text),
+            TextOrList::List(parts) => {
+                let output = role == MessageRole::Assistant
+                    && !parts
+                        .iter()
+                        .any(|part| !matches!(part, RawPart::OutputText(_) | RawPart::Refusal(_)));
+                if output {
+                    return Ok(Self::Output(ResponseOutputMessage {
+                        agent,
+                        id: declared(&mut rest, "id")?,
+                        content: parts.into_iter().filter_map(RawPart::output).collect(),
+                        role: OutputMessageRole::Assistant,
+                        status: declared(&mut rest, "status")?
+                            .unwrap_or(OutputMessageStatus::Completed),
+                        phase: declared(&mut rest, "phase")?,
+                        rest,
+                    }));
+                }
+                let parts = parts
+                    .into_iter()
+                    .map(RawPart::input)
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| {
+                        serde::de::Error::custom("output content is only valid for an assistant")
+                    })?;
+                let role = match role {
+                    MessageRole::User => Some(InputMessageRole::User),
+                    MessageRole::System => Some(InputMessageRole::System),
+                    MessageRole::Developer => Some(InputMessageRole::Developer),
+                    MessageRole::Assistant => None,
+                };
+                // An unknown or null status makes this an easy message, which keeps it as sent.
+                let status = rest
+                    .get("status")
+                    .map(OutputMessageStatus::deserialize)
+                    .transpose();
+                if let (Some(role), Ok(status)) = (role, status) {
+                    rest.remove("status");
+                    return Ok(Self::Input(InputMessage {
+                        agent,
+                        content: parts,
+                        role,
+                        status,
+                        rest,
+                    }));
+                }
+                MessageContent::Parts(parts)
+            }
         };
-        message.map_err(serde::de::Error::custom)
+        Ok(Self::Easy(EasyInputMessage {
+            agent,
+            content,
+            role,
+            phase: declared(&mut rest, "phase")?,
+            rest,
+        }))
     }
+}
+
+/// Moves a field only some message shapes declare out of the remaining ones.
+fn declared<T, E>(rest: &mut Rest, name: &str) -> Result<Option<T>, E>
+where
+    T: serde::de::DeserializeOwned,
+    E: serde::de::Error,
+{
+    rest.remove(name)
+        .map(|value| serde_json::from_value(value).map_err(E::custom))
+        .transpose()
 }
 
 impl MessageItem {
@@ -390,56 +496,33 @@ impl MessageItem {
     }
 }
 
-// Missing history IDs use an internal empty sentinel, omitted again on the wire.
-// Live output items still deserialize through their strict native types.
-fn history_item<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+/// Replayed items may omit the id that live output items must have.
+pub(super) trait OutputId {
+    fn id(&self) -> Option<&str>;
+}
+
+macro_rules! output_id {
+    ($($item:ident),+) => {
+        $(impl OutputId for $item {
+            fn id(&self) -> Option<&str> {
+                self.id.as_deref()
+            }
+        })+
+    };
+}
+
+output_id!(ResponseOutputMessage, ReasoningItem, LocalShellCall);
+
+pub(super) fn with_id<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
-    T: serde::de::DeserializeOwned,
+    T: Deserialize<'de> + OutputId,
 {
-    let mut value = serde_json::Value::deserialize(deserializer)?;
-    if let Some(object) = value.as_object_mut() {
-        object.entry("id").or_insert_with(|| "".into());
+    let item = T::deserialize(deserializer)?;
+    if item.id().is_none() {
+        return Err(serde::de::Error::missing_field("id"));
     }
-    serde_json::from_value(value).map_err(serde::de::Error::custom)
-}
-
-fn serialize_history_item<S, T>(item: &T, serializer: S) -> Result<S::Ok, S::Error>
-where
-    S: serde::Serializer,
-    T: Serialize,
-{
-    let mut value = serde_json::to_value(item).map_err(serde::ser::Error::custom)?;
-    if value.get("id").and_then(serde_json::Value::as_str) == Some("") {
-        value.as_object_mut().expect("history object").remove("id");
-    }
-    value.serialize(serializer)
-}
-
-/// Codex replays assistant history without output-only ID/status/annotation
-/// bookkeeping. Accept that compact request form without relaxing live
-/// response parsing or dropping its output_text content.
-fn output_message_history(
-    mut value: serde_json::Value,
-) -> Result<ResponseOutputMessage, serde_json::Error> {
-    if let Some(object) = value.as_object_mut() {
-        object.entry("id").or_insert_with(|| "".into());
-        object.entry("status").or_insert_with(|| "completed".into());
-    }
-    let parts = value
-        .get_mut("content")
-        .and_then(serde_json::Value::as_array_mut);
-    for part in parts.into_iter().flatten() {
-        if part["type"] == "output_text"
-            && let Some(part) = part.as_object_mut()
-        {
-            part.entry("annotations")
-                .or_insert_with(|| serde_json::json!([]));
-            part.entry("logprobs")
-                .or_insert_with(|| serde_json::json!([]));
-        }
-    }
-    serde_json::from_value(value)
+    Ok(item)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -453,45 +536,25 @@ pub struct ResponseOutputText {
     pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum OutputAnnotation {
+    #[serde(rename = "file_citation")]
     File(FileCitation),
+    #[serde(rename = "url_citation")]
     Url(UrlCitation),
+    #[serde(rename = "container_file_citation")]
     ContainerFile(ContainerFileCitation),
+    #[serde(rename = "file_path")]
     Path(FilePath),
 }
 macro_rules! citation { ($name:ident { $($field:tt)* }) => { #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)] #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct $name { $($field)* #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")] pub rest: Rest = Rest::new() } }; }
-citation!(FileCitation { pub file_id: String, pub filename: String, pub index: i64, #[serde(rename = "type")] pub type_: FileCitationType, });
-citation!(UrlCitation { pub end_index: i64, pub start_index: i64, pub title: String, pub url: String, #[serde(rename = "type")] pub type_: UrlCitationType, });
-citation!(ContainerFileCitation { pub container_id: String, pub end_index: i64, pub file_id: String, pub filename: String, pub start_index: i64, #[serde(rename = "type")] pub type_: ContainerFileCitationType, });
-citation!(FilePath { pub file_id: String, pub index: i64, #[serde(rename = "type")] pub type_: FilePathType, });
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FileCitationType {
-    #[serde(rename = "file_citation")]
-    FileCitation,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum UrlCitationType {
-    #[serde(rename = "url_citation")]
-    UrlCitation,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ContainerFileCitationType {
-    #[serde(rename = "container_file_citation")]
-    ContainerFileCitation,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FilePathType {
-    #[serde(rename = "file_path")]
-    FilePath,
-}
+citation!(FileCitation { pub file_id: String, pub filename: String, pub index: i64, });
+citation!(UrlCitation { pub end_index: i64, pub start_index: i64, pub title: String, pub url: String, });
+citation!(ContainerFileCitation { pub container_id: String, pub end_index: i64, pub file_id: String, pub filename: String, pub start_index: i64, });
+citation!(FilePath { pub file_id: String, pub index: i64, });
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -766,7 +829,12 @@ pub struct ReasoningItem {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    pub id: String,
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub id: Option<String> = None,
     pub summary: Vec<ReasoningSummaryItem>,
     #[serde(
         default,
@@ -1337,7 +1405,12 @@ pub struct ResponseOutputMessage {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent: Option<Option<super::multi_agent::Agent>> = None,
-    pub id: String,
+    #[serde(
+        default,
+        deserialize_with = "present_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub id: Option<String> = None,
     pub content: Vec<OutputContent>,
     pub role: OutputMessageRole,
     pub status: OutputMessageStatus,
@@ -1408,7 +1481,7 @@ simple_item!(AdditionalTools {
     pub role: AdditionalToolsRole, pub tools: Vec<Tool>,
 });
 simple_item!(LocalShellCall {
-    pub id: String, pub call_id: String, pub action: LocalShellAction,
+    #[serde(default, deserialize_with = "present_optional", skip_serializing_if = "Option::is_none")] pub id: Option<String> = None, pub call_id: String, pub action: LocalShellAction,
     pub status: ItemStatus,
 });
 simple_item!(LocalShellCallOutput {

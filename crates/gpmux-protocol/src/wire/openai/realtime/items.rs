@@ -13,18 +13,33 @@ use serde::{Deserialize, Serialize};
 // Source: `openai/types/realtime/conversation_item.py`, `ConversationItem`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[serde(untagged)]
+#[serde(tag = "type")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ConversationItem {
-    RealtimeConversationItemSystemMessage(RealtimeConversationItemSystemMessage),
-    RealtimeConversationItemUserMessage(RealtimeConversationItemUserMessage),
-    RealtimeConversationItemAssistantMessage(RealtimeConversationItemAssistantMessage),
+    #[serde(rename = "message")]
+    Message(RealtimeConversationMessage),
+    #[serde(rename = "function_call")]
     RealtimeConversationItemFunctionCall(RealtimeConversationItemFunctionCall),
+    #[serde(rename = "function_call_output")]
     RealtimeConversationItemFunctionCallOutput(RealtimeConversationItemFunctionCallOutput),
+    #[serde(rename = "mcp_approval_response")]
     RealtimeMcpApprovalResponse(RealtimeMcpApprovalResponse),
+    #[serde(rename = "mcp_list_tools")]
     RealtimeMcpListTools(RealtimeMcpListTools),
+    #[serde(rename = "mcp_call")]
     RealtimeMcpToolCall(RealtimeMcpToolCall),
+    #[serde(rename = "mcp_approval_request")]
     RealtimeMcpApprovalRequest(RealtimeMcpApprovalRequest),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
+#[serde(tag = "role", rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum RealtimeConversationMessage {
+    System(RealtimeConversationItemSystemMessage),
+    User(RealtimeConversationItemUserMessage),
+    Assistant(RealtimeConversationItemAssistantMessage),
 }
 
 // Source: `openai/types/realtime/realtime_conversation_item_system_message.py`, `RealtimeConversationItemSystemMessage`.
@@ -32,9 +47,6 @@ pub enum ConversationItem {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeConversationItemSystemMessage {
     pub content: Vec<RealtimeConversationItemSystemMessageContent>,
-    pub role: RealtimeConversationItemSystemMessageRole,
-    #[serde(rename = "type")]
-    pub type_: RealtimeConversationItemSystemMessageType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -62,9 +74,6 @@ pub struct RealtimeConversationItemSystemMessage {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeConversationItemUserMessage {
     pub content: Vec<RealtimeConversationItemUserMessageContent>,
-    pub role: RealtimeConversationItemUserMessageRole,
-    #[serde(rename = "type")]
-    pub type_: RealtimeConversationItemUserMessageType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -92,9 +101,6 @@ pub struct RealtimeConversationItemUserMessage {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeConversationItemAssistantMessage {
     pub content: Vec<RealtimeConversationItemAssistantMessageContent>,
-    pub role: RealtimeConversationItemAssistantMessageRole,
-    #[serde(rename = "type")]
-    pub type_: RealtimeConversationItemAssistantMessageType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -123,8 +129,6 @@ pub struct RealtimeConversationItemAssistantMessage {
 pub struct RealtimeConversationItemFunctionCall {
     pub arguments: String,
     pub name: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeConversationItemFunctionCallType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -159,8 +163,6 @@ pub struct RealtimeConversationItemFunctionCall {
 pub struct RealtimeConversationItemFunctionCallOutput {
     pub call_id: String,
     pub output: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeConversationItemFunctionCallOutputType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -285,22 +287,6 @@ pub struct RealtimeConversationItemAssistantMessageContent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeConversationItemSystemMessageRole {
-    #[serde(rename = "system")]
-    System,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeConversationItemSystemMessageType {
-    #[serde(rename = "message")]
-    Message,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeConversationItemSystemMessageObject {
     #[serde(rename = "realtime.item")]
     RealtimeItem,
@@ -316,22 +302,6 @@ pub enum RealtimeConversationItemSystemMessageStatus {
     Incomplete,
     #[serde(rename = "in_progress")]
     InProgress,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeConversationItemUserMessageRole {
-    #[serde(rename = "user")]
-    User,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeConversationItemUserMessageType {
-    #[serde(rename = "message")]
-    Message,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -357,22 +327,6 @@ pub enum RealtimeConversationItemUserMessageStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeConversationItemAssistantMessageRole {
-    #[serde(rename = "assistant")]
-    Assistant,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeConversationItemAssistantMessageType {
-    #[serde(rename = "message")]
-    Message,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeConversationItemAssistantMessageObject {
     #[serde(rename = "realtime.item")]
     RealtimeItem,
@@ -393,14 +347,6 @@ pub enum RealtimeConversationItemAssistantMessageStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeConversationItemFunctionCallType {
-    #[serde(rename = "function_call")]
-    FunctionCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeConversationItemFunctionCallObject {
     #[serde(rename = "realtime.item")]
     RealtimeItem,
@@ -416,14 +362,6 @@ pub enum RealtimeConversationItemFunctionCallStatus {
     Incomplete,
     #[serde(rename = "in_progress")]
     InProgress,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeConversationItemFunctionCallOutputType {
-    #[serde(rename = "function_call_output")]
-    FunctionCallOutput,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

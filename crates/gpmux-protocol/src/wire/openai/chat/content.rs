@@ -1,4 +1,4 @@
-use crate::Rest;
+use crate::{Rest, wire::decode::text_or_list};
 use serde::{Deserialize, Serialize};
 
 pub(crate) fn present_nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -18,7 +18,7 @@ where
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "role", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 // Keep the public wire variants inline, as with the Claude content unions.
 #[allow(clippy::large_enum_variant)]
@@ -36,57 +36,33 @@ pub enum ChatMessage {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeveloperMessage {
-    pub role: DeveloperRole,
     pub content: TextContent,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum DeveloperRole {
-    #[serde(rename = "developer")]
-    Developer,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SystemMessage {
-    pub role: SystemRole,
     pub content: TextContent,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum SystemRole {
-    #[serde(rename = "system")]
-    System,
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UserMessage {
-    pub role: UserRole,
     pub content: UserContent,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum UserRole {
-    #[serde(rename = "user")]
-    User,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -113,7 +89,6 @@ pub struct AssistantMessage {
         skip_serializing_if = "Option::is_none"
     )]
     pub reasoning: Option<Option<String>> = None,
-    pub role: AssistantRole,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -145,37 +120,21 @@ pub struct AssistantMessage {
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum AssistantRole {
-    #[serde(rename = "assistant")]
-    Assistant,
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolMessage {
-    pub role: ToolRole,
     pub content: TextContent,
     pub tool_call_id: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ToolRole {
-    #[serde(rename = "tool")]
-    Tool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FunctionMessage {
-    pub role: FunctionRole,
 
     #[cfg_attr(feature = "schema", schemars(extend("x-gproxy-required" = true)))]
     #[serde(deserialize_with = "required_nullable")]
@@ -184,25 +143,28 @@ pub struct FunctionMessage {
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FunctionRole {
-    #[serde(rename = "function")]
-    Function,
-}
 
 pub type TextContent = StringOrTextParts;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum StringOrTextParts {
     Text(String),
-    Parts(Vec<TextPart>),
+    Parts(Vec<TextOnlyPart>),
+}
+
+text_or_list!(StringOrTextParts { Text, Parts });
+
+/// Content limited to text, as in system and tool messages.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum TextOnlyPart {
+    Text(TextPart),
 }
 pub type UserContent = UserContentParts;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -210,8 +172,11 @@ pub enum UserContentParts {
     Text(String),
     Parts(Vec<UserContentPart>),
 }
+
+text_or_list!(UserContentParts { Text, Parts });
+
 pub type AssistantContent = AssistantContentParts;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -220,84 +185,54 @@ pub enum AssistantContentParts {
     Parts(Vec<AssistantContentPart>),
 }
 
+text_or_list!(AssistantContentParts { Text, Parts });
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum UserContentPart {
-    #[serde(rename = "text")]
     Text(TextPart),
     #[serde(rename = "image_url")]
     Image(ImagePart),
-    #[serde(rename = "input_audio")]
     InputAudio(InputAudioPart),
-    #[serde(rename = "file")]
     File(FilePart),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AssistantContentPart {
-    #[serde(rename = "text")]
     Text(TextPart),
-    #[serde(rename = "refusal")]
     Refusal(RefusalPart),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextPart {
-    #[serde(rename = "type")]
-    pub type_: TextPartType,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_cache_breakpoint: Option<PromptCacheBreakpoint> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum TextPartType {
-    #[serde(rename = "text")]
-    Text,
-}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RefusalPart {
-    #[serde(rename = "type")]
-    pub type_: RefusalType,
     pub refusal: String,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RefusalType {
-    #[serde(rename = "refusal")]
-    Refusal,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ImagePart {
-    #[serde(rename = "type")]
-    pub type_: ImagePartType,
     pub image_url: ImageUrl,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_cache_breakpoint: Option<PromptCacheBreakpoint> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ImagePartType {
-    #[serde(rename = "image_url")]
-    ImageUrl,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -326,20 +261,11 @@ pub enum ImageDetail {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioPart {
-    #[serde(rename = "type")]
-    pub type_: InputAudioPartType,
     pub input_audio: InputAudio,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_cache_breakpoint: Option<PromptCacheBreakpoint> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioPartType {
-    #[serde(rename = "input_audio")]
-    InputAudio,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
@@ -363,20 +289,11 @@ pub struct InputAudio {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FilePart {
-    #[serde(rename = "type")]
-    pub type_: FilePartType,
     pub file: FileRef,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_cache_breakpoint: Option<PromptCacheBreakpoint> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FilePartType {
-    #[serde(rename = "file")]
-    File,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -446,8 +363,6 @@ pub struct FunctionCall {
 pub struct ChatToolCall {
     pub id: String,
     pub function: FunctionCall,
-    #[serde(rename = "type")]
-    pub type_: ChatToolCallType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -457,8 +372,6 @@ pub struct ChatToolCall {
 pub struct CustomToolCall {
     pub id: String,
     pub custom: CustomCall,
-    #[serde(rename = "type")]
-    pub type_: CustomToolCallType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -471,23 +384,9 @@ pub struct CustomCall {
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ChatToolCallType {
-    #[serde(rename = "function")]
-    Function,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CustomToolCallType {
-    #[serde(rename = "custom")]
-    Custom,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum MessageToolCall {

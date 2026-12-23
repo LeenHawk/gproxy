@@ -28,8 +28,6 @@ pub struct RealtimeMcpApprovalResponse {
     pub id: String,
     pub approval_request_id: String,
     pub approve: bool,
-    #[serde(rename = "type")]
-    pub type_: RealtimeMcpApprovalResponseType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -46,8 +44,6 @@ pub struct RealtimeMcpApprovalResponse {
 pub struct RealtimeMcpListTools {
     pub server_label: String,
     pub tools: Vec<RealtimeMcpListToolsTool>,
-    #[serde(rename = "type")]
-    pub type_: RealtimeMcpListToolsType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -66,8 +62,6 @@ pub struct RealtimeMcpToolCall {
     pub arguments: String,
     pub name: String,
     pub server_label: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeMcpToolCallType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -98,8 +92,6 @@ pub struct RealtimeMcpApprovalRequest {
     pub arguments: String,
     pub name: String,
     pub server_label: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeMcpApprovalRequestType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -337,38 +329,6 @@ pub struct RealtimeToolsConfigUnionMcpRequireApprovalMcpToolApprovalFilterNever 
     pub tool_names: Option<Option<Vec<String>>> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeMcpApprovalResponseType {
-    #[serde(rename = "mcp_approval_response")]
-    McpApprovalResponse,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeMcpListToolsType {
-    #[serde(rename = "mcp_list_tools")]
-    McpListTools,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeMcpToolCallType {
-    #[serde(rename = "mcp_call")]
-    McpCall,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeMcpApprovalRequestType {
-    #[serde(rename = "mcp_approval_request")]
-    McpApprovalRequest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

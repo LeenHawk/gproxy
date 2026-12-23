@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::cell::Cell;
 
 use super::content::{CacheControl, CitationsConfig};
-use crate::Rest;
+use crate::{Rest, wire::decode::ImpliedType};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -148,40 +149,100 @@ pub enum AllowedCaller {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case", remote = "Self")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[allow(clippy::large_enum_variant)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ToolUnion {
+    #[serde(rename = "browser_toolset_20260801")]
     BrowserToolset20260801(BrowserToolset20260801),
+    #[serde(rename = "computer_toolset_20260801")]
     ComputerToolset20260801(ComputerToolset20260801),
+    #[cfg_attr(feature = "schema", schemars(transform = crate::wire::decode::nullable_type))]
     Custom(Tool),
+    #[serde(rename = "mcp_toolset")]
     Mcp(McpToolset),
+    #[serde(rename = "bash_20241022")]
     Bash20241022(BashTool20241022),
+    #[serde(rename = "bash_20250124")]
     Bash20250124(BashTool20250124),
+    #[serde(rename = "code_execution_20250522")]
     CodeExecution20250522(CodeExecutionTool20250522),
+    #[serde(rename = "code_execution_20250825")]
     CodeExecution20250825(CodeExecutionTool20250825),
+    #[serde(rename = "code_execution_20260120")]
     CodeExecution20260120(CodeExecutionTool20260120),
+    #[serde(rename = "code_execution_20260521")]
     CodeExecution20260521(CodeExecutionTool20260521),
+    #[serde(rename = "computer_20241022")]
     Computer20241022(ComputerTool20241022),
+    #[serde(rename = "memory_20250818")]
     Memory20250818(MemoryTool20250818),
+    #[serde(rename = "computer_20250124")]
     Computer20250124(ComputerTool20250124),
+    #[serde(rename = "text_editor_20241022")]
     TextEditor20241022(TextEditorTool20241022),
+    #[serde(rename = "computer_20251124")]
     Computer20251124(ComputerTool20251124),
+    #[serde(rename = "text_editor_20250124")]
     TextEditor20250124(TextEditorTool20250124),
+    #[serde(rename = "text_editor_20250429")]
     TextEditor20250429(TextEditorTool20250429),
+    #[serde(rename = "text_editor_20250728")]
     TextEditor20250728(TextEditorTool20250728),
+    #[serde(rename = "web_search_20250305")]
     WebSearch20250305(WebSearchTool20250305),
+    #[serde(rename = "web_fetch_20250910")]
     WebFetch20250910(WebFetchTool20250910),
+    #[serde(rename = "web_search_20260209")]
     WebSearch20260209(WebSearchTool20260209),
+    #[serde(rename = "web_fetch_20260209")]
     WebFetch20260209(WebFetchTool20260209),
+    #[serde(rename = "web_fetch_20260309")]
     WebFetch20260309(WebFetchTool20260309),
+    #[serde(rename = "web_search_20260318")]
     WebSearch20260318(WebSearchTool20260318),
+    #[serde(rename = "web_fetch_20260318")]
     WebFetch20260318(WebFetchTool20260318),
+    #[serde(rename = "advisor_20260301")]
     Advisor20260301(AdvisorTool20260301),
+    #[serde(rename = "tool_search_tool_bm25_20251119")]
     ToolSearchBm2520251119(ToolSearchBm25Tool20251119),
+    #[serde(rename = "tool_search_tool_bm25")]
+    ToolSearchBm25Unversioned(ToolSearchBm25Tool20251119),
+    #[serde(rename = "tool_search_tool_regex_20251119")]
     ToolSearchRegex20251119(ToolSearchRegexTool20251119),
+    #[serde(rename = "tool_search_tool_regex")]
+    ToolSearchRegexUnversioned(ToolSearchRegexTool20251119),
+    #[serde(rename = "wait_20261101")]
     Wait20261101(WaitTool20261101),
+}
+
+/// A custom tool keeps whether the caller sent its `type`.
+impl Serialize for ToolUnion {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Custom(tool) => tool.serialize(serializer),
+            _ => Self::serialize(self, serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ToolUnion {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let type_ = Cell::new(Some(ToolType::Custom));
+        let mut tool = Self::deserialize(ImpliedType {
+            inner: deserializer,
+            rule: |_: &_| {
+                type_.set(None);
+                Some("custom")
+            },
+        })?;
+        if let Self::Custom(tool) = &mut tool {
+            tool.type_ = type_.get();
+        }
+        Ok(tool)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,14 +253,6 @@ pub enum WaitTool20261101Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WaitTool20261101Type {
-    #[serde(rename = "wait_20261101")]
-    Tag,
-}
-
 /// The tool the model calls when it has nothing to do until a running tool
 /// call has a result. The API does not wait; the caller ends the wait.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,8 +260,6 @@ pub enum WaitTool20261101Type {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WaitTool20261101 {
     pub name: WaitTool20261101Name,
-    #[serde(rename = "type")]
-    pub type_: WaitTool20261101Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl> = None,
     /// Seconds, 1 through 86400.
@@ -226,8 +277,6 @@ pub struct McpToolset {
     pub tools: Option<Vec<McpListedTool>> = None,
 
     pub mcp_server_name: String,
-    #[serde(rename = "type")]
-    pub type_: McpToolsetType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -261,13 +310,6 @@ pub struct McpToolDefaultConfig {
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum McpToolsetType {
-    McpToolset,
-}
 
 type Examples = Vec<Value>;
 
@@ -279,20 +321,11 @@ pub enum BashTool20241022Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum BashTool20241022Type {
-    #[serde(rename = "bash_20241022")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BashTool20241022 {
     pub name: BashTool20241022Name,
-    #[serde(rename = "type")]
-    pub type_: BashTool20241022Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -315,20 +348,11 @@ pub enum BashTool20250124Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum BashTool20250124Type {
-    #[serde(rename = "bash_20250124")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BashTool20250124 {
     pub name: BashTool20250124Name,
-    #[serde(rename = "type")]
-    pub type_: BashTool20250124Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -351,20 +375,11 @@ pub enum CodeExecutionTool20250522Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CodeExecutionTool20250522Type {
-    #[serde(rename = "code_execution_20250522")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeExecutionTool20250522 {
     pub name: CodeExecutionTool20250522Name,
-    #[serde(rename = "type")]
-    pub type_: CodeExecutionTool20250522Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -385,20 +400,11 @@ pub enum CodeExecutionTool20250825Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CodeExecutionTool20250825Type {
-    #[serde(rename = "code_execution_20250825")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeExecutionTool20250825 {
     pub name: CodeExecutionTool20250825Name,
-    #[serde(rename = "type")]
-    pub type_: CodeExecutionTool20250825Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -419,20 +425,11 @@ pub enum CodeExecutionTool20260120Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CodeExecutionTool20260120Type {
-    #[serde(rename = "code_execution_20260120")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeExecutionTool20260120 {
     pub name: CodeExecutionTool20260120Name,
-    #[serde(rename = "type")]
-    pub type_: CodeExecutionTool20260120Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -453,20 +450,11 @@ pub enum CodeExecutionTool20260521Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CodeExecutionTool20260521Type {
-    #[serde(rename = "code_execution_20260521")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CodeExecutionTool20260521 {
     pub name: CodeExecutionTool20260521Name,
-    #[serde(rename = "type")]
-    pub type_: CodeExecutionTool20260521Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -487,20 +475,11 @@ pub enum MemoryTool20250818Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum MemoryTool20250818Type {
-    #[serde(rename = "memory_20250818")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MemoryTool20250818 {
     pub name: MemoryTool20250818Name,
-    #[serde(rename = "type")]
-    pub type_: MemoryTool20250818Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -523,20 +502,11 @@ pub enum ComputerTool20241022Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ComputerTool20241022Type {
-    #[serde(rename = "computer_20241022")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ComputerTool20241022 {
     pub name: ComputerTool20241022Name,
-    #[serde(rename = "type")]
-    pub type_: ComputerTool20241022Type,
     pub display_height_px: i64,
     pub display_width_px: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -563,20 +533,11 @@ pub enum ComputerTool20250124Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ComputerTool20250124Type {
-    #[serde(rename = "computer_20250124")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ComputerTool20250124 {
     pub name: ComputerTool20250124Name,
-    #[serde(rename = "type")]
-    pub type_: ComputerTool20250124Type,
     pub display_height_px: i64,
     pub display_width_px: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -603,20 +564,11 @@ pub enum ComputerTool20251124Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ComputerTool20251124Type {
-    #[serde(rename = "computer_20251124")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ComputerTool20251124 {
     pub name: ComputerTool20251124Name,
-    #[serde(rename = "type")]
-    pub type_: ComputerTool20251124Type,
     pub display_height_px: i64,
     pub display_width_px: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -645,20 +597,11 @@ pub enum TextEditorTool20241022Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum TextEditorTool20241022Type {
-    #[serde(rename = "text_editor_20241022")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorTool20241022 {
     pub name: TextEditorTool20241022Name,
-    #[serde(rename = "type")]
-    pub type_: TextEditorTool20241022Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -681,20 +624,11 @@ pub enum TextEditorTool20250124Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum TextEditorTool20250124Type {
-    #[serde(rename = "text_editor_20250124")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorTool20250124 {
     pub name: TextEditorTool20250124Name,
-    #[serde(rename = "type")]
-    pub type_: TextEditorTool20250124Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -717,20 +651,11 @@ pub enum TextEditorTool20250429Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum TextEditorTool20250429Type {
-    #[serde(rename = "text_editor_20250429")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorTool20250429 {
     pub name: TextEditorTool20250429Name,
-    #[serde(rename = "type")]
-    pub type_: TextEditorTool20250429Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -753,20 +678,11 @@ pub enum TextEditorTool20250728Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum TextEditorTool20250728Type {
-    #[serde(rename = "text_editor_20250728")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextEditorTool20250728 {
     pub name: TextEditorTool20250728Name,
-    #[serde(rename = "type")]
-    pub type_: TextEditorTool20250728Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -791,20 +707,11 @@ pub enum WebSearchTool20250305Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WebSearchTool20250305Type {
-    #[serde(rename = "web_search_20250305")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebSearchTool20250305 {
     pub name: WebSearchTool20250305Name,
-    #[serde(rename = "type")]
-    pub type_: WebSearchTool20250305Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -833,20 +740,11 @@ pub enum WebFetchTool20250910Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WebFetchTool20250910Type {
-    #[serde(rename = "web_fetch_20250910")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebFetchTool20250910 {
     pub name: WebFetchTool20250910Name,
-    #[serde(rename = "type")]
-    pub type_: WebFetchTool20250910Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -877,20 +775,11 @@ pub enum WebSearchTool20260209Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WebSearchTool20260209Type {
-    #[serde(rename = "web_search_20260209")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebSearchTool20260209 {
     pub name: WebSearchTool20260209Name,
-    #[serde(rename = "type")]
-    pub type_: WebSearchTool20260209Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -919,20 +808,11 @@ pub enum WebFetchTool20260209Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WebFetchTool20260209Type {
-    #[serde(rename = "web_fetch_20260209")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebFetchTool20260209 {
     pub name: WebFetchTool20260209Name,
-    #[serde(rename = "type")]
-    pub type_: WebFetchTool20260209Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -963,20 +843,11 @@ pub enum WebFetchTool20260309Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WebFetchTool20260309Type {
-    #[serde(rename = "web_fetch_20260309")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebFetchTool20260309 {
     pub name: WebFetchTool20260309Name,
-    #[serde(rename = "type")]
-    pub type_: WebFetchTool20260309Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1009,20 +880,11 @@ pub enum WebSearchTool20260318Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WebSearchTool20260318Type {
-    #[serde(rename = "web_search_20260318")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebSearchTool20260318 {
     pub name: WebSearchTool20260318Name,
-    #[serde(rename = "type")]
-    pub type_: WebSearchTool20260318Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1053,20 +915,11 @@ pub enum WebFetchTool20260318Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum WebFetchTool20260318Type {
-    #[serde(rename = "web_fetch_20260318")]
-    Tag,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WebFetchTool20260318 {
     pub name: WebFetchTool20260318Name,
-    #[serde(rename = "type")]
-    pub type_: WebFetchTool20260318Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1098,8 +951,6 @@ pub struct WebFetchTool20260318 {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AdvisorTool20260301 {
     pub name: AdvisorTool20260301Name,
-    #[serde(rename = "type")]
-    pub type_: AdvisorTool20260301Type,
     pub model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
@@ -1127,22 +978,11 @@ pub enum ToolSearchBm25Tool20251119Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ToolSearchBm25Tool20251119Type {
-    #[serde(rename = "tool_search_tool_bm25_20251119")]
-    Tag,
-    #[serde(rename = "tool_search_tool_bm25")]
-    Unversioned,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolSearchBm25Tool20251119 {
     pub name: ToolSearchBm25Tool20251119Name,
-    #[serde(rename = "type")]
-    pub type_: ToolSearchBm25Tool20251119Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1163,22 +1003,11 @@ pub enum ToolSearchRegexTool20251119Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ToolSearchRegexTool20251119Type {
-    #[serde(rename = "tool_search_tool_regex_20251119")]
-    Tag,
-    #[serde(rename = "tool_search_tool_regex")]
-    Unversioned,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolSearchRegexTool20251119 {
     pub name: ToolSearchRegexTool20251119Name,
-    #[serde(rename = "type")]
-    pub type_: ToolSearchRegexTool20251119Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_callers: Option<Vec<AllowedCaller>> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1230,14 +1059,6 @@ pub enum AdvisorTool20260301Name {
     Name,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum AdvisorTool20260301Type {
-    #[serde(rename = "advisor_20260301")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct McpListedTool {
@@ -1249,20 +1070,9 @@ pub struct McpListedTool {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum BrowserToolset20260801Type {
-    #[serde(rename = "browser_toolset_20260801")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BrowserToolset20260801 {
-    #[serde(rename = "type")]
-    pub type_: BrowserToolset20260801Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1343,20 +1153,9 @@ pub struct BrowserToolsetConfigs {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ComputerToolset20260801Type {
-    #[serde(rename = "computer_toolset_20260801")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ComputerToolset20260801 {
-    #[serde(rename = "type")]
-    pub type_: ComputerToolset20260801Type,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl> = None,
     #[serde(skip_serializing_if = "Option::is_none")]

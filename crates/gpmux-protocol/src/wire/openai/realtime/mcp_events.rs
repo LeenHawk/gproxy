@@ -12,8 +12,6 @@ use serde::{Deserialize, Serialize};
 pub struct McpListToolsInProgress {
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: McpListToolsInProgressType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -24,8 +22,6 @@ pub struct McpListToolsInProgress {
 pub struct McpListToolsCompleted {
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: McpListToolsCompletedType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -36,8 +32,6 @@ pub struct McpListToolsCompleted {
 pub struct McpListToolsFailed {
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: McpListToolsFailedType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -51,8 +45,6 @@ pub struct ResponseMcpCallArgumentsDelta {
     pub item_id: String,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseMcpCallArgumentsDeltaType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -72,8 +64,6 @@ pub struct ResponseMcpCallArgumentsDone {
     pub item_id: String,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseMcpCallArgumentsDoneType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -85,8 +75,6 @@ pub struct ResponseMcpCallInProgress {
     pub event_id: String,
     pub item_id: String,
     pub output_index: i64,
-    #[serde(rename = "type")]
-    pub type_: ResponseMcpCallInProgressType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -98,8 +86,6 @@ pub struct ResponseMcpCallCompleted {
     pub event_id: String,
     pub item_id: String,
     pub output_index: i64,
-    #[serde(rename = "type")]
-    pub type_: ResponseMcpCallCompletedType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -111,72 +97,6 @@ pub struct ResponseMcpCallFailed {
     pub event_id: String,
     pub item_id: String,
     pub output_index: i64,
-    #[serde(rename = "type")]
-    pub type_: ResponseMcpCallFailedType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum McpListToolsInProgressType {
-    #[serde(rename = "mcp_list_tools.in_progress")]
-    McpListToolsInProgress,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum McpListToolsCompletedType {
-    #[serde(rename = "mcp_list_tools.completed")]
-    McpListToolsCompleted,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum McpListToolsFailedType {
-    #[serde(rename = "mcp_list_tools.failed")]
-    McpListToolsFailed,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseMcpCallArgumentsDeltaType {
-    #[serde(rename = "response.mcp_call_arguments.delta")]
-    ResponseMcpCallArgumentsDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseMcpCallArgumentsDoneType {
-    #[serde(rename = "response.mcp_call_arguments.done")]
-    ResponseMcpCallArgumentsDone,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseMcpCallInProgressType {
-    #[serde(rename = "response.mcp_call.in_progress")]
-    ResponseMcpCallInProgress,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseMcpCallCompletedType {
-    #[serde(rename = "response.mcp_call.completed")]
-    ResponseMcpCallCompleted,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseMcpCallFailedType {
-    #[serde(rename = "response.mcp_call.failed")]
-    ResponseMcpCallFailed,
 }

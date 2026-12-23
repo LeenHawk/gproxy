@@ -154,8 +154,6 @@ pub type CreateRealtimeTranslationClientSecretResponse =
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranslationSessionUpdateEvent {
     pub session: RealtimeTranslationSessionUpdateRequest,
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationSessionUpdateEventType,
     /// Optional client-generated id, at most 512 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String> = None,
@@ -168,8 +166,6 @@ pub struct RealtimeTranslationSessionUpdateEvent {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranslationInputAudioBufferAppendEvent {
     pub audio: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationInputAudioBufferAppendEventType,
     /// Optional client-generated id, at most 512 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String> = None,
@@ -181,8 +177,6 @@ pub struct RealtimeTranslationInputAudioBufferAppendEvent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranslationSessionCloseEvent {
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationSessionCloseEventType,
     /// Optional client-generated id, at most 512 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String> = None,
@@ -192,36 +186,15 @@ pub struct RealtimeTranslationSessionCloseEvent {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[serde(untagged)]
+#[serde(tag = "type")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum RealtimeTranslationClientEvent {
-    SessionUpdate(RealtimeTranslationSessionUpdateEvent),
-    InputAudioBufferAppend(RealtimeTranslationInputAudioBufferAppendEvent),
-    SessionClose(RealtimeTranslationSessionCloseEvent),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationSessionUpdateEventType {
     #[serde(rename = "session.update")]
-    SessionUpdate,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationInputAudioBufferAppendEventType {
+    SessionUpdate(RealtimeTranslationSessionUpdateEvent),
     #[serde(rename = "session.input_audio_buffer.append")]
-    SessionInputAudioBufferAppend,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationSessionCloseEventType {
+    InputAudioBufferAppend(RealtimeTranslationInputAudioBufferAppendEvent),
     #[serde(rename = "session.close")]
-    SessionClose,
+    SessionClose(RealtimeTranslationSessionCloseEvent),
 }
 
 // ----------------------------------------------------------- server events
@@ -231,8 +204,6 @@ pub enum RealtimeTranslationSessionCloseEventType {
 pub struct RealtimeTranslationSessionCreatedEvent {
     pub event_id: String,
     pub session: RealtimeTranslationSession,
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationSessionCreatedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -242,8 +213,6 @@ pub struct RealtimeTranslationSessionCreatedEvent {
 pub struct RealtimeTranslationSessionUpdatedEvent {
     pub event_id: String,
     pub session: RealtimeTranslationSession,
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationSessionUpdatedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -253,8 +222,6 @@ pub struct RealtimeTranslationSessionUpdatedEvent {
 pub struct RealtimeTranslationInputTranscriptDeltaEvent {
     pub delta: String,
     pub event_id: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationInputTranscriptDeltaEventType,
     /// Stream alignment in 200 ms steps; several deltas may share a value.
     #[serde(
         default,
@@ -271,8 +238,6 @@ pub struct RealtimeTranslationInputTranscriptDeltaEvent {
 pub struct RealtimeTranslationOutputTranscriptDeltaEvent {
     pub delta: String,
     pub event_id: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationOutputTranscriptDeltaEventType,
     /// Stream alignment in 200 ms steps; several deltas may share a value.
     #[serde(
         default,
@@ -290,8 +255,6 @@ pub struct RealtimeTranslationOutputTranscriptDeltaEvent {
 pub struct RealtimeTranslationOutputAudioDeltaEvent {
     pub delta: String,
     pub event_id: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationOutputAudioDeltaEventType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<u32> = None,
     /// Stream alignment in 200 ms steps; several deltas may share a value.
@@ -313,73 +276,29 @@ pub struct RealtimeTranslationOutputAudioDeltaEvent {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RealtimeTranslationSessionClosedEvent {
     pub event_id: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeTranslationSessionClosedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[allow(clippy::large_enum_variant)]
 pub enum RealtimeTranslationServerEvent {
     Error(RealtimeErrorEvent),
-    SessionCreated(RealtimeTranslationSessionCreatedEvent),
-    SessionUpdated(RealtimeTranslationSessionUpdatedEvent),
-    InputTranscriptDelta(RealtimeTranslationInputTranscriptDeltaEvent),
-    OutputAudioDelta(RealtimeTranslationOutputAudioDeltaEvent),
-    OutputTranscriptDelta(RealtimeTranslationOutputTranscriptDeltaEvent),
-    SessionClosed(RealtimeTranslationSessionClosedEvent),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationSessionCreatedEventType {
     #[serde(rename = "session.created")]
-    SessionCreated,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationSessionUpdatedEventType {
+    SessionCreated(RealtimeTranslationSessionCreatedEvent),
     #[serde(rename = "session.updated")]
-    SessionUpdated,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationInputTranscriptDeltaEventType {
+    SessionUpdated(RealtimeTranslationSessionUpdatedEvent),
     #[serde(rename = "session.input_transcript.delta")]
-    SessionInputTranscriptDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationOutputAudioDeltaEventType {
+    InputTranscriptDelta(RealtimeTranslationInputTranscriptDeltaEvent),
     #[serde(rename = "session.output_audio.delta")]
-    SessionOutputAudioDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationOutputTranscriptDeltaEventType {
+    OutputAudioDelta(RealtimeTranslationOutputAudioDeltaEvent),
     #[serde(rename = "session.output_transcript.delta")]
-    SessionOutputTranscriptDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeTranslationSessionClosedEventType {
+    OutputTranscriptDelta(RealtimeTranslationOutputTranscriptDeltaEvent),
     #[serde(rename = "session.closed")]
-    SessionClosed,
+    SessionClosed(RealtimeTranslationSessionClosedEvent),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

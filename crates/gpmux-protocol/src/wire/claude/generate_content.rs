@@ -355,48 +355,30 @@ pub struct ContextManagementResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ContextEditResponse {
-    Tools(ClearedTools),
-    Thinking(ClearedThinking),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ClearedToolsType {
     #[serde(rename = "clear_tool_uses_20250919")]
-    Tag,
+    Tools(ClearedTools),
+    #[serde(rename = "clear_thinking_20251015")]
+    Thinking(ClearedThinking),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClearedTools {
-    #[serde(rename = "type")]
-    pub type_: ClearedToolsType,
     pub cleared_input_tokens: i64,
     pub cleared_tool_uses: i64,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ClearedThinkingType {
-    #[serde(rename = "clear_thinking_20251015")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClearedThinking {
-    #[serde(rename = "type")]
-    pub type_: ClearedThinkingType,
     pub cleared_input_tokens: i64,
     pub cleared_thinking_turns: i64,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
@@ -418,7 +400,7 @@ pub struct DiagnosticsResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CacheMissReason {
@@ -430,114 +412,54 @@ pub enum CacheMissReason {
     Unavailable(CacheMissUnavailable),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CacheMissModelChangedType {
-    #[serde(rename = "model_changed")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CacheMissModelChanged {
-    #[serde(rename = "type")]
-    pub type_: CacheMissModelChangedType,
     pub cache_missed_input_tokens: i64,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CacheMissSystemChangedType {
-    #[serde(rename = "system_changed")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CacheMissSystemChanged {
-    #[serde(rename = "type")]
-    pub type_: CacheMissSystemChangedType,
     pub cache_missed_input_tokens: i64,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CacheMissToolsChangedType {
-    #[serde(rename = "tools_changed")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CacheMissToolsChanged {
-    #[serde(rename = "type")]
-    pub type_: CacheMissToolsChangedType,
     pub cache_missed_input_tokens: i64,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CacheMissMessagesChangedType {
-    #[serde(rename = "messages_changed")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CacheMissMessagesChanged {
-    #[serde(rename = "type")]
-    pub type_: CacheMissMessagesChangedType,
     pub cache_missed_input_tokens: i64,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CacheMissPreviousMessageNotFoundType {
-    #[serde(rename = "previous_message_not_found")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CacheMissPreviousMessageNotFound {
-    #[serde(rename = "type")]
-    pub type_: CacheMissPreviousMessageNotFoundType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CacheMissUnavailableType {
-    #[serde(rename = "unavailable")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CacheMissUnavailable {
-    #[serde(rename = "type")]
-    pub type_: CacheMissUnavailableType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -723,30 +645,22 @@ pub enum ResponseServiceTier {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum IterationUsage {
     Message(MessageIterationUsage),
     Compaction(CompactionIterationUsage),
+    #[serde(rename = "advisor_message")]
     Advisor(AdvisorMessageIterationUsage),
+    #[serde(rename = "fallback_message")]
     Fallback(FallbackMessageIterationUsage),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum MessageIterationUsageType {
-    #[serde(rename = "message")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MessageIterationUsage {
-    #[serde(rename = "type")]
-    pub type_: MessageIterationUsageType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -760,22 +674,12 @@ pub struct MessageIterationUsage {
     pub output_tokens: i64,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CompactionIterationUsageType {
-    #[serde(rename = "compaction")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CompactionIterationUsage {
-    #[serde(rename = "type")]
-    pub type_: CompactionIterationUsageType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -790,20 +694,10 @@ pub struct CompactionIterationUsage {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum AdvisorMessageIterationUsageType {
-    #[serde(rename = "advisor_message")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AdvisorMessageIterationUsage {
-    #[serde(rename = "type")]
-    pub type_: AdvisorMessageIterationUsageType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -819,20 +713,10 @@ pub struct AdvisorMessageIterationUsage {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FallbackMessageIterationUsageType {
-    #[serde(rename = "fallback_message")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FallbackMessageIterationUsage {
-    #[serde(rename = "type")]
-    pub type_: FallbackMessageIterationUsageType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -858,7 +742,7 @@ pub struct FallbackCreditUsage {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum FallbackCreditStatus {
@@ -866,38 +750,18 @@ pub enum FallbackCreditStatus {
     NotApplied(FallbackNotApplied),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FallbackRedeemedType {
-    #[serde(rename = "redeemed")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FallbackRedeemed {
-    #[serde(rename = "type")]
-    pub type_: FallbackRedeemedType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum FallbackNotAppliedType {
-    #[serde(rename = "not_applied")]
-    Tag,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FallbackNotApplied {
-    #[serde(rename = "type")]
-    pub type_: FallbackNotAppliedType,
     pub reason: FallbackNotAppliedReason,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remove_to_redeem: Option<Vec<String>> = None,
@@ -978,31 +842,26 @@ pub struct ResponseTextBlock {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseTextCitation {
-    Char(ResponseCharCitation),
-    Page(ResponsePageCitation),
-    ContentBlock(ResponseContentBlockCitation),
-    Web(ResponseWebCitation),
-    Search(ResponseSearchCitation),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseCharCitationType {
     #[serde(rename = "char_location")]
-    Tag,
+    Char(ResponseCharCitation),
+    #[serde(rename = "page_location")]
+    Page(ResponsePageCitation),
+    #[serde(rename = "content_block_location")]
+    ContentBlock(ResponseContentBlockCitation),
+    #[serde(rename = "web_search_result_location")]
+    Web(ResponseWebCitation),
+    #[serde(rename = "search_result_location")]
+    Search(ResponseSearchCitation),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseCharCitation {
-    #[serde(rename = "type")]
-    pub type_: ResponseCharCitationType,
     pub cited_text: String,
     pub document_index: i64,
     #[serde(
@@ -1023,20 +882,10 @@ pub struct ResponseCharCitation {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponsePageCitationType {
-    #[serde(rename = "page_location")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponsePageCitation {
-    #[serde(rename = "type")]
-    pub type_: ResponsePageCitationType,
     pub cited_text: String,
     pub document_index: i64,
     #[serde(
@@ -1057,20 +906,10 @@ pub struct ResponsePageCitation {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseContentBlockCitationType {
-    #[serde(rename = "content_block_location")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseContentBlockCitation {
-    #[serde(rename = "type")]
-    pub type_: ResponseContentBlockCitationType,
     pub cited_text: String,
     pub document_index: i64,
     #[serde(
@@ -1091,20 +930,10 @@ pub struct ResponseContentBlockCitation {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseWebCitationType {
-    #[serde(rename = "web_search_result_location")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseWebCitation {
-    #[serde(rename = "type")]
-    pub type_: ResponseWebCitationType,
     pub cited_text: String,
     pub encrypted_index: String,
     #[serde(
@@ -1118,20 +947,10 @@ pub struct ResponseWebCitation {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseSearchCitationType {
-    #[serde(rename = "search_result_location")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseSearchCitation {
-    #[serde(rename = "type")]
-    pub type_: ResponseSearchCitationType,
     pub cited_text: String,
     pub end_block_index: i64,
     pub search_result_index: i64,
@@ -1575,28 +1394,20 @@ pub struct ResponseToolSearchToolResultBlock {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseToolSearchResultContent {
-    Error(ResponseToolSearchError),
-    Search(ResponseToolSearchResults),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseToolSearchErrorType {
     #[serde(rename = "tool_search_tool_result_error")]
-    Tag,
+    Error(ResponseToolSearchError),
+    #[serde(rename = "tool_search_tool_search_result")]
+    Search(ResponseToolSearchResults),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseToolSearchError {
-    #[serde(rename = "type")]
-    pub type_: ResponseToolSearchErrorType,
     pub error_code: content::ToolSearchErrorCode,
     #[serde(
         default,
@@ -1608,20 +1419,10 @@ pub struct ResponseToolSearchError {
     pub rest: Rest = Rest::new(),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseToolSearchResultsType {
-    #[serde(rename = "tool_search_tool_search_result")]
-    Tag,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseToolSearchResults {
-    #[serde(rename = "type")]
-    pub type_: ResponseToolSearchResultsType,
     pub tool_references: Vec<ResponseToolReferenceBlock>,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),

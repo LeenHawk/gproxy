@@ -13,8 +13,6 @@ use serde::{Deserialize, Serialize};
 pub struct RealtimeErrorEvent {
     pub error: RealtimeError,
     pub event_id: String,
-    #[serde(rename = "type")]
-    pub type_: RealtimeErrorEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -25,8 +23,6 @@ pub struct RealtimeErrorEvent {
 pub struct RateLimitsUpdatedEvent {
     pub event_id: String,
     pub rate_limits: Vec<RateLimitsUpdatedEventRateLimit>,
-    #[serde(rename = "type")]
-    pub type_: RateLimitsUpdatedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -41,8 +37,6 @@ pub struct ResponseContentPartAddedEvent {
     pub output_index: i64,
     pub part: ResponseContentPartAddedEventPart,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseContentPartAddedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -57,8 +51,6 @@ pub struct ResponseContentPartDoneEvent {
     pub output_index: i64,
     pub part: ResponseContentPartDoneEventPart,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseContentPartDoneEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -69,8 +61,6 @@ pub struct ResponseContentPartDoneEvent {
 pub struct ResponseCreatedEvent {
     pub event_id: String,
     pub response: RealtimeResponse,
-    #[serde(rename = "type")]
-    pub type_: ResponseCreatedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -81,8 +71,6 @@ pub struct ResponseCreatedEvent {
 pub struct ResponseDoneEvent {
     pub event_id: String,
     pub response: RealtimeResponse,
-    #[serde(rename = "type")]
-    pub type_: ResponseDoneEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -97,8 +85,6 @@ pub struct ResponseFunctionCallArgumentsDeltaEvent {
     pub item_id: String,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseFunctionCallArgumentsDeltaEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -114,8 +100,6 @@ pub struct ResponseFunctionCallArgumentsDoneEvent {
     pub name: String,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseFunctionCallArgumentsDoneEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -128,8 +112,6 @@ pub struct ResponseOutputItemAddedEvent {
     pub item: ConversationItem,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseOutputItemAddedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -142,8 +124,6 @@ pub struct ResponseOutputItemDoneEvent {
     pub item: ConversationItem,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseOutputItemDoneEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -158,8 +138,6 @@ pub struct ResponseTextDeltaEvent {
     pub item_id: String,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseTextDeltaEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -174,8 +152,6 @@ pub struct ResponseTextDoneEvent {
     pub output_index: i64,
     pub response_id: String,
     pub text: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseTextDoneEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -276,102 +252,6 @@ pub struct ResponseContentPartDoneEventPart {
     pub type_: Option<Option<ResponseContentPartDoneEventPartType>> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RealtimeErrorEventType {
-    #[serde(rename = "error")]
-    Error,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum RateLimitsUpdatedEventType {
-    #[serde(rename = "rate_limits.updated")]
-    RateLimitsUpdated,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseContentPartAddedEventType {
-    #[serde(rename = "response.content_part.added")]
-    ResponseContentPartAdded,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseContentPartDoneEventType {
-    #[serde(rename = "response.content_part.done")]
-    ResponseContentPartDone,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseCreatedEventType {
-    #[serde(rename = "response.created")]
-    ResponseCreated,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseDoneEventType {
-    #[serde(rename = "response.done")]
-    ResponseDone,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseFunctionCallArgumentsDeltaEventType {
-    #[serde(rename = "response.function_call_arguments.delta")]
-    ResponseFunctionCallArgumentsDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseFunctionCallArgumentsDoneEventType {
-    #[serde(rename = "response.function_call_arguments.done")]
-    ResponseFunctionCallArgumentsDone,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseOutputItemAddedEventType {
-    #[serde(rename = "response.output_item.added")]
-    ResponseOutputItemAdded,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseOutputItemDoneEventType {
-    #[serde(rename = "response.output_item.done")]
-    ResponseOutputItemDone,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseTextDeltaEventType {
-    #[serde(rename = "response.output_text.delta")]
-    ResponseOutputTextDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseTextDoneEventType {
-    #[serde(rename = "response.output_text.done")]
-    ResponseOutputTextDone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

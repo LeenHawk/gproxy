@@ -244,7 +244,7 @@ pub enum MemoryLimit {
     SixtyFourG,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ContainerNetworkPolicy {
     Disabled(NetworkDisabled),
@@ -253,34 +253,18 @@ pub enum ContainerNetworkPolicy {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NetworkDisabled {
-    #[serde(rename = "type")]
-    pub type_: NetworkDisabledType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum NetworkDisabledType {
-    #[serde(rename = "disabled")]
-    Disabled,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NetworkAllowlist {
     pub allowed_domains: Vec<String>,
-    #[serde(rename = "type")]
-    pub type_: NetworkAllowlistType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub domain_secrets: Option<Vec<DomainSecret>> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum NetworkAllowlistType {
-    #[serde(rename = "allowlist")]
-    Allowlist,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -316,7 +300,7 @@ pub struct CustomTool {
     pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CustomToolFormat {
     Text(CustomTextFormat),
@@ -325,16 +309,8 @@ pub enum CustomToolFormat {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CustomTextFormat {
-    #[serde(rename = "type")]
-    pub type_: TextFormatType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum TextFormatType {
-    #[serde(rename = "text")]
-    Text,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -342,16 +318,8 @@ pub enum TextFormatType {
 pub struct GrammarFormat {
     pub definition: String,
     pub syntax: GrammarSyntax,
-    #[serde(rename = "type")]
-    pub type_: GrammarFormatType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum GrammarFormatType {
-    #[serde(rename = "grammar")]
-    Grammar,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -975,9 +943,10 @@ pub struct ShellContainerReference {
     pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ShellSkill {
+    #[serde(rename = "skill_reference")]
     Reference(SkillReference),
     Inline(InlineSkill),
 }
@@ -986,18 +955,10 @@ pub enum ShellSkill {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SkillReference {
     pub skill_id: String,
-    #[serde(rename = "type")]
-    pub type_: SkillReferenceType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum SkillReferenceType {
-    #[serde(rename = "skill_reference")]
-    SkillReference,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1006,16 +967,8 @@ pub struct InlineSkill {
     pub description: String,
     pub name: String,
     pub source: InlineSkillSource,
-    #[serde(rename = "type")]
-    pub type_: InlineSkillType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InlineSkillType {
-    #[serde(rename = "inline")]
-    Inline,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

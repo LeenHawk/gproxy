@@ -11,8 +11,6 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioBufferClearedEvent {
     pub event_id: String,
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferClearedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -23,8 +21,6 @@ pub struct InputAudioBufferClearedEvent {
 pub struct InputAudioBufferCommittedEvent {
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferCommittedEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -41,8 +37,6 @@ pub struct InputAudioBufferCommittedEvent {
 pub struct InputAudioBufferDtmfEventReceivedEvent {
     pub event: String,
     pub received_at: i64,
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferDtmfEventReceivedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -54,8 +48,6 @@ pub struct InputAudioBufferSpeechStartedEvent {
     pub audio_start_ms: i64,
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferSpeechStartedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -67,8 +59,6 @@ pub struct InputAudioBufferSpeechStoppedEvent {
     pub audio_end_ms: i64,
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferSpeechStoppedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -83,8 +73,6 @@ pub struct ResponseAudioDeltaEvent {
     pub item_id: String,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseAudioDeltaEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -98,8 +86,6 @@ pub struct ResponseAudioDoneEvent {
     pub item_id: String,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseAudioDoneEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -114,8 +100,6 @@ pub struct ResponseAudioTranscriptDeltaEvent {
     pub item_id: String,
     pub output_index: i64,
     pub response_id: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseAudioTranscriptDeltaEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -130,8 +114,6 @@ pub struct ResponseAudioTranscriptDoneEvent {
     pub output_index: i64,
     pub response_id: String,
     pub transcript: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseAudioTranscriptDoneEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -144,88 +126,6 @@ pub struct InputAudioBufferTimeoutTriggered {
     pub audio_start_ms: i64,
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferTimeoutTriggeredType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferClearedEventType {
-    #[serde(rename = "input_audio_buffer.cleared")]
-    InputAudioBufferCleared,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferCommittedEventType {
-    #[serde(rename = "input_audio_buffer.committed")]
-    InputAudioBufferCommitted,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferDtmfEventReceivedEventType {
-    #[serde(rename = "input_audio_buffer.dtmf_event_received")]
-    InputAudioBufferDtmfEventReceived,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferSpeechStartedEventType {
-    #[serde(rename = "input_audio_buffer.speech_started")]
-    InputAudioBufferSpeechStarted,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferSpeechStoppedEventType {
-    #[serde(rename = "input_audio_buffer.speech_stopped")]
-    InputAudioBufferSpeechStopped,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseAudioDeltaEventType {
-    #[serde(rename = "response.output_audio.delta")]
-    ResponseOutputAudioDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseAudioDoneEventType {
-    #[serde(rename = "response.output_audio.done")]
-    ResponseOutputAudioDone,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseAudioTranscriptDeltaEventType {
-    #[serde(rename = "response.output_audio_transcript.delta")]
-    ResponseOutputAudioTranscriptDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseAudioTranscriptDoneEventType {
-    #[serde(rename = "response.output_audio_transcript.done")]
-    ResponseOutputAudioTranscriptDone,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferTimeoutTriggeredType {
-    #[serde(rename = "input_audio_buffer.timeout_triggered")]
-    InputAudioBufferTimeoutTriggered,
 }

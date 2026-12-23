@@ -495,10 +495,11 @@ pub struct ResponseModerationReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ResponseModerationOutcome {
+    #[serde(rename = "moderation_result")]
     Result(ResponseModerationResult),
     Error(ResponseModerationError),
 }
@@ -511,8 +512,6 @@ pub struct ResponseModerationResult {
     pub category_scores: BTreeMap<String, serde_json::Number>,
     pub flagged: bool,
     pub model: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseModerationResultType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -527,31 +526,13 @@ pub enum ResponseModerationInputType {
     Image,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseModerationResultType {
-    #[serde(rename = "moderation_result")]
-    ModerationResult,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseModerationError {
     pub code: String,
     pub message: String,
-    #[serde(rename = "type")]
-    pub type_: ResponseModerationErrorType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseModerationErrorType {
-    #[serde(rename = "error")]
-    Error,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -609,14 +590,16 @@ pub enum ResponseOutputItem {
     MultiAgentCallOutput(super::multi_agent::ResponseMultiAgentCallOutput),
     AgentMessage(super::multi_agent::ResponseAgentMessage),
     ConfigurationUpdate(input::ConfigurationUpdate),
-    Message(input::ResponseOutputMessage),
+    #[cfg_attr(feature = "schema", schemars(transform = required_id))]
+    Message(#[serde(deserialize_with = "input::with_id")] input::ResponseOutputMessage),
     FileSearchCall(input::FileSearchCall),
     FunctionCall(input::FunctionCall),
     FunctionCallOutput(ResponseFunctionCallOutput),
     WebSearchCall(input::WebSearchCall),
     ComputerCall(input::ComputerCall),
     ComputerCallOutput(ResponseComputerCallOutput),
-    Reasoning(input::ReasoningItem),
+    #[cfg_attr(feature = "schema", schemars(transform = required_id))]
+    Reasoning(#[serde(deserialize_with = "input::with_id")] input::ReasoningItem),
     Program(input::Program),
     ProgramOutput(input::ProgramOutput),
     ToolSearchCall(ResponseToolSearchCall),
@@ -625,7 +608,8 @@ pub enum ResponseOutputItem {
     Compaction(ResponseCompaction),
     ImageGenerationCall(input::ImageGenerationCall),
     CodeInterpreterCall(input::CodeInterpreterCall),
-    LocalShellCall(input::LocalShellCall),
+    #[cfg_attr(feature = "schema", schemars(transform = required_id))]
+    LocalShellCall(#[serde(deserialize_with = "input::with_id")] input::LocalShellCall),
     LocalShellCallOutput(input::LocalShellCallOutput),
     ShellCall(ResponseShellCall),
     ShellCallOutput(ResponseShellCallOutput),
@@ -645,6 +629,16 @@ pub enum ResponseOutputItem {
     VideoMetadataCallOutput(super::media::VideoMetadataCallOutput),
     VideoReadCall(super::media::VideoReadCall),
     VideoReadCallOutput(super::media::VideoReadCallOutput),
+}
+
+#[cfg(feature = "schema")]
+fn required_id(schema: &mut schemars::Schema) {
+    if let Some(required) = schema
+        .get_mut("required")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        required.push("id".into());
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

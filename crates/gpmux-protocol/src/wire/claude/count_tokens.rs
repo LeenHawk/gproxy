@@ -49,20 +49,21 @@ pub struct ContextManagementConfig {
     pub rest: Rest = Rest::new(),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(tag = "type")]
 #[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ContextEdit {
+    #[serde(rename = "clear_tool_uses_20250919")]
     ClearToolUses(ClearToolUsesEdit),
+    #[serde(rename = "clear_thinking_20251015")]
     ClearThinking(ClearThinkingEdit),
+    #[serde(rename = "compact_20260112")]
     Compact(CompactEdit),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClearToolUsesEdit {
-    #[serde(rename = "type")]
-    pub type_: ClearToolUsesType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clear_at_least: Option<InputTokensThreshold> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -75,14 +76,6 @@ pub struct ClearToolUsesEdit {
     pub trigger: Option<ContextTrigger> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ClearToolUsesType {
-    #[serde(rename = "clear_tool_uses_20250919")]
-    Clear,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -138,20 +131,10 @@ pub enum ContextTrigger {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClearThinkingEdit {
-    #[serde(rename = "type")]
-    pub type_: ClearThinkingType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keep: Option<ThinkingKeep> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ClearThinkingType {
-    #[serde(rename = "clear_thinking_20251015")]
-    Clear,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -206,8 +189,6 @@ pub enum ThinkingTurnsType {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CompactEdit {
-    #[serde(rename = "type")]
-    pub type_: CompactType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String> = None,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -216,14 +197,6 @@ pub struct CompactEdit {
     pub trigger: Option<InputTokensThreshold> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum CompactType {
-    #[serde(rename = "compact_20260112")]
-    Compact,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

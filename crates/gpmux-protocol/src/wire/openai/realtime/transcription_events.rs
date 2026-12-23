@@ -15,8 +15,6 @@ pub struct ConversationItemInputAudioTranscriptionCompletedEvent {
     pub event_id: String,
     pub item_id: String,
     pub transcript: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemInputAudioTranscriptionCompletedEventType,
     pub usage: ConversationItemInputAudioTranscriptionCompletedEventUsage,
     #[serde(
         default,
@@ -40,8 +38,6 @@ pub struct ConversationItemInputAudioTranscriptionCompletedEvent {
 pub struct ConversationItemInputAudioTranscriptionDeltaEvent {
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemInputAudioTranscriptionDeltaEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -72,8 +68,6 @@ pub struct ConversationItemInputAudioTranscriptionFailedEvent {
     pub error: ConversationItemInputAudioTranscriptionFailedEventError,
     pub event_id: String,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemInputAudioTranscriptionFailedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -90,8 +84,6 @@ pub struct ConversationItemInputAudioTranscriptionSegment {
     pub speaker: String,
     pub start: serde_json::Number,
     pub text: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemInputAudioTranscriptionSegmentType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -189,38 +181,6 @@ pub struct ConversationItemInputAudioTranscriptionCompletedEventUsageTranscriptT
     pub text_tokens: Option<Option<i64>> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemInputAudioTranscriptionCompletedEventType {
-    #[serde(rename = "conversation.item.input_audio_transcription.completed")]
-    ConversationItemInputAudioTranscriptionCompleted,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemInputAudioTranscriptionDeltaEventType {
-    #[serde(rename = "conversation.item.input_audio_transcription.delta")]
-    ConversationItemInputAudioTranscriptionDelta,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemInputAudioTranscriptionFailedEventType {
-    #[serde(rename = "conversation.item.input_audio_transcription.failed")]
-    ConversationItemInputAudioTranscriptionFailed,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemInputAudioTranscriptionSegmentType {
-    #[serde(rename = "conversation.item.input_audio_transcription.segment")]
-    ConversationItemInputAudioTranscriptionSegment,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

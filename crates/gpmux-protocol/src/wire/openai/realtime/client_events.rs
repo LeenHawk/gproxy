@@ -15,8 +15,6 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemCreateEvent {
     pub item: ConversationItem,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemCreateEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -38,8 +36,6 @@ pub struct ConversationItemCreateEvent {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemDeleteEvent {
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemDeleteEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -55,8 +51,6 @@ pub struct ConversationItemDeleteEvent {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ConversationItemRetrieveEvent {
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemRetrieveEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -74,8 +68,6 @@ pub struct ConversationItemTruncateEvent {
     pub audio_end_ms: i64,
     pub content_index: i64,
     pub item_id: String,
-    #[serde(rename = "type")]
-    pub type_: ConversationItemTruncateEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -91,8 +83,6 @@ pub struct ConversationItemTruncateEvent {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioBufferAppendEvent {
     pub audio: String,
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferAppendEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -107,8 +97,6 @@ pub struct InputAudioBufferAppendEvent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioBufferClearEvent {
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferClearEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -123,8 +111,6 @@ pub struct InputAudioBufferClearEvent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OutputAudioBufferClearEvent {
-    #[serde(rename = "type")]
-    pub type_: OutputAudioBufferClearEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -139,8 +125,6 @@ pub struct OutputAudioBufferClearEvent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputAudioBufferCommitEvent {
-    #[serde(rename = "type")]
-    pub type_: InputAudioBufferCommitEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -155,8 +139,6 @@ pub struct InputAudioBufferCommitEvent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseCancelEvent {
-    #[serde(rename = "type")]
-    pub type_: ResponseCancelEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -177,8 +159,6 @@ pub struct ResponseCancelEvent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResponseCreateEvent {
-    #[serde(rename = "type")]
-    pub type_: ResponseCreateEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -200,8 +180,6 @@ pub struct ResponseCreateEvent {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SessionUpdateEvent {
     pub session: SessionUpdateEventSession,
-    #[serde(rename = "type")]
-    pub type_: SessionUpdateEventType,
     #[serde(
         default,
         deserialize_with = "present_nullable",
@@ -221,92 +199,4 @@ pub struct SessionUpdateEvent {
 pub enum SessionUpdateEventSession {
     RealtimeSessionCreateRequest(RealtimeSessionCreateRequest),
     RealtimeTranscriptionSessionCreateRequest(RealtimeTranscriptionSessionCreateRequest),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemCreateEventType {
-    #[serde(rename = "conversation.item.create")]
-    ConversationItemCreate,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemDeleteEventType {
-    #[serde(rename = "conversation.item.delete")]
-    ConversationItemDelete,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemRetrieveEventType {
-    #[serde(rename = "conversation.item.retrieve")]
-    ConversationItemRetrieve,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ConversationItemTruncateEventType {
-    #[serde(rename = "conversation.item.truncate")]
-    ConversationItemTruncate,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferAppendEventType {
-    #[serde(rename = "input_audio_buffer.append")]
-    InputAudioBufferAppend,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferClearEventType {
-    #[serde(rename = "input_audio_buffer.clear")]
-    InputAudioBufferClear,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum OutputAudioBufferClearEventType {
-    #[serde(rename = "output_audio_buffer.clear")]
-    OutputAudioBufferClear,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum InputAudioBufferCommitEventType {
-    #[serde(rename = "input_audio_buffer.commit")]
-    InputAudioBufferCommit,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseCancelEventType {
-    #[serde(rename = "response.cancel")]
-    ResponseCancel,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum ResponseCreateEventType {
-    #[serde(rename = "response.create")]
-    ResponseCreate,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum SessionUpdateEventType {
-    #[serde(rename = "session.update")]
-    SessionUpdate,
 }

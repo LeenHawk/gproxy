@@ -105,8 +105,6 @@ pub struct RealtimeSessionCreateRequest {
 pub struct SessionCreatedEvent {
     pub event_id: String,
     pub session: SessionCreatedEventSession,
-    #[serde(rename = "type")]
-    pub type_: SessionCreatedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -117,8 +115,6 @@ pub struct SessionCreatedEvent {
 pub struct SessionUpdatedEvent {
     pub event_id: String,
     pub session: SessionUpdatedEventSession,
-    #[serde(rename = "type")]
-    pub type_: SessionUpdatedEventType,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -186,20 +182,4 @@ pub enum RealtimeSessionCreateRequestOutputModalitiesItem {
     Text,
     #[serde(rename = "audio")]
     Audio,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum SessionCreatedEventType {
-    #[serde(rename = "session.created")]
-    SessionCreated,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(not(feature = "exhaustive"), non_exhaustive)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub enum SessionUpdatedEventType {
-    #[serde(rename = "session.updated")]
-    SessionUpdated,
 }
