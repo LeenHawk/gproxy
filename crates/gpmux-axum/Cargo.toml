@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 gpmux.workspace = true
 
-tokio.workspace = true
+tokio = { workspace = true, features = ["net"] }
 futures-util.workspace = true
 axum.workspace = true
 tower.workspace = true

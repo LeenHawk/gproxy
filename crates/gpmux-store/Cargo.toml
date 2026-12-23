@@ -1,0 +1,18 @@
+[package]
+name = "gpmux-store"
+description = "SQLite and PostgreSQL persistence for gpmux"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpmux-oauth.workspace = true
+
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url.workspace = true

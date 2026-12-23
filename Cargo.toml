@@ -9,6 +9,8 @@ members = [
     "crates/gpmux-expression",
     "crates/gpmux-rewrite",
     "crates/gpmux-scheduler",
+    "crates/gpmux-cache",
+    "crates/gpmux-store",
     "crates/gpmux-file",
     "crates/gpmux-resource",
     "crates/gpmux-tokenizer",
@@ -44,6 +46,8 @@ gpmux-rewrite = { path = "crates/gpmux-rewrite" }
 gpmux-scheduler = { path = "crates/gpmux-scheduler" }
 
 # Workspace crates: storage and token counting.
+gpmux-cache = { path = "crates/gpmux-cache", default-features = false }
+gpmux-store = { path = "crates/gpmux-store" }
 gpmux-file = { path = "crates/gpmux-file" }
 gpmux-resource = { path = "crates/gpmux-resource" }
 gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
@@ -74,7 +78,9 @@ url = "2"
 form_urlencoded = "1"
 
 # Async runtime and streams.
-tokio = { version = "1", features = ["net"] }
+tokio = { version = "1", default-features = false }
+async-trait = "0.1"
+web-time = "1"
 futures-channel = "0.3"
 futures-core = "0.3"
 futures-sink = "0.3"
@@ -102,6 +108,10 @@ wasm-bindgen-futures = "0.4"
 # The version reqwest uses on wasm32; two versions export colliding JS symbols.
 wasm-streams = "0.5"
 web-sys = "0.3"
+
+# Shared state and persistent storage.
+redis = { version = "1.8", default-features = false, features = ["connection-manager", "tokio-rustls-comp"] }
+sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "with-json", "sqlx-sqlite", "sqlx-postgres", "runtime-tokio-rustls"] }
 
 # Object storage.
 opendal-core = { version = "0.60", default-features = false }

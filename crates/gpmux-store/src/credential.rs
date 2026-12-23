@@ -1,0 +1,103 @@
+use crate::{Error, Result, Store, database, entity::credential};
+use sea_orm::{
+    ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Statement,
+};
+
+/// An upstream credential, encrypted by the host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Credential {
+    pub id: String,
+    pub ciphertext: Vec<u8>,
+    pub version: i64,
+}
+
+impl Credential {
+    fn from_row(row: credential::Model) -> Option<Self> {
+        Some(Self {
+            id: row.id,
+            ciphertext: row.ciphertext?,
+            version: row.version,
+        })
+    }
+}
+
+impl Store {
+    pub async fn credentials(&self) -> Result<Vec<Credential>> {
+        let rows = credential::Entity::find()
+            .filter(credential::Column::Ciphertext.is_not_null())
+            .all(&self.db)
+            .await
+            .map_err(database)?;
+        Ok(rows.into_iter().filter_map(Credential::from_row).collect())
+    }
+
+    pub async fn credential(&self, id: &str) -> Result<Option<Credential>> {
+        let row = credential::Entity::find_by_id(id)
+            .one(&self.db)
+            .await
+            .map_err(database)?;
+        Ok(row.and_then(Credential::from_row))
+    }
+
+    /// Create a credential, or reuse a deleted ID with a newer version. A
+    /// refresh that began before deletion must never match the new credential.
+    pub async fn insert_credential(&self, id: &str, ciphertext: Vec<u8>) -> Result<i64> {
+        let statement = Statement::from_sql_and_values(
+            self.db.get_database_backend(),
+            "INSERT INTO gpmux_credentials (id, ciphertext, version) VALUES ($1, $2, 1)
+             ON CONFLICT (id) DO UPDATE SET ciphertext = excluded.ciphertext,
+                 version = gpmux_credentials.version + 1
+             WHERE gpmux_credentials.ciphertext IS NULL
+             RETURNING version",
+            [id.into(), ciphertext.into()],
+        );
+        self.db
+            .query_one_raw(statement)
+            .await
+            .map_err(database)?
+            .ok_or(Error::Conflict)?
+            .try_get("", "version")
+            .map_err(database)
+    }
+
+    /// Replace the ciphertext read at `expected_version` and return the new
+    /// version. After a conflict, reload: another instance may have refreshed it.
+    pub async fn update_credential(
+        &self,
+        id: &str,
+        expected_version: i64,
+        ciphertext: Vec<u8>,
+    ) -> Result<i64> {
+        let version = expected_version.checked_add(1).ok_or(Error::Conflict)?;
+        let updated = credential::Entity::update_many()
+            .set(credential::ActiveModel {
+                ciphertext: Set(Some(ciphertext)),
+                version: Set(version),
+                ..Default::default()
+            })
+            .filter(credential::Column::Id.eq(id))
+            .filter(credential::Column::Ciphertext.is_not_null())
+            .filter(credential::Column::Version.eq(expected_version))
+            .exec(&self.db)
+            .await
+            .map_err(database)?;
+        (updated.rows_affected == 1)
+            .then_some(version)
+            .ok_or(Error::Conflict)
+    }
+
+    /// Erase the secret, retaining only the ID and its last version.
+    pub async fn delete_credential(&self, id: &str) -> Result<bool> {
+        let deleted = credential::Entity::update_many()
+            .set(credential::ActiveModel {
+                ciphertext: Set(None),
+                ..Default::default()
+            })
+            .filter(credential::Column::Id.eq(id))
+            .filter(credential::Column::Ciphertext.is_not_null())
+            .exec(&self.db)
+            .await
+            .map_err(database)?;
+        Ok(deleted.rows_affected == 1)
+    }
+}

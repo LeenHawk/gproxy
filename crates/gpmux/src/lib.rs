@@ -3,6 +3,9 @@
 #![forbid(unsafe_code)]
 
 pub mod api;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod config_sync;
+pub use gpmux_cache as cache;
 pub use gpmux_channel as channel;
 pub use gpmux_client as client;
 pub use gpmux_convert as convert;
@@ -14,6 +17,8 @@ pub mod management;
 pub use gpmux_file as file;
 pub use gpmux_metering as metering;
 pub use gpmux_oauth as oauth;
+#[cfg(not(target_arch = "wasm32"))]
+pub use gpmux_store as store;
 pub use gpmux_tokenizer as tokenizer;
 #[cfg(not(target_arch = "wasm32"))]
 mod tokenizers;

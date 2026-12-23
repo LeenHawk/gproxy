@@ -1,0 +1,96 @@
+#![doc = include_str!("../README.md")]
+#![forbid(unsafe_code)]
+
+mod config;
+mod credential;
+mod entity;
+mod oauth;
+mod schema;
+
+pub use config::ConfigSnapshot;
+pub use credential::Credential;
+
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction, DbErr,
+    EntityTrait, IntoActiveModel, ModelTrait, SqliteTransactionMode, TransactionOptions,
+    TransactionTrait, TryInsertResult,
+};
+use std::time::Duration;
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error("expected a sqlite: or postgres: database URL")]
+    InvalidUrl,
+    #[error("schema version {0} is not supported by this build")]
+    SchemaVersion(i64),
+    /// The expected revision or version is not current, or the ID is taken.
+    #[error("the record was changed concurrently")]
+    Conflict,
+    #[error("cannot encode or decode JSON")]
+    Json(#[from] serde_json::Error),
+    #[error("database error")]
+    Database(#[source] Box<dyn std::error::Error + Send + Sync>),
+}
+
+pub(crate) fn database(error: DbErr) -> Error {
+    Error::Database(Box::new(error))
+}
+
+/// A cheap handle to one connection pool. Clone it instead of reconnecting.
+#[derive(Debug, Clone)]
+pub struct Store {
+    db: DatabaseConnection,
+}
+
+impl Store {
+    /// Open the database without changing its schema. See [`Store::migrate`].
+    pub async fn connect(url: &str) -> Result<Self> {
+        // The driver repeats unparseable URLs, including passwords, in its errors.
+        let parsed = url::Url::parse(url).map_err(|_| Error::InvalidUrl)?;
+        let mut options = ConnectOptions::new(url);
+        options.sqlx_logging(false);
+        match parsed.scheme() {
+            "sqlite" => {
+                // An in-memory database lives as long as its only connection.
+                options
+                    .max_connections(1)
+                    .idle_timeout(None::<Duration>)
+                    .max_lifetime(None::<Duration>)
+                    .map_sqlx_sqlite_opts(|sqlite| sqlite.pragma("journal_mode", "WAL"));
+            }
+            "postgres" | "postgresql" => {}
+            _ => return Err(Error::InvalidUrl),
+        }
+        let db = Database::connect(options).await.map_err(database)?;
+        Ok(Self { db })
+    }
+
+    /// Start a write transaction. SQLite takes the write lock up front, so a
+    /// read inside cannot be outdated by another process. PostgreSQL callers
+    /// lock the rows they decide on.
+    pub(crate) async fn begin(&self) -> Result<DatabaseTransaction> {
+        self.db
+            .begin_with_options(TransactionOptions {
+                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+                ..Default::default()
+            })
+            .await
+            .map_err(database)
+    }
+}
+
+/// Insert unless the primary key exists. Returns whether the row was added.
+pub(crate) async fn insert_new<M>(db: &impl ConnectionTrait, row: M) -> Result<bool>
+where
+    M: ModelTrait + IntoActiveModel<<M::Entity as EntityTrait>::ActiveModel>,
+{
+    let inserted = <M::Entity as EntityTrait>::insert(row.into_active_model())
+        .on_conflict_do_nothing()
+        .exec_without_returning(db)
+        .await
+        .map_err(database)?;
+    Ok(matches!(inserted, TryInsertResult::Inserted(1)))
+}
