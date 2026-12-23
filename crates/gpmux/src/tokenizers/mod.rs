@@ -1,4 +1,4 @@
-//! Synchronous lookups with opt-in, demand-driven background loading.
+//! Token counts off the async threads, with opt-in, demand-driven background loading.
 mod catalog;
 mod download;
 
@@ -54,21 +54,35 @@ impl TokenizerManager {
     }
 
     /// A cold miss schedules work and returns the built-in encoder for this call.
+    /// The first use of a built-in encoder parses it on the calling thread.
     pub fn for_model(&self, model: &str) -> Result<Tokenizer, CountError> {
-        if let Some(downloads) = &self.0
-            && let Some(entry) = downloads.models.get(model)
-            && let Some(tokenizer) = downloads.cache.lookup(entry)
-        {
-            return Ok(tokenizer);
+        match self.downloaded(model) {
+            Some(tokenizer) => Ok(tokenizer),
+            None => Tokenizer::for_model(model),
         }
-        Tokenizer::for_model(model)
     }
 
-    pub fn count(&self, model: &str, text: &str) -> Result<TokenCount, CountError> {
-        let tokenizer = self.for_model(model)?;
-        Ok(TokenCount {
-            tokens: tokenizer.count(text)?,
-            source: tokenizer.source(),
+    /// Load and encode on Tokio's blocking threads.
+    pub async fn count(
+        &self,
+        model: &str,
+        text: impl AsRef<str> + Send + 'static,
+    ) -> Result<TokenCount, CountError> {
+        let manager = self.clone();
+        let model = model.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let tokenizer = manager.for_model(&model)?;
+            Ok(TokenCount {
+                tokens: tokenizer.count(text.as_ref())?,
+                source: tokenizer.source(),
+            })
         })
+        .await
+        .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
+    }
+
+    fn downloaded(&self, model: &str) -> Option<Tokenizer> {
+        let downloads = self.0.as_ref()?;
+        downloads.cache.lookup(downloads.models.get(model)?)
     }
 }

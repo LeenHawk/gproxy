@@ -3,6 +3,10 @@ use arc_swap::ArcSwapOption;
 use bytes::Bytes;
 use gpmux_file::{ErrorKind, Operator};
 use gpmux_tokenizer::{Tokenizer, Vocabulary};
+use http::{
+    StatusCode,
+    header::{ETAG, IF_NONE_MATCH},
+};
 use std::{
     io,
     sync::{
@@ -20,6 +24,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 pub(super) struct Entry {
     url: String,
     key: String,
+    etag_key: String,
     loaded: ArcSwapOption<Loaded>,
     /// Seconds since cache creation. MAX reserves this source for one worker.
     next: AtomicU64,
@@ -29,13 +34,16 @@ pub(super) struct Entry {
 struct Loaded {
     tokenizer: Tokenizer,
     digest: blake3::Hash,
+    /// Validator for the next refresh. Empty when the source sent none.
+    etag: String,
 }
 
 impl Entry {
     pub fn new(url: &str) -> Self {
-        let key = format!("tokenizers/{}.json", blake3::hash(url.as_bytes()).to_hex());
+        let digest = blake3::hash(url.as_bytes()).to_hex();
         Self {
-            key,
+            key: format!("tokenizers/{digest}.json"),
+            etag_key: format!("tokenizers/{digest}.etag"),
             url: url.to_owned(),
             loaded: ArcSwapOption::empty(),
             next: AtomicU64::new(0),
@@ -108,12 +116,22 @@ impl Cache {
                 _ => {}
             }
         }
-        let mut response = self
-            .client
-            .get(&entry.url)
-            .send()
-            .await?
-            .error_for_status()?;
+        let mut request = self.client.get(&entry.url);
+        if let Some(loaded) = entry.loaded.load().as_ref()
+            && !loaded.etag.is_empty()
+        {
+            request = request.header(IF_NONE_MATCH, &loaded.etag);
+        }
+        let mut response = request.send().await?.error_for_status()?;
+        if response.status() == StatusCode::NOT_MODIFIED {
+            return Ok(REFRESH);
+        }
+        let etag = response
+            .headers()
+            .get(ETAG)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await? {
             if bytes.len() + chunk.len() > MAX_BYTES {
@@ -123,20 +141,19 @@ impl Cache {
         }
         let bytes = Bytes::from(bytes);
         let digest = blake3::hash(&bytes);
-        let updated = if entry
-            .loaded
-            .load()
-            .as_ref()
-            .is_some_and(|v| v.digest == digest)
-        {
-            None
-        } else {
-            Some(parse(bytes.clone(), digest).await?)
+        let current = entry.loaded.load_full().filter(|v| v.digest == digest);
+        let tokenizer = match current {
+            Some(loaded) => loaded.tokenizer.clone(),
+            None => parse(bytes.clone()).await?,
         };
+        // An old validator with the new file only costs a download. The reverse would pin the old file.
         self.storage.write(&entry.key, bytes).await?;
-        if let Some(value) = updated {
-            entry.loaded.store(Some(Arc::new(value)));
-        }
+        self.storage.write(&entry.etag_key, etag.clone()).await?;
+        entry.loaded.store(Some(Arc::new(Loaded {
+            tokenizer,
+            digest,
+            etag,
+        })));
         Ok(REFRESH)
     }
 
@@ -150,8 +167,15 @@ impl Cache {
         }
         let bytes = self.storage.read(&entry.key).await?.to_bytes();
         let digest = blake3::hash(&bytes);
-        let value = parse(bytes, digest).await?;
-        entry.loaded.store(Some(Arc::new(value)));
+        let etag = match self.storage.read(&entry.etag_key).await {
+            Ok(etag) => String::from_utf8(etag.to_vec()).unwrap_or_default(),
+            Err(_) => String::new(),
+        };
+        entry.loaded.store(Some(Arc::new(Loaded {
+            tokenizer: parse(bytes).await?,
+            digest,
+            etag,
+        })));
         let age = meta
             .last_modified()
             .map(SystemTime::from)
@@ -161,12 +185,9 @@ impl Cache {
     }
 }
 
-async fn parse(bytes: Bytes, digest: blake3::Hash) -> Result<Loaded, Error> {
+async fn parse(bytes: Bytes) -> Result<Tokenizer, Error> {
     Ok(tokio::task::spawn_blocking(move || {
-        Vocabulary::from_bytes(bytes.as_ref()).map(|v| Loaded {
-            tokenizer: Tokenizer::from_vocabulary(&v),
-            digest,
-        })
+        Vocabulary::from_bytes(bytes.as_ref()).map(|v| Tokenizer::from_vocabulary(&v))
     })
     .await??)
 }
