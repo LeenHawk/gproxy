@@ -22,7 +22,7 @@ let issuer = Issuer::new(
     MemoryStore::new(clients)?,
 )?;
 let metadata = issuer.metadata();
-# Ok::<(), gpmux_oauth::IssuerError>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 Keep one issuer for the application lifetime. Configure the public URLs
@@ -53,7 +53,13 @@ authentication. Decode queries and form bodies with `decode_form`, which
 rejects duplicate parameters other than `resource`. Use `IssuerError::status_code` and
 `IssuerError::body` for protocol errors, and add `WWW-Authenticate: Basic` to
 401 responses from endpoints that authenticate clients. Return token responses with
-`Cache-Control: no-store` and keep plaintext credentials out of logs.
+`Cache-Control: no-store` and keep plaintext credentials out of logs. Log
+`IssuerError::source` for server errors; it is not part of the response.
+
+`authorize_details` returns `AuthorizeError::Redirect` once the client and
+redirect URI are verified: redirect to its `location`. Show
+`AuthorizeError::Page` to the user and do not redirect. `authorize` reports
+redirectable errors as `AuthorizeOutcome::Denied`.
 
 The returned `Grant` identifies the user, client, scopes, resources and a stable
 authorization ID across refreshes. Use that ID to bind application permissions,
@@ -106,9 +112,9 @@ resources all return only `{"active": false}`.
 OpenID Connect is off by default. Pass a signing key to enable it:
 
 ```rust
-use gpmux_oauth::{Algorithm, EncodingKey, Issuer, OidcSigner, Result, Store};
+use gpmux_oauth::{Algorithm, ConfigError, EncodingKey, Issuer, OidcSigner, Store};
 
-fn enable<S: Store>(issuer: Issuer<S>, rsa_der: &[u8]) -> Result<Issuer<S>> {
+fn enable<S: Store>(issuer: Issuer<S>, rsa_der: &[u8]) -> Result<Issuer<S>, ConfigError> {
     let key = EncodingKey::from_rsa_der(rsa_der);
     Ok(issuer.with_oidc(OidcSigner::new(Algorithm::RS256, key)?))
 }
@@ -144,9 +150,9 @@ contains `sub`; add other claims to `UserInfo::claims` according to
 `UserInfo::scopes`. Errors with status 401 or 403 need
 `WWW-Authenticate: Bearer error="..."`.
 
-The host applies `AuthorizeQuery::prompt`. For `prompt=none`, redirect with an
-`AuthorizationDenied` carrying `login_required` or `consent_required` instead of
-showing a page. For `max_age`, use `authorize_session` with a trusted
+The host applies `AuthorizeQuery::prompt`. For `prompt=none`, call
+`authorize_details` first, then redirect with an `AuthorizationDenied` carrying
+`LoginRequired` or `ConsentRequired` instead of showing a page. For `max_age`, use `authorize_session` with a trusted
 `Login`. Its `authenticated_at_ms` is the original login timestamp. Set
 `reauthenticated` only for a fresh login for this request, as required by
 `max_age=0`. Missing or stale login information results in `login_required`.

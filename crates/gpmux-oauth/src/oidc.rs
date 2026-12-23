@@ -1,15 +1,18 @@
 //! OpenID Connect Core and Discovery for the grants of this issuer.
-use crate::*;
+use crate::{
+    ConfigError, Grant, Issuer, IssuerError, OpenIdConfiguration, Result, Store, UserInfo,
+    helpers::{digest, strings},
+};
 use jsonwebtoken::{
-    Header, encode,
-    jwk::{AlgorithmParameters, Jwk, ThumbprintHash},
+    Algorithm, EncodingKey, Header, encode,
+    jwk::{AlgorithmParameters, Jwk, JwkSet, PublicKeyUse, ThumbprintHash},
 };
 use serde::Serialize;
 
 pub(crate) const OPENID: &str = "openid";
 
 /// Trusted host session. A zero max_age requires a fresh login for this request.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct Login {
     pub authenticated_at_ms: i64,
     pub reauthenticated: bool,
@@ -27,6 +30,7 @@ impl Login {
 }
 
 /// Signs ID tokens and holds the public keys to publish.
+#[derive(Debug)]
 pub struct OidcSigner {
     header: Header,
     key: EncodingKey,
@@ -49,17 +53,18 @@ struct IdClaims<'a> {
 impl OidcSigner {
     /// The key must be asymmetric and match the algorithm. Its key ID is the
     /// RFC 7638 thumbprint.
-    pub fn new(algorithm: Algorithm, key: EncodingKey) -> Result<Self> {
-        let failed = |_| IssuerError::server_error("invalid OpenID Connect signing key");
-        let mut jwk = Jwk::from_encoding_key(&key, algorithm).map_err(failed)?;
+    pub fn new(algorithm: Algorithm, key: EncodingKey) -> Result<Self, ConfigError> {
+        let mut jwk = Jwk::from_encoding_key(&key, algorithm).map_err(ConfigError::SigningKey)?;
         check_public(&jwk)?;
-        let kid = jwk.thumbprint(ThumbprintHash::SHA256).map_err(failed)?;
+        let kid = jwk
+            .thumbprint(ThumbprintHash::SHA256)
+            .map_err(ConfigError::SigningKey)?;
         jwk.common.key_id = Some(kid.clone());
-        jwk.common.public_key_use = Some(jsonwebtoken::jwk::PublicKeyUse::Signature);
+        jwk.common.public_key_use = Some(PublicKeyUse::Signature);
         let mut header = Header::new(algorithm);
         header.kid = Some(kid);
         // Reject a mismatched key at startup instead of at the first login.
-        encode(&header, &(), &key).map_err(failed)?;
+        encode(&header, &(), &key).map_err(ConfigError::SigningKey)?;
         Ok(Self {
             header,
             key,
@@ -68,13 +73,11 @@ impl OidcSigner {
     }
 
     /// Also publish a retired or upcoming public key during rotation.
-    pub fn with_public_key(mut self, jwk: Jwk) -> Result<Self> {
+    pub fn with_public_key(mut self, jwk: Jwk) -> Result<Self, ConfigError> {
         check_public(&jwk)?;
         let kid = jwk.common.key_id.as_deref();
         if kid.is_none_or(|kid| self.jwks.find(kid).is_some()) {
-            return Err(IssuerError::server_error(
-                "a published key needs a unique key ID",
-            ));
+            return Err(ConfigError::KeyId);
         }
         self.jwks.keys.push(jwk);
         Ok(self)
@@ -82,19 +85,18 @@ impl OidcSigner {
 }
 
 /// These key types have no fields for private parameters.
-fn check_public(jwk: &Jwk) -> Result<()> {
+fn check_public(jwk: &Jwk) -> Result<(), ConfigError> {
     match jwk.algorithm {
         AlgorithmParameters::RSA(_)
         | AlgorithmParameters::EllipticCurve(_)
         | AlgorithmParameters::OctetKeyPair(_) => Ok(()),
-        _ => Err(IssuerError::server_error(
-            "OpenID Connect needs an asymmetric key",
-        )),
+        _ => Err(ConfigError::SymmetricKey),
     }
 }
 
 impl<S: Store> Issuer<S> {
     /// Enable ID tokens, UserInfo, discovery and the key set.
+    #[must_use]
     pub fn with_oidc(mut self, signer: OidcSigner) -> Self {
         self.oidc = Some(signer);
         self
@@ -103,15 +105,14 @@ impl<S: Store> Issuer<S> {
     /// Discovery document, or None while OpenID Connect is disabled.
     pub fn openid_configuration(&self) -> Option<OpenIdConfiguration> {
         let signer = self.oidc.as_ref()?;
-        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
         Some(OpenIdConfiguration {
             oauth: self.metadata(),
             jwks_uri: format!("{}/oauth/jwks", self.base),
             userinfo_endpoint: format!("{}/oauth/userinfo", self.base),
-            scopes_supported: names(&[OPENID]),
-            subject_types_supported: names(&["public"]),
+            scopes_supported: strings(&[OPENID]),
+            subject_types_supported: strings(&["public"]),
             id_token_signing_alg_values_supported: vec![signer.header.alg],
-            claims_supported: names(&["iss", "sub", "aud", "exp", "iat", "nonce", "auth_time"]),
+            claims_supported: strings(&["iss", "sub", "aud", "exp", "iat", "nonce", "auth_time"]),
             request_parameter_supported: false,
             request_uri_parameter_supported: false,
         })
@@ -155,7 +156,7 @@ impl<S: Store> Issuer<S> {
         };
         encode(&signer.header, &claims, &signer.key)
             .map(Some)
-            .map_err(|_| IssuerError::server_error("could not sign the ID token"))
+            .map_err(|e| IssuerError::server_error("could not sign the ID token").with_source(e))
     }
 
     /// Resolve an access token presented at the UserInfo endpoint.

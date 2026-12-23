@@ -1,13 +1,13 @@
 use crate::{
-    store::{Decision, Lookup},
-    *,
+    Actor, Client, Grant, GrantType, IntrospectRequest, IntrospectResponse, Issuer, IssuerError,
+    Result, RevokeRequest, Store, TOKEN_TYPE, TokenRequest, TokenResponse,
+    helpers::{
+        digest, narrow_resources, narrow_scopes, registered_redirect, required, secret,
+        verify_challenge,
+    },
+    store::{Decision, Entry, Kind, Lookup},
 };
 
-pub(crate) fn required<'a>(value: Option<&'a str>, name: &str) -> Result<&'a str> {
-    value
-        .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| IssuerError::invalid_request(format!("{name} is required")))
-}
 fn invalid() -> IssuerError {
     IssuerError::invalid_grant("invalid or inactive grant")
 }
@@ -20,77 +20,125 @@ impl<S: Store> Issuer<S> {
         r: &TokenRequest,
         now_ms: i64,
     ) -> Result<TokenResponse> {
-        required(Some(&r.grant_type), "grant_type")?;
-        let grant_type = GrantType::parse(&r.grant_type)
-            .ok_or_else(|| IssuerError::unsupported_grant_type("unsupported grant_type"))?;
-        if grant_type == GrantType::JwtBearer {
-            return self.workload_token(authorization, r, now_ms).await;
+        let grant_type: GrantType = required(Some(&r.grant_type), "grant_type")?.parse()?;
+        let client = || self.grant_client(authorization, r, grant_type);
+        match grant_type {
+            GrantType::AuthorizationCode => self.code_token(client().await?, r, now_ms).await,
+            GrantType::RefreshToken => self.refresh_token(client().await?, r, now_ms).await,
+            GrantType::DeviceCode => self.device_token(client().await?, r, now_ms).await,
+            GrantType::TokenExchange => self.exchange_token(client().await?, r, now_ms).await,
+            GrantType::ClientCredentials => self.client_token(client().await?, r, now_ms).await,
+            // The assertion can stand in for the client ID.
+            GrantType::JwtBearer => self.workload_token(authorization, r, now_ms).await,
         }
+    }
+
+    async fn grant_client(
+        &self,
+        authorization: Option<&str>,
+        r: &TokenRequest,
+        grant_type: GrantType,
+    ) -> Result<Client> {
         let client = self
-            .authenticate_client(authorization, &r.client_id, r.client_secret.as_deref())
+            .authenticate_client(
+                authorization,
+                r.client_id.as_deref(),
+                r.client_secret.as_deref(),
+            )
             .await?;
         client.check_grant(grant_type)?;
-        let presented = match grant_type {
-            GrantType::AuthorizationCode => required(r.code.as_deref(), "code")?,
-            GrantType::RefreshToken => required(r.refresh_token.as_deref(), "refresh_token")?,
-            GrantType::DeviceCode => required(r.device_code.as_deref(), "device_code")?,
-            GrantType::TokenExchange => {
-                return self.exchange_token(client, r, now_ms).await;
-            }
-            GrantType::JwtBearer => {
-                unreachable!("JWT grants authenticate against the workload binding")
-            }
-            GrantType::ClientCredentials => {
-                return self.client_token(client, r, now_ms).await;
-            }
+        Ok(client)
+    }
+
+    async fn find_secret(&self, value: &str) -> Result<Entry> {
+        self.store
+            .find(Lookup::Digest(digest(value)))
+            .await?
+            .ok_or_else(invalid)
+    }
+
+    async fn code_token(
+        &self,
+        client: Client,
+        r: &TokenRequest,
+        now_ms: i64,
+    ) -> Result<TokenResponse> {
+        let source = self
+            .find_secret(required(r.code.as_deref(), "code")?)
+            .await?;
+        let Kind::Code {
+            grant,
+            redirect_uri,
+            challenge,
+        } = &source.kind
+        else {
+            return Err(invalid());
         };
-        let hash = digest(presented);
-        let source = if grant_type == GrantType::DeviceCode {
-            self.store.poll_device(hash, &client.id, now_ms).await?
-        } else {
-            self.store.find(Lookup::Digest(hash)).await?
+        let uri = required(r.redirect_uri.as_deref(), "redirect_uri")?;
+        if uri != redirect_uri {
+            return Err(invalid());
         }
-        .ok_or_else(invalid)?;
-        let grant = match (&source.kind, grant_type) {
-            (
-                Kind::Code {
-                    grant,
-                    redirect_uri,
-                    challenge,
-                },
-                GrantType::AuthorizationCode,
-            ) => {
-                let uri = required(r.redirect_uri.as_deref(), "redirect_uri")?;
-                if uri != redirect_uri {
-                    return Err(invalid());
-                }
-                registered_redirect(&client.redirect_uris, uri)?;
-                verify_challenge(
-                    required(r.code_verifier.as_deref(), "code_verifier")?,
-                    challenge,
-                )?;
-                grant
-            }
-            (Kind::Refresh(grant), GrantType::RefreshToken) => grant,
-            (Kind::Device(d), GrantType::DeviceCode) => {
-                if d.client_id != client.id || source.consumed {
-                    return Err(invalid());
-                }
-                if source.expires_at_ms <= now_ms {
-                    return Err(IssuerError::expired_token("device code expired"));
-                }
-                match &d.decision {
-                    Decision::Pending => {
-                        return Err(IssuerError::authorization_pending("awaiting approval"));
-                    }
-                    Decision::Denied => {
-                        return Err(IssuerError::access_denied("device authorization denied"));
-                    }
-                    Decision::Approved(grant) => grant,
-                }
-            }
-            _ => return Err(invalid()),
+        registered_redirect(&client.redirect_uris, uri)?;
+        verify_challenge(
+            required(r.code_verifier.as_deref(), "code_verifier")?,
+            challenge,
+        )?;
+        self.redeem(&client, r, &source, grant, now_ms).await
+    }
+
+    async fn refresh_token(
+        &self,
+        client: Client,
+        r: &TokenRequest,
+        now_ms: i64,
+    ) -> Result<TokenResponse> {
+        let source = self
+            .find_secret(required(r.refresh_token.as_deref(), "refresh_token")?)
+            .await?;
+        let Kind::Refresh(grant) = &source.kind else {
+            return Err(invalid());
         };
+        self.redeem(&client, r, &source, grant, now_ms).await
+    }
+
+    async fn device_token(
+        &self,
+        client: Client,
+        r: &TokenRequest,
+        now_ms: i64,
+    ) -> Result<TokenResponse> {
+        let hash = digest(required(r.device_code.as_deref(), "device_code")?);
+        let source = self
+            .store
+            .poll_device(hash, &client.id, now_ms)
+            .await?
+            .ok_or_else(invalid)?;
+        let Kind::Device(device) = &source.kind else {
+            return Err(invalid());
+        };
+        // A repeated poll must not revoke the issued tokens.
+        if device.client_id != client.id || source.consumed {
+            return Err(invalid());
+        }
+        if source.expires_at_ms <= now_ms {
+            return Err(IssuerError::expired_token("device code expired"));
+        }
+        match &device.decision {
+            Decision::Pending => Err(IssuerError::authorization_pending("awaiting approval")),
+            Decision::Denied => Err(IssuerError::access_denied("device authorization denied")),
+            Decision::Approved(grant) => self.redeem(&client, r, &source, grant, now_ms).await,
+        }
+    }
+
+    /// Consume a code, refresh token or approved device code. Reuse revokes the grant.
+    async fn redeem(
+        &self,
+        client: &Client,
+        r: &TokenRequest,
+        source: &Entry,
+        grant: &Grant,
+        now_ms: i64,
+    ) -> Result<TokenResponse> {
         if grant.client_id != client.id {
             return Err(invalid());
         }
@@ -107,7 +155,7 @@ impl<S: Store> Issuer<S> {
         // Only the access token is narrowed; the refresh token keeps the full grant.
         let mut access_grant = grant.clone();
         access_grant.resources = narrow_resources(&r.resource, &grant.resources)?;
-        if grant_type == GrantType::RefreshToken {
+        if matches!(source.kind, Kind::Refresh(_)) {
             access_grant.scopes = narrow_scopes(&r.scope, &grant.scopes)?;
         }
         let id_token = self.id_token(&access_grant, nonce, now_ms)?;
@@ -122,11 +170,7 @@ impl<S: Store> Issuer<S> {
         } else {
             None
         };
-        if !self
-            .store
-            .exchange(&source, access, refresh, now_ms)
-            .await?
-        {
+        if !self.store.exchange(source, access, refresh, now_ms).await? {
             return Err(invalid());
         }
         Ok(response)
@@ -209,7 +253,11 @@ impl<S: Store> Issuer<S> {
         now_ms: i64,
     ) -> Result<IntrospectResponse> {
         let caller = self
-            .authenticate_client(authorization, &r.client_id, r.client_secret.as_deref())
+            .authenticate_client(
+                authorization,
+                r.client_id.as_deref(),
+                r.client_secret.as_deref(),
+            )
             .await?;
         let served = caller.introspection.ok_or_else(|| {
             IssuerError::unauthorized_client("introspection is not allowed for this client")
@@ -245,9 +293,9 @@ impl<S: Store> Issuer<S> {
     /// Public clients may omit their ID.
     pub async fn revoke(&self, authorization: Option<&str>, r: &RevokeRequest) -> Result<()> {
         let token = required(Some(&r.token), "token")?;
-        let client_id = r.client_id.as_deref().unwrap_or_default();
+        let client_id = r.client_id.as_deref();
         let secret = r.client_secret.as_deref();
-        let caller = if authorization.is_some() || !client_id.is_empty() || secret.is_some() {
+        let caller = if authorization.is_some() || client_id.is_some() || secret.is_some() {
             Some(
                 self.authenticate_client(authorization, client_id, secret)
                     .await?,
@@ -263,7 +311,7 @@ impl<S: Store> Issuer<S> {
             let caller = match caller {
                 Some(client) => client,
                 None => {
-                    self.authenticate_client(None, &grant.client_id, None)
+                    self.authenticate_client(None, Some(&grant.client_id), None)
                         .await?
                 }
             };

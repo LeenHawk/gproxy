@@ -1,5 +1,11 @@
 //! RFC 7523 JWT bearer grant for workload federation.
-use crate::{token::required, *};
+use crate::{
+    ACCESS_TOKEN_TYPE, Client, Grant, GrantType, Issuer, IssuerError, Result, Store, TokenRequest,
+    TokenResponse, Workload,
+    helpers::{digest, narrow_resources, narrow_scopes, required, secret},
+    oidc::OPENID,
+    store,
+};
 use jsonwebtoken::{
     Algorithm, DecodingKey, Validation,
     dangerous::insecure_decode_claims,
@@ -32,6 +38,14 @@ fn rejected() -> IssuerError {
     IssuerError::invalid_grant("assertion rejected")
 }
 
+/// A verified assertion with the workload it was matched to.
+struct Assertion {
+    workload: Workload,
+    /// Unix seconds.
+    exp: f64,
+    replay_key: store::Digest,
+}
+
 impl<S: Store> Issuer<S> {
     pub(crate) async fn workload_token(
         &self,
@@ -39,56 +53,49 @@ impl<S: Store> Issuer<S> {
         r: &TokenRequest,
         now_ms: i64,
     ) -> Result<TokenResponse> {
-        let assertion = required(r.assertion.as_deref(), "assertion")?;
-        let (claims, workload) = self.verify_assertion(assertion, now_ms).await?;
+        let token = required(r.assertion.as_deref(), "assertion")?;
+        let assertion = self.verify_assertion(token, now_ms).await?;
         // The assertion already selects a client, so a public one may omit its ID.
-        let client_id = if authorization.is_none() && r.client_id.is_empty() {
-            &workload.client_id
-        } else {
-            &r.client_id
+        let client_id = match (authorization, r.client_id.as_deref()) {
+            (None, None) => Some(assertion.workload.client_id.as_str()),
+            (_, id) => id,
         };
         let client = self
             .authenticate_client(authorization, client_id, r.client_secret.as_deref())
             .await?;
-        self.issue_workload(
-            client,
-            r,
-            assertion,
-            (claims, workload),
-            GrantType::JwtBearer,
-            now_ms,
-        )
-        .await
+        self.issue_workload(client, r, assertion, i64::MAX, now_ms)
+            .await
     }
 
+    /// The issued token never outlives the assertion.
     pub(crate) async fn exchange_workload(
         &self,
         client: Client,
         r: &TokenRequest,
-        assertion: &str,
+        token: &str,
         now_ms: i64,
     ) -> Result<TokenResponse> {
-        let (claims, workload) = self.verify_assertion(assertion, now_ms).await?;
-        self.issue_workload(
-            client,
-            r,
-            assertion,
-            (claims, workload),
-            GrantType::TokenExchange,
-            now_ms,
-        )
-        .await
+        let assertion = self.verify_assertion(token, now_ms).await?;
+        let deadline_ms = (assertion.exp * 1000.0) as i64;
+        if deadline_ms <= now_ms {
+            return Err(rejected());
+        }
+        let mut response = self
+            .issue_workload(client, r, assertion, deadline_ms, now_ms)
+            .await?;
+        response.issued_token_type = Some(ACCESS_TOKEN_TYPE.to_owned());
+        Ok(response)
     }
 
     async fn issue_workload(
         &self,
         client: Client,
         r: &TokenRequest,
-        assertion: &str,
-        (claims, workload): (Claims, Workload),
-        grant_type: GrantType,
+        assertion: Assertion,
+        deadline_ms: i64,
         now_ms: i64,
     ) -> Result<TokenResponse> {
+        let workload = assertion.workload;
         if client.id != workload.client_id {
             return Err(rejected());
         }
@@ -103,31 +110,21 @@ impl<S: Store> Issuer<S> {
             scopes: narrow_scopes(&r.scope, &workload.scopes)?,
             resources: narrow_resources(&r.resource, &workload.resources)?,
         };
-        if grant.scopes.iter().any(|scope| scope == oidc::OPENID) {
+        if grant.scopes.iter().any(|scope| scope == OPENID) {
             return Err(IssuerError::invalid_scope(
                 "workload tokens cannot grant openid",
             ));
         }
         self.allow_grant(&grant).await?;
         let (mut access, mut response) = self.access_token(grant, now_ms)?;
-        if grant_type == GrantType::TokenExchange {
-            let deadline = (claims.exp * 1000.0) as i64;
-            if deadline <= now_ms {
-                return Err(rejected());
-            }
-            access.expires_at_ms = access.expires_at_ms.min(deadline);
-            response.expires_in = (access.expires_at_ms - now_ms) / 1000;
-            response.issued_token_type = Some(ACCESS_TOKEN_TYPE.to_owned());
+        if deadline_ms < access.expires_at_ms {
+            access.expires_at_ms = deadline_ms;
+            response.expires_in = (deadline_ms - now_ms) / 1000;
         }
-        // The signed part identifies an assertion even if its signature is malleable.
-        let replay_key = match claims.jti {
-            Some(jti) => digest(&format!("{}\n{jti}", claims.iss)),
-            None => digest(assertion.rsplit_once('.').map_or(assertion, |(m, _)| m)),
-        };
-        let expires_at_ms = ((claims.exp + LEEWAY_SECS) * 1000.0).ceil() as i64;
+        let expires_at_ms = ((assertion.exp + LEEWAY_SECS) * 1000.0).ceil() as i64;
         if !self
             .store
-            .redeem_assertion(replay_key, expires_at_ms, access)
+            .redeem_assertion(assertion.replay_key, expires_at_ms, access)
             .await?
         {
             return Err(rejected());
@@ -135,19 +132,16 @@ impl<S: Store> Issuer<S> {
         Ok(response)
     }
 
-    async fn verify_assertion(
-        &self,
-        assertion: &str,
-        now_ms: i64,
-    ) -> Result<(Claims, store::Workload)> {
+    async fn verify_assertion(&self, assertion: &str, now_ms: i64) -> Result<Assertion> {
         // The unverified issuer only selects which trusted keys to try.
-        let UnverifiedIssuer { iss } = insecure_decode_claims(assertion).map_err(|_| rejected())?;
+        let UnverifiedIssuer { iss } =
+            insecure_decode_claims(assertion).map_err(|e| rejected().with_source(e))?;
         let trusted = self
             .store
             .trusted_issuer(&iss)
             .await?
             .ok_or_else(rejected)?;
-        let header = decode_header(assertion).map_err(|_| rejected())?;
+        let header = decode_header(assertion).map_err(|e| rejected().with_source(e))?;
         let jwk = match (&header.kid, trusted.jwks.keys.as_slice()) {
             (Some(kid), _) => trusted.jwks.find(kid),
             (None, [only]) => Some(only),
@@ -155,7 +149,7 @@ impl<S: Store> Issuer<S> {
         }
         .ok_or_else(rejected)?;
         let algorithm = verification_algorithm(jwk).ok_or_else(rejected)?;
-        let key = DecodingKey::from_jwk(jwk).map_err(|_| rejected())?;
+        let key = DecodingKey::from_jwk(jwk).map_err(|e| rejected().with_source(e))?;
 
         let mut validation = Validation::new(algorithm);
         validation.set_required_spec_claims(&["iss", "sub", "aud", "exp"]);
@@ -164,7 +158,7 @@ impl<S: Store> Issuer<S> {
         // The library reads the system clock; the host's clock is checked below.
         validation.validate_exp = false;
         let claims = decode::<Claims>(assertion, &key, &validation)
-            .map_err(|_| rejected())?
+            .map_err(|e| rejected().with_source(e))?
             .claims;
         let now = now_ms as f64 / 1000.0;
         if claims.exp + LEEWAY_SECS <= now
@@ -185,7 +179,16 @@ impl<S: Store> Issuer<S> {
                         .all(|(name, value)| claims.rest.get(name) == Some(value))
             })
             .ok_or_else(rejected)?;
-        Ok((claims, workload))
+        // The signed part identifies an assertion even if its signature is malleable.
+        let replay_key = match claims.jti {
+            Some(jti) => digest(&format!("{}\n{jti}", claims.iss)),
+            None => digest(assertion.rsplit_once('.').map_or(assertion, |(m, _)| m)),
+        };
+        Ok(Assertion {
+            workload,
+            exp: claims.exp,
+            replay_key,
+        })
     }
 }
 

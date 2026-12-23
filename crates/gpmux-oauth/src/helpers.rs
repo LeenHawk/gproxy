@@ -11,8 +11,20 @@ const USER_CODE_LENGTH: usize = 8;
 
 fn random_bytes<const N: usize>() -> Result<[u8; N]> {
     let mut bytes = [0; N];
-    getrandom::fill(&mut bytes).map_err(|_| IssuerError::server_error("randomness unavailable"))?;
+    getrandom::fill(&mut bytes).map_err(|e| {
+        IssuerError::server_error("randomness unavailable").with_source(e.to_string())
+    })?;
     Ok(bytes)
+}
+
+pub(crate) fn strings(values: &[&str]) -> Vec<String> {
+    values.iter().map(|value| (*value).to_owned()).collect()
+}
+
+pub(crate) fn required<'a>(value: Option<&'a str>, name: &str) -> Result<&'a str> {
+    value
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| IssuerError::invalid_request(format!("{name} is required")))
 }
 
 pub(crate) fn secret() -> Result<String> {
@@ -64,7 +76,7 @@ fn loopback_redirect(uri: &str) -> Option<(&str, &str)> {
     None
 }
 
-pub(super) fn verify_challenge(verifier: &str, challenge: &str) -> Result<()> {
+pub(crate) fn verify_challenge(verifier: &str, challenge: &str) -> Result<()> {
     if !(43..=128).contains(&verifier.len())
         || !verifier
             .bytes()
@@ -89,9 +101,7 @@ pub(crate) fn parse_scopes(scope: &str) -> Result<Vec<String>> {
             .bytes()
             .all(|byte| (0x21..=0x7E).contains(&byte) && byte != b'"' && byte != b'\\')
         {
-            return Err(IssuerError::invalid_scope(format!(
-                "`{token}` is not a valid scope token"
-            )));
+            return Err(IssuerError::invalid_scope("invalid scope token"));
         }
         if !out.iter().any(|seen| seen == token) {
             out.push(token.to_owned());

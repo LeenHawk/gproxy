@@ -1,9 +1,16 @@
 //! Client authentication and RFC 7591 registration.
-use crate::store::SecretMethod;
-use crate::*;
+use crate::{
+    Client, GrantType, Issuer, IssuerError, RegistrationRequest, RegistrationResponse, Result,
+    SecretMethod, Store,
+    helpers::{basic_credentials, digest, narrow, parse_scopes, required, secret},
+};
 use subtle::ConstantTimeEq;
+use url::Url;
 
-pub(crate) const SECRET_METHODS: [&str; 2] = ["client_secret_basic", "client_secret_post"];
+pub(crate) const SECRET_METHODS: [&str; 2] = [
+    SecretMethod::ClientSecretBasic.as_str(),
+    SecretMethod::ClientSecretPost.as_str(),
+];
 pub(crate) const AUTH_METHODS: [&str; 3] = ["none", SECRET_METHODS[0], SECRET_METHODS[1]];
 
 /// Limits for one dynamic registration. Defaults permit nothing.
@@ -38,7 +45,7 @@ impl<S: Store> Issuer<S> {
     pub(crate) async fn authenticate_client(
         &self,
         authorization: Option<&str>,
-        client_id: &str,
+        client_id: Option<&str>,
         client_secret: Option<&str>,
     ) -> Result<Client> {
         let failed = || IssuerError::invalid_client("client authentication failed");
@@ -50,13 +57,13 @@ impl<S: Store> Issuer<S> {
                     ));
                 }
                 let (id, secret) = basic_credentials(header).ok_or_else(failed)?;
-                if !client_id.is_empty() && client_id != id {
+                if client_id.is_some_and(|value| value != id) {
                     return Err(failed());
                 }
                 (id, Some(secret), SecretMethod::ClientSecretBasic)
             }
             None => (
-                client_id.to_owned(),
+                required(client_id, "client_id")?.to_owned(),
                 client_secret.map(str::to_owned),
                 SecretMethod::ClientSecretPost,
             ),
@@ -83,19 +90,20 @@ impl<S: Store> Issuer<S> {
         r: &RegistrationRequest,
         now_ms: i64,
     ) -> Result<RegistrationResponse> {
-        let method = r
-            .token_endpoint_auth_method
-            .as_deref()
-            .unwrap_or("client_secret_basic");
-        if !AUTH_METHODS.contains(&method) {
-            return Err(IssuerError::invalid_client_metadata(
-                "unsupported token_endpoint_auth_method",
-            ));
-        }
+        let method = match r.token_endpoint_auth_method.as_deref() {
+            None | Some("client_secret_basic") => Some(SecretMethod::ClientSecretBasic),
+            Some("client_secret_post") => Some(SecretMethod::ClientSecretPost),
+            Some("none") => None,
+            Some(_) => {
+                return Err(IssuerError::invalid_client_metadata(
+                    "unsupported token_endpoint_auth_method",
+                ));
+            }
+        };
         let grant_types = if r.grant_types.is_empty() {
             Some(vec![GrantType::AuthorizationCode])
         } else {
-            r.grant_types.iter().map(|g| GrantType::parse(g)).collect()
+            r.grant_types.iter().map(|g| g.parse().ok()).collect()
         }
         .filter(|types| types.iter().all(|g| policy.grant_types.contains(g)))
         .ok_or_else(|| IssuerError::invalid_client_metadata("grant type is not allowed"))?;
@@ -127,16 +135,9 @@ impl<S: Store> Issuer<S> {
             resources: policy.resources.clone(),
             ..Client::default()
         };
-        let client_secret = if method == "none" {
-            None
-        } else {
-            let transport = if method == "client_secret_post" {
-                SecretMethod::ClientSecretPost
-            } else {
-                SecretMethod::ClientSecretBasic
-            };
-            Some(client.issue_secret_with(transport)?)
-        };
+        let client_secret = method
+            .map(|method| client.issue_secret_with(method))
+            .transpose()?;
         client.validate()?;
         self.store.register(client.clone()).await?;
         Ok(RegistrationResponse {
@@ -146,7 +147,7 @@ impl<S: Store> Issuer<S> {
             client_secret,
             client_name: client.name,
             redirect_uris: client.redirect_uris,
-            token_endpoint_auth_method: method.to_owned(),
+            token_endpoint_auth_method: method.map_or("none", SecretMethod::as_str).to_owned(),
             grant_types: client.grant_types,
             response_types: if uses_code {
                 vec!["code".into()]

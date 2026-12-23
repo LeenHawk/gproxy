@@ -1,17 +1,21 @@
 //! Single-process store for embedding. Nothing survives a restart.
-use crate::{IssuerError, Result, store::*};
+use crate::{
+    IssuerError, Result,
+    store::{Access, Client, Decision, Digest, Entry, Kind, Lookup, Store, TrustedIssuer},
+};
 use std::{
     collections::{HashMap, HashSet},
     sync::{Mutex, MutexGuard},
 };
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct State {
     clients: HashMap<String, Client>,
     issuers: HashMap<String, TrustedIssuer>,
     assertions: HashMap<Digest, i64>,
     entries: HashMap<Digest, Entry>,
-    users: HashMap<String, Digest>,
+    /// Device entries by user code.
+    user_codes: HashMap<String, Digest>,
     revoked: HashSet<String>,
 }
 
@@ -33,6 +37,7 @@ impl State {
 }
 
 /// Configured clients accept any subject authenticated by the host.
+#[derive(Debug)]
 pub struct MemoryStore {
     state: Mutex<State>,
 }
@@ -67,7 +72,7 @@ impl MemoryStore {
         let mut state = self.lock()?;
         let State {
             entries,
-            users,
+            user_codes,
             revoked,
             assertions,
             ..
@@ -89,7 +94,7 @@ impl MemoryStore {
             }
             e.expires_at_ms > now_ms
         });
-        users.retain(|_, hash| entries.contains_key(hash));
+        user_codes.retain(|_, hash| entries.contains_key(hash));
         revoked.clear();
         Ok(())
     }
@@ -142,10 +147,12 @@ impl Store for MemoryStore {
             return Err(IssuerError::server_error("duplicate credential"));
         }
         if let Kind::Device(device) = &entry.kind {
-            if state.users.contains_key(&device.user_code) {
+            if state.user_codes.contains_key(&device.user_code) {
                 return Err(IssuerError::server_error("duplicate user code"));
             }
-            state.users.insert(device.user_code.clone(), entry.digest);
+            state
+                .user_codes
+                .insert(device.user_code.clone(), entry.digest);
         }
         state.entries.insert(entry.digest, entry);
         Ok(())
@@ -155,7 +162,7 @@ impl Store for MemoryStore {
         let entry = match lookup {
             Lookup::Digest(hash) => state.entries.get(&hash),
             Lookup::UserCode(code) => state
-                .users
+                .user_codes
                 .get(code)
                 .and_then(|hash| state.entries.get(hash)),
         };
@@ -206,16 +213,22 @@ impl Store for MemoryStore {
         now_ms: i64,
     ) -> Result<bool> {
         let mut state = self.lock()?;
-        let Some(current) = state.entries.get(&source.digest) else {
+        let State {
+            entries, revoked, ..
+        } = &mut *state;
+        let Some(current) = entries.get_mut(&source.digest) else {
             return Ok(false);
         };
-        if !state.live(current) {
+        if current
+            .kind
+            .grant()
+            .is_some_and(|g| revoked.contains(&g.id))
+        {
             return Ok(false);
         }
         if current.consumed {
             if let Kind::Code { grant, .. } | Kind::Refresh(grant) = &current.kind {
-                let id = grant.id.clone();
-                state.revoked.insert(id);
+                revoked.insert(grant.id.clone());
             }
             return Ok(false);
         }
@@ -224,9 +237,9 @@ impl Store for MemoryStore {
         if current.kind.grant() != source.kind.grant() || current.expires_at_ms <= now_ms {
             return Ok(false);
         }
-        state.entries.get_mut(&source.digest).unwrap().consumed = true;
+        current.consumed = true;
         for token in [Some(access), refresh].into_iter().flatten() {
-            state.entries.insert(token.digest, token);
+            entries.insert(token.digest, token);
         }
         Ok(true)
     }

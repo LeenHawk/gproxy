@@ -1,8 +1,12 @@
 //! RFC 8628. Approval binds the pending request to a subject; only the
 //! holder of the original high-entropy device code can redeem that grant.
 use crate::{
-    store::{Decision, Device, Lookup},
-    *,
+    ConsentDecision, DeviceCodeRequest, DeviceCodeResponse, DeviceDecided, DeviceDetails, Grant,
+    GrantType, Issuer, IssuerError, Result, Store,
+    helpers::{
+        digest, group_user_code, mint_user_code, narrow_resources, normalize_user_code, secret,
+    },
+    store::{self, Decision, Device, Entry, Kind, Lookup},
 };
 
 impl<S: Store> Issuer<S> {
@@ -15,16 +19,12 @@ impl<S: Store> Issuer<S> {
         let client = self
             .authenticate_client(
                 authorization,
-                &request.client_id,
+                request.client_id.as_deref(),
                 request.client_secret.as_deref(),
             )
             .await?;
         client.check_grant(GrantType::DeviceCode)?;
-        let scopes = parse_scopes(&request.scope)?;
-        client.check_scopes(&scopes)?;
-        if scopes.iter().any(|s| s == oidc::OPENID) && self.oidc.is_none() {
-            return Err(IssuerError::invalid_scope("OpenID Connect is disabled"));
-        }
+        let scopes = self.requested_scopes(&client, &request.scope)?;
         let resources = narrow_resources(&request.resource, &client.resources)?;
         let device_code = secret()?;
         let user_code = mint_user_code()?;

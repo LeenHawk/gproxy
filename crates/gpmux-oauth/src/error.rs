@@ -1,6 +1,23 @@
-use crate::OAuthErrorBody;
+use crate::{AuthorizationDenied, OAuthErrorBody};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Invalid issuer setup, reported to the host at startup.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("the {0} URL must be HTTP(S) without credentials, query or fragment")]
+    InvalidUrl(&'static str),
+    #[error("lifetimes must be positive")]
+    ZeroLifetime,
+    #[error("invalid OpenID Connect signing key")]
+    SigningKey(#[source] jsonwebtoken::errors::Error),
+    #[error("OpenID Connect needs an asymmetric key")]
+    SymmetricKey,
+    #[error("a published key needs a unique key ID")]
+    KeyId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum IssuerErrorCode {
     InvalidRequest,
     InvalidClient,
@@ -19,6 +36,8 @@ pub enum IssuerErrorCode {
     ExpiredToken,
     InvalidToken,
     InsufficientScope,
+    LoginRequired,
+    ConsentRequired,
 }
 
 impl IssuerErrorCode {
@@ -41,6 +60,8 @@ impl IssuerErrorCode {
             Self::ExpiredToken => "expired_token",
             Self::InvalidToken => "invalid_token",
             Self::InsufficientScope => "insufficient_scope",
+            Self::LoginRequired => "login_required",
+            Self::ConsentRequired => "consent_required",
         }
     }
 
@@ -60,11 +81,13 @@ impl std::fmt::Display for IssuerErrorCode {
     }
 }
 
-#[derive(Clone, Debug, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 #[error("{code}: {description}")]
 pub struct IssuerError {
     pub code: IssuerErrorCode,
     pub description: String,
+    /// Internal cause for the host's log, never part of the response.
+    pub source: Option<Box<dyn std::error::Error + Send + Sync>>,
 }
 
 impl IssuerError {
@@ -72,7 +95,17 @@ impl IssuerError {
         Self {
             code,
             description: description.into(),
+            source: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_source(
+        mut self,
+        source: impl Into<Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Self {
+        self.source = Some(source.into());
+        self
     }
 
     pub fn body(&self) -> OAuthErrorBody {
@@ -117,4 +150,16 @@ constructors! {
     expired_token => ExpiredToken,
     invalid_token => InvalidToken,
     insufficient_scope => InsufficientScope,
+}
+
+/// Why an authorization request failed, and where to report it.
+#[derive(Debug, thiserror::Error)]
+pub enum AuthorizeError {
+    /// Show this on a page of the host. The redirect URI is unverified or the
+    /// server failed.
+    #[error(transparent)]
+    Page(#[from] IssuerError),
+    /// Redirect to the client's verified URI.
+    #[error("{}: {}", .0.error, .0.error_description)]
+    Redirect(AuthorizationDenied),
 }

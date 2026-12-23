@@ -30,21 +30,30 @@ pub struct Grant {
 }
 
 /// Confidential client authentication always uses the registered transport.
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SecretMethod {
     ClientSecretBasic,
     ClientSecretPost,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+impl SecretMethod {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ClientSecretBasic => "client_secret_basic",
+            Self::ClientSecretPost => "client_secret_post",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClientSecret {
     pub method: SecretMethod,
     pub digest: Digest,
 }
 
 /// A registered, enabled client. Defaults permit nothing.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Client {
     pub id: String,
@@ -156,14 +165,14 @@ pub struct Workload {
     pub resources: Vec<String>,
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Decision {
     Pending,
     Approved(Grant),
     Denied,
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Device {
     pub user_code: String,
     pub client_id: String,
@@ -175,7 +184,7 @@ pub struct Device {
 
 pub const DEVICE_INTERVAL_SECS: i64 = 5;
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Polling {
     pub next_ms: i64,
     pub interval_secs: i64,
@@ -206,7 +215,7 @@ impl Polling {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Code {
         grant: Grant,
@@ -231,7 +240,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub digest: Digest,
     pub expires_at_ms: i64,
@@ -240,18 +249,21 @@ pub struct Entry {
 }
 
 /// A usable access token.
+#[derive(Debug)]
 pub struct Access {
     pub grant: Grant,
     pub expires_at_ms: i64,
 }
 
+#[derive(Debug, Clone, Copy)]
 pub enum Lookup<'a> {
     Digest(Digest),
     UserCode(&'a str),
 }
 
-/// A store error must only expose a client-safe message. Implementations can
-/// map internal errors to IssuerError::server_error after logging them locally.
+/// A store error must only expose a client-safe description. Map internal
+/// errors to [`IssuerError::server_error`] and attach them with
+/// [`IssuerError::with_source`] for the host to log.
 pub trait Store: Send + Sync {
     /// Only return enabled clients validated at registration.
     fn client(&self, id: &str) -> impl Future<Output = Result<Option<Client>>> + Send;

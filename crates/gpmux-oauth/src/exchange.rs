@@ -1,5 +1,9 @@
 //! RFC 8693 exchange of a local access token or a trusted workload JWT.
-use crate::{oidc::OPENID, token::required, *};
+use crate::{
+    Client, Issuer, IssuerError, IssuerErrorCode, Result, Store, TokenRequest, TokenResponse,
+    helpers::{digest, narrow_resources, narrow_scopes, required},
+    oidc::OPENID,
+};
 
 pub const JWT_TOKEN_TYPE: &str = "urn:ietf:params:oauth:token-type:jwt";
 pub const ACCESS_TOKEN_TYPE: &str = "urn:ietf:params:oauth:token-type:access_token";
@@ -39,12 +43,12 @@ impl<S: Store> Issuer<S> {
                 return self
                     .exchange_workload(client, r, subject_token, now_ms)
                     .await
-                    .map_err(|e| {
+                    .map_err(|mut e| {
                         if e.code == IssuerErrorCode::InvalidGrant {
-                            IssuerError::invalid_request("subject_token rejected")
-                        } else {
-                            e
+                            e.code = IssuerErrorCode::InvalidRequest;
+                            e.description = "subject_token rejected".into();
                         }
+                        e
                     });
             }
             _ => {

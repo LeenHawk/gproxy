@@ -1,6 +1,7 @@
 //! Embedded OAuth authorization server. The host handles user sign-in, consent
 //! UI, HTTP routes, retrieval of external keys and authorization of protected APIs.
 //! Supply trusted Unix timestamps in milliseconds to time-dependent operations.
+#![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 
 mod client;
@@ -12,11 +13,11 @@ mod memory;
 mod oidc;
 pub mod store;
 mod token;
-pub mod wire;
+mod wire;
 mod workload;
 
 pub use client::RegistrationPolicy;
-pub use error::{IssuerError, IssuerErrorCode};
+pub use error::{AuthorizeError, ConfigError, IssuerError, IssuerErrorCode};
 pub use exchange::{ACCESS_TOKEN_TYPE, JWT_TOKEN_TYPE};
 pub use jsonwebtoken::{
     Algorithm, EncodingKey,
@@ -27,13 +28,15 @@ pub use oidc::{Login, OidcSigner};
 pub use store::{Client, Grant, SecretMethod, Store, TrustedIssuer, Workload};
 pub use wire::*;
 
-use helpers::*;
+use helpers::{
+    challenge, digest, narrow_resources, parse_scopes, registered_redirect, secret, strings,
+};
 use store::{Entry, Kind};
 use url::Url;
 
-pub type Result<T> = std::result::Result<T, IssuerError>;
+pub type Result<T, E = IssuerError> = std::result::Result<T, E>;
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct Lifetimes {
     pub code_secs: u32,
     pub device_secs: u32,
@@ -52,6 +55,7 @@ impl Default for Lifetimes {
     }
 }
 
+#[derive(Debug)]
 pub struct Issuer<S> {
     base: String,
     verification_uri: String,
@@ -63,10 +67,9 @@ pub struct Issuer<S> {
 
 impl<S: Store> Issuer<S> {
     /// Both URLs come from trusted configuration. A base can include a mount such as /v1.
-    pub fn new(base: &str, verification_uri: &str, store: S) -> Result<Self> {
-        for value in [base, verification_uri] {
-            let url = Url::parse(value)
-                .map_err(|_| IssuerError::invalid_request("invalid issuer or verification URL"))?;
+    pub fn new(base: &str, verification_uri: &str, store: S) -> Result<Self, ConfigError> {
+        for (name, value) in [("issuer", base), ("verification", verification_uri)] {
+            let url = Url::parse(value).map_err(|_| ConfigError::InvalidUrl(name))?;
             if !matches!(url.scheme(), "http" | "https")
                 || !url.has_host()
                 || !url.username().is_empty()
@@ -76,9 +79,7 @@ impl<S: Store> Issuer<S> {
                 || value.contains(char::is_whitespace)
                 || value.contains('\\')
             {
-                return Err(IssuerError::invalid_request(
-                    "expected an HTTP(S) URL without credentials, query or fragment",
-                ));
+                return Err(ConfigError::InvalidUrl(name));
             }
         }
         Ok(Self {
@@ -91,7 +92,7 @@ impl<S: Store> Issuer<S> {
         })
     }
 
-    pub fn with_lifetimes(mut self, ttl: Lifetimes) -> Result<Self> {
+    pub fn with_lifetimes(mut self, ttl: Lifetimes) -> Result<Self, ConfigError> {
         if [
             ttl.code_secs,
             ttl.device_secs,
@@ -100,13 +101,14 @@ impl<S: Store> Issuer<S> {
         ]
         .contains(&0)
         {
-            return Err(IssuerError::invalid_request("lifetimes must be positive"));
+            return Err(ConfigError::ZeroLifetime);
         }
         self.lifetimes = ttl;
         Ok(self)
     }
 
     /// Advertise dynamic registration once the host serves its endpoint.
+    #[must_use]
     pub fn with_registration_endpoint(mut self) -> Self {
         self.registration = true;
         self
@@ -118,7 +120,6 @@ impl<S: Store> Issuer<S> {
 
     pub fn metadata(&self) -> AuthorizationServerMetadata {
         let base = &self.base;
-        let methods = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
         AuthorizationServerMetadata {
             issuer: base.clone(),
             authorization_endpoint: format!("{base}/oauth/authorize"),
@@ -137,9 +138,9 @@ impl<S: Store> Issuer<S> {
                 GrantType::TokenExchange,
             ],
             code_challenge_methods_supported: vec!["S256".into()],
-            token_endpoint_auth_methods_supported: methods(&client::AUTH_METHODS),
-            revocation_endpoint_auth_methods_supported: methods(&client::AUTH_METHODS),
-            introspection_endpoint_auth_methods_supported: methods(&client::SECRET_METHODS),
+            token_endpoint_auth_methods_supported: strings(&client::AUTH_METHODS),
+            revocation_endpoint_auth_methods_supported: strings(&client::AUTH_METHODS),
+            introspection_endpoint_auth_methods_supported: strings(&client::SECRET_METHODS),
         }
     }
 
@@ -168,11 +169,38 @@ impl<S: Store> Issuer<S> {
         Ok(())
     }
 
+    fn requested_scopes(&self, client: &Client, scope: &str) -> Result<Vec<String>> {
+        let scopes = parse_scopes(scope)?;
+        client.check_scopes(&scopes)?;
+        if self.oidc.is_none() && scopes.iter().any(|s| s == oidc::OPENID) {
+            return Err(IssuerError::invalid_scope("OpenID Connect is disabled"));
+        }
+        Ok(scopes)
+    }
+
     /// The user identity comes from an authenticated host session.
     pub async fn authorize_details(
         &self,
         user: &str,
         q: &AuthorizeQuery,
+    ) -> Result<AuthorizeDetails, AuthorizeError> {
+        // Nothing may be sent to the redirect URI before it is verified.
+        let client = self.client(&q.client_id).await?;
+        registered_redirect(&client.redirect_uris, &q.redirect_uri)?;
+        self.verified_details(user, q, client).await.map_err(|e| {
+            if e.code == IssuerErrorCode::ServerError {
+                AuthorizeError::Page(e)
+            } else {
+                AuthorizeError::Redirect(AuthorizationDenied::new(q, e.code, e.description))
+            }
+        })
+    }
+
+    async fn verified_details(
+        &self,
+        user: &str,
+        q: &AuthorizeQuery,
+        client: Client,
     ) -> Result<AuthorizeDetails> {
         if q.response_type != "code" {
             return Err(IssuerError::unsupported_response_type(
@@ -183,14 +211,8 @@ impl<S: Store> Issuer<S> {
             return Err(IssuerError::invalid_request("S256 PKCE is required"));
         }
         challenge(&q.code_challenge)?;
-        let client = self.client(&q.client_id).await?;
         client.check_grant(GrantType::AuthorizationCode)?;
-        registered_redirect(&client.redirect_uris, &q.redirect_uri)?;
-        let scopes = parse_scopes(&q.scope)?;
-        client.check_scopes(&scopes)?;
-        if scopes.iter().any(|s| s == oidc::OPENID) && self.oidc.is_none() {
-            return Err(IssuerError::invalid_scope("OpenID Connect is disabled"));
-        }
+        let scopes = self.requested_scopes(&client, &q.scope)?;
         let max_age = if self.openid(&scopes).is_some() {
             q.max_age
                 .as_deref()
@@ -219,6 +241,8 @@ impl<S: Store> Issuer<S> {
     }
 
     /// Pass the same request that the host bound to this user's consent screen.
+    /// Errors that belong to the client are returned as `Denied`; show any `Err`
+    /// on a page instead of redirecting.
     pub async fn authorize(
         &self,
         user: &str,
@@ -239,7 +263,11 @@ impl<S: Store> Issuer<S> {
         login: Option<Login>,
         now_ms: i64,
     ) -> Result<AuthorizeOutcome> {
-        let details = self.authorize_details(user, q).await?;
+        let details = match self.authorize_details(user, q).await {
+            Ok(details) => details,
+            Err(AuthorizeError::Redirect(denied)) => return Ok(AuthorizeOutcome::Denied(denied)),
+            Err(AuthorizeError::Page(error)) => return Err(error),
+        };
         let AuthorizeDetails {
             max_age,
             client_id,
@@ -251,22 +279,20 @@ impl<S: Store> Issuer<S> {
             ..
         } = details;
         if decision == ConsentDecision::Deny {
-            return Ok(AuthorizeOutcome::Denied(AuthorizationDenied {
-                redirect_uri,
-                state,
-                error: "access_denied".into(),
-                error_description: "the account holder refused the authorization".into(),
-            }));
+            return Ok(AuthorizeOutcome::Denied(AuthorizationDenied::new(
+                q,
+                IssuerErrorCode::AccessDenied,
+                "the account holder refused the authorization",
+            )));
         }
         if let Some(age) = max_age
             && !login.is_some_and(|l| l.satisfies(age, now_ms))
         {
-            return Ok(AuthorizeOutcome::Denied(AuthorizationDenied {
-                redirect_uri,
-                state,
-                error: "login_required".into(),
-                error_description: "fresh authentication required".into(),
-            }));
+            return Ok(AuthorizeOutcome::Denied(AuthorizationDenied::new(
+                q,
+                IssuerErrorCode::LoginRequired,
+                "fresh authentication required",
+            )));
         }
         let grant = Grant {
             auth_time: self

@@ -1,11 +1,43 @@
 //! RFC field names use snake case. Token lifetimes and polling intervals are seconds.
-use crate::{IssuerError, Result};
+use crate::{IssuerError, IssuerErrorCode, Result};
 use jsonwebtoken::Algorithm;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{
     Deserialize, Serialize,
     de::{DeserializeOwned, IntoDeserializer, value::Error as ValueError},
 };
 use serde_json::{Map, Value};
+use std::{fmt, str::FromStr};
+
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+/// Prints only the listed fields, so that secrets stay out of logs.
+macro_rules! redacted_debug {
+    ($($type:ident { $($field:ident),* })*) => {$(
+        impl fmt::Debug for $type {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.debug_struct(stringify!($type))
+                    $(.field(stringify!($field), &self.$field))*
+                    .finish_non_exhaustive()
+            }
+        }
+    )*};
+}
+
+redacted_debug! {
+    AuthorizationIssued { redirect_uri }
+    TokenRequest { grant_type, client_id, redirect_uri, subject_token_type, scope, resource }
+    TokenResponse { token_type, expires_in, issued_token_type, scope }
+    DeviceCodeRequest { client_id, scope, resource }
+    DeviceCodeResponse { verification_uri, expires_in, interval }
+    RevokeRequest { token_type_hint, client_id }
+    IntrospectRequest { token_type_hint, client_id }
+    RegistrationResponse { client_id, client_name, redirect_uris, grant_types, scope }
+}
 
 pub const TOKEN_TYPE: &str = "Bearer";
 
@@ -23,9 +55,12 @@ pub enum GrantType {
     TokenExchange,
 }
 
-impl GrantType {
-    pub fn parse(value: &str) -> Option<Self> {
-        Self::deserialize(IntoDeserializer::<ValueError>::into_deserializer(value)).ok()
+impl FromStr for GrantType {
+    type Err = IssuerError;
+
+    fn from_str(value: &str) -> Result<Self> {
+        Self::deserialize(IntoDeserializer::<ValueError>::into_deserializer(value))
+            .map_err(|_| IssuerError::unsupported_grant_type("unsupported grant_type"))
     }
 }
 
@@ -86,7 +121,7 @@ pub enum ConsentDecision {
     Deny,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "outcome")]
 pub enum AuthorizeOutcome {
     Issued(AuthorizationIssued),
@@ -130,11 +165,22 @@ impl AuthorizationIssued {
 pub struct AuthorizationDenied {
     pub redirect_uri: String,
     pub state: Option<String>,
-    pub error: String,
+    pub error: IssuerErrorCode,
     pub error_description: String,
 }
 
 impl AuthorizationDenied {
+    /// Only for a request accepted by [`Issuer::authorize_details`](crate::Issuer::authorize_details),
+    /// which verifies the redirect URI.
+    pub fn new(q: &AuthorizeQuery, error: IssuerErrorCode, description: impl Into<String>) -> Self {
+        Self {
+            redirect_uri: q.redirect_uri.clone(),
+            state: q.state.clone(),
+            error,
+            error_description: description.into(),
+        }
+    }
+
     pub fn location(&self) -> String {
         let mut parameters = vec![
             ("error", self.error.as_str()),
@@ -151,7 +197,7 @@ impl AuthorizationDenied {
 #[serde(default)]
 pub struct TokenRequest {
     pub grant_type: String,
-    pub client_id: String,
+    pub client_id: Option<String>,
     pub client_secret: Option<String>,
     pub code: Option<String>,
     pub redirect_uri: Option<String>,
@@ -186,7 +232,7 @@ pub struct TokenResponse {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct DeviceCodeRequest {
-    pub client_id: String,
+    pub client_id: Option<String>,
     pub client_secret: Option<String>,
     pub scope: String,
     pub resource: Vec<String>,
@@ -232,7 +278,7 @@ pub struct RevokeRequest {
 pub struct IntrospectRequest {
     pub token: String,
     pub token_type_hint: Option<String>,
-    pub client_id: String,
+    pub client_id: Option<String>,
     pub client_secret: Option<String>,
 }
 
@@ -351,21 +397,8 @@ fn redirect(base: &str, parameters: &[(&str, &str)]) -> String {
         out.push(separator);
         out.push_str(name);
         out.push('=');
-        out.push_str(&encode(value));
+        out.extend(utf8_percent_encode(value, UNRESERVED));
         separator = '&';
-    }
-    out
-}
-
-fn encode(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                out.push(byte as char);
-            }
-            other => out.push_str(&format!("%{other:02X}")),
-        }
     }
     out
 }
