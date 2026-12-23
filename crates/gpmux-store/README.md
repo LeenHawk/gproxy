@@ -154,7 +154,7 @@ connection and cleanup would block requests that use it.
 `save` is one transaction and may be repeated. Reusing an ID with a different owner, side, connection or start time, or
 writing a start after completion, returns `Error::Conflict`. A link may name a
 record that is saved later or never. Time-based pruning only removes completed
-exchanges. Explicitly delete abandoned records whose host never reported an end.
+exchanges. Abandoned exchanges can be removed under the optional host lifetime policy.
 
 Reads take a `LogAccess`. `User` and `Key` see their own downstream records;
 upstream records and links are for `Admin`. A record outside the access is
@@ -168,3 +168,37 @@ when no body refers to it. `collect_blobs` changes only the database;
 that were not committed within an hour. Use the same clock as for `save`. Do not
 expire objects below `logs/` with bucket rules, because old objects may still be
 in use.
+
+
+## Usage, querying and retention
+
+`Store::save_usage` persists a final `UsageRecord` and its downstream links
+atomically. Use a stable ID per upstream call or WebSocket unit. Repeating the
+same record returns false and may attach more downstream IDs. A conflicting
+record is rejected. The usage tables have no foreign keys to exchange logs.
+`Store::usage` is a trusted host API. Scope queries to the authenticated user
+or key before exposing the results. Its time window uses the end time.
+
+For asynchronous delivery, `gpmux::engine::UsageWriter` uses a separate queue.
+Pass `http` to the HTTP metering adapter or `socket` to the socket adapter.
+The host binds the report to its stable identity. Failed submissions and
+failed saves return the original record to the supplied recovery callback.
+Use the awaited store method when the caller needs confirmation of persistence.
+
+`LogQuery` filters by time, model, provider, credential, operation, outcome,
+HTTP status, duration, owner and connection. It uses start time for its window.
+Each segmented body is read in sequence. A missing segment makes it partial.
+When adding the filter columns to existing records, call `index_records()`
+once after `sync_schema()` to backfill them.
+
+`storage_stats` reports logical wire bytes, unique data before compression,
+compressed database storage and media bytes. Manifest overhead and base64
+decoding also affect these sizes. The budget excludes indexes and files waiting
+for deletion. Unmeasured older objects are counted separately.
+
+`LogStore::maintain` runs one pass with independent limits for log age,
+payload age, physical payload bytes and usage age. All limits default to off.
+Keep the `gpmux::engine::Maintenance::spawn` guard alive for automatic periodic
+cleanup. Instances with a shared cache coordinate through a renewable lease.
+Only set `abandoned_after_secs` above the maximum lifetime the host enforces for
+an exchange, including the maximum delay of its final write.

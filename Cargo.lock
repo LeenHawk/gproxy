@@ -2454,6 +2454,7 @@ version = "5.0.0-alpha.0"
 dependencies = [
  "getrandom 0.4.4",
  "gpmux-file",
+ "gpmux-metering",
  "gpmux-oauth",
  "gpmux-observability",
  "sea-orm",

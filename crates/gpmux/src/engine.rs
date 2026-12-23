@@ -2,9 +2,18 @@
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod log_writer;
+#[cfg(not(target_arch = "wasm32"))]
+mod maintenance;
+#[cfg(not(target_arch = "wasm32"))]
+pub use maintenance::Maintenance;
 mod metering;
 mod pool;
 mod socket;
+mod turns;
+#[cfg(not(target_arch = "wasm32"))]
+mod usage_writer;
+#[cfg(not(target_arch = "wasm32"))]
+pub use usage_writer::{UsageFailure, UsageWriter};
 mod upstream;
 pub use crate::channel::Target;
 use crate::{
@@ -14,7 +23,7 @@ use crate::{
 };
 pub use capture::{Capture, Captured};
 #[cfg(not(target_arch = "wasm32"))]
-pub use log_writer::LogWriter;
+pub use log_writer::{LogWriter, WriterStats};
 pub use metering::Metering;
 pub use pool::{Upstream, UpstreamConfig, UpstreamPool};
 pub use socket::meter_socket;

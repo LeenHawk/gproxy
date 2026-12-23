@@ -43,6 +43,7 @@ pub enum BlobData {
 /// Immutable content. An ID determines the content and the children.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Blob {
+    pub raw_size: u64,
     pub data: BlobData,
     pub children: BTreeSet<BlobId>,
 }
@@ -50,6 +51,7 @@ pub struct Blob {
 /// A body ready to be stored. Every child of a blob is in `blobs` as well.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EncodedBody {
+    pub segment: u64,
     scope: Scope,
     pub info: BodyInfo,
     /// None for an empty or withheld body.
@@ -58,6 +60,20 @@ pub struct EncodedBody {
 }
 
 impl EncodedBody {
+    /// Preserve the segment number and wire size if a media upload fails.
+    pub fn without_content(&self) -> Self {
+        Self {
+            segment: self.segment,
+            scope: self.scope.clone(),
+            info: BodyInfo {
+                state: BodyState::Partial,
+                ..self.info.clone()
+            },
+            root: None,
+            blobs: BTreeMap::new(),
+        }
+    }
+
     pub fn root(&self) -> Option<BlobId> {
         self.root
     }
@@ -117,6 +133,7 @@ impl Encoder {
             Some(document) => Some(blobs.json(Kind::Document, &document, document.children())),
         };
         EncodedBody {
+            segment: capture.segment,
             scope: self.scope.clone(),
             info: BodyInfo {
                 direction: capture.direction,
@@ -208,6 +225,7 @@ impl Blobs<'_> {
         hasher.update(&[kind as u8]).update(&bytes);
         let id = BlobId(hasher.finalize().into());
         self.map.entry(id).or_insert_with(|| Blob {
+            raw_size: bytes.len() as u64,
             data: match kind {
                 Kind::Media => BlobData::Media(bytes),
                 _ => compress(bytes),

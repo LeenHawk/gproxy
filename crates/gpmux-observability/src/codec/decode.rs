@@ -31,6 +31,7 @@ pub fn decode(root: BlobId, blobs: &HashMap<BlobId, Vec<u8>>) -> Result<Body, Er
             for (entry, event) in events.into_iter().enumerate() {
                 decoder.entry = entry;
                 decoded.push(DecodedEvent {
+                    turn: event.turn,
                     sequence: event.sequence,
                     at_ms: event.at_ms,
                     name: event.name,

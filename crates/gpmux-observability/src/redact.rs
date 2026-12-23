@@ -75,7 +75,7 @@ pub type Headers = Vec<(String, Redacted)>;
 /// It does not search prose for things that look like a secret.
 #[derive(Clone, Default)]
 pub struct Redactor {
-    secrets: Vec<String>,
+    secrets: std::sync::Arc<[String]>,
 }
 
 impl Redactor {
@@ -91,7 +91,13 @@ impl Redactor {
         secrets.extend(encoded);
         // A secret may contain another one.
         secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
-        Self { secrets }
+        Self {
+            secrets: secrets.into(),
+        }
+    }
+
+    pub fn has_secrets(&self) -> bool {
+        !self.secrets.is_empty()
     }
 
     pub fn text(&self, text: &str) -> Redacted {
@@ -201,7 +207,7 @@ impl Redactor {
 
     fn known(&self, text: &mut String) -> bool {
         let mut changed = false;
-        for secret in &self.secrets {
+        for secret in self.secrets.iter() {
             if text.contains(secret.as_str()) {
                 *text = text.replace(secret.as_str(), REDACTED);
                 changed = true;

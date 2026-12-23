@@ -1,19 +1,20 @@
 use super::{
     LogStore,
-    entity::{body, link, record},
-    from_name, object, to_name,
+    entity::{link, record},
+    from_name, object, placeholders, query, to_name, unsigned,
     write::blob_id,
 };
 use crate::{Result, database};
 use gpmux_file::Buffer;
 use gpmux_observability::{
-    BlobId, Body, BodyInfo, Direction, Encoding, Record, Side, decode, decompress,
+    BlobId, Body, BodyInfo, Content, Direction, Encoding, MediaAt, Outcome, Record, Side, decode,
+    decompress,
 };
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
-    Statement,
+    ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
+    sea_query::{BinOper, Expr},
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 // Authorize and traverse the references in one database snapshot.
 const AUTHORIZED: &str = "
@@ -23,22 +24,31 @@ WITH RECURSIVE visible(id) AS (
           (($2 = 'user' AND user_id = $3) OR ($2 = 'key' AND key_id = $3))))
 ), ";
 
+/// Each blob once. `segment` is set for the root of a segment.
 const BODY_BLOBS: &str = "
-reachable (root, id) AS (
-    SELECT root_id, root_id FROM gpmux_log_bodies
+roots (segment, id) AS (
+    SELECT 0, root_id FROM gpmux_log_bodies
     WHERE record_id IN (SELECT id FROM visible) AND direction = $4 AND turn = $5 AND root_id IS NOT NULL
+    UNION ALL
+    SELECT segment, root_id FROM gpmux_log_segments
+    WHERE record_id IN (SELECT id FROM visible) AND direction = $4 AND turn = $5 AND root_id IS NOT NULL
+), reachable (id) AS (
+    SELECT id FROM roots
     UNION
-    SELECT reachable.root, r.child_id
+    SELECT r.child_id
     FROM gpmux_log_blob_refs r JOIN reachable ON r.parent_id = reachable.id
 )
-SELECT reachable.root AS root, b.id AS id, b.compressed AS compressed, b.data AS data,
+SELECT roots.segment AS segment, b.id AS id, b.compressed AS compressed, b.data AS data,
     b.object AS object
-FROM reachable JOIN gpmux_log_blobs b ON b.id = reachable.id";
+FROM reachable JOIN gpmux_log_blobs b ON b.id = reachable.id
+    LEFT JOIN roots ON roots.id = b.id";
 
 /// Finds an object only through a body of the given record.
 const MEDIA_OBJECT: &str = "
 reachable (id) AS (
     SELECT root_id FROM gpmux_log_bodies WHERE record_id IN (SELECT id FROM visible) AND root_id IS NOT NULL
+    UNION
+    SELECT root_id FROM gpmux_log_segments WHERE record_id IN (SELECT id FROM visible) AND root_id IS NOT NULL
     UNION
     SELECT r.child_id
     FROM gpmux_log_blob_refs r JOIN reachable ON r.parent_id = reachable.id
@@ -88,6 +98,21 @@ pub struct LogQuery<'a> {
     pub key_id: Option<&'a str>,
     /// Only the turns of this connection.
     pub connection_id: Option<&'a str>,
+    pub operation: Option<&'a str>,
+    pub model: Option<&'a str>,
+    pub provider: Option<&'a str>,
+    pub credential_id: Option<&'a str>,
+    pub outcome: Option<Outcome>,
+    /// Status of the response or the WebSocket handshake.
+    pub status: Option<u16>,
+    /// Started at or after this time.
+    pub from_ms: Option<i64>,
+    /// Started before this time.
+    pub until_ms: Option<i64>,
+    /// Only ended records, inclusive.
+    pub min_duration_ms: Option<u64>,
+    /// Only ended records, inclusive.
+    pub max_duration_ms: Option<u64>,
     /// `started_at_ms` and `id` of the last record of the previous page.
     pub before: Option<(i64, &'a str)>,
     pub limit: u64,
@@ -100,6 +125,16 @@ impl Default for LogQuery<'_> {
             user_id: None,
             key_id: None,
             connection_id: None,
+            operation: None,
+            model: None,
+            provider: None,
+            credential_id: None,
+            outcome: None,
+            status: None,
+            from_ms: None,
+            until_ms: None,
+            min_duration_ms: None,
+            max_duration_ms: None,
             before: None,
             limit: 100,
         }
@@ -135,13 +170,35 @@ impl LogStore {
             (record::Column::UserId, query.user_id),
             (record::Column::KeyId, query.key_id),
             (record::Column::ConnectionId, query.connection_id),
+            (record::Column::Operation, query.operation),
+            (record::Column::Model, query.model),
+            (record::Column::Provider, query.provider),
+            (record::Column::CredentialId, query.credential_id),
         ] {
             if let Some(value) = value {
                 condition = condition.add(column.eq(value));
             }
         }
+        if let Some(outcome) = query.outcome {
+            condition = condition.add(record::Column::Outcome.eq(to_name(outcome)?));
+        }
+        if let Some(status) = query.status {
+            condition = condition.add(record::Column::Status.eq(i32::from(status)));
+        }
+        let time = record::Column::StartedAtMs;
+        if let Some(from_ms) = query.from_ms {
+            condition = condition.add(time.gte(from_ms));
+        }
+        if let Some(until_ms) = query.until_ms {
+            condition = condition.add(time.lt(until_ms));
+        }
+        if let Some(min) = query.min_duration_ms {
+            condition = condition.add(duration(BinOper::GreaterThanOrEqual, min));
+        }
+        if let Some(max) = query.max_duration_ms {
+            condition = condition.add(duration(BinOper::SmallerThanOrEqual, max));
+        }
         if let Some((started_at_ms, id)) = query.before {
-            let time = record::Column::StartedAtMs;
             condition = condition.add(
                 Condition::any().add(time.lt(started_at_ms)).add(
                     Condition::all()
@@ -208,7 +265,8 @@ impl LogStore {
         }))
     }
 
-    /// Rebuild one body. None if there is no content, see [`BodyInfo::state`].
+    /// Rebuild one body from all its segments. None if there is no content, see
+    /// [`BodyInfo::state`], which also tells whether a segment is missing.
     /// With `inline_media`, media is read as well and written into the JSON.
     pub async fn body(
         &self,
@@ -219,29 +277,26 @@ impl LogStore {
         inline_media: bool,
     ) -> Result<Option<Body>> {
         let (kind, owner) = access.binding();
-        let rows = self
-            .store
-            .db
-            .query_all_raw(Statement::from_sql_and_values(
-                self.store.db.get_database_backend(),
-                format!("{AUTHORIZED}{BODY_BLOBS}"),
-                [
-                    id.into(),
-                    kind.into(),
-                    owner.into(),
-                    to_name(direction)?.into(),
-                    (turn as i64).into(),
-                ],
-            ))
-            .await
-            .map_err(database)?;
-        let Some(first) = rows.first() else {
-            return Ok(None);
-        };
-        let root = blob_id(first.try_get("", "root").map_err(database)?)?;
+        let rows = query(
+            &self.store.db,
+            &format!("{AUTHORIZED}{BODY_BLOBS}"),
+            vec![
+                id.into(),
+                kind.into(),
+                owner.into(),
+                to_name(direction)?.into(),
+                (turn as i64).into(),
+            ],
+        )
+        .await?;
+        let mut roots = BTreeMap::new();
         let mut blobs = HashMap::with_capacity(rows.len());
         for row in &rows {
             let id = blob_id(row.try_get("", "id").map_err(database)?)?;
+            let segment: Option<i64> = row.try_get("", "segment").map_err(database)?;
+            if let Some(segment) = segment {
+                roots.insert(segment, id);
+            }
             let data: Option<Vec<u8>> = row.try_get("", "data").map_err(database)?;
             let name: Option<String> = row.try_get("", "object").map_err(database)?;
             if let Some(data) = data {
@@ -259,7 +314,15 @@ impl LogStore {
                 blobs.insert(id, bytes.to_vec());
             }
         }
-        Ok(Some(decode(root, &blobs)?))
+        let mut segments = roots.into_values().map(|root| decode(root, &blobs));
+        let Some(first) = segments.next() else {
+            return Ok(None);
+        };
+        let mut body = first?;
+        for segment in segments {
+            append(&mut body, segment?)?;
+        }
+        Ok(Some(body))
     }
 
     /// Read the bytes of one media item listed in [`Body::media`].
@@ -270,22 +333,18 @@ impl LogStore {
         media: BlobId,
     ) -> Result<Option<Buffer>> {
         let (kind, owner) = access.binding();
-        let row = self
-            .store
-            .db
-            .query_one_raw(Statement::from_sql_and_values(
-                self.store.db.get_database_backend(),
-                format!("{AUTHORIZED}{MEDIA_OBJECT}"),
-                [
-                    id.into(),
-                    kind.into(),
-                    owner.into(),
-                    media.0.to_vec().into(),
-                ],
-            ))
-            .await
-            .map_err(database)?;
-        let Some(row) = row else {
+        let rows = query(
+            &self.store.db,
+            &format!("{AUTHORIZED}{MEDIA_OBJECT}"),
+            vec![
+                id.into(),
+                kind.into(),
+                owner.into(),
+                media.0.to_vec().into(),
+            ],
+        )
+        .await?;
+        let Some(row) = rows.first() else {
             return Ok(None);
         };
         let name: String = row.try_get("", "object").map_err(database)?;
@@ -300,23 +359,61 @@ impl LogStore {
             .map_err(database)
     }
 
+    /// Combine the segments of each body. Content that is only known in part,
+    /// because segments differ in state or one is missing, is partial.
     async fn body_info(&self, ids: Vec<String>) -> Result<HashMap<String, Vec<BodyInfo>>> {
-        let rows = body::Entity::find()
-            .filter(body::Column::RecordId.is_in(ids))
-            .order_by_asc(body::Column::Turn)
-            .order_by_asc(body::Column::Direction)
-            .all(&self.store.db)
-            .await
-            .map_err(database)?;
         let mut bodies: HashMap<_, Vec<_>> = HashMap::new();
-        for row in rows {
-            bodies.entry(row.record_id).or_default().push(BodyInfo {
-                direction: from_name(row.direction)?,
-                turn: row.turn as u64,
-                state: from_name(row.state)?,
-                size: row.size as u64,
+        if ids.is_empty() {
+            return Ok(bodies);
+        }
+        let list = placeholders(ids.len());
+        let sql = format!(
+            "SELECT record_id, direction, turn, CAST(SUM(size) AS BIGINT) AS size,
+                CASE WHEN MAX(CASE state WHEN 'pruned' THEN 1 ELSE 0 END) = 1 THEN 'pruned'
+                    WHEN COUNT(*) <= MAX(segment) OR MIN(state) <> MAX(state) THEN 'partial'
+                    ELSE MIN(state) END AS state
+            FROM (
+                SELECT record_id, direction, turn, 0 AS segment, state, size
+                FROM gpmux_log_bodies WHERE record_id IN ({list})
+                UNION ALL
+                SELECT record_id, direction, turn, segment, state, size
+                FROM gpmux_log_segments WHERE record_id IN ({list})
+            ) parts
+            GROUP BY record_id, direction, turn
+            ORDER BY turn, direction"
+        );
+        let ids = ids.into_iter().map(Into::into).collect();
+        for row in query(&self.store.db, &sql, ids).await? {
+            let record_id: String = row.try_get("", "record_id").map_err(database)?;
+            bodies.entry(record_id).or_default().push(BodyInfo {
+                direction: from_name(row.try_get("", "direction").map_err(database)?)?,
+                turn: unsigned(&row, "turn")?,
+                state: from_name(row.try_get("", "state").map_err(database)?)?,
+                size: unsigned(&row, "size")?,
             });
         }
         Ok(bodies)
     }
+}
+
+fn duration(compare: BinOper, ms: u64) -> Expr {
+    // Implemented for columns as well, where it hides the methods of SeaORM.
+    use sea_orm::sea_query::ExprTrait;
+
+    let limit = i64::try_from(ms).unwrap_or(i64::MAX);
+    Expr::cust("ended_at_ms - started_at_ms").binary(compare, limit)
+}
+
+/// Only events are saved in segments.
+fn append(body: &mut Body, next: Body) -> Result<()> {
+    let (Content::Events(events), Content::Events(more)) = (&mut body.content, next.content) else {
+        return Err(gpmux_observability::Error::InvalidManifest.into());
+    };
+    let offset = events.len();
+    events.extend(more);
+    body.media.extend(next.media.into_iter().map(|at| MediaAt {
+        entry: at.entry + offset,
+        ..at
+    }));
+    Ok(())
 }

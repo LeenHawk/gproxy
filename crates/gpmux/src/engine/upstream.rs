@@ -99,6 +99,10 @@ pub struct UpstreamReply<'a, R> {
 }
 
 impl<R: ChannelReply> UpstreamReply<'_, R> {
+    pub(super) fn rewrites(&self) -> impl Iterator<Item = &str> {
+        self.context.changed()
+    }
+
     /// Carry the context into the record decoder for streamed replies.
     pub fn normalize(mut self, response: Response) -> Result<(Response, Context), Failure> {
         let mut response = self.reply.normalize(response)?;

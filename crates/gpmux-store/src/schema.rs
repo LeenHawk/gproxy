@@ -1,7 +1,8 @@
 use crate::{
     Result, Store, database,
     entity::{assertion, client, config, credential, entry, revocation, trusted_issuer, user},
-    logs::entity::{blob, blob_ref, body, garbage, link, record},
+    logs::entity::{blob, blob_ref, body, garbage, link, record, segment},
+    usage,
 };
 use sea_orm::{ConnectionTrait, DbBackend, sea_query::Index};
 
@@ -30,7 +31,10 @@ impl Store {
             .register(blob::Entity)
             .register(blob_ref::Entity)
             .register(body::Entity)
+            .register(segment::Entity)
             .register(garbage::Entity)
+            .register(usage::entry::Entity)
+            .register(usage::link::Entity)
             .sync(&tx)
             .await
             .map_err(database)?;
@@ -39,6 +43,11 @@ impl Store {
             ("gpmux_log_records_time", None),
             ("gpmux_log_records_user", Some(record::Column::UserId)),
             ("gpmux_log_records_key", Some(record::Column::KeyId)),
+            ("gpmux_log_records_model", Some(record::Column::Model)),
+            (
+                "gpmux_log_records_credential",
+                Some(record::Column::CredentialId),
+            ),
         ] {
             let mut index = Index::create();
             index.name(name).table(record::Entity).if_not_exists();
@@ -47,6 +56,19 @@ impl Store {
                 .chain([record::Column::StartedAtMs, record::Column::Id])
             {
                 index.col(column);
+            }
+            tx.execute(&index).await.map_err(database)?;
+        }
+        use usage::entry::Column as Usage;
+        for (name, owner) in [
+            ("gpmux_usage_time", None),
+            ("gpmux_usage_user", Some(Usage::UserId)),
+            ("gpmux_usage_key", Some(Usage::KeyId)),
+        ] {
+            let mut index = Index::create();
+            index.name(name).table(usage::entry::Entity).if_not_exists();
+            for col in owner.into_iter().chain([Usage::EndedAtMs, Usage::Id]) {
+                index.col(col);
             }
             tx.execute(&index).await.map_err(database)?;
         }

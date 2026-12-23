@@ -76,6 +76,8 @@ pub enum Payload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Event {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<u64>,
     pub sequence: u64,
     pub at_ms: i64,
     /// The SSE event name.
@@ -252,6 +254,8 @@ pub enum Decoded {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DecodedEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<u64>,
     pub sequence: u64,
     pub at_ms: i64,
     pub name: Option<String>,

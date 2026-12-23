@@ -41,16 +41,50 @@ record IDs and redactor. It returns `None` when both switches are off.
 - For downstream HTTP, call `Capture::request` before conversion and
   `Capture::response` after conversion. For WebSocket, capture the handshake
   with `request_head` and `response_head`, then wrap the socket with `socket`.
-  The host supplies authenticated IDs, operation and timing. Use a separate
-  record for a turn if the protocol handler tracks individual turns.
+  The host supplies the authenticated IDs, operation and start time. With
+  metadata enabled, the socket observer matches response and stream IDs.
+  Turn records refer to the connection. Their messages remain on the
+  connection with an ordinal and the original sequence across both directions.
+  Set `Capture::socket_dialect` for downstream Gemini Live so binary JSON uses
+  the same redaction and turn logic as text frames. Upstream capture reads the
+  dialect from the selected target.
 
-Capture skips encoded HTTP payloads and Realtime client-secret bodies. HTTP
-logs finish at EOF, failure or cancellation. Socket logs finish on close or
-disconnect. The byte limit applies to each open direction. Once the queued
-byte budget is full, the writer drops payloads and records their partial
-state. If the record queue itself is full the whole log is dropped. Neither
-case changes the forwarded bytes or usage reporting. Drop all senders and
-await the writer task to drain before shutdown.
+## Timing and tracing
+
+Metadata includes the two application payload byte counts even when bodies
+are disabled. Header arrival, first response byte and the first and last
+observed model output have separate timestamps. Heartbeats, role announcements
+and usage updates do not start the output clock. Event parsing skips split
+events over 256 KiB. An absent timestamp means unknown. Call `Capture::output`
+from a protocol handler for output the generic observer cannot identify.
+The generation rate uses the output tokens after the first one and the time
+between first and last output, and is unavailable for a single timestamp.
+
+Use `Record::with_trace` to opt in. `Capture::trace` evaluates its event builder
+only for a traced record. Record policy decisions, retries and conversions by
+name and reason, without payloads. `fail_at` takes the failure stage and kind.
+Traces retain up to 256 entries and count omissions.
+
+## Background writing
+
+The writer batches ready records. Its frame budget is shared by open captures
+and the queue. Each direction also has a per-segment limit. The forwarded data
+and metering remain independent of log capacity. When the byte budget runs
+out, a body becomes partial. If the record queue fills, progress writes are
+deferred. Streams that actually publish progress reserve space for their end
+records, together occupying at most half of the queue. Other final records may
+be dropped. A failed media upload leaves the affected batch's media bodies
+partial and the writer saves its other data without reuploading media.
+Check `LogWriter::stats()` for queue
+depth, reserved bytes, partial bodies, deferrals, drops and write failures.
+Drop all senders and await the task to drain before shutdown.
+
+WebSocket progress is persisted at completed turn boundaries when no
+overlapping turn remains open. Large event streams can flush at complete
+events. Replies with configured secrets or incomplete tool arguments stay
+together for redaction. A final write follows EOF, failure, cancellation
+or close. Capture skips encoded HTTP payloads and Realtime secret creation
+bodies. A bare socket EOF or an abnormal close marks the connection failed.
 
 ## Redaction
 

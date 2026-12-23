@@ -1,4 +1,6 @@
-use crate::{Headers, Redacted, Redactor};
+use crate::{
+    Action, ErrorKind, Headers, Redacted, Redactor, Stage, Timing, Trace, TraceEvent, Traffic,
+};
 use http::{HeaderMap, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +45,12 @@ pub struct Record {
     pub attempt: Option<Attempt>,
     pub started_at_ms: i64,
     pub first_byte_at_ms: Option<i64>,
+    #[serde(default)]
+    pub timing: Timing,
+    #[serde(default)]
+    pub traffic: Traffic,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<Trace>,
     pub ended_at_ms: Option<i64>,
     pub outcome: Outcome,
     pub error: Option<ErrorInfo>,
@@ -68,6 +76,9 @@ impl Record {
             attempt: None,
             started_at_ms,
             first_byte_at_ms: None,
+            timing: Timing::default(),
+            traffic: Traffic::default(),
+            trace: None,
             ended_at_ms: None,
             outcome: Outcome::InProgress,
             error: None,
@@ -84,6 +95,32 @@ impl Record {
             } if !id.is_empty() => Scope::User(id.clone()),
             _ => Scope::Record(self.id.clone()),
         }
+    }
+
+    pub fn with_trace(mut self) -> Self {
+        self.trace = Some(Trace::default());
+        self
+    }
+
+    pub fn event(&mut self, at_ms: i64, stage: Stage, action: Action) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(TraceEvent {
+                at_ms,
+                stage,
+                action,
+            });
+        }
+    }
+
+    pub fn duration_ms(&self) -> Option<u64> {
+        self.ended_at_ms?
+            .checked_sub(self.started_at_ms)?
+            .try_into()
+            .ok()
+    }
+
+    pub fn ttft_ms(&self) -> Option<u64> {
+        self.timing.ttft_ms(self.started_at_ms)
     }
 
     pub fn finish(&mut self, outcome: Outcome, ended_at_ms: i64) {
@@ -174,7 +211,9 @@ pub enum Outcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorInfo {
-    pub kind: String,
+    pub kind: ErrorKind,
+    #[serde(default)]
+    pub stage: Option<Stage>,
     pub message: Redacted,
 }
 

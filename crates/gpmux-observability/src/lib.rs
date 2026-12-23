@@ -6,10 +6,14 @@ mod capture;
 mod codec;
 mod config;
 mod document;
+mod output;
 mod record;
+pub use output::{OutputReader, Signal};
 mod redact;
+mod trace;
+pub use trace::{Action, ErrorKind, Stage, Timing, Trace, TraceEvent, Traffic};
 
-pub use capture::{BodyCapture, Format, Frame, FrameData};
+pub use capture::{BodyCapture, CaptureBudget, Format, Frame, FrameData};
 #[cfg(feature = "full")]
 pub use codec::{Blob, BlobData, EncodedBody, Encoder, Encoding, Error, decode, decompress};
 pub use config::{CaptureConfig, SideCapture};

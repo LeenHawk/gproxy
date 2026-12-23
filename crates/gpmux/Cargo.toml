@@ -29,6 +29,7 @@ gpmux-observability.workspace = true
 gpmux-oauth.workspace = true
 
 web-time.workspace = true
+bytes.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 http.workspace = true
@@ -39,7 +40,6 @@ arc-swap.workspace = true
 gpmux-cache = { workspace = true, features = ["memory"] }
 gpmux-store.workspace = true
 gpmux-observability = { workspace = true, features = ["full"] }
-bytes.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 reqwest.workspace = true
 blake3.workspace = true

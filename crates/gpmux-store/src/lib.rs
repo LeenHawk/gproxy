@@ -7,10 +7,14 @@ mod entity;
 mod logs;
 mod oauth;
 mod schema;
+mod usage;
+pub use usage::{UsageQuery, UsageRecord};
 
 pub use config::ConfigSnapshot;
 pub use credential::Credential;
-pub use logs::{LogAccess, LogDetail, LogEntry, LogQuery, LogStore, LogWrite};
+pub use logs::{
+    LogAccess, LogDetail, LogEntry, LogQuery, LogStore, LogWrite, Pruned, Retention, StorageStats,
+};
 
 use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction, DbErr,

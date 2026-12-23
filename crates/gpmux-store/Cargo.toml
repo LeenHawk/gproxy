@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 gpmux-file.workspace = true
+gpmux-metering.workspace = true
 gpmux-oauth.workspace = true
 gpmux-observability = { workspace = true, features = ["full"] }
 

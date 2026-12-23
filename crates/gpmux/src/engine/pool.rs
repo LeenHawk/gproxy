@@ -153,6 +153,7 @@ impl<C: Channel, S> Upstream<C, S> {
         )?;
         if let Some(log) = &capture {
             log.upstream(target);
+            log.rewrites(reply.rewrites());
             log.request(&outbound.endpoint, &mut outbound.request);
         }
         let mut response = match self.http.send(&outbound.endpoint, outbound.request).await {

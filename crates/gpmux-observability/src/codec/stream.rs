@@ -16,6 +16,7 @@ pub(super) fn document(
     let mut events = Vec::new();
     let mut add = |sequence, at_ms, name: Option<String>, text: &str| {
         events.push(Event {
+            turn: None,
             sequence,
             at_ms,
             name: name.map(|v| redactor.text(&v).to_string()),
@@ -58,6 +59,7 @@ pub(super) fn document(
                     },
                 };
                 events.push(Event {
+                    turn: frame.turn,
                     sequence: frame.sequence,
                     at_ms: frame.at_ms,
                     name: None,
