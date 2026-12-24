@@ -86,13 +86,12 @@ pub(crate) fn prepare(
             ..Default::default()
         });
     }
-    // The same fallback as v4 for targets without a published output limit.
     if upstream == Claude
         && !matches!(input.sampling.max_output_tokens, Field::Value(_))
         && !matches!(input.sampling.max_completion_tokens, Field::Value(_))
     {
-        input.sampling.max_output_tokens = Field::Value(8192);
-        report.defaulted("max_tokens", "Claude requires an output limit, using 8192");
+        input.sampling.max_output_tokens = Field::Value(32_768);
+        report.defaulted("max_tokens", "Claude requires an output limit, using 32768");
     }
     if client == OpenAiResponses {
         tools::restore_history(&mut input, upstream, &turn.replay)?;

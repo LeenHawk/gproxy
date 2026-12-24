@@ -13,7 +13,7 @@ A [Converter](src/lib.rs) turns a request of one operation into a request of ano
 
 The result is the upstream request and a `Reply`. `Reply::translate` converts the response, including error bodies and streams. It owns everything it needs, so a stream outlives the call that started it.
 
-The [request mappings](src/generation/request), [complete replies](src/generation/response) and [event streams](src/generation/stream) share the generation IR. A Claude target requires a token limit. When the input omits it the converter uses the v4 fallback of 8192.
+The [request mappings](src/generation/request), [complete replies](src/generation/response) and [event streams](src/generation/stream) share the generation IR. A Claude target requires a token limit. When the input omits it the converter uses 32768.
 
 A field without an equivalent is mapped, merged or dropped by the code of that conversion. There is no setting for it. [Applied](src/mapping.rs) records what was done, and the engine writes it to the request trace. A `ConversionError` ends the request. It never leads to another target.
 
