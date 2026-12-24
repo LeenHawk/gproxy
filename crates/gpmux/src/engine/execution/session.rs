@@ -1,7 +1,8 @@
-use super::{Bounds, Runtime, now_ms};
+use super::{Bounds, Runtime, bridge, now_ms};
 use crate::{
     Call, Connect, Connection, Error, Gateway, Reply,
     billing::policy::Ceiling,
+    convert::state::issued_at,
     oauth::{Grant, Issuer},
     store::{
         Store,
@@ -92,7 +93,7 @@ impl Session {
     }
 
     /// The start of every request. A replaced snapshot accepts none.
-    fn begin(&self) -> Result<Instant, Error> {
+    pub(super) fn begin(&self) -> Result<Instant, Error> {
         self.runtime.current()?;
         Instant::now()
             .checked_add(self.runtime.config.deadline)
@@ -103,7 +104,7 @@ impl Session {
 impl Gateway for Session {
     async fn execute(&self, call: Call) -> Result<Reply, Error> {
         let deadline = self.begin()?;
-        self.http(call, deadline.into_std()).await
+        self.http(call, deadline.into_std(), None).await
     }
     async fn connect(&self, connect: Connect) -> Result<Connection, Error> {
         self.connect_with(connect, None).await
@@ -116,14 +117,55 @@ impl Session {
         manager: Option<crate::config::Manager>,
     ) -> Result<Connection, Error> {
         let deadline = self.begin()?;
-        if connect.route.model.is_none()
-            && connect.route.operation == <crate::protocol::operation::openai::ResponsesWebSocket as crate::protocol::DuplexOperation>::OPERATION {
-            timeout_at(deadline,self.entrance.verify(&self.runtime.store)).await.map_err(|_|Error::Limit)??;
-            return Ok(self.deferred(connect,manager));
+        if connect.route.model.is_none() && connect.route.operation == bridge::SOCKET {
+            timeout_at(deadline, self.entrance.verify(&self.runtime.store))
+                .await
+                .map_err(|_| Error::Limit)??;
+            return Ok(self.deferred(connect, manager));
         }
-        timeout_at(deadline, self.open(connect, deadline.into_std()))
-            .await
-            .map_err(|_| Error::Limit)?
+        timeout_at(
+            deadline,
+            self.socket(connect, manager, true, deadline.into_std()),
+        )
+        .await
+        .map_err(|_| Error::Limit)?
+    }
+
+    /// Prefer a target with a native socket. Without one, every response of a
+    /// Responses connection is an HTTP call of its own.
+    async fn socket(
+        &self,
+        connect: Connect,
+        manager: Option<crate::config::Manager>,
+        native: bool,
+        deadline: std::time::Instant,
+    ) -> Result<Connection, Error> {
+        let Connect { route, handshake } = connect;
+        if route.operation != bridge::SOCKET {
+            return self.open(Connect { route, handshake }, deadline).await;
+        }
+        if native {
+            let connect = Connect {
+                route: route.clone(),
+                handshake: crate::transport::Handshake {
+                    method: handshake.method.clone(),
+                    path: handshake.path.clone(),
+                    query: handshake.query.clone(),
+                    headers: handshake.headers.clone(),
+                    body: (),
+                },
+            };
+            match self.open(connect, deadline).await {
+                Err(Error::NoTarget | Error::Forbidden) => {}
+                opened => return opened,
+            }
+        }
+        let route = crate::Route {
+            operation: bridge::HTTP,
+            ..route
+        };
+        self.check(&route, deadline).await?;
+        Ok(bridge::open(self.clone(), manager, route, handshake))
     }
 }
 
@@ -145,7 +187,7 @@ impl Session {
         let outgoing = sink::unfold((start, None), |(start, active), frame: Frame| async move {
             let mut outgoing = match start {
                 Some((mut session, mut connect, notify, manager)) => {
-                    if let Some(manager) = manager {
+                    if let Some(manager) = &manager {
                         session.runtime = manager.snapshot().runtime.clone();
                     }
                     let bytes = match &frame {
@@ -162,13 +204,24 @@ impl Session {
                         ));
                     }
                     connect.route.model = Some(first.model);
-                    if let Some(id) = first.previous_response_id {
+                    let held = crate::engine::routing::references(bytes)
+                        .map_err(|e| StreamError::Processing(Box::new(e)))?;
+                    connect.route.resources.extend(held);
+                    // No upstream can resolve an ID of the gateway.
+                    let stored = first
+                        .previous_response_id
+                        .as_deref()
+                        .is_some_and(|id| issued_at(id).is_some());
+                    if let Some(id) = first.previous_response_id
+                        && !stored
+                    {
                         connect.route.resources.push(crate::Resource::Response(id));
                     }
                     let deadline = session
                         .begin()
                         .map_err(|e| StreamError::Processing(Box::new(e)))?;
-                    let opened = timeout_at(deadline, session.open(connect, deadline.into_std()))
+                    let opened = session.socket(connect, manager, !stored, deadline.into_std());
+                    let opened = timeout_at(deadline, opened)
                         .await
                         .map_err(|_| StreamError::Upstream("upgrade deadline exceeded".into()))?
                         .map_err(|e| StreamError::Processing(Box::new(e)))?;

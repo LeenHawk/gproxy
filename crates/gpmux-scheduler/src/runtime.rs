@@ -108,7 +108,6 @@ impl Runtime {
         mut ties: Vec<(&'a T, Fields<'a>)>,
     ) -> Result<Option<&'a T>, PolicyError> {
         selection.retain_best(&mut ties);
-        ties.dedup_by(|(_, a), (_, b)| a.target() == b.target());
         if ties.len() < 2 {
             return Ok(ties.pop().map(|(item, _)| item));
         }

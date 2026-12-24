@@ -13,7 +13,7 @@ pub use request::*;
 pub use response::*;
 pub use tools::*;
 
-use crate::{Ir, Origin};
+use crate::Ir;
 use bytes::Bytes;
 
 pub struct Generation;
@@ -35,11 +35,3 @@ pub enum Field<T> {
 
 /// Exact JSON bytes for open-ended values such as schemas and tool arguments.
 pub struct Json(pub Bytes);
-
-/// Unmodeled source fields require an explicit mapping decision at the destination.
-/// The path includes item indexes so nested fields retain their original location.
-pub struct Extension {
-    pub source: Origin,
-    pub path: String,
-    pub value: Bytes,
-}

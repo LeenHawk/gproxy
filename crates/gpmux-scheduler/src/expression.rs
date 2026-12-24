@@ -32,8 +32,6 @@ enum Field<'a> {
     CredentialId,
     CredentialHealthy,
     CredentialMetric(Metric),
-    ConversionPath,
-    ConversionLossless,
     SessionAffinity,
 }
 
@@ -50,8 +48,6 @@ impl<'a> Field<'a> {
             "provider.healthy" => Self::ProviderHealthy,
             "credential.id" => Self::CredentialId,
             "credential.healthy" => Self::CredentialHealthy,
-            "conversion.path" => Self::ConversionPath,
-            "conversion.lossless" => Self::ConversionLossless,
             "session.affinity" => Self::SessionAffinity,
             _ => match name.split_once('.')? {
                 ("caller", key) => Self::UserGroup(key.strip_prefix("groups.")?),
@@ -85,8 +81,6 @@ impl<'a> Field<'a> {
             | Self::CredentialId
             | Self::CredentialHealthy
             | Self::CredentialMetric(_)
-            | Self::ConversionPath
-            | Self::ConversionLossless
             | Self::SessionAffinity => Scope::Credential,
         }
     }
@@ -99,8 +93,7 @@ impl<'a> Field<'a> {
             | Self::RequestOperation
             | Self::ProviderId
             | Self::ProviderPool
-            | Self::CredentialId
-            | Self::ConversionPath => Kind::Text,
+            | Self::CredentialId => Kind::Text,
             Self::UserGroup(_)
             | Self::ModelGroup(_)
             | Self::ProviderGroup(_)
@@ -108,7 +101,6 @@ impl<'a> Field<'a> {
             | Self::RequestStreaming
             | Self::ProviderHealthy
             | Self::CredentialHealthy
-            | Self::ConversionLossless
             | Self::SessionAffinity => Kind::Bool,
             Self::ProviderMetric(_) | Self::CredentialMetric(_) => Kind::Number,
         }
@@ -123,7 +115,6 @@ fn metric(name: &str) -> Option<Metric> {
         "first_token_millis" => |m| m.first_token_millis,
         "remaining_quota" => |m| m.remaining_quota,
         "quota_reset_millis" => |m| m.quota_reset_millis,
-        "estimated_calls" => |m| m.estimated_calls,
         _ => return None,
     })
 }
@@ -243,8 +234,6 @@ impl<'a> Fields<'a> {
             Field::CredentialMetric(read) => {
                 Scalar::Number(read(&self.credential?.metrics)?.into())
             }
-            Field::ConversionPath => Scalar::Text(self.credential?.path),
-            Field::ConversionLossless => Scalar::Bool(self.credential?.lossless?),
             Field::SessionAffinity => Scalar::Bool(self.credential?.session_affinity),
         })
     }

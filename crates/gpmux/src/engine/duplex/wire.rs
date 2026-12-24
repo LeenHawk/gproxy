@@ -2,8 +2,10 @@
 //! A repeated field is an error, so both ends agree on what was authorized.
 use crate::{
     Error,
+    convert::state::StateError,
     engine::execution::new_id,
     protocol::{Dialect, Operation},
+    resource,
     transport::{Close, Frame, Message},
 };
 use serde::{Deserialize, de::IgnoredAny};
@@ -197,7 +199,8 @@ pub(super) fn payload(frame: &Frame) -> Option<&[u8]> {
     }
 }
 
-fn describe(error: &Error) -> (u16, &'static str, &'static str, String) {
+/// HTTP status, type, code and message of an error event.
+pub(in crate::engine) fn describe(error: &Error) -> (u16, &'static str, &'static str, String) {
     match error {
         Error::Forbidden => (
             403,
@@ -217,6 +220,19 @@ fn describe(error: &Error) -> (u16, &'static str, &'static str, String) {
             "invalid_event",
             format!("{}: {}", detail.field, detail.reason),
         ),
+        Error::State(error @ (StateError::Missing | StateError::Expired)) => (
+            400,
+            "invalid_request_error",
+            "previous_response_not_found",
+            error.to_string(),
+        ),
+        Error::Resource(resource::Error::NotFound) => (
+            404,
+            "invalid_request_error",
+            "not_found",
+            "a conversation or item was not found".into(),
+        ),
+        Error::Reply(_) => (502, "server_error", "invalid_response", error.to_string()),
         error => (503, "server_error", "unavailable", error.to_string()),
     }
 }

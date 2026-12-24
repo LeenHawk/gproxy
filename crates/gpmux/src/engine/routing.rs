@@ -2,17 +2,18 @@
 //! A plan is built once per request and reused by every decision on it.
 mod binding;
 mod load;
+mod responses;
 
-pub(super) use binding::resource_key;
 pub use binding::{bind, bound, unbind};
+pub(super) use binding::{key, resource_key, unavailable, verify};
 pub use load::Flight;
+pub(super) use responses::{Issued, references};
 
 use super::{Path, Target, access::Access, accounting::Accounting};
 use crate::{
     Error, Route,
     billing::policy as access_policy,
     cache::Cache,
-    convert::Fidelity,
     resource,
     scheduler::{
         Candidate, CandidateId, Decision, DecisionView, Metrics, Provider as ProviderView,
@@ -199,14 +200,14 @@ impl Router {
         Ok(())
     }
 
-    /// Return None from `assess` if the channel cannot serve the target, even
-    /// with a conversion. An error ends the request.
+    /// Return None from `path` if the channel cannot serve the target, even
+    /// with a conversion.
     pub async fn plan<'a>(
         &'a self,
         route: &Route,
         access: &'a Access<'a>,
         cache: &dyn Cache,
-        mut assess: impl FnMut(&Target) -> Result<Option<Path>, Error> + Send,
+        path: impl Fn(&Target) -> Option<Path> + Send,
     ) -> Result<Plan<'a>, Error> {
         let owner = if route.session.is_some() || !route.resources.is_empty() {
             access.identity().namespace()
@@ -276,15 +277,18 @@ impl Router {
                     denied = true;
                     continue;
                 }
-                let target = Target {
+                let mut target = Target {
                     provider: id.clone(),
                     credential_id: credential.id.clone(),
                     model: native.cloned(),
                     operation: route.operation,
                 };
-                let Some(path) = assess(&target)? else {
+                let Some(path) = path(&target) else {
                     continue;
                 };
+                if let Path::Convert(converter) = path {
+                    target.operation = converter.target();
+                }
                 options.push(Entry {
                     choice: Choice {
                         target,
@@ -321,6 +325,7 @@ impl Router {
 }
 
 pub struct Choice {
+    /// Names the native operation, which a conversion changes.
     pub target: Target,
     pub channel: String,
     pub path: Path,
@@ -474,18 +479,12 @@ impl Plan<'_> {
                     blocked = true;
                     continue;
                 };
-                let (path, lossless, calls) = describe(&option.choice.path);
                 candidates.push(Candidate {
                     id: CandidateId(id),
                     credential_id: credential,
                     upstream_groups: &group.model_groups,
-                    path,
-                    lossless,
                     session_affinity: option.preferred,
-                    metrics: Metrics {
-                        estimated_calls: calls,
-                        ..group.node.metrics(option, &state, now_ms)
-                    },
+                    metrics: group.node.metrics(option, &state, now_ms),
                 });
             }
             if !candidates.is_empty() {
@@ -547,7 +546,6 @@ impl Node {
                 let (End::Resets(at) | End::Expires(at)) = end;
                 at.saturating_sub(now_ms).max(0) as u64
             }),
-            estimated_calls: None,
         }
     }
 }
@@ -564,21 +562,5 @@ fn pooled(weight: Option<u64>, candidates: &[Candidate<'_>]) -> Metrics {
         first_token_millis: known(|m| m.first_token_millis).min(),
         remaining_quota: known(|m| m.remaining_quota).max(),
         quota_reset_millis: known(|m| m.quota_reset_millis).min(),
-        estimated_calls: known(|m| m.estimated_calls).min(),
-    }
-}
-
-fn describe(path: &Path) -> (&'static str, Option<bool>, Option<u64>) {
-    match path {
-        Path::Native => ("native", Some(true), Some(1)),
-        Path::Convert(plan) => (
-            plan.path,
-            match plan.fidelity {
-                Fidelity::Exact | Fidelity::Equivalent => Some(true),
-                Fidelity::Lossy => Some(false),
-                Fidelity::Unknown => None,
-            },
-            plan.estimated_calls.map(u64::from),
-        ),
     }
 }

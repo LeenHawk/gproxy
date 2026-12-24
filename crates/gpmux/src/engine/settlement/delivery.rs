@@ -142,8 +142,9 @@ impl Delivery {
         let Some((physical, logical)) = self.units.take() else {
             return (None, None);
         };
-        let refused = self.status.is_client_error();
-        let outcome = if refused || self.status.is_server_error() {
+        // The translated stream reports pre-terminal failures as StreamError.
+        // A reset after its terminal event cannot undo completed delivery.
+        let outcome = if self.status.is_client_error() || self.status.is_server_error() {
             Outcome::Failed
         } else if outcome != Outcome::Succeeded && self.delivered {
             Outcome::Partial
@@ -151,7 +152,7 @@ impl Delivery {
             outcome
         };
         let cost = physical.map(|physical| {
-            let evidence = if refused {
+            let evidence = if physical.refused {
                 CostEvidence::Unconsumed
             } else {
                 CostEvidence::Metered

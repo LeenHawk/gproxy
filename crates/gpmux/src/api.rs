@@ -1,7 +1,7 @@
 //! Proxy operations available to an authenticated API caller.
 use crate::{
     channel,
-    convert::{self, ConversionError},
+    convert::{ConversionError, state::StateError},
     engine::Target,
     protocol::Operation,
     scheduler,
@@ -27,6 +27,10 @@ pub enum Resource {
     Job(String),
     Voice(String),
     Response(String),
+    /// Created by CreateConversation, or named by a response that belongs to it.
+    Conversation(String),
+    /// An output item of a stored response, for `item_reference`.
+    Item(String),
     RealtimeCall(String),
 }
 
@@ -71,8 +75,11 @@ pub enum Error {
     Accounting(crate::engine::accounting::Error),
     Forbidden,
     NoTarget,
+    /// The request cannot be expressed for the selected target.
     Conversion(ConversionError),
-    State(convert::state::StateError),
+    /// The upstream did its work, but its reply could not be converted.
+    Reply(ConversionError),
+    State(StateError),
     Resource(crate::resource::Error),
     Policy(scheduler::PolicyError),
     Limit,
@@ -91,11 +98,12 @@ impl std::fmt::Display for Error {
             Self::Accounting(_) => "accounting failed",
             Self::Policy(_) => "invalid scheduling policy",
             Self::Resource(_) => "resource access failed",
-            Self::State(_) => "state access failed",
+            Self::State(error) => return error.fmt(f),
             Self::Limit => "execution limit reached",
             Self::Forbidden => "access denied",
             Self::NoTarget => "no eligible target",
             Self::Conversion(_) => "protocol conversion failed",
+            Self::Reply(_) => "upstream reply cannot be converted",
             Self::Upstream(_) => "upstream request failed",
             Self::ClientTransport(_) => "client transport failed",
             Self::Cancelled => "request cancelled",
@@ -105,15 +113,8 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-impl From<convert::Error> for Error {
-    fn from(error: convert::Error) -> Self {
-        match error {
-            convert::Error::Conversion(detail) => Self::Conversion(detail),
-            convert::Error::Resource(detail) => Self::Resource(detail),
-            convert::Error::State(detail) => Self::State(detail),
-            convert::Error::Upstream(detail) => Self::Upstream(detail),
-            convert::Error::Limit => Self::Limit,
-            convert::Error::Cancelled => Self::Cancelled,
-        }
+impl From<ConversionError> for Error {
+    fn from(error: ConversionError) -> Self {
+        Self::Conversion(error)
     }
 }

@@ -1,5 +1,5 @@
 //! Request controls stay independent of the target's defaults and capabilities.
-use super::{Extension, Field, Item, Json, Message, Part, Tool, ToolChoice};
+use super::{Field, Item, Json, Message, Part, Tool, ToolChoice};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -26,7 +26,6 @@ pub struct Input {
     pub user: Field<String>,
     pub safety_identifier: Field<String>,
     pub metadata: Field<BTreeMap<String, String>>,
-    pub extensions: Vec<Extension>,
 }
 
 pub struct MultiAgent {
@@ -115,6 +114,7 @@ pub enum ThinkingMode {
     Enabled,
     Disabled,
     Adaptive,
+    BetweenTools,
 }
 pub enum ThinkingBudget {
     Dynamic,

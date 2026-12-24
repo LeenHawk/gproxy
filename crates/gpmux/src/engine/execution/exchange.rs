@@ -4,13 +4,17 @@ use super::{Endpoint, Runtime, Target};
 use crate::{
     Error,
     billing::policy,
-    convert::ConversionError,
+    convert::{ConversionError, codec},
     engine::{Capture, Metering, access::Access, metering::Format, upstream},
     rewrite::{self, Direction, Facts, Unit},
-    transport::{Body, Request, Response},
+    transport::{Body, Request, Response, StreamError},
 };
 use http::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION};
 use serde_json::Value;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 pub(super) fn invalid(field: &str, reason: &str) -> Error {
     Error::Conversion(ConversionError {
@@ -257,6 +261,31 @@ pub(super) async fn collect(response: &mut Response, limit: usize) -> Result<(),
         response.body = Body::Complete(bytes.freeze());
     }
     Ok(())
+}
+
+/// A conversion reads the whole request before anything is sent.
+pub(super) async fn buffer(request: &mut Request, limit: usize) -> Result<(), Error> {
+    let body = std::mem::replace(&mut request.body, Body::Complete(Default::default()));
+    let bytes = codec::collect(body, limit).await.map_err(|e| match e {
+        StreamError::Client(reason) => Error::ClientTransport(reason),
+        StreamError::Cancelled => Error::Cancelled,
+        _ => Error::Limit,
+    })?;
+    request.body = Body::Complete(bytes);
+    Ok(())
+}
+
+/// A conversion ends a broken stream with an error event of its own.
+pub(super) fn guard(response: &mut Response, broken: Arc<AtomicBool>) {
+    use futures_util::StreamExt;
+    if let Body::Stream(body) = &mut response.body {
+        let stream = std::mem::replace(body, Box::pin(futures_util::stream::empty()));
+        *body = Box::pin(stream.inspect(move |item| {
+            if item.is_err() {
+                broken.store(true, Ordering::Relaxed);
+            }
+        }));
+    }
 }
 
 pub(super) fn track(

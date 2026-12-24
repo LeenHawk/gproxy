@@ -1,13 +1,14 @@
-//! Native gateway execution. Hosts publish an immutable runtime and bind a
+//! Gateway execution. Hosts publish an immutable runtime and bind a
 //! session to the authenticated entrance, never to an incoming organization header.
+mod bridge;
 pub mod endpoint;
 mod exchange;
+mod history;
 mod resources;
 mod run;
 mod session;
 
 pub use endpoint::Endpoint;
-pub use run::Steps;
 pub use session::{Entrance, Session};
 
 use super::{Capture, LogWriter, Target, accounting::Accounting, capture::now_ms, routing::Router};
@@ -15,15 +16,11 @@ use crate::{
     Error, Route,
     billing::Identity,
     cache::Cache,
-    convert::{Assessment, ConversionError, Plan},
     observability::{self as obs, CaptureConfig, Record, Redactor, Side},
-    protocol::Operation,
     rewrite::Rules,
     scheduler::{self, policy::Policy},
     store::Store,
-    transport::{Request, Response},
 };
-use futures_util::future::BoxFuture;
 use std::{
     collections::{BTreeMap, HashMap},
     num::NonZeroU32,
@@ -33,38 +30,6 @@ use std::{
     },
     time::Duration,
 };
-
-/// Read-only input available to conversions. Streams cannot be consumed in planning.
-#[derive(Clone, Copy)]
-pub struct Preview<'a> {
-    pub headers: &'a http::HeaderMap,
-    pub streaming: bool,
-    pub body: Option<&'a [u8]>,
-}
-
-/// A selected conversion may run prerequisite exchanges before returning
-/// its main native request. The reply function owns the reverse mapping state.
-pub trait Adapter: Send + Sync {
-    fn assess(
-        &self,
-        route: &Route,
-        input: Preview<'_>,
-        target: &Target,
-        supported: &[Operation],
-    ) -> Result<Assessment, ConversionError>;
-    fn prepare<'a>(
-        &'a self,
-        plan: &'a Plan,
-        input: Request,
-        steps: &'a mut Steps<'_, '_>,
-    ) -> BoxFuture<'a, Result<Converted, Error>>;
-}
-
-pub struct Converted {
-    pub operation: Operation,
-    pub request: Request,
-    pub response: Box<dyn FnOnce(Response) -> BoxFuture<'static, Result<Response, Error>> + Send>,
-}
 
 #[derive(Clone)]
 pub struct Logging {
@@ -79,12 +44,14 @@ pub struct Config {
     pub strategies: HashMap<String, Policy>,
     pub rewrites: Rules,
     pub deadline: Duration,
+    /// How long native resource IDs and stored Responses turns stay usable.
     pub resource_ttl: Duration,
     pub attempts: NonZeroU32,
     pub max_exchanges: NonZeroU32,
     /// Maximum bytes per framed record.
     pub event_limit: usize,
-    /// Bounded JSON needed for aliasing, ownership, or response edits.
+    /// Bounded JSON needed for aliasing, ownership, conversions, history or
+    /// response edits.
     pub document_limit: usize,
     pub stream_idle: Duration,
 }
@@ -118,7 +85,6 @@ pub struct Runtime {
     providers: HashMap<String, Arc<dyn Endpoint>>,
     config: Config,
     scheduler: Arc<scheduler::Runtime>,
-    conversion: Option<Arc<dyn Adapter>>,
     logs: Option<Logging>,
     retired: AtomicBool,
     // Ongoing work in unchanged scopes keeps the same signal across revisions.
@@ -167,7 +133,6 @@ impl Runtime {
             providers,
             config,
             scheduler: previous.map(|r| r.scheduler.clone()).unwrap_or_default(),
-            conversion: None,
             logs: None,
             retired: Default::default(),
             global: Default::default(),
@@ -175,10 +140,6 @@ impl Runtime {
         }
     }
 
-    pub fn with_conversion(mut self, adapter: Arc<dyn Adapter>) -> Self {
-        self.conversion = Some(adapter);
-        self
-    }
     pub fn with_logging(mut self, logs: Logging) -> Self {
         self.logs = Some(logs);
         self

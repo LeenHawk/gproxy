@@ -1,19 +1,28 @@
-# Conversion contracts
+# Protocol conversion
 
-![HTTP and duplex conversion paths, including target selection and scoped state](ir.svg)
+![Conversion and native traffic](ir.svg)
 
-The diagram shows interface boundaries. No provider mappings, policy evaluator or state backend are implemented here.
+A [Converter](src/lib.rs) turns a request of one operation into a request of another, and the response back. The engine uses it when a target does not support the operation the client called. Native calls never reach this crate.
 
-1. A [typed mapping](src/codec.rs) preserves source semantics and unresolved references. [Generation](../gpmux-ir/src/generation/mod.rs) illustrates one IR family. A native path can bypass conversion.
-2. [Converter::assess](src/lib.rs) borrows input. An unsupported path can be excluded before selection. A conversion error ends the entire request. Neither assessment nor scheduling consumes an upload.
-3. The [scheduler](../gpmux-scheduler/src/lib.rs) sees eligible candidates and metrics. Presets and user configurations use the same [policy types](../gpmux-scheduler/src/policy.rs). The engine checks ownership, permits and replay safety.
-4. The selected converter owns its input. Ordinary async functions can resolve history, upload media and issue a generation call. The plan describes those steps for review. No step interpreter is involved.
-5. [State](src/state.rs) associates each key with a value type and scope. For example, a converter that needs portable history can require `C: Context + State<HistoryKey>`. A native continuation can skip the read. Confirmed uploads retain their actual owner. Pending completion effects are discarded on failure.
-6. [SessionConverter](src/lib.rs) keeps connection state across turns. Session codecs handle client and server events independently. A connection may use an upstream socket or multiple HTTP calls.
+`Converter::select` picks the upstream operation from the ones a target supports. The choice only depends on the two operations. The engine calls it while it builds the candidates and does not decode anything at this point. The [scheduler](../gpmux-scheduler/src/lib.rs) sees no conversion, path or loss.
 
-The engine owns the attempt deadline, call budget and side effects. Reports refer to the same mapping definitions used during assessment. Only eligible upstream failures can trigger a new decision.
+`Converter::convert` runs once per attempt, after a target has been selected. The engine passes a `Context`:
 
+- `turn()` returns the [state](src/state.rs) of this attempt: upstream model, size limit, replay material and the list of applied mappings.
+- `exchange()` makes an additional upstream call under the same target, deadline and call budget.
 
-## Named exchanges
+The result is the upstream request and a `Reply`. `Reply::translate` converts the response, including error bodies and streams. It owns everything it needs, so a stream outlives the call that started it.
 
-Each physical call in an attempt has a step name. The engine runs [standard upstream rewrites](../gpmux-rewrite/README.md) on the request and normalized response. It publishes the step's rewrite state only after successful completion. The converter determines when dependent calls start. This state lasts for one attempt and is distinct from durable history and externally confirmed resource ownership.
+The [request mappings](src/generation/request), [complete replies](src/generation/response) and [event streams](src/generation/stream) share the generation IR. A Claude target requires a token limit. When the input omits it the converter uses the v4 fallback of 8192.
+
+A field without an equivalent is mapped, merged or dropped by the code of that conversion. There is no setting for it. [Applied](src/mapping.rs) records what was done, and the engine writes it to the request trace. A `ConversionError` ends the request. It never leads to another target.
+
+## Continuation
+
+The converter receives self-contained requests. The engine resolves `previous_response_id` beforehand and commits the finished turn before the client sees the final event. `state::response_id` creates the IDs that mark a response as kept by the gateway.
+
+Signatures and other upstream data that the client protocol cannot carry are put into `Replay` under the ID of the client's item. The engine only returns them to the credential, model and protocol they came from.
+
+## Streams
+
+[codec](src/codec.rs) splits SSE and NDJSON bodies into records with a size limit. The engine uses the same reader for its own stream edits.

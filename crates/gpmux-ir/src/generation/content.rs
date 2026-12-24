@@ -1,5 +1,5 @@
 //! Items preserve response-level ordering. Content blocks preserve message-level ordering.
-use super::{CacheControl, Extension, Field, OutputConfig, Reasoning, Tool, ToolCall, ToolResult};
+use super::{CacheControl, Field, OutputConfig, Reasoning, Tool, ToolCall, ToolResult};
 use crate::{Origin, media::Media};
 use bytes::Bytes;
 
@@ -8,7 +8,6 @@ pub struct Item {
     pub id: Option<String>,
     pub status: Option<String>,
     pub body: ItemBody,
-    pub extensions: Vec<Extension>,
 }
 
 pub enum ItemBody {
@@ -42,7 +41,6 @@ pub enum ItemBody {
     },
     AddTools(Vec<Tool>),
     RemoveTools(Vec<String>),
-    Extension(Extension),
 }
 
 /// Applies at this point in the ordered history, never retroactively.
@@ -67,7 +65,6 @@ pub struct Message {
     pub name: Option<String>,
     pub phase: Option<String>,
     pub content: Vec<Part>,
-    pub extensions: Vec<Extension>,
 }
 
 pub enum Role {
@@ -85,7 +82,6 @@ pub struct Part {
     pub signature: Option<Sealed>,
     pub cache_control: Option<CacheControl>,
     pub citations: Vec<Citation>,
-    pub extensions: Vec<Extension>,
 }
 
 pub enum Content {
@@ -109,7 +105,6 @@ pub enum Content {
         outcome: String,
         output: String,
     },
-    Extension(Extension),
 }
 
 pub struct Attachment {

@@ -4,7 +4,7 @@ use crate::{
     cache::Cache,
     engine::{
         LogWriter, Maintenance,
-        execution::{Adapter, Endpoint, Logging, Runtime},
+        execution::{Endpoint, Logging, Runtime},
     },
     file::Operator,
     management::ManagementError,
@@ -75,7 +75,6 @@ pub struct Host {
     pub store: Store,
     pub cache: Arc<dyn Cache>,
     pub endpoints: Arc<dyn EndpointFactory>,
-    pub conversion: Option<Arc<dyn Adapter>>,
     pub logs: Option<Logs>,
     pub tokenizer_storage: Option<Operator>,
     pub poll_interval_secs: NonZeroU64,
@@ -94,7 +93,6 @@ impl Host {
             store,
             cache,
             endpoints,
-            conversion: None,
             logs: None,
             tokenizer_storage: None,
             poll_interval_secs: NonZeroU64::new(30).unwrap(),
@@ -198,9 +196,6 @@ impl Host {
                 .iter()
                 .map(|d| d.organization.as_str()),
         );
-        if let Some(adapter) = &self.conversion {
-            runtime = runtime.with_conversion(adapter.clone());
-        }
         if document.capture.downstream.enabled() || document.capture.upstream.enabled() {
             let logs = self
                 .logs

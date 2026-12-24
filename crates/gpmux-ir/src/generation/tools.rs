@@ -1,5 +1,5 @@
 //! Tool declarations, invocations and results have independent identities and lifetimes.
-use super::{CacheControl, Extension, Field, ImageConfig, Json, Part};
+use super::{CacheControl, Field, ImageConfig, Json, Part, Sealed};
 use bytes::Bytes;
 use std::collections::BTreeMap;
 
@@ -10,7 +10,6 @@ pub struct Tool {
     pub execution: Execution,
     pub cache_control: Option<CacheControl>,
     pub defer_loading: Option<bool>,
-    pub extensions: Vec<Extension>,
 }
 
 pub enum Execution {
@@ -65,7 +64,6 @@ pub enum ToolKind {
         allowed_tools: Option<Vec<String>>,
         approval: Option<Approval>,
     },
-    Extension(Extension),
 }
 
 pub struct Grammar {
@@ -101,7 +99,7 @@ pub struct ToolCall {
     pub tool: ToolName,
     pub execution: Execution,
     pub input: ToolInput,
-    pub extensions: Vec<Extension>,
+    pub signature: Option<Sealed>,
 }
 
 pub enum ToolInput {
@@ -125,7 +123,6 @@ pub enum ToolInput {
         approved: bool,
         reason: Option<String>,
     },
-    Extension(Extension),
 }
 
 pub struct ToolResult {
@@ -133,7 +130,7 @@ pub struct ToolResult {
     pub tool: Option<ToolName>,
     pub is_error: Option<bool>,
     pub output: ToolOutput,
-    pub extensions: Vec<Extension>,
+    pub signature: Option<Sealed>,
 }
 
 pub enum ToolOutput {
@@ -147,5 +144,4 @@ pub enum ToolOutput {
     ApprovalRequired {
         request_id: String,
     },
-    Extension(Extension),
 }

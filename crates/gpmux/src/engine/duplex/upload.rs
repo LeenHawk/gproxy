@@ -46,7 +46,7 @@ pub(super) async fn forward(
     };
     let (event, result) = match serde_json::from_slice::<Client>(bytes) {
         Ok(event) => {
-            let result = context.authorize(&event).await;
+            let result = context.authorize(&event, bytes).await;
             (event, result)
         }
         Err(_) => (
@@ -97,6 +97,7 @@ impl Context {
     async fn authorize(
         self: &Arc<Self>,
         event: &Client<'_>,
+        bytes: &[u8],
     ) -> Result<(Option<Box<Turn>>, bool), Error> {
         if let Some(id) = &event.previous_response_id {
             let bound = crate::engine::routing::bound(
@@ -108,6 +109,18 @@ impl Context {
             if bound.as_deref() != Some(self.target.credential_id.as_str()) {
                 return Err(Error::Forbidden);
             }
+        }
+        // Buffered media has other events. Realtime items never leave their session.
+        if self.target.operation.dialect() == Dialect::OpenAiResponses
+            && event.kind.starts_with("response.")
+        {
+            crate::engine::routing::verify(
+                &*self.cache,
+                &self.caller.identity,
+                &crate::engine::routing::references(bytes)?,
+                &self.target.credential_id,
+            )
+            .await?;
         }
         let mut alias = false;
         for model in event.models() {

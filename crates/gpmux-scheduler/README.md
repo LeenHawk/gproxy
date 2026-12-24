@@ -7,12 +7,14 @@ Call `Policy::validate_expressions` before activating a snapshot, then share one
 | Rule | `caller.organization == "acme" && caller.groups.beta && request.streaming` |
 | Provider filter | `provider.healthy && provider.available_slots > 0` |
 | Provider order key | `provider.weight * 100 - provider.first_token_millis - provider.active_requests * 2` |
-| Credential filter | `credential.healthy && conversion.lossless && credential.remaining_quota > 0` |
+| Credential filter | `credential.healthy && credential.remaining_quota > 0` |
 | Credential order key | `credential.quota_reset_millis` |
 
 Group membership is boolean. Use `caller.groups.<id>` and `model.groups.<id>` at request scope, `provider.groups.<id>` at provider scope and `upstream.groups.<id>` at credential scope. The model is the public product. The upstream group refers to the native model. A personal request has no `caller.organization`.
 
-Request scope also exposes `caller.user`, `request.model` and `request.operation`. Provider scope adds `provider.id`, `provider.pool` and metrics. Credential scope also exposes `credential.id`, `conversion.path`, `session.affinity` and credential metrics. The metric names are `weight`, `active_requests`, `available_slots`, `first_token_millis`, `remaining_quota`, `quota_reset_millis` and `estimated_calls`.
+Request scope also exposes `caller.user`, `request.model` and `request.operation`. Provider scope adds `provider.id`, `provider.pool` and metrics. Credential scope also exposes `credential.id`, `session.affinity` and credential metrics. The metric names are `weight`, `active_requests`, `available_slots`, `first_token_millis`, `remaining_quota` and `quota_reset_millis`.
+
+A candidate does not say whether it needs a protocol conversion. The conversion of a request to a target is fixed in code, so a policy can neither select nor configure one.
 
 ## Filter, order, select and fall back
 
@@ -56,7 +58,7 @@ Omit `order` for an unordered selection such as `{"select":"round_robin"}`. The 
 1. The first matching rule supplies the strategy, otherwise `default` applies.
 2. With `prefer_session`, candidates marked `session_affinity` are tried first, across the pools of the strategy in order. If none is usable, selection continues normally.
 3. Pools are tried in order, and the first one with a usable candidate wins. An empty `pools` list treats all providers as a single pool.
-4. A provider is selected among those with at least one usable credential, then a credential within that provider. Extra credentials do not increase the share of a provider, and extra conversion paths do not increase the share of a credential.
+4. A provider is selected among those with at least one usable credential, then a credential within that provider. Extra credentials do not increase the share of a provider.
 
 A target with `available_slots` of 0 is never selected. A missing value means no known limit. Other metrics, including `healthy`, exclude a target only through a filter.
 

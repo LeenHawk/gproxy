@@ -1,5 +1,5 @@
 //! Whole responses keep independent candidates, item order and observed usage.
-use super::{Citation, Extension, Item, Modality};
+use super::{Citation, Item, Modality};
 use bytes::Bytes;
 
 #[derive(Default)]
@@ -12,7 +12,6 @@ pub struct Output {
     pub usage: Option<Usage>,
     pub prompt_safety: Vec<SafetyRating>,
     pub service_tier: Option<String>,
-    pub extensions: Vec<Extension>,
 }
 
 pub enum Status {
@@ -38,13 +37,15 @@ pub struct Candidate {
     pub logprobs: Vec<Logprob>,
     pub grounding: Vec<Citation>,
     pub safety: Vec<SafetyRating>,
-    pub extensions: Vec<Extension>,
 }
 
 pub enum Finish {
     EndTurn,
     StopSequence(Option<String>),
     TokenLimit,
+    ContextLimit,
+    Compacted,
+    SchemaFailed,
     ToolCalls,
     PauseTurn,
     Refusal,
@@ -88,7 +89,6 @@ pub struct Usage {
     pub rejected_prediction: Option<u64>,
     pub input_by_modality: Vec<ModalityCount>,
     pub output_by_modality: Vec<ModalityCount>,
-    pub extensions: Vec<Extension>,
 }
 
 pub struct ModalityCount {

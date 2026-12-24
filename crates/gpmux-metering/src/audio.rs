@@ -101,6 +101,8 @@ impl Observe for TranscriptionUsage {
         match self {
             Self::Tokens(u) => u.observe(m),
             Self::Duration(u) => m.audio_duration(&u.seconds),
+            // The converter enables exhaustive wire enums in combined builds.
+            #[allow(unreachable_patterns)]
             _ => {}
         }
     }

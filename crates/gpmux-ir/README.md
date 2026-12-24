@@ -21,6 +21,6 @@ The IR preserves meaning across dialects. A wire codec remains responsible for t
 
 ### Open IR coverage
 
-Versioned computer actions, full hosted-tool payloads, provider-specific diagnostics, fallback billing and detailed media processing still need typed definitions. Keep the exact source path and value for unmodeled fields. Any codec must report how it handled them. An extension must never be forwarded to another issuer by default.
+Versioned computer actions, full hosted-tool payloads, provider-specific diagnostics and detailed media processing still need typed definitions. Mappers report the paths of unmodeled fields. The IR does not carry arbitrary extension values. The original wire representation still preserves native fields on passthrough.
 
-The [conversion diagram](../gpmux-convert/ir.svg) shows where assessment, state access and conversion occur.
+See [generation conversion](../gpmux-convert/README.md) for execution, signatures, streaming and continuation.

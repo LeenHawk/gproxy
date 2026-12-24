@@ -316,7 +316,17 @@ impl Download {
             _ => Outcome::Cancelled,
         };
         turn.end(report, outcome, true).await;
-        refused
+        refused?;
+        if self.context.target.operation.dialect() == Dialect::OpenAiResponses
+            && let Some(response) = crate::engine::routing::Issued::from_event(bytes)
+        {
+            let context = &self.context;
+            let (identity, credential) = (&context.caller.identity, &context.target.credential_id);
+            response
+                .hold(&*context.cache, identity, credential, context.ttl)
+                .await?;
+        }
+        Ok(())
     }
 
     /// Find the turn of a response. The first event binds it to the oldest

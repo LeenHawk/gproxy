@@ -29,6 +29,7 @@ use std::{
     },
 };
 use tokio::sync::mpsc;
+pub(super) use wire::describe;
 
 /// The authorized target of one connection. It never changes, while the
 /// caller is verified again for every unit.

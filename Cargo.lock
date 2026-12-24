@@ -2357,11 +2357,16 @@ dependencies = [
 name = "gpmux-convert"
 version = "5.0.0-alpha.0"
 dependencies = [
- "futures-core",
- "gpmux-channel",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
  "gpmux-ir",
  "gpmux-protocol",
- "gpmux-resource",
+ "http",
+ "serde",
+ "serde_json",
+ "uuid",
+ "web-time",
 ]
 
 [[package]]

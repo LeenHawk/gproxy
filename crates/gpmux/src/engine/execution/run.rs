@@ -1,9 +1,17 @@
-use super::{Converted, Preview, Runtime, Session, exchange, new_id, now_ms, session::Verified};
+use super::{
+    Runtime, Session, exchange,
+    history::{Archive, Local, Slot, Thread},
+    new_id, now_ms,
+    session::Verified,
+};
 use crate::{
-    Call, Connect, Connection, Error, Reply, Route,
+    Call, Connect, Connection, Error, Reply, Resource, Route,
     billing::policy::Applicable,
     channel::{Failure, Target},
-    convert::Assessment,
+    convert::{
+        self, Converter,
+        state::{Replay, Turn, issued_at},
+    },
     engine::{
         Capture, Path,
         access::Access,
@@ -14,7 +22,7 @@ use crate::{
         settlement::{Logical, Physical},
     },
     observability::{Action as Event, ErrorKind, Stage},
-    protocol::{Operation, Transport},
+    protocol::{Dialect, Operation, OperationKind, Transport},
     rewrite::{self, Direction, Unit},
     scheduler::{
         Action, CandidateId, Trigger,
@@ -30,6 +38,7 @@ use crate::{
 use http::{Method, StatusCode};
 use std::{
     collections::HashSet,
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 use tokio::time::sleep_until;
@@ -40,6 +49,8 @@ struct Run<'a> {
     route: &'a Route,
     access: &'a Access<'a>,
     rules: Applicable<'a, 'a>,
+    /// Only for operations that can continue a Responses conversation.
+    thread: Option<&'a Thread>,
     policy: &'a Policy,
     plan: routing::Plan<'a>,
     streaming: bool,
@@ -55,7 +66,8 @@ impl Session {
         route: &'a Route,
         verified: &'a Verified,
         access: &'a Access<'a>,
-        input: Preview<'_>,
+        thread: Option<&'a Thread>,
+        streaming: bool,
         deadline: Instant,
     ) -> Result<Run<'a>, Error> {
         let rt = &self.runtime;
@@ -65,37 +77,32 @@ impl Session {
             None => &rt.config.default,
         };
         let socket = route.operation.transport() == Transport::WebSocket;
+        // A conversion cannot send what only the upstream remembers.
+        let pinned = route.resources.iter().any(|resource| {
+            matches!(
+                resource,
+                Resource::Response(_) | Resource::Conversation(_) | Resource::Item(_)
+            )
+        });
         let id = new_id();
         let started = now_ms();
         let plan = rt
             .router
             .plan(route, access, rt.cache.as_ref(), |target| {
-                let Some(endpoint) = rt.providers.get(&target.provider) else {
-                    return Ok(None);
-                };
+                let endpoint = rt.providers.get(&target.provider)?;
                 if socket && !endpoint.supports_socket() {
-                    return Ok(None);
+                    return None;
                 }
                 let supported = endpoint.operations(target.model.as_deref());
                 if supported.contains(&target.operation) {
-                    return Ok(Some(Path::Native));
+                    return Some(Path::Native);
                 }
-                if socket {
-                    return Ok(None);
+                if pinned {
+                    return None;
                 }
-                let Some(adapter) = &rt.conversion else {
-                    return Ok(None);
-                };
-                match adapter
-                    .assess(route, input, target, supported)
-                    .map_err(Error::Conversion)?
-                {
-                    Assessment::Available(plan) => Ok(Some(Path::Convert(plan))),
-                    Assessment::Unsupported(_) => Ok(None),
-                }
+                Converter::select(target.operation, supported).map(Path::Convert)
             })
             .await?;
-        let streaming = socket || input.streaming;
         let capture = rt.capture(&verified.caller.identity, route, &id, None);
         Ok(Run {
             session: self,
@@ -103,6 +110,7 @@ impl Session {
             route,
             access,
             rules: access.rules(),
+            thread,
             policy,
             plan,
             streaming,
@@ -113,7 +121,13 @@ impl Session {
         })
     }
 
-    pub(super) async fn http(&self, call: Call, deadline: Instant) -> Result<Reply, Error> {
+    /// A connection passes what it keeps itself, see [`Local`].
+    pub(super) async fn http(
+        &self,
+        call: Call,
+        deadline: Instant,
+        connection: Option<(Local, Slot)>,
+    ) -> Result<Reply, Error> {
         let Call {
             mut route,
             mut request,
@@ -136,24 +150,71 @@ impl Session {
         )
         .map_err(|_| Error::Forbidden)?;
         exchange::sanitize(&mut request);
-        let mut input = Preview {
-            headers: &request.headers,
-            body: match &request.body {
-                Body::Complete(b) => Some(b),
-                Body::Stream(_) => None,
-            },
-            streaming: false,
-        };
-        let (streaming, previous) = input.metadata(route.model.as_deref())?;
-        input.streaming = streaming;
-        if route.operation.dialect() == crate::protocol::Dialect::OpenAiResponses
-            && let Some(id) = previous
-        {
-            route.resources.push(crate::Resource::Response(id));
+        // Responses continuation, retention and references must be known before the
+        // first attempt. Only buffer streamed JSON here, never uploads or native media.
+        if route.operation.dialect() == Dialect::OpenAiResponses {
+            if super::super::upstream::format(&request.headers)
+                != crate::engine::metering::Format::Json
+            {
+                return Err(exchange::invalid(
+                    "body",
+                    "expected an uncompressed Responses JSON request",
+                ));
+            }
+            if matches!(request.body, Body::Stream(_)) {
+                tokio::time::timeout_at(
+                    deadline.into(),
+                    exchange::buffer(&mut request, rt.config.document_limit),
+                )
+                .await
+                .map_err(|_| Error::Limit)??;
+            }
+            // Only a conversation can be created without any fields.
+            let optional = route.operation.kind() == OperationKind::CreateConversation;
+            if !matches!(&request.body,Body::Complete(b) if b.iter().find(|b|!b.is_ascii_whitespace())==Some(&b'{') || optional && b.is_empty())
+            {
+                return Err(exchange::invalid("body", "expected a Responses object"));
+            }
+        }
+        let input = Metadata::read(&request, route.model.as_deref())?;
+        let mut thread = None;
+        if route.operation.dialect() == Dialect::OpenAiResponses {
+            let (local, slot) = connection.unzip();
+            let previous = input.previous_response_id;
+            let Body::Complete(bytes) = &request.body else {
+                return Err(Error::Unavailable);
+            };
+            let held = routing::references(bytes)?;
+            let opened = Thread::open(
+                self.archive(&verified, local),
+                previous.as_deref(),
+                input.store != Some(false),
+                // Only the upstream can continue a turn that refers to its items.
+                route.operation.kind() == OperationKind::GenerateContent && held.is_empty(),
+                slot.unwrap_or_default(),
+            );
+            let opened = tokio::time::timeout_at(deadline.into(), opened)
+                .await
+                .map_err(|_| Error::Limit)??;
+            route
+                .resources
+                .retain(|r| !matches!(r, Resource::Response(id) if issued_at(id).is_some()));
+            if opened.pinned() {
+                route.resources.extend(previous.map(Resource::Response));
+            }
+            route.resources.extend(held);
+            thread = Some(opened);
         }
         let mut run = tokio::time::timeout_at(
             deadline.into(),
-            self.plan(&route, &verified, &access, input, deadline),
+            self.plan(
+                &route,
+                &verified,
+                &access,
+                thread.as_ref(),
+                input.streaming,
+                deadline,
+            ),
         )
         .await
         .map_err(|_| Error::Limit)??;
@@ -213,17 +274,7 @@ impl Session {
         .map_err(|_| Error::Forbidden)?;
         exchange::sanitize(&mut handshake);
         let mut run = self
-            .plan(
-                &route,
-                &verified,
-                &access,
-                Preview {
-                    headers: &handshake.headers,
-                    streaming: true,
-                    body: None,
-                },
-                deadline,
-            )
+            .plan(&route, &verified, &access, None, true, deadline)
             .await?;
         if let Some(log) = &run.capture {
             log.socket_dialect(route.operation.dialect());
@@ -250,42 +301,91 @@ impl Session {
     }
 }
 
-impl Preview<'_> {
-    fn metadata(&self, product: Option<&str>) -> Result<(bool, Option<String>), Error> {
+impl Session {
+    pub(super) fn archive(&self, verified: &Verified, local: Option<Local>) -> Archive {
+        let rt = &self.runtime;
+        Archive {
+            cache: rt.cache.clone(),
+            owner: verified.caller.identity.namespace(),
+            ttl: rt.config.resource_ttl,
+            limit: rt.config.document_limit,
+            local,
+        }
+    }
+
+    /// Whether some target can serve the route, without sending anything.
+    pub(super) async fn check(&self, route: &Route, deadline: Instant) -> Result<Verified, Error> {
+        let rt = &self.runtime;
+        let verified = self.entrance.verify(&rt.store).await?;
+        {
+            let caller = rt
+                .accounting
+                .caller(&verified.caller, verified.grant.as_ref())
+                .map_err(Error::Accounting)?;
+            let access = Access::new(
+                &caller,
+                route.operation.kind().as_str(),
+                route.model.as_deref(),
+            )
+            .map_err(|_| Error::Forbidden)?;
+            self.plan(route, &verified, &access, None, true, deadline)
+                .await?;
+        }
+        Ok(verified)
+    }
+}
+
+/// The few fields that matter before a target is known. Streamed bodies stay opaque.
+#[derive(Default)]
+struct Metadata {
+    streaming: bool,
+    store: Option<bool>,
+    previous_response_id: Option<String>,
+}
+
+impl Metadata {
+    fn read(request: &Request, product: Option<&str>) -> Result<Self, Error> {
         #[derive(serde::Deserialize)]
-        struct Metadata<'a> {
+        struct Fields<'a> {
             #[serde(borrow)]
             model: Option<std::borrow::Cow<'a, str>>,
             stream: Option<bool>,
+            store: Option<bool>,
             previous_response_id: Option<String>,
         }
-        let accepts_events = || {
-            self.headers
-                .get(http::header::ACCEPT)
-                .is_some_and(|v| v.as_bytes().windows(17).any(|w| w == b"text/event-stream"))
+        let events = || {
+            request.path.ends_with(":streamGenerateContent")
+                || request
+                    .headers
+                    .get(http::header::ACCEPT)
+                    .is_some_and(|v| v.as_bytes().windows(17).any(|w| w == b"text/event-stream"))
         };
-        if let Some(bytes) = self.body
-            && !bytes.is_empty()
-            && super::super::upstream::format(self.headers) == crate::engine::metering::Format::Json
+        if let Body::Complete(bytes) = &request.body
             && bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{')
+            && super::super::upstream::format(&request.headers)
+                == crate::engine::metering::Format::Json
         {
-            let fields = serde_json::from_slice::<Metadata>(bytes)
+            let fields = serde_json::from_slice::<Fields>(bytes)
                 .map_err(|_| exchange::invalid("body", "invalid request metadata"))?;
             if fields.model.is_some() && fields.model.as_deref() != product {
                 return Err(Error::Forbidden);
             }
-            return Ok((
-                fields.stream.unwrap_or_else(accepts_events),
-                fields.previous_response_id,
-            ));
+            return Ok(Self {
+                streaming: fields.stream.unwrap_or_else(events),
+                store: fields.store,
+                previous_response_id: fields.previous_response_id,
+            });
         }
-        Ok((accepts_events(), None))
+        Ok(Self {
+            streaming: events(),
+            ..Self::default()
+        })
     }
 }
 
 fn record_failure(log: Capture, e: &Error) {
     let (stage, reason) = match e {
-        Error::Conversion(_) => (Stage::Conversion, ErrorKind::Conversion),
+        Error::Conversion(_) | Error::Reply(_) => (Stage::Conversion, ErrorKind::Conversion),
         Error::Forbidden => (Stage::Admission, ErrorKind::Forbidden),
         Error::Limit => (Stage::Admission, ErrorKind::RateLimited),
         Error::Accounting(_) => (Stage::Settlement, ErrorKind::Internal),
@@ -309,7 +409,7 @@ impl Run<'_> {
         if self
             .runtime()
             .signal(&self.verified.caller.identity)
-            .load(std::sync::atomic::Ordering::Acquire)
+            .load(Ordering::Acquire)
         {
             return Err(Error::Unavailable);
         }
@@ -447,6 +547,14 @@ impl Run<'_> {
         }
     }
 
+    fn conversion(&self, step: impl std::fmt::Display) {
+        if let Some(log) = &self.capture {
+            log.trace(Stage::Conversion, |r| Event::Converted {
+                step: r.text(&step.to_string()),
+            });
+        }
+    }
+
     fn log(&self, id: &str, ordinal: u32) -> Option<Capture> {
         self.runtime().capture(
             &self.verified.caller.identity,
@@ -459,13 +567,14 @@ impl Run<'_> {
 
 /// One conversion attempt. Siblings share the target, remaining exchange
 /// count, caller reservation, and only previously committed rewrite values.
-pub struct Steps<'a, 'r> {
+struct Steps<'a, 'r> {
     run: &'a Run<'r>,
     choice: &'a Choice,
     supply: &'a Supply,
     ordinal: &'a mut u32,
     logical: &'a mut Logical,
     state: rewrite::Attempt,
+    replay: Option<Replay>,
 }
 
 struct Sent {
@@ -475,20 +584,29 @@ struct Sent {
     context: Option<rewrite::Context>,
 }
 
-impl Steps<'_, '_> {
-    pub fn target(&self) -> &Target {
-        &self.choice.target
-    }
-    pub fn deadline(&self) -> Instant {
-        self.run.deadline
-    }
-    pub fn owner(&self) -> String {
-        self.run.verified.caller.identity.namespace()
+impl convert::Context for Steps<'_, '_> {
+    type Error = Error;
+
+    fn turn(&self) -> Turn {
+        let config = &self.run.runtime().config;
+        Turn {
+            model: self.choice.target.model.clone(),
+            client_model: self.run.route.model.clone(),
+            event_limit: config.event_limit,
+            limit: config.document_limit,
+            replay: self.replay.clone().unwrap_or_default(),
+            applied: self
+                .run
+                .capture
+                .as_ref()
+                .map(Capture::mappings)
+                .unwrap_or_default(),
+        }
     }
 
     /// A prerequisite must finish before a later step can use its values.
     /// Streamed uploads stay one-shot. Intermediate replies are bounded.
-    pub async fn exchange(
+    async fn exchange(
         &mut self,
         name: &str,
         operation: Operation,
@@ -510,7 +628,9 @@ impl Steps<'_, '_> {
         }
         Ok(result.reply)
     }
+}
 
+impl Steps<'_, '_> {
     async fn dispatch(
         &mut self,
         name: &str,
@@ -526,6 +646,13 @@ impl Steps<'_, '_> {
         let mut target = self.choice.target.clone();
         target.operation = operation;
         let channel = self.choice.channel.as_str();
+        let native = self.choice.path == Path::Native;
+        // A conversion already wrote the native name.
+        let named = if native {
+            run.route.model.clone()
+        } else {
+            target.model.clone()
+        };
         let endpoint = rt.providers.get(&target.provider).ok_or(Error::NoTarget)?;
         let mut context = {
             let selected = exchange::select(run.access, &target, channel)?;
@@ -543,13 +670,9 @@ impl Steps<'_, '_> {
                 rt.edits(&native.rules(), &native_target)?
             };
             let mut context = self.state.begin(&edits);
-            if let Some(model) = exchange::edit(
-                &mut context,
-                &facts,
-                &mut request,
-                run.route.model.as_deref(),
-            )? {
-                target.model = Some(model);
+            let model = exchange::edit(&mut context, &facts, &mut request, named.as_deref())?;
+            if model.is_some() {
+                target.model = model;
             }
             context
         };
@@ -655,6 +778,7 @@ impl Steps<'_, '_> {
                 return Err(error);
             }
         };
+        physical.refused = reply.status.is_client_error();
         if matches!(
             reply.status,
             StatusCode::TOO_MANY_REQUESTS | StatusCode::UNAUTHORIZED
@@ -683,8 +807,10 @@ impl Steps<'_, '_> {
             )
             .await?;
         }
-        let continuation = reply.status.is_success()
-            && operation.dialect() == crate::protocol::Dialect::OpenAiResponses
+        // The caller never sees the upstream's ID behind a conversion.
+        let continuation = native
+            && reply.status.is_success()
+            && operation.dialect() == Dialect::OpenAiResponses
             && operation.kind() == OperationKind::GenerateContent;
         let sse = continuation
             && super::super::upstream::format(&reply.headers)
@@ -707,7 +833,8 @@ impl Steps<'_, '_> {
                     credential: target.credential_id.clone(),
                     ttl: rt.config.resource_ttl,
                 };
-                events::responses(&mut reply, context, facts, rt.config.event_limit, owner)?;
+                // The final event repeats the whole output.
+                events::responses(&mut reply, context, facts, rt.config.document_limit, owner)?;
             } else {
                 events::rewrite_stream(&mut reply, context, facts, rt.config.event_limit)?;
             }
@@ -848,15 +975,7 @@ impl Run<'_> {
         loop {
             let (id, supply) = self.choose(&mut state).await?;
             let choice = self.plan.get(id).ok_or(Error::NoTarget)?;
-            let mut steps = Steps {
-                run: self,
-                choice,
-                supply: &supply,
-                ordinal: &mut ordinal,
-                logical,
-                state: Default::default(),
-            };
-            let source = if state.remaining > 1 && !matches!(fallback, Fallback::Stop)
+            let mut source = if state.remaining > 1 && !matches!(fallback, Fallback::Stop)
                 || self.plan.multiple()
                 || matches!(self.strategy().on_capacity, Capacity::WaitMillis(_))
             {
@@ -864,22 +983,35 @@ impl Run<'_> {
             } else {
                 input.take().unwrap()
             };
+            let limit = self.runtime().config.document_limit;
+            let native = choice.path == Path::Native;
+            if !native {
+                exchange::buffer(&mut source, limit).await?;
+            }
+            let replay = match self.thread {
+                Some(thread) => thread.prepare(&mut source, &choice.target, native)?,
+                None => None,
+            };
+            let mut steps = Steps {
+                run: self,
+                choice,
+                supply: &supply,
+                ordinal: &mut ordinal,
+                logical,
+                state: Default::default(),
+                replay,
+            };
             let previous = *steps.ordinal;
-            let (native, request, translate) = match &choice.path {
-                Path::Native => (choice.target.operation, source, None),
-                Path::Convert(plan) => {
-                    let adapter = self.runtime().conversion.as_ref().ok_or(Error::NoTarget)?;
-                    let Converted {
-                        operation,
-                        request,
-                        response,
-                    } = adapter.prepare(plan, source, &mut steps).await?;
-                    if let Some(log) = &self.capture {
-                        log.trace(Stage::Conversion, |r| Event::Converted {
-                            step: r.text(plan.path),
-                        });
-                    }
-                    (operation, request, Some(response))
+            let (request, translate) = match choice.path {
+                Path::Native => (source, None),
+                Path::Convert(converter) => {
+                    let (request, reply) = converter.convert(&mut steps, source).await?;
+                    self.conversion(format_args!(
+                        "{} to {}",
+                        converter.source().as_str(),
+                        converter.target().dialect().as_str()
+                    ));
+                    (request, Some(reply))
                 }
             };
             let start = Instant::now();
@@ -891,7 +1023,7 @@ impl Run<'_> {
                     } else {
                         "primary"
                     },
-                    native,
+                    choice.target.operation,
                     request,
                     false,
                 )
@@ -938,10 +1070,32 @@ impl Run<'_> {
                 self.retry(&mut state, id, Failure::Rejected(status));
                 continue;
             }
-            if status.is_success() {
+            let delivered = async {
                 if let Some(translate) = translate {
-                    reply = translate(reply).await?;
+                    if !status.is_success() {
+                        exchange::collect(&mut reply, limit).await?;
+                    }
+                    exchange::guard(&mut reply, physical.broken.clone());
+                    reply = translate.translate(reply).await.map_err(Error::Reply)?;
                 }
+                match self.thread {
+                    Some(thread) if status.is_success() => thread.watch(reply).await,
+                    _ => Ok(reply),
+                }
+            };
+            reply = match delivered.await {
+                Ok(reply) => reply,
+                Err(e) => {
+                    // The upstream has done its work, so nothing is retried.
+                    if status.is_success() && !physical.broken.load(Ordering::Relaxed) {
+                        physical.complete(CostEvidence::Metered).await?;
+                    } else {
+                        physical.fail(evidence(status)).await?;
+                    }
+                    return Err(e);
+                }
+            };
+            if status.is_success() {
                 self.remember(id).await;
             }
             exchange::track(&mut reply, flight, start);
@@ -1069,11 +1223,11 @@ fn can_replay(safe: bool, failure: &Failure) -> bool {
     }
 }
 
-use crate::protocol::OperationKind;
 fn needs_binding(kind: OperationKind) -> bool {
     matches!(
         kind,
         OperationKind::UploadFile
+            | OperationKind::CreateConversation
             | OperationKind::CreateVoice
             | OperationKind::CreateVideo
             | OperationKind::CreateRealtimeCall
@@ -1088,7 +1242,6 @@ impl Run<'_> {
         reply: &mut Response,
         video: Option<&crate::store::ledger::Attempt>,
     ) -> Result<(), Error> {
-        use crate::Resource;
         #[derive(serde::Deserialize)]
         struct Ref {
             id: Option<String>,
@@ -1121,7 +1274,20 @@ impl Run<'_> {
                 .map_err(Error::Accounting)?;
         }
         let resource = match target.operation.kind() {
-            OperationKind::GenerateContent => Resource::Response(id),
+            OperationKind::GenerateContent => {
+                let issued = serde_json::from_slice::<routing::Issued>(bytes)
+                    .map_err(|_| exchange::invalid("output", "not a Responses object"))?;
+                issued
+                    .hold(
+                        self.runtime().cache.as_ref(),
+                        &self.verified.caller.identity,
+                        &target.credential_id,
+                        self.runtime().config.resource_ttl,
+                    )
+                    .await?;
+                Resource::Response(id)
+            }
+            OperationKind::CreateConversation => Resource::Conversation(id),
             OperationKind::CreateVoice => Resource::Voice(id),
             OperationKind::UploadFile => Resource::File(id),
             OperationKind::CreateVideo => Resource::Job(id),

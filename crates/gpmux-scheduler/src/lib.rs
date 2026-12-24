@@ -32,14 +32,12 @@ pub struct Provider<'a> {
     pub candidates: &'a [Candidate<'a>],
 }
 
-/// An ID identifies one eligible target and conversion path in this snapshot.
-/// Keep the paths of one credential adjacent, preferred path first.
+/// An ID identifies one eligible target in this snapshot. A credential has at
+/// most one, and whether it needs a protocol conversion is not visible here.
 pub struct Candidate<'a> {
     pub id: CandidateId,
     pub credential_id: &'a str,
     pub upstream_groups: &'a [&'a str],
-    pub path: &'a str,
-    pub lossless: Option<bool>,
     pub session_affinity: bool,
     pub metrics: Metrics,
 }
@@ -54,7 +52,6 @@ pub struct Metrics {
     pub first_token_millis: Option<u64>,
     pub remaining_quota: Option<u64>,
     pub quota_reset_millis: Option<u64>,
-    pub estimated_calls: Option<u64>,
 }
 
 pub struct DecisionView<'a> {

@@ -1,13 +1,10 @@
 //! Streaming deltas can arrive before IDs, names or complete JSON are available.
-use super::{
-    Citation, Extension, Finish, GenerationError, Item, Logprob, Output, Part, Status, Usage,
-};
+use super::{Citation, Finish, GenerationError, Item, Logprob, Output, Part, Status, Usage};
 use bytes::Bytes;
 
 pub struct Event {
     pub sequence: Option<u64>,
     pub body: EventBody,
-    pub extensions: Vec<Extension>,
 }
 
 pub enum EventBody {
@@ -53,7 +50,6 @@ pub enum EventBody {
         snapshot: Option<Box<Output>>,
     },
     Failed(GenerationError),
-    Extension(Extension),
 }
 
 pub struct ItemIndex {

@@ -2,7 +2,7 @@
 use crate::{
     Error, Resource,
     billing::Identity,
-    cache::{Cache, CacheError, CasOutcome, Replacement},
+    cache::{Cache, CacheError, CasOutcome, Entry, Replacement},
     convert::state::StateError,
     resource,
 };
@@ -54,6 +54,30 @@ pub async fn bound(
         .map_err(|_| unavailable(CacheError::Corrupt))
 }
 
+/// Refuse resources that this caller does not hold on the given credential.
+pub(crate) async fn verify(
+    cache: &dyn Cache,
+    identity: &Identity,
+    resources: &[Resource],
+    credential_id: &str,
+) -> Result<(), Error> {
+    if resources.is_empty() {
+        return Ok(());
+    }
+    let owner = identity.namespace();
+    let keys: Vec<_> = resources
+        .iter()
+        .filter_map(|resource| resource_key(&owner, resource))
+        .collect();
+    let found = cache.get_many(&keys).await.map_err(unavailable)?;
+    let held = |entry: Option<Entry>| entry.is_some_and(|e| e.value == credential_id.as_bytes());
+    if found.into_iter().all(held) {
+        Ok(())
+    } else {
+        Err(Error::Resource(resource::Error::NotFound))
+    }
+}
+
 pub async fn unbind(
     cache: &dyn Cache,
     identity: &Identity,
@@ -73,6 +97,8 @@ pub(crate) fn resource_key(owner: &str, resource: &Resource) -> Option<String> {
     let (kind, id) = match resource {
         Resource::Managed(_) => return None,
         Resource::Response(id) => ("response", id),
+        Resource::Conversation(id) => ("conversation", id),
+        Resource::Item(id) => ("item", id),
         Resource::Voice(id) => ("voice", id),
         Resource::File(id) => ("file", id),
         Resource::Job(id) => ("job", id),
@@ -87,12 +113,12 @@ pub(super) fn session_key(owner: &str, model: Option<&str>, id: &str) -> String 
 }
 
 /// Client-supplied IDs can exceed the key limit of a cache.
-fn key(parts: &impl Serialize) -> String {
+pub(crate) fn key(parts: &impl Serialize) -> String {
     let parts = serde_json::to_vec(parts).expect("strings only");
     format!("route/{}", blake3::hash(&parts).to_hex())
 }
 
-pub(super) fn unavailable(error: CacheError) -> Error {
+pub(crate) fn unavailable(error: CacheError) -> Error {
     tracing::warn!(%error, "routing state unavailable");
     Error::State(StateError::Unavailable)
 }

@@ -287,6 +287,21 @@ impl Capture {
         Some(Self(Some(Shared(Arc::new(Mutex::new(Some(pending)))))))
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn mappings(&self) -> crate::convert::Applied {
+        let shared = self.shared().clone();
+        crate::convert::Applied::observe(move |mapping| {
+            shared.with(|p| {
+                if p.capture.record.trace.is_some() {
+                    let step = p.capture.redactor.text(&mapping.to_string());
+                    p.capture
+                        .record
+                        .event(now_ms(), Stage::Conversion, Action::Converted { step });
+                }
+            });
+        })
+    }
+
     /// A lazy event builder keeps disabled tracing off the request path.
     pub fn trace(&self, stage: Stage, make: impl FnOnce(&Redactor) -> Action) {
         self.shared().with(|p| {

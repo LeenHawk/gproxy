@@ -1,163 +1,92 @@
-//! Contracts for composing conversions with ordinary async Rust functions.
-//! A converter owns its local values. The engine owns I/O, commit timing and retries.
+//! Convert one exchange between native protocols through a shared IR.
+//! The engine selects the upstream and owns I/O, retries and settlement. A
+//! conversion decides alone how each field is mapped.
 #![forbid(unsafe_code)]
+#![feature(default_field_values)]
 
 pub mod codec;
+pub mod generation;
 pub mod mapping;
 pub mod state;
 
-pub use codec::Output;
-use gpmux_ir::Ir;
-pub use mapping::{Action, Conversion, ConversionError, Converted, Mapping};
+pub use generation::Reply;
+pub use mapping::{Action, Applied, ConversionError, Mapping};
 
-use gpmux_channel::{Failure, Target};
 use gpmux_protocol::{
-    Operation,
-    transport::{Handshake, Request, Response, Socket},
+    Dialect, HttpOperation, Operation,
+    operation::{claude::Messages, gemini, openai},
+    transport::{Request, Response},
 };
-use gpmux_resource::Resources;
-use state::{Commit, Scope, StateError};
+use state::Turn;
 use std::future::Future;
 
-/// Candidate assessment is read-only. It cannot consume a stream or execute a step.
-pub enum Assessment {
-    Available(Plan),
-    Unsupported(&'static str),
-}
+const CHAT: Operation = openai::ChatCompletion::OPERATION;
+const RESPONSES: Operation = openai::Responses::OPERATION;
+const CLAUDE: Operation = Messages::OPERATION;
+const GEMINI: Operation = gemini::GenerateContent::OPERATION;
 
-pub struct Plan {
-    pub path: &'static str,
-    pub fidelity: Fidelity,
-    pub steps: Vec<Step>,
-    pub estimated_calls: Option<u32>,
-}
+/// What the executor provides for one attempt on the selected target.
+pub trait Context: Send {
+    type Error: From<ConversionError>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fidelity {
-    Exact,
-    Equivalent,
-    Lossy,
-    Unknown,
-}
+    fn turn(&self) -> Turn;
 
-/// Review metadata only. Rust control flow determines which steps actually run.
-pub struct Step {
-    pub name: &'static str,
-    pub mappings: &'static [Mapping],
-    pub reads: &'static [Read],
-    pub writes: &'static [Write],
-}
-
-pub struct Read {
-    pub name: &'static str,
-    pub scope: Scope,
-    pub when: &'static str,
-    pub on_missing: &'static str,
-}
-
-pub struct Write {
-    pub name: &'static str,
-    pub scope: Scope,
-    pub commit: Commit,
-}
-
-/// Reports refer to the same definitions used in the static mapping table.
-/// Never include raw bodies, state values or credentials.
-pub struct Report<'a> {
-    pub step: &'a Step,
-    pub applied: &'a [&'static Mapping],
-    pub outcome: Outcome,
-}
-
-pub enum Outcome {
-    Applied,
-    Skipped(&'static str),
-    Failed(&'static str),
-}
-
-/// All subcalls share the attempt's target, deadline and call budget.
-/// Implement `State<K>` for the specific state keys a converter needs.
-pub trait Context: Send + Sync {
-    type Resources: Resources<Error = Error>;
-
-    /// Bound to the caller and selected destination for this attempt.
-    ///
-    /// ```
-    /// use gpmux_convert::{Context, Error};
-    /// use gpmux_ir::media::Media;
-    /// use gpmux_resource::{Delivered, Delivery, Native, Resources, Retention};
-    /// use std::time::SystemTime;
-    ///
-    /// async fn video(cx: &impl Context, media: Media, fetch_by: SystemTime, retain_until: SystemTime) -> Result<Delivered, Error> {
-    ///     let files = cx.resources();
-    ///     let file = files.resolve(media, Retention::Until(retain_until)).await?;
-    ///     let forms = [Delivery::Url, Delivery::Native(Native::FileId)];
-    ///     files.deliver("video", &file, "input", &forms, fetch_by).await
-    /// }
-    /// ```
-    fn resources(&self) -> &Self::Resources;
-    fn target(&self) -> &Target;
-    fn report(&self, report: Report<'_>);
-    /// The step name identifies this exchange's outputs within the current attempt.
-    /// The executor publishes them after success, never from partial or failed streams.
+    /// Run a prerequisite on the same target, within the attempt's deadline and
+    /// call budget. The complete reply is returned once it has been settled.
     fn exchange(
-        &self,
+        &mut self,
         step: &str,
-        operation: &Operation,
+        operation: Operation,
         request: Request,
-    ) -> impl Future<Output = Result<Response, Error>> + Send;
-    fn connect(
-        &self,
-        step: &str,
-        operation: &Operation,
-        handshake: Handshake,
-    ) -> impl Future<Output = Result<Session, Error>> + Send;
+    ) -> impl Future<Output = Result<Response, Self::Error>> + Send;
 }
 
-/// A single source operation may need several distinct target operations.
-/// The converter returns the source operation's IR for the client reply codec.
-pub trait Converter<I: Ir, C: Context> {
-    fn assess(&self, input: &I::Request, target: &Target) -> Result<Assessment, ConversionError>;
-    /// The selected attempt takes ownership of the input. A retry needs a replayable source.
-    fn convert(
-        &self,
-        context: C,
-        plan: Plan,
-        input: I::Request,
-    ) -> impl Future<Output = Result<Output<I>, Error>> + Send;
+/// The one way to serve a source operation with a different native operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Converter {
+    source: Operation,
+    target: Operation,
 }
 
-/// A duplex conversion owns connection state across turns. It may issue HTTP subcalls
-/// or connect to a native upstream socket through the same attempt context.
-pub trait SessionConverter<C: Context> {
-    fn assess(&self, handshake: &Handshake, target: &Target)
-    -> Result<Assessment, ConversionError>;
-    fn open(
-        &self,
-        context: C,
-        plan: Plan,
-        handshake: Handshake,
-    ) -> impl Future<Output = Result<Session, Error>> + Send;
-}
+impl Converter {
+    /// The choice depends only on what the target supports, never on the request.
+    pub fn select(source: Operation, supported: &[Operation]) -> Option<Self> {
+        // Prefer the protocol that expresses the most of the source.
+        let order = if source == CHAT {
+            [RESPONSES, CLAUDE, GEMINI]
+        } else if source == RESPONSES {
+            [CLAUDE, CHAT, GEMINI]
+        } else if source == CLAUDE || source == GEMINI {
+            let other = if source == CLAUDE { GEMINI } else { CLAUDE };
+            [RESPONSES, other, CHAT]
+        } else {
+            return None;
+        };
+        let target = order.into_iter().find(|o| supported.contains(o))?;
+        Some(Self { source, target })
+    }
 
-pub struct Session {
-    pub subprotocol: Option<String>,
-    pub socket: Socket,
-}
+    pub fn source(self) -> Dialect {
+        self.source.dialect()
+    }
 
-/// Only an upstream failure can be considered for retry by the engine.
-#[derive(Debug)]
-pub enum Error {
-    Conversion(ConversionError),
-    State(StateError),
-    Resource(gpmux_resource::Error),
-    Upstream(Failure),
-    Cancelled,
-    Limit,
-}
+    pub fn target(self) -> Operation {
+        self.target
+    }
 
-impl From<gpmux_resource::Error> for Error {
-    fn from(error: gpmux_resource::Error) -> Self {
-        Self::Resource(error)
+    /// Return the native request and the mapping of its reply. The engine sends
+    /// the request, so that it can still retry a refused one elsewhere.
+    pub async fn convert<C: Context>(
+        self,
+        context: &mut C,
+        request: Request,
+    ) -> Result<(Request, Reply), C::Error> {
+        let turn = context.turn();
+        Ok(generation::prepare(
+            self.source,
+            self.target,
+            request,
+            turn,
+        )?)
     }
 }

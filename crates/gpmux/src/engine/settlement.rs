@@ -116,6 +116,8 @@ impl Logical {
             settled: self.open.as_ref().map(|open| open.settled.clone()),
         };
         Physical {
+            refused: false,
+            broken: Arc::default(),
             usage: Some(usage),
             report,
             task: tokio::spawn(attempt.run(end, measured)),
@@ -156,6 +158,10 @@ impl Logical {
 }
 
 pub struct Physical {
+    /// The upstream turned the request down, whatever the caller is told.
+    pub refused: bool,
+    /// The upstream body broke off, even if a conversion ended it in order.
+    pub broken: Arc<AtomicBool>,
     usage: Option<oneshot::Sender<Usage>>,
     report: oneshot::Sender<End>,
     task: JoinHandle<Result<Usage, Error>>,

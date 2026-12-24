@@ -19,8 +19,7 @@ and log writer across revisions.
 4. Build `execution::Config` with the default scheduling policy, named policies
    and compiled rewrite collection. Supply these to `Runtime::new`. Optional
    logging takes a writer, capture switches and a redactor with the relevant
-   secrets. Register a conversion adapter if the host implements additional
-   paths. Share the runtime in an `Arc`.
+   secrets. Share the runtime in an `Arc`.
 5. Call `runtime.session(entrance)` with the gateway key, verified interactive
    account or OAuth token and issuer. The OAuth callback translates the
    verified consent and actor into the operation ceiling. The host supplies
@@ -44,11 +43,35 @@ and durable reservations before network I/O. Calls keep their original
 quote on fallback. Every dispatch settles its own cost. The gateway never
 retries after returning a response. Conversion errors terminate execution.
 
-For a conversion, return an assessment without consuming the source. Use
-`Steps::exchange` for bounded prerequisites, then return a native request
-and its reverse mapping. Only completed prerequisites publish captured
-rewrite values. All steps share the attempt's destination, deadline and
-physical exchange budget. A retry starts with a fresh attempt.
+Chat Completions, Responses, Claude Messages and Gemini GenerateContent are
+converted into each other when a target lacks the operation of the caller.
+Nothing has to be registered. The [converter](../gpmux-convert/README.md) runs
+after selection, and the scheduler has no input about it. The upstream's own
+usage is settled, not the converted one. A conversion that fails after the
+upstream answered still settles the upstream cost.
+
+## Responses continuation
+
+A native upstream resolves its own response IDs, and a request that names one
+goes back to the credential that created it. Converted responses get a gateway
+ID. Their input and output are kept in the cache for `resource_ttl`, and the
+next request is expanded to its full input before it is sent. Any target can
+continue such a response. Its history is written before `response.completed`
+is delivered. If that fails, the caller gets `response.failed` instead.
+`store: false` prevents persistent storage. Continuations of connection-only
+turns stay on that socket, including when the next request omits `store`.
+Provider-issued conversation and item references are scoped to their owner.
+
+An evicted or expired record makes the ID unknown to the gateway. The caller
+receives `previous_response_not_found` and has to send the whole input.
+Use a cache that is shared and large enough if several hosts serve the same
+callers.
+
+A Responses WebSocket is bridged to HTTP calls when no target has a native
+socket. Each `response.create` is scheduled, retried and settled as its own
+request. Turns with `store: false` can be continued on the same connection.
+The bridge supports `generate: false` and `response.interrupt`. It answers
+other client events with an error.
 
 ## Long-lived work
 
