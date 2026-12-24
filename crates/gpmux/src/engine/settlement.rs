@@ -157,7 +157,11 @@ impl Logical {
     /// End a call that delivered nothing. Waits for its dispatches, so settle
     /// or drop every [`Physical`] first.
     pub async fn fail(self) -> Result<(), Error> {
-        match self.end(Outcome::Failed) {
+        self.abort(Outcome::Failed).await
+    }
+
+    pub(super) async fn abort(self, outcome: Outcome) -> Result<(), Error> {
+        match self.end(outcome) {
             Some(task) => join(task).await,
             None => Ok(()),
         }

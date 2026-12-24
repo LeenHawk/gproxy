@@ -9,6 +9,7 @@ mod response;
 mod steps;
 mod stream;
 mod tools;
+pub(crate) use response::envelope;
 
 use crate::{
     CHAT, CLAUDE, ConversionError, GEMINI, RESPONSES, Reply, family,

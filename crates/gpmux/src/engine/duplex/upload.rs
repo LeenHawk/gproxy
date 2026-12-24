@@ -114,10 +114,12 @@ impl Context {
         if self.target.operation.dialect() == Dialect::OpenAiResponses
             && event.kind.starts_with("response.")
         {
+            let mut held = crate::engine::routing::references(bytes)?;
+            crate::engine::execution::responses_files(bytes, &mut held)?;
             crate::engine::routing::verify(
                 &*self.cache,
                 &self.caller.identity,
-                &crate::engine::routing::references(bytes)?,
+                &held,
                 &self.target.credential_id,
             )
             .await?;

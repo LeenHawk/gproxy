@@ -14,7 +14,7 @@ pub mod state;
 mod audio;
 mod family;
 mod interactions;
-mod media;
+pub mod media;
 mod operations;
 mod reply;
 mod responses_socket;

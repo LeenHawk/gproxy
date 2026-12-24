@@ -6,6 +6,7 @@ mod upload;
 
 pub(super) use list::list;
 pub(super) use upload::upload;
+pub use upload::{Upload, read_upload};
 
 use super::{Result, binary, path_id};
 use crate::{
@@ -50,6 +51,25 @@ pub(crate) fn uri(id: &str) -> String {
 pub(crate) fn bare(reference: &str) -> &str {
     let id = reference.strip_prefix(URI).unwrap_or(reference);
     id.strip_prefix("files/").unwrap_or(id)
+}
+
+/// The media type of an upload. Clients declare `application/octet-stream` for
+/// anything they do not recognize, so the name decides then.
+pub fn media_type(filename: Option<&str>, declared: Option<&str>) -> Option<String> {
+    let declared = declared.map(str::trim).filter(|mime| {
+        let essence = mime.split(';').next().unwrap_or_default().trim();
+        !essence.is_empty() && !essence.eq_ignore_ascii_case("application/octet-stream")
+    });
+    let named = || filename.and_then(metadata::mime_of);
+    declared.or_else(named).map(Into::into)
+}
+
+pub fn encode_base64(data: &[u8]) -> String {
+    crate::generation::base64::encode(data)
+}
+
+pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    crate::generation::base64::decode(text)
 }
 
 const URI: &str = "https://generativelanguage.googleapis.com/v1beta/files/";

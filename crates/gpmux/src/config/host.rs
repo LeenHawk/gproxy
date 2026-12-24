@@ -76,6 +76,7 @@ pub struct Host {
     pub cache: Arc<dyn Cache>,
     pub endpoints: Arc<dyn EndpointFactory>,
     pub logs: Option<Logs>,
+    pub file_storage: Option<Operator>,
     pub tokenizer_storage: Option<Operator>,
     pub poll_interval_secs: NonZeroU64,
 }
@@ -94,6 +95,7 @@ impl Host {
             cache,
             endpoints,
             logs: None,
+            file_storage: None,
             tokenizer_storage: None,
             poll_interval_secs: NonZeroU64::new(30).unwrap(),
         }
@@ -182,6 +184,9 @@ impl Host {
             compiled.execution,
             previous.map(|s| s.runtime.as_ref()),
         );
+        if let Some(files) = self.file_storage.clone() {
+            runtime = runtime.with_files(files);
+        }
         if let Some(previous) = previous {
             let impact = super::impact::Impact::between(&previous.document, &document);
             if !impact.global {

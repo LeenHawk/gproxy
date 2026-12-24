@@ -1,5 +1,5 @@
 //! Files, images, videos and custom voices.
-pub(crate) mod files;
+pub mod files;
 pub(crate) mod form;
 mod images;
 mod picture;
@@ -59,6 +59,11 @@ pub(crate) async fn prepare<C: Context>(
         CreateVoice => voices::create(source, request, cx.turn()).await?,
         _ => return Err(error("operation", "not a media operation").into()),
     })
+}
+
+/// Use the exact same file ID for authorization, conversion and local download.
+pub fn file_path(path: &str) -> std::result::Result<String, ConversionError> {
+    path_id(path, "files")
 }
 
 /// The decoded path segment after a collection such as `files`.

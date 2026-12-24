@@ -4,4 +4,5 @@ mod encode;
 mod usage;
 
 pub(super) use decode::{decode, failure};
-pub(super) use encode::{encode, envelope, items};
+pub(crate) use encode::envelope;
+pub(super) use encode::{encode, items};

@@ -44,12 +44,6 @@ pub(crate) fn decode(body: Value, report: &mut Report) -> Result<Input> {
             return Err(root.key(key).error(reason));
         }
     }
-    if !matches!(store, Field::Value(_)) {
-        report.loss(
-            "store",
-            "the interaction is not stored, so its ID cannot be continued",
-        );
-    }
 
     let input = body.required("input")?;
     let items = decode_input(input, &root.key("input"), report)?;

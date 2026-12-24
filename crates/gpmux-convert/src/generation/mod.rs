@@ -245,6 +245,23 @@ pub(crate) fn prepare_with(
 }
 
 impl Reply {
+    /// Announce a background job before the first upstream token. Subsequent
+    /// events and replay material must use the same client-visible ID.
+    pub fn background(&mut self, id: &str) -> Result<Value, ConversionError> {
+        self.options.response_id = id.to_owned();
+        if self.options.wires.client.is_some() {
+            return Ok(crate::interactions::envelope(&self.options, None));
+        }
+        let output = Output {
+            status: Some(gpmux_ir::generation::Status::InProgress),
+            ..Default::default()
+        };
+        let mut body =
+            response::encode(self.client, output, &self.options, &mut Report::default())?;
+        body["background"] = true.into();
+        Ok(body)
+    }
+
     /// Native multi-choice operations use a single call.
     pub fn calls(&self) -> u32 {
         self.calls

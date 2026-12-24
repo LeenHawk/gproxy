@@ -1,9 +1,16 @@
 //! Gateway execution. Hosts publish an immutable runtime and bind a
 //! session to the authenticated entrance, never to an incoming organization header.
+mod background;
 mod bridge;
+mod control;
+mod conversation;
 pub mod endpoint;
 mod exchange;
 mod history;
+mod interaction;
+mod managed;
+pub(super) use managed::responses_files;
+mod records;
 mod resources;
 mod responses_socket;
 mod run;
@@ -83,6 +90,7 @@ impl Config {
 pub type Bounds = BTreeMap<String, i64>;
 
 pub struct Runtime {
+    files: Option<crate::file::Operator>,
     store: Store,
     cache: Arc<dyn Cache>,
     accounting: Arc<Accounting>,
@@ -131,6 +139,7 @@ impl Runtime {
         previous: Option<&Self>,
     ) -> Self {
         Self {
+            files: None,
             store,
             cache,
             accounting,
@@ -143,6 +152,13 @@ impl Runtime {
             global: Default::default(),
             organizations: HashMap::new(),
         }
+    }
+
+    /// Private object storage for retained upload bodies. Without an operator
+    /// small objects are retained in the caller-scoped cache.
+    pub fn with_files(mut self, files: crate::file::Operator) -> Self {
+        self.files = Some(files);
+        self
     }
 
     pub fn with_logging(mut self, logs: Logging) -> Self {

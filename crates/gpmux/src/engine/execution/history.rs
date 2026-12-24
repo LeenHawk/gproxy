@@ -5,12 +5,11 @@
 use super::{exchange::invalid, now_ms};
 use crate::{
     Error,
-    cache::Cache,
     convert::{
         codec::{Event, Framing, Records},
         state::{Block, Replay, StateError, issued_at},
     },
-    engine::{Target, metering::Format, routing::unavailable, upstream},
+    engine::{Target, metering::Format, upstream},
     transport::{Body, Request, Response, StreamError},
 };
 use bytes::Bytes;
@@ -27,8 +26,6 @@ use std::{
 };
 use web_time::SystemTime;
 
-/// Below the value limit of every cache backend.
-const CHUNK: usize = 512 * 1024;
 const MAX_TURNS: usize = 1024;
 
 type Fields = BTreeMap<String, Box<RawValue>>;
@@ -41,6 +38,8 @@ struct Record {
     issuer: Option<Issuer>,
     input: Items,
     output: Items,
+    #[serde(default)]
+    response: Option<Fields>,
     replay: Vec<Block>,
     expires_at_ms: i64,
 }
@@ -120,16 +119,29 @@ impl Local {
 /// Where the turns of one caller are kept.
 #[derive(Clone)]
 pub(super) struct Archive {
-    pub cache: Arc<dyn Cache>,
-    pub owner: String,
-    pub ttl: Duration,
-    pub limit: usize,
+    pub records: super::records::Records,
     pub local: Option<Local>,
 }
 
 impl Archive {
-    fn key(&self, id: &str) -> String {
-        crate::engine::routing::key(&("history", &self.owner, id))
+    pub(super) async fn retrieve(&self, id: &str) -> Result<Response, Error> {
+        let (record, _) = self
+            .records
+            .get::<Record>("history", id)
+            .await?
+            .ok_or(Error::Resource(crate::resource::Error::NotFound))?;
+        let mut fields = record.response.ok_or(Error::State(StateError::Missing))?;
+        fields.insert("output".into(), raw(&record.output)?);
+        super::records::json(http::StatusCode::OK, &fields)
+    }
+
+    pub(super) async fn delete(&self, id: &str) -> Result<(), Error> {
+        let (_, stamp) = self
+            .records
+            .get::<serde::de::IgnoredAny>("history", id)
+            .await?
+            .ok_or(Error::Resource(crate::resource::Error::NotFound))?;
+        self.records.remove("history", id, &stamp).await
     }
 
     /// None if an upstream has to resolve the ID. Another caller's ID looks
@@ -140,7 +152,7 @@ impl Archive {
             (Some(record), _) => (record, true),
             (None, None) => return Ok(None),
             (None, Some(issued)) => {
-                let missing = if issued + self.ttl < SystemTime::now() {
+                let missing = if issued + self.records.ttl < SystemTime::now() {
                     StateError::Expired
                 } else {
                     StateError::Missing
@@ -185,7 +197,7 @@ impl Archive {
             record: last,
             unsaved,
         });
-        if history.bytes() > self.limit {
+        if history.bytes() > self.records.limit {
             return Err(invalid(
                 "previous_response_id",
                 "the conversation is too long to be continued",
@@ -195,67 +207,23 @@ impl Archive {
     }
 
     async fn read(&self, ids: &[&str]) -> Result<Vec<Option<Arc<Record>>>, Error> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let keys: Vec<_> = ids.iter().map(|id| self.key(id)).collect();
-        let heads = self.cache.get_many(&keys).await.map_err(unavailable)?;
-        let mut records = Vec::with_capacity(heads.len());
-        for (key, head) in keys.iter().zip(heads) {
-            let mut record = None;
-            if let Some(head) = head
-                && let Some((parts, mut bytes)) = split(head.value)
-            {
-                let parts: Vec<_> = (1..parts).map(|n| format!("{key}/{n}")).collect();
-                let rest = if parts.is_empty() {
-                    Vec::new()
-                } else {
-                    self.cache.get_many(&parts).await.map_err(unavailable)?
-                };
-                let mut whole = true;
-                for part in rest {
-                    match part {
-                        Some(part) => bytes.extend(part.value),
-                        None => whole = false,
-                    }
-                }
-                if whole {
-                    record = serde_json::from_slice(&bytes).ok().map(Arc::new);
-                }
-            }
-            records.push(record.filter(|r: &Arc<Record>| r.expires_at_ms > now_ms()));
-        }
-        Ok(records)
+        let values = self.records.get_many::<Record>("history", ids).await?;
+        let now = now_ms();
+        Ok(values
+            .into_iter()
+            .map(|r| r.filter(|r| r.expires_at_ms > now).map(Arc::new))
+            .collect())
     }
 
-    /// The first part makes the record visible, so it is written last.
     async fn write(&self, id: &str, record: &Record) -> Result<(), Error> {
         let left = record.expires_at_ms - now_ms();
         if left <= 0 {
             return Err(Error::State(StateError::Expired));
         }
-        let ttl = Duration::from_millis(left as u64);
-        let bytes = serde_json::to_vec(record).map_err(|_| Error::Unavailable)?;
-        let key = self.key(id);
-        let parts = bytes.len().div_ceil(CHUNK);
-        for (n, part) in bytes.chunks(CHUNK).enumerate().skip(1) {
-            let key = format!("{key}/{n}");
-            let put = self.cache.put(&key, part.to_vec(), ttl);
-            put.await.map_err(unavailable)?;
-        }
-        let mut head = (parts as u32).to_be_bytes().to_vec();
-        head.extend_from_slice(&bytes[..bytes.len().min(CHUNK)]);
-        self.cache.put(&key, head, ttl).await.map_err(unavailable)?;
-        Ok(())
+        let mut records = self.records.clone();
+        records.ttl = Duration::from_millis(left as u64);
+        records.put("history", id, None, record).await.map(drop)
     }
-}
-
-fn split(mut head: Vec<u8>) -> Option<(u32, Vec<u8>)> {
-    if head.len() < 4 {
-        return None;
-    }
-    let bytes = head.split_off(4);
-    Some((u32::from_be_bytes(head.try_into().ok()?), bytes))
 }
 
 struct Past {
@@ -347,6 +315,10 @@ pub(super) struct Thread {
 pub(super) type Slot = Arc<Mutex<Option<Pending>>>;
 
 impl Thread {
+    pub fn has_history(&self) -> bool {
+        self.history.is_some()
+    }
+
     pub async fn open(
         archive: Archive,
         previous: Option<&str>,
@@ -425,7 +397,7 @@ impl Thread {
             *bytes = serde_json::to_vec(&fields)
                 .map_err(|_| Error::Unavailable)?
                 .into();
-            if bytes.len() > self.archive.limit {
+            if bytes.len() > self.archive.records.limit {
                 return Err(Error::Limit);
             }
             request.headers.remove(CONTENT_LENGTH);
@@ -455,7 +427,7 @@ impl Thread {
         store: bool,
     ) -> Pending {
         let past = self.history.iter().flat_map(|h| &h.turns);
-        let ttl = self.archive.ttl.as_millis() as i64;
+        let ttl = self.archive.records.ttl.as_millis() as i64;
         let expires_at_ms = past
             .clone()
             .map(|turn| turn.record.expires_at_ms)
@@ -467,6 +439,7 @@ impl Thread {
                 issuer,
                 input,
                 output: Vec::new(),
+                response: None,
                 replay: Vec::new(),
                 expires_at_ms,
             },
@@ -481,7 +454,7 @@ impl Thread {
         if lock(&self.pending).is_none() {
             return Ok(response);
         }
-        let limit = self.archive.limit;
+        let limit = self.archive.records.limit;
         if upstream::format(&response.headers) != Format::Sse {
             super::exchange::collect(&mut response, limit).await?;
             let pending = lock(&self.pending).take();
@@ -589,6 +562,7 @@ impl Pending {
             #[serde(default)]
             output: Items,
         }
+        let bytes = response;
         let response: Finished = serde_json::from_slice(response)
             .map_err(|_| invalid("response", "not a Responses object"))?;
         if !matches!(
@@ -610,10 +584,14 @@ impl Pending {
             .filter(|item| whole(item))
             .collect();
         self.record.replay = self.replay.take();
-        if self.record.bytes() > self.archive.limit {
+        if self.record.bytes() > self.archive.records.limit {
             return Err(Error::Limit);
         }
         if self.store {
+            let mut fields: Fields =
+                serde_json::from_slice(bytes).map_err(|_| Error::Unavailable)?;
+            fields.remove("output");
+            self.record.response = Some(fields);
             self.archive.write(&response.id, &self.record).await
         } else {
             if let Some(local) = &self.archive.local {

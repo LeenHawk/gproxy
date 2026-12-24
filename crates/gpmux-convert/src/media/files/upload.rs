@@ -11,18 +11,43 @@ use crate::{
 };
 use bytes::Bytes;
 use gpmux_protocol::{
-    Dialect::{Claude, Gemini},
+    Dialect::{self, Claude, Gemini},
     Operation,
     gemini::files as g,
-    transport::Request,
+    transport::{Body, Request},
 };
 use http::{HeaderValue, Method};
 
-struct Upload {
-    filename: Option<String>,
-    mime: Option<String>,
-    data: Bytes,
-    expires_in: Option<i64>,
+/// The file of an upload request, whichever provider's form it uses.
+pub struct Upload {
+    pub filename: Option<String>,
+    pub mime: Option<String>,
+    pub data: Bytes,
+    /// Seconds after which the upload asks to be deleted.
+    pub expires_in: Option<i64>,
+}
+
+/// Read the file of a buffered upload without consuming the request. The
+/// future does not borrow it.
+pub fn read_upload(
+    source: Dialect,
+    request: &Request,
+) -> impl Future<Output = Result<Upload>> + Send + use<> {
+    let request = bytes(&request.body).map(|body| Request {
+        method: request.method.clone(),
+        path: request.path.clone(),
+        query: request.query.clone(),
+        headers: request.headers.clone(),
+        body: Body::Complete(body.clone()),
+    });
+    async move {
+        let request = request?;
+        let report = Applied::default();
+        if source == Gemini {
+            return from_gemini(request, &report).await;
+        }
+        from_form(form::read(&request).await?, &report)
+    }
 }
 
 pub(crate) async fn upload(

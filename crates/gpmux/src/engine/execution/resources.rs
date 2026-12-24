@@ -7,41 +7,9 @@ use crate::{
     cache::Cache,
     engine::{Target, routing},
     protocol::OperationKind as Kind,
-    transport::{Body, Request, Response},
+    transport::{Body, Response},
 };
 use serde_json::Value;
-
-/// Requests without a JSON body still need the path ID bound to this caller.
-pub(super) fn interaction_path(
-    kind: Kind,
-    resources: &mut Vec<Resource>,
-    request: &Request,
-) -> Result<(), Error> {
-    let path = match kind {
-        Kind::RetrieveInteraction | Kind::DeleteInteraction => request.path.as_str(),
-        Kind::CancelInteraction => request
-            .path
-            .strip_suffix("/cancel")
-            .ok_or_else(|| invalid("path", "expected interaction cancellation path"))?,
-        _ => return Ok(()),
-    };
-    let id = path
-        .rsplit_once("/interactions/")
-        .map(|(_, id)| id)
-        .filter(|id| {
-            !id.is_empty()
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'~'))
-                && !matches!(*id, "." | "..")
-        })
-        .ok_or_else(|| invalid("path", "invalid interaction ID"))?;
-    let resource = Resource::Interaction(id.into());
-    if !resources.contains(&resource) {
-        resources.push(resource)
-    }
-    Ok(())
-}
 
 pub(super) fn check(route: &Route) -> Result<(), Error> {
     let owned = route.resources.iter().any(|resource| {

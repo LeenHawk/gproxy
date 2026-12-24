@@ -1,7 +1,10 @@
 use super::{
-    Runtime, Session, exchange,
+    Runtime, Session,
+    background::Job,
+    control, conversation, exchange,
     history::{Archive, Local, Slot, Thread},
-    new_id, now_ms,
+    interaction, managed, new_id, now_ms,
+    records::Records,
     session::Verified,
 };
 use crate::{
@@ -56,6 +59,21 @@ struct DispatchScope<'a> {
     id: String,
     started: i64,
     capture: Option<Capture>,
+}
+
+struct HttpInput {
+    call: Call,
+    connection: Option<(Local, Slot)>,
+    verified: Verified,
+    metadata: Metadata,
+    continuation: interaction::Continuation,
+    deadline: Instant,
+}
+
+#[derive(Default)]
+struct History {
+    conversation: Option<conversation::Turn>,
+    continuation: interaction::Continuation,
 }
 
 struct Run<'a> {
@@ -159,38 +177,18 @@ impl Session {
         let verified = tokio::time::timeout_at(deadline.into(), self.entrance.verify(&rt.store))
             .await
             .map_err(|_| Error::Limit)??;
-        let caller = rt
-            .accounting
-            .caller(&verified.caller, verified.grant.as_ref())
-            .map_err(Error::Accounting)?;
-        let access = Access::new(
-            &caller,
-            route.operation.kind().as_str(),
-            route.model.as_deref(),
-        )
-        .map_err(|_| Error::Forbidden)?;
         exchange::sanitize(&mut request);
-        let (mut opening, mut finalizing) = (None, None);
-        if super::upload::is_resumable(&route, &request) {
-            let step = super::upload::receive(
-                rt,
-                &verified.caller.identity,
-                &mut route.resources,
-                &mut request,
-            );
-            match tokio::time::timeout_at(deadline.into(), step)
-                .await
-                .map_err(|_| Error::Limit)??
-            {
-                super::upload::Step::Reply(reply) => return Ok(reply),
-                super::upload::Step::Start(start) => opening = Some(start),
-                super::upload::Step::Finalize(finalize) => finalizing = Some(finalize),
-            }
-        }
         // Responses continuation, retention and references must be known before the
         // first attempt. Only buffer streamed JSON here, never uploads or native media.
         let kind = route.operation.kind();
-        if route.operation.dialect() == Dialect::OpenAiResponses
+        if (route.operation.dialect() == Dialect::OpenAiResponses
+            && matches!(
+                kind,
+                OperationKind::CreateConversation
+                    | OperationKind::CountTokens
+                    | OperationKind::CompactContent
+                    | OperationKind::GenerateContent
+            ))
             || matches!(
                 kind,
                 OperationKind::CreateInteraction | OperationKind::CreateSpeech
@@ -219,15 +217,176 @@ impl Session {
                 return Err(exchange::invalid("body", "expected a JSON object"));
             }
         }
-        let input = Metadata::read(&request, route.model.as_deref(), kind)?;
+        let continuation = if kind == OperationKind::CreateInteraction {
+            let records = Records::new(rt, &verified.caller.identity);
+            tokio::time::timeout_at(
+                deadline.into(),
+                interaction::expand(&records, &mut request, &mut route),
+            )
+            .await
+            .map_err(|_| Error::Limit)??
+        } else {
+            Default::default()
+        };
+        let metadata = Metadata::read(&request, route.model.as_deref(), kind)?;
+        let background = metadata.background
+            && (kind == OperationKind::CreateInteraction || route.operation == super::bridge::HTTP);
+        let input = HttpInput {
+            call: Call { route, request },
+            metadata,
+            connection,
+            verified,
+            continuation,
+            deadline,
+        };
+        if !background {
+            return self.serve(input, None).await;
+        }
+        let session = self.clone();
+        let (notify, reply) = tokio::sync::oneshot::channel();
+        let mut job = Job::new(
+            Records::new(rt, &input.verified.caller.identity),
+            kind == OperationKind::CreateInteraction,
+            input.metadata.streaming,
+            deadline,
+            notify,
+        );
+        tokio::spawn(async move {
+            let result = session.serve(input, Some(&mut job)).await;
+            match job.finish(result).await {
+                Ok(()) | Err(Error::State(crate::convert::state::StateError::Conflict)) => {}
+                Err(error) => tracing::error!(?error, "failed to publish background result"),
+            }
+        });
+        reply.await.map_err(|_| Error::Unavailable)?
+    }
+
+    async fn serve(&self, input: HttpInput, job: Option<&mut Job>) -> Result<Reply, Error> {
+        let HttpInput {
+            call: Call {
+                mut route,
+                mut request,
+            },
+            connection,
+            verified,
+            metadata: input,
+            continuation,
+            deadline,
+        } = input;
+        let rt = &self.runtime;
+        let kind = route.operation.kind();
+        let caller = rt
+            .accounting
+            .caller(&verified.caller, verified.grant.as_ref())
+            .map_err(Error::Accounting)?;
+        let access = Access::new(
+            &caller,
+            route.operation.kind().as_str(),
+            route.model.as_deref(),
+        )
+        .map_err(|_| Error::Forbidden)?;
+        let may_reference = managed::accepts(route.operation);
+        if may_reference
+            && matches!(request.body, Body::Stream(_))
+            && super::super::upstream::format(&request.headers)
+                == crate::engine::metering::Format::Json
+        {
+            tokio::time::timeout_at(
+                deadline.into(),
+                exchange::buffer(&mut request, rt.config.document_limit),
+            )
+            .await
+            .map_err(|_| Error::Limit)??;
+        }
+        if kind == OperationKind::CreateConversationItems {
+            managed::Files::constrain(route.operation, &request, &mut route.resources)?;
+        }
+        if let Some(local) = control::path(kind, &request, &mut route.resources)? {
+            return tokio::time::timeout_at(
+                deadline.into(),
+                self.manage(local, &route, request, &verified, &access),
+            )
+            .await
+            .map_err(|_| Error::Limit)?;
+        }
+        let (mut opening, mut finalizing) = (None, None);
+        if super::upload::is_resumable(&route, &request) {
+            let step = super::upload::receive(
+                rt,
+                &verified.caller.identity,
+                &mut route.resources,
+                &mut request,
+            );
+            match tokio::time::timeout_at(deadline.into(), step)
+                .await
+                .map_err(|_| Error::Limit)??
+            {
+                super::upload::Step::Reply(reply) => return Ok(reply),
+                super::upload::Step::Start(start) => opening = Some(start),
+                super::upload::Step::Finalize(finalize) => finalizing = Some(finalize),
+            }
+        }
         if let Some(resource) = input.resource
             && !route.resources.contains(&resource)
         {
             route.resources.push(resource);
         }
-        super::resources::interaction_path(route.operation.kind(), &mut route.resources, &request)?;
+        let owner = &verified.caller.identity;
+        let mut history = History {
+            continuation,
+            conversation: None,
+        };
+        if route.operation.dialect() == Dialect::OpenAiResponses
+            && matches!(
+                kind,
+                OperationKind::GenerateContent
+                    | OperationKind::CountTokens
+                    | OperationKind::CompactContent
+            )
+        {
+            history.conversation = tokio::time::timeout_at(
+                deadline.into(),
+                conversation::expand(Records::new(rt, owner), &mut request, &mut route.resources),
+            )
+            .await
+            .map_err(|_| Error::Limit)??;
+        }
+        // Prefer the holder's native ID. Expand a retained copy only if
+        // no eligible target can use every reference as it stands.
+        if may_reference && kind != OperationKind::CreateConversationItems {
+            managed::Files::constrain(route.operation, &request, &mut route.resources)?;
+        }
+        if matches!(
+            kind,
+            OperationKind::RetrieveFile
+                | OperationKind::DeleteFile
+                | OperationKind::RetrieveFileContent
+        ) {
+            let id = crate::convert::media::file_path(&request.path)?;
+            route.resources.retain(|r| !matches!(r, Resource::File(_)));
+            route.resources.push(Resource::File(id.clone()));
+            if kind == OperationKind::RetrieveFileContent {
+                let target = self.local_target(&route, &access).await?;
+                let files = managed::Files::new(rt, owner);
+                if let Some(response) =
+                    tokio::time::timeout_at(deadline.into(), files.download(&id))
+                        .await
+                        .map_err(|_| Error::Limit)??
+                {
+                    return Ok(Reply { target, response });
+                }
+            }
+        }
         let mut thread = None;
-        if route.operation.dialect() == Dialect::OpenAiResponses {
+        if route.operation.dialect() == Dialect::OpenAiResponses
+            && matches!(
+                kind,
+                OperationKind::GenerateContent
+                    | OperationKind::CompactContent
+                    | OperationKind::CountTokens
+                    | OperationKind::CreateConversation
+            )
+        {
             let (local, slot) = connection.unzip();
             let previous = input.previous_response_id;
             let Body::Complete(bytes) = &request.body else {
@@ -254,7 +413,7 @@ impl Session {
             route.resources.extend(held);
             thread = Some(opened);
         }
-        let mut run = tokio::time::timeout_at(
+        let plan = tokio::time::timeout_at(
             deadline.into(),
             self.plan(
                 &route,
@@ -266,7 +425,52 @@ impl Session {
             ),
         )
         .await
-        .map_err(|_| Error::Limit)??;
+        .map_err(|_| Error::Limit)?;
+        let mut expanded;
+        let mut run = match plan {
+            Err(Error::NoTarget | Error::Forbidden)
+                if kind == OperationKind::CreateConversation
+                    && route
+                        .resources
+                        .iter()
+                        .all(|r| matches!(r, Resource::File(_))) =>
+            {
+                let target = self.local_target(&route, &access).await?;
+                let response = conversation::create(Records::new(rt, owner), request).await?;
+                return Ok(Reply { target, response });
+            }
+
+            Err(Error::NoTarget | Error::Forbidden)
+                if may_reference
+                    && route
+                        .resources
+                        .iter()
+                        .any(|r| matches!(r, Resource::File(_))) =>
+            {
+                expanded = route.clone();
+                let files = managed::Files::new(rt, owner);
+                tokio::time::timeout_at(
+                    deadline.into(),
+                    files.expand(route.operation, &mut request, &mut expanded.resources),
+                )
+                .await
+                .map_err(|_| Error::Limit)??;
+                tokio::time::timeout_at(
+                    deadline.into(),
+                    self.plan(
+                        &expanded,
+                        &verified,
+                        &access,
+                        thread.as_ref(),
+                        input.streaming,
+                        deadline,
+                    ),
+                )
+                .await
+                .map_err(|_| Error::Limit)??
+            }
+            other => other?,
+        };
         if let Some(log) = &run.capture {
             log.request("", &mut request);
         }
@@ -285,7 +489,7 @@ impl Session {
                 if let Some(finalize) = &mut finalizing {
                     finalize.claim().await?;
                 }
-                run.execute(request, &mut logical).await
+                run.execute(request, &mut logical, &history, job).await
             };
             let executed = tokio::time::timeout_at(deadline.into(), execute)
                 .await
@@ -300,6 +504,10 @@ impl Session {
                     .respond(logical, response, rt.config.stream_idle)
                     .await
                     .map(|response| Reply { target, response }),
+                Err(Error::Cancelled) => logical
+                    .abort(crate::store::ledger::Outcome::Cancelled)
+                    .await
+                    .and(Err(Error::Cancelled)),
                 Err(e) => logical.fail().await.and(Err(e)),
             };
             match finalizing {
@@ -397,10 +605,7 @@ impl Session {
     pub(super) fn archive(&self, verified: &Verified, local: Option<Local>) -> Archive {
         let rt = &self.runtime;
         Archive {
-            cache: rt.cache.clone(),
-            owner: verified.caller.identity.namespace(),
-            ttl: rt.config.resource_ttl,
-            limit: rt.config.document_limit,
+            records: Records::new(rt, &verified.caller.identity),
             local,
         }
     }
@@ -430,6 +635,7 @@ impl Session {
 /// The few fields that matter before a target is known. Streamed bodies stay opaque.
 #[derive(Default)]
 struct Metadata {
+    background: bool,
     streaming: bool,
     store: Option<bool>,
     previous_response_id: Option<String>,
@@ -443,6 +649,8 @@ impl Metadata {
             #[serde(borrow)]
             model: Option<std::borrow::Cow<'a, str>>,
             stream: Option<bool>,
+            #[serde(borrow)]
+            background: Option<&'a serde_json::value::RawValue>,
             store: Option<bool>,
             previous_response_id: Option<String>,
         }
@@ -452,6 +660,7 @@ impl Metadata {
             agent: Option<String>,
             previous_interaction_id: Option<String>,
             stream: Option<bool>,
+            background: Option<bool>,
         }
         let events = || {
             request.path.ends_with(":streamGenerateContent")
@@ -505,6 +714,7 @@ impl Metadata {
                     .map(|(_, v)| v == "true");
                 return Ok(Self {
                     streaming: f.stream.or(stream).unwrap_or_else(events),
+                    background: f.background.unwrap_or(false),
                     resource: f.previous_interaction_id.map(Resource::Interaction),
                     ..Self::default()
                 });
@@ -516,6 +726,7 @@ impl Metadata {
             }
             return Ok(Self {
                 streaming: fields.stream.unwrap_or_else(events),
+                background: fields.background.is_some_and(|v| v.get() == "true"),
                 store: fields.store,
                 previous_response_id: fields.previous_response_id,
                 resource: None,
@@ -728,6 +939,7 @@ struct Steps<'a, 'r> {
 
 /// A reserved exchange. The send future has not been polled yet.
 struct Pending {
+    upload: Option<managed::Upload>,
     target: Target,
     physical: Physical,
     outgoing: exchange::Prepared,
@@ -926,6 +1138,7 @@ impl Steps<'_, '_> {
         *self.ordinal += 1;
         let physical = self.logical.start(authorized);
         Ok(Pending {
+            upload: None,
             target,
             physical,
             outgoing,
@@ -935,6 +1148,7 @@ impl Steps<'_, '_> {
 
     async fn receive(&self, pending: Pending, step: bool) -> Result<Sent, Error> {
         let Pending {
+            upload,
             target,
             mut physical,
             outgoing,
@@ -1020,18 +1234,52 @@ impl Steps<'_, '_> {
         if step || binding {
             exchange::collect(&mut reply, rt.config.document_limit).await?;
         }
+        let owner = &run.verified.caller.identity;
         if binding {
-            run.bind(&target, &mut reply, video.as_ref()).await?;
+            let resource = run.bind(&target, &mut reply, video.as_ref()).await?;
+            if let (Some(upload), Resource::File(id)) = (upload, resource) {
+                managed::Files::new(rt, owner)
+                    .save(upload, &target, &id)
+                    .await?;
+            }
         }
-        if operation.kind() == OperationKind::DeleteInteraction
-            && reply.status.is_success()
-            && let Some(resource) = run
-                .route
-                .resources
-                .iter()
-                .find(|r| matches!(r, Resource::Interaction(_)))
+        if reply.status.is_success()
+            || (reply.status == StatusCode::NOT_FOUND
+                && operation.kind() == OperationKind::DeleteFile)
         {
-            routing::unbind(&*rt.cache, &run.verified.caller.identity, resource).await?;
+            let deleted = match operation.kind() {
+                OperationKind::DeleteFile => run
+                    .route
+                    .resources
+                    .iter()
+                    .find(|r| matches!(r, Resource::File(_)))
+                    .cloned(),
+                OperationKind::DeleteInteraction => run
+                    .route
+                    .resources
+                    .iter()
+                    .find(|r| matches!(r, Resource::Interaction(_)))
+                    .cloned(),
+                OperationKind::DeleteResponse => run
+                    .route
+                    .resources
+                    .iter()
+                    .find(|r| matches!(r, Resource::Response(_)))
+                    .cloned(),
+                OperationKind::DeleteConversation => run
+                    .route
+                    .resources
+                    .iter()
+                    .find(|r| matches!(r, Resource::Conversation(_)))
+                    .cloned(),
+                _ => None,
+            };
+            if let Some(resource) = deleted {
+                if let Resource::File(id) = &resource {
+                    managed::Files::new(rt, owner).remove(id).await?
+                }
+                routing::unbind(&*rt.cache, owner, &resource).await?;
+            }
         }
         let context = if step {
             Some(context)
@@ -1174,6 +1422,8 @@ impl Run<'_> {
         &self,
         request: Request,
         logical: &mut Logical,
+        history: &History,
+        mut job: Option<&mut Job>,
     ) -> Result<(Target, Option<Physical>, Response), Error> {
         let mut state = self.decisions();
         let fallback = &self.strategy().on_failure;
@@ -1199,6 +1449,34 @@ impl Run<'_> {
             if !native {
                 exchange::buffer(&mut source, limit).await?;
             }
+            let records = || Records::new(self.runtime(), &self.verified.caller.identity);
+            history.continuation.restore(&choice.target, &mut source)?;
+            let converted = !choice.path.preserves_protocol();
+            if job.is_some() && !converted && history.conversation.is_some() {
+                return Err(exchange::invalid(
+                    "background",
+                    "the native background job cannot update a gateway conversation",
+                ));
+            }
+            let mut worker = job.as_deref_mut().filter(|_| converted);
+            let reserved = worker
+                .as_deref()
+                .map(|j| j.prepare(&mut source).map(str::to_owned))
+                .transpose()?;
+            let interaction =
+                if converted && self.route.operation.kind() == OperationKind::CreateInteraction {
+                    let mut turn = interaction::prepare(records(), &mut source, reserved)?;
+                    turn.previous = history.continuation.previous().map(str::to_owned);
+                    Some(turn)
+                } else {
+                    None
+                };
+            let upload = if self.route.operation.kind() == OperationKind::UploadFile {
+                managed::Files::new(self.runtime(), &self.verified.caller.identity)
+                    .capture(self.route.operation, &mut source)
+            } else {
+                None
+            };
             let replay = match self.thread {
                 Some(thread) => thread.prepare(
                     &mut source,
@@ -1207,6 +1485,17 @@ impl Run<'_> {
                 )?,
                 None => None,
             };
+            if self.thread.is_some_and(Thread::has_history) {
+                let identity = &self.verified.caller.identity;
+                managed::Files::new(self.runtime(), identity)
+                    .replay(
+                        self.route.operation,
+                        &mut source,
+                        identity,
+                        &choice.target.credential_id,
+                    )
+                    .await?;
+            }
             let mut steps = Steps {
                 run: self,
                 choice,
@@ -1220,7 +1509,14 @@ impl Run<'_> {
             let (request, translate) = match choice.path {
                 Path::Native => (source, None),
                 Path::Convert(converter) => {
-                    let (request, reply) = converter.convert(&mut steps, source).await?;
+                    let (request, mut reply) = converter.convert(&mut steps, source).await?;
+                    if let Some(job) = worker.as_deref_mut() {
+                        job.reserve(
+                            &mut reply,
+                            interaction.as_ref(),
+                            history.conversation.as_ref(),
+                        )?;
+                    }
                     self.conversion(format_args!(
                         "{} to {}",
                         converter.source().as_str(),
@@ -1264,11 +1560,20 @@ impl Run<'_> {
                     }
                     return Ok((target, None, reply));
                 }
-                Ok(pending) => steps.receive(pending, false).await,
+                Ok(mut pending) => {
+                    pending.upload = upload;
+                    if let Some(job) = worker.as_deref_mut() {
+                        job.start(&pending.target).await?;
+                        job.wait(steps.receive(pending, false)).await
+                    } else {
+                        steps.receive(pending, false).await
+                    }
+                }
                 Err(e) => Err(e),
             };
             let replayable = input.is_some() && *steps.ordinal <= previous + 1;
             let retry = replayable
+                && !worker.as_deref().is_some_and(Job::started)
                 && state.remaining > 1
                 && self.plan.can_switch(id, fallback, &state.excluded);
             let Sent {
@@ -1315,12 +1620,33 @@ impl Run<'_> {
                         exchange::collect(&mut reply, limit).await?;
                     }
                     exchange::guard(&mut reply, physical.broken.clone());
-                    reply = translate.translate(reply).await.map_err(Error::Reply)?;
+                    let translated =
+                        async { translate.translate(reply).await.map_err(Error::Reply) };
+                    reply = match worker.as_deref_mut() {
+                        Some(job) => job.wait(translated).await?,
+                        None => translated.await?,
+                    };
                 }
-                match self.thread {
-                    Some(thread) if status.is_success() => thread.watch(reply).await,
-                    _ => Ok(reply),
+                if reply.status.is_success() {
+                    if let Some(job) = worker {
+                        job.publish(
+                            &mut reply,
+                            interaction.as_ref(),
+                            history.conversation.as_ref(),
+                        )
+                        .await?;
+                    }
+                    if let Some(interaction) = interaction {
+                        reply = interaction.watch(&target, reply).await?;
+                    }
+                    if let Some(turn) = &history.conversation {
+                        reply = turn.watch(&target, reply).await?;
+                    }
+                    if let Some(thread) = self.thread {
+                        reply = thread.watch(reply).await?;
+                    }
                 }
+                Ok(reply)
             };
             reply = match delivered.await {
                 Ok(reply) => reply,
@@ -1510,7 +1836,7 @@ impl DispatchScope<'_> {
         target: &Target,
         reply: &mut Response,
         video: Option<&crate::store::ledger::Attempt>,
-    ) -> Result<(), Error> {
+    ) -> Result<Resource, Error> {
         #[derive(serde::Deserialize)]
         struct Ref {
             id: Option<String>,
@@ -1570,6 +1896,7 @@ impl DispatchScope<'_> {
             &target.credential_id,
             self.runtime().config.resource_ttl,
         )
-        .await
+        .await?;
+        Ok(resource)
     }
 }

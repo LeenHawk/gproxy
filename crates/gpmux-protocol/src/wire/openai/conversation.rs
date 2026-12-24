@@ -44,3 +44,35 @@ pub enum ConversationObject {
     #[serde(rename = "conversation")]
     Conversation,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UpdateConversationRequestBody {
+pub metadata: Option<BTreeMap<String,String>>,
+    #[serde(default,flatten,skip_serializing_if="crate::Rest::is_empty")]
+    pub rest:Rest=Rest::new(),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CreateItemsRequestBody {
+pub items: Vec<InputItem>,
+    #[serde(default,flatten,skip_serializing_if="crate::Rest::is_empty")]
+    pub rest:Rest=Rest::new(),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Items {
+pub object:String, pub data:Vec<crate::JsonObject>, pub first_id:Option<String>, pub last_id:Option<String>, pub has_more:bool,
+    #[serde(default,flatten,skip_serializing_if="crate::Rest::is_empty")]
+    pub rest:Rest=Rest::new(),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Deleted {
+pub object:String,pub id:String,pub deleted:bool,
+    #[serde(default,flatten,skip_serializing_if="crate::Rest::is_empty")]
+    pub rest:Rest=Rest::new(),
+}

@@ -234,7 +234,15 @@ impl Session {
                         connect.route.model = Some(first.model);
                         let held = crate::engine::routing::references(bytes)
                             .map_err(|e| StreamError::Processing(Box::new(e)))?;
-                        connect.route.resources.extend(held);
+                        let mut local_conversation = false;
+                        for resource in held {
+                            if matches!(&resource,crate::Resource::Conversation(id) if id.starts_with("conv_gw_"))
+                            {
+                                local_conversation = true;
+                            } else {
+                                connect.route.resources.push(resource)
+                            }
+                        }
                         // No upstream can resolve an ID of the gateway.
                         let stored = first
                             .previous_response_id
@@ -245,7 +253,7 @@ impl Session {
                         {
                             connect.route.resources.push(crate::Resource::Response(id));
                         }
-                        stored
+                        stored || local_conversation
                     };
                     let deadline = session
                         .begin()
