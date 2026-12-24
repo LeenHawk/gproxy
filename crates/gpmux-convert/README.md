@@ -21,7 +21,11 @@ A field without an equivalent is mapped, merged or dropped by the code of that c
 
 Chat `n` and Gemini `generationConfig.candidateCount` remain native when the target supports them. For a single-answer target the converter prepares one request and the engine sends it once per candidate on the selected credential. The entire count must fit the remaining `max_exchanges` budget. Native passthrough never enters this logic.
 
-[The aggregate](src/generation/stream/fanout.rs) keeps one response ID, consecutive candidate indices, distinct tool IDs and one final usage report. Input tokens are incurred on each dispatch. Each dispatch settles its own cost and releases its permit before the next starts. The client sale counts one request. Cancelling the stream stops subsequent dispatches. A failed child terminates the group with no replay of earlier work.
+The engine reserves one sale, then [dispatches candidates concurrently](../gpmux/src/engine/execution/run/candidates.rs). The window uses the selected credential's available local `slots`, or four candidates when `slots` is unset. Shared concurrency permits still apply. A busy slot can wait within the original deadline. A rate or quota refusal ends the group.
+
+[The aggregate](src/generation/stream/fanout.rs) assigns indices before dispatch. Streamed content is forwarded as each candidate produces it. Buffered answers are returned in index order. The client sees one response ID, distinct tool IDs and one final usage report. Each dispatch incurs its own input tokens and cost, and retains its permit while the body is read. The client sale counts one request.
+
+Cancellation drops pending sends and active response bodies. On a failure the group stops without replaying earlier work. Already dispatched calls can incur cost even if another candidate fails.
 
 ## Continuation
 

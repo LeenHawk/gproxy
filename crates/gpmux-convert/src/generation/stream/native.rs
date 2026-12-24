@@ -32,6 +32,11 @@ impl Context {
         }
     }
 
+    /// Transfer this decoder's retained bytes to the group budget.
+    pub(super) fn take_held(&mut self) -> usize {
+        std::mem::take(&mut self.held)
+    }
+
     /// Count bytes that stay in memory until the response ends.
     pub fn hold(&mut self, bytes: usize) -> Result<()> {
         self.held += bytes;

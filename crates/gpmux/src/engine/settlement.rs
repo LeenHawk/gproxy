@@ -132,11 +132,11 @@ impl Logical {
 
     /// Later candidates can dispatch against the open sale, but only delivery
     /// of the aggregate response can close it. The stream owns this handle.
-    pub(crate) fn children(&self) -> Self {
+    pub(crate) fn child(&self, ordinal: u32) -> Self {
         Self {
             store: self.store.clone(),
             accounting: self.accounting.clone(),
-            attempts: self.attempts,
+            attempts: ordinal,
             open: self.open.as_ref().map(|open| Open {
                 call: open.call.clone(),
                 lost: open.lost.clone(),

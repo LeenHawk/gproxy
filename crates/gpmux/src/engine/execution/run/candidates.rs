@@ -1,17 +1,17 @@
-//! Sequential single-candidate calls on the already selected target.
-//! Polling this stream finishes the previous dispatch, releasing its permit
-//! before the next admission. Dropping it cancels any outstanding work.
+//! Each child owns its dispatch and permit until its decoder finishes.
+//! Jobs are polled by the caller's response stream, with no detached sends.
 use super::{
-    Access, Choice, DispatchScope, Error, Instant, Logical, Physical, Request, Response, Route,
-    Session, Steps, Verified, copy_request, evidence,
+    Access, Choice, DispatchScope, Error, Instant, Pending, Request, Route, Session, Steps,
+    Verified, copy_request, evidence, exchange,
 };
 use crate::{
-    channel::Failure,
-    transport::{Incoming, StreamError},
+    convert::generation::{CandidateJob, CandidateResponse},
+    engine::routing::Flight,
+    transport::StreamError,
 };
-use futures_util::stream;
+use std::sync::Arc;
 
-pub(super) struct Series {
+struct Batch {
     session: Session,
     verified: Verified,
     route: Route,
@@ -20,109 +20,124 @@ pub(super) struct Series {
     id: String,
     started: i64,
     deadline: Instant,
-    logical: Logical,
-    ordinal: u32,
-    request: Request,
-    remaining: u32,
-    current: Physical,
 }
 
-impl Series {
-    pub(super) fn new(
-        steps: &Steps<'_, '_>,
-        request: Request,
-        remaining: u32,
-        current: Physical,
-        deadline: Instant,
-    ) -> Self {
-        Self {
-            session: steps.run.session.clone(),
-            verified: steps.run.verified.clone(),
-            route: steps.run.route.clone(),
-            streaming: steps.run.streaming,
-            choice: steps.choice.clone(),
-            id: steps.run.id.clone(),
-            started: steps.run.started,
-            deadline,
-            logical: steps.logical.children(),
-            ordinal: *steps.ordinal,
-            request,
-            remaining,
-            current,
-        }
-    }
-
-    pub(super) fn responses(self) -> Incoming<Response> {
-        Box::pin(stream::try_unfold(self, |mut series| async move {
-            series.current.candidate().await.map_err(processing)?;
-            if series.remaining == 0 {
-                return Ok(None);
-            }
-            let deadline = series.deadline;
-            let request =
-                copy_request(&series.request).ok_or_else(|| processing(Error::Unavailable))?;
+pub(super) fn jobs(
+    steps: &Steps<'_, '_>,
+    request: Request,
+    first: Pending,
+    count: u32,
+    deadline: Instant,
+    flight: Flight,
+) -> impl Iterator<Item = CandidateJob> + Send + 'static + use<> {
+    let batch = Arc::new(Batch {
+        session: steps.run.session.clone(),
+        verified: steps.run.verified.clone(),
+        route: steps.run.route.clone(),
+        streaming: steps.run.streaming,
+        choice: steps.choice.clone(),
+        id: steps.run.id.clone(),
+        started: steps.run.started,
+        deadline,
+    });
+    let siblings = flight.siblings();
+    let mut first = Some((first, flight));
+    let base = *steps.ordinal;
+    let logical = steps.logical.child(base);
+    (0..count).map(move |index| -> CandidateJob {
+        let batch = batch.clone();
+        let initial = first.take();
+        let send = initial
+            .is_none()
+            .then(|| copy_request(&request).expect("buffered candidate"));
+        // The first admission advanced the parent's ordinal. Each subsequent
+        // child advances its own copy once, independently of completion order.
+        let mut ordinal = if index == 0 { base } else { base + index - 1 };
+        let mut logical = logical.child(ordinal);
+        let sibling = siblings.clone();
+        Box::pin(async move {
             let result = async {
-                let rt = &series.session.runtime;
-                if series.session.entrance.verify(&rt.store).await? != series.verified {
+                let rt = &batch.session.runtime;
+                if index != 0 && batch.session.entrance.verify(&rt.store).await? != batch.verified {
                     return Err(Error::Forbidden);
                 }
                 let caller = rt
                     .accounting
-                    .caller(&series.verified.caller, series.verified.grant.as_ref())
+                    .caller(&batch.verified.caller, batch.verified.grant.as_ref())
                     .map_err(Error::Accounting)?;
                 let access = Access::new(
                     &caller,
-                    series.route.operation.kind().as_str(),
-                    series.route.model.as_deref(),
+                    batch.route.operation.kind().as_str(),
+                    batch.route.model.as_deref(),
                 )
                 .map_err(|_| Error::Forbidden)?;
                 let scope = DispatchScope {
-                    session: &series.session,
-                    verified: &series.verified,
-                    route: &series.route,
+                    session: &batch.session,
+                    verified: &batch.verified,
+                    route: &batch.route,
                     access: &access,
                     rules: access.rules(),
-                    streaming: series.streaming,
-                    id: series.id.clone(),
-                    started: series.started,
+                    streaming: batch.streaming,
+                    id: batch.id.clone(),
+                    started: batch.started,
                     capture: None,
                 };
                 scope.current()?;
                 let supply = rt
                     .store
-                    .supply(&[series.choice.target.credential_id.as_str()])
+                    .supply(&[batch.choice.target.credential_id.as_str()])
                     .await
                     .map_err(|_| Error::Unavailable)?;
                 let mut steps = Steps {
                     run: &scope,
-                    choice: &series.choice,
+                    choice: &batch.choice,
                     supply: &supply,
-                    ordinal: &mut series.ordinal,
-                    logical: &mut series.logical,
+                    ordinal: &mut ordinal,
+                    logical: &mut logical,
                     state: Default::default(),
                     replay: None,
                 };
-                let sent = steps
-                    .dispatch("candidate", series.choice.target.operation, request, false)
-                    .await?;
-                let status = sent.reply.status;
-                if !status.is_success() {
-                    drop(sent.reply);
-                    sent.physical.fail(evidence(status)).await?;
-                    return Err(Error::Upstream(Failure::Rejected(status)));
-                }
-                Ok(sent)
+                let (pending, flight) = match initial {
+                    Some(first) => first,
+                    None => {
+                        let pending = steps
+                            .admit(
+                                "candidate",
+                                batch.choice.target.operation,
+                                send.expect("sibling request"),
+                            )
+                            .await?;
+                        (pending, sibling())
+                    }
+                };
+                let start = Instant::now();
+                let mut sent = steps.receive(pending, false).await?;
+                exchange::track(&mut sent.reply, flight, start);
+                Ok::<_, Error>(sent)
             };
-            let sent = tokio::time::timeout_at(deadline.into(), result)
+            let sent = tokio::time::timeout_at(batch.deadline.into(), result)
                 .await
                 .map_err(|_| StreamError::Upstream("candidate deadline exceeded".into()))?
                 .map_err(processing)?;
-            series.current = sent.physical;
-            series.remaining -= 1;
-            Ok(Some((sent.reply, series)))
-        }))
-    }
+            let mut response = sent.reply;
+            let physical = sent.physical;
+            let status = response.status;
+            if !status.is_success() {
+                exchange::collect(&mut response, batch.session.runtime.config.document_limit)
+                    .await
+                    .map_err(processing)?;
+                physical.fail(evidence(status)).await.map_err(processing)?;
+                return Ok(CandidateResponse {
+                    response,
+                    settle: Box::pin(async { Ok(()) }),
+                });
+            }
+            let settle = Box::pin(async move { physical.candidate().await.map_err(processing) });
+            Ok(CandidateResponse { response, settle })
+        })
+    })
 }
+
 fn processing(error: Error) -> StreamError {
     StreamError::Processing(Box::new(error))
 }

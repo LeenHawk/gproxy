@@ -1,12 +1,14 @@
-//! A single client generation can require several single-answer exchanges.
-//! Each child has its own decoder. The client encoder and response ID live
-//! across all children, including when the upstream changes its framing.
+//! Each child has its own decoder and bounded, backpressured stream. The
+//! shared encoder sees candidate indices assigned before dispatch.
 use super::{
     Context, Delivery, Options, Reader, Source, Upstream, collect, complete, deliver, encode,
-    error, framing, headers_for, native, track,
+    error, framing, headers_for, native, track, unreadable,
 };
-use crate::ConversionError;
-use futures_util::StreamExt;
+use crate::{
+    ConversionError,
+    generation::{CandidateJob, CandidateResponse, failure},
+};
+use futures_util::{StreamExt, TryStreamExt, stream};
 use gpmux_ir::generation::{EventBody, Item, ItemBody, ModalityCount, Output, Usage, UsageMode};
 use gpmux_protocol::{
     Dialect,
@@ -15,25 +17,47 @@ use gpmux_protocol::{
 use http::header::{CONTENT_ENCODING, CONTENT_TYPE};
 use std::collections::HashSet;
 
+enum Part {
+    Head(Response),
+    Events(Vec<EventBody>, usize),
+    Done,
+}
+
+type Parts = Incoming<(usize, Part)>;
+
 pub(in crate::generation) async fn translate(
     upstream: Dialect,
     client: Dialect,
     options: Options,
     count: u32,
-    first: Response,
-    rest: Incoming<Response>,
+    jobs: impl Iterator<Item = CandidateJob> + Send + 'static,
+    width: usize,
 ) -> Result<Response, ConversionError> {
-    let mut headers = first.headers.clone();
-    headers_for(&mut headers, options.stream, options.array);
-    let status = first.status;
     let mut cx = Context::new(upstream, client, options);
+    let options = cx.options.clone();
+    let mut parts = stream::iter(jobs.take(count as usize).enumerate())
+        .map(move |(index, job)| {
+            let child = Context::new(upstream, client, options.clone());
+            lane(job, child).map(move |result| result.map(|part| (index, part)))
+        })
+        .flatten_unordered(width)
+        .boxed();
+    let Some((_, Part::Head(first))) = parts.try_next().await.map_err(unreadable)? else {
+        return Err(error("candidates", "missing first response"));
+    };
+    if !first.status.is_success() {
+        return Ok(failure(client, first));
+    }
+    let Response {
+        status,
+        mut headers,
+        ..
+    } = first;
+    headers_for(&mut headers, cx.options.stream, cx.options.array);
     let reader = Reader::Group(Box::new(Group {
-        next: Some(first),
-        rest,
-        decoder: None,
-        total: count as usize,
-        index: 0,
-        events: Vec::new(),
+        parts,
+        remaining: count,
+        states: (0..count).map(|_| State::default()).collect(),
         aggregate: Aggregate::default(),
     }));
     let body = if cx.options.stream {
@@ -59,52 +83,42 @@ pub(in crate::generation) async fn translate(
     })
 }
 
-pub(super) struct Group {
-    next: Option<Response>,
-    rest: Incoming<Response>,
-    decoder: Option<Upstream>,
-    index: usize,
-    total: usize,
-    events: Vec<EventBody>,
-    aggregate: Aggregate,
-}
-
 fn invalid(reason: &'static str) -> StreamError {
-    StreamError::Processing(Box::new(error("candidates", reason)))
+    processing(error("candidates", reason))
+}
+fn processing(e: ConversionError) -> StreamError {
+    StreamError::Processing(Box::new(e))
 }
 
-impl Group {
-    pub(super) async fn read(
-        &mut self,
-        out: &mut Vec<EventBody>,
-        cx: &mut Context,
-    ) -> Result<bool, StreamError> {
-        if self.index == self.total {
-            return Ok(false);
+/// The concurrency window includes waiting for headers, consuming the body
+/// and settling the upstream cost. A slow body cannot block another decoder.
+fn lane(job: CandidateJob, mut cx: Context) -> Incoming<Part> {
+    stream::once(async move {
+        let CandidateResponse {
+            mut response,
+            settle,
+        } = job.await?;
+        if !response.status.is_success() {
+            return Ok(stream::once(async move { Ok(Part::Head(response)) }).boxed());
         }
-        if let Some(response) = self.next.take() {
-            if response
-                .headers
-                .get(CONTENT_ENCODING)
-                .is_some_and(|v| v != "identity")
-            {
-                return Err(invalid("compressed generation response"));
-            }
-            let mime = response
-                .headers
-                .get(CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok());
-            match framing::open(
-                response.body,
-                mime,
+        if response
+            .headers
+            .get(CONTENT_ENCODING)
+            .is_some_and(|v| v != "identity")
+        {
+            return Err(invalid("compressed generation response"));
+        }
+        let mime = response.headers.get(CONTENT_TYPE).cloned();
+        let body = std::mem::replace(&mut response.body, Body::Complete(Default::default()));
+        let records = stream::once(async move {
+            let source = framing::open(
+                body,
+                mime.as_ref().and_then(|v| v.to_str().ok()),
                 cx.options.event_limit,
                 cx.options.document_limit,
             )
-            .await?
-            {
-                Source::Records(records) => {
-                    self.decoder = Some(Upstream::new(records, cx.upstream).map_err(processing)?)
-                }
+            .await?;
+            match source {
                 Source::Document(bytes) => {
                     let mut output = cx
                         .decode(native::parse(&bytes, "response").map_err(processing)?)
@@ -113,59 +127,132 @@ impl Group {
                         .tools
                         .restore_output(&mut output)
                         .map_err(processing)?;
-                    track::finish(output, &mut Vec::new(), &mut self.events);
+                    let mut events = Vec::new();
+                    track::finish(output, &mut Vec::new(), &mut events);
+                    Ok(
+                        stream::once(async move { Ok(Part::Events(events, cx.take_held())) })
+                            .boxed(),
+                    )
+                }
+                Source::Records(records) => {
+                    let decoder = Upstream::new(records, cx.upstream).map_err(processing)?;
+                    Ok(
+                        stream::try_unfold((decoder, cx), |(mut decoder, mut cx)| async move {
+                            let mut events = Vec::new();
+                            loop {
+                                let more = decoder.read(&mut events, &mut cx).await?;
+                                if !events.is_empty() {
+                                    return Ok(Some((
+                                        Part::Events(events, cx.take_held()),
+                                        (decoder, cx),
+                                    )));
+                                }
+                                if !more {
+                                    return Ok(None);
+                                }
+                            }
+                        })
+                        .boxed(),
+                    )
                 }
             }
+        })
+        .try_flatten();
+        let close = stream::once(async move {
+            settle.await?;
+            Ok(Part::Done)
+        });
+        Ok(stream::once(async move { Ok(Part::Head(response)) })
+            .chain(records)
+            .chain(close)
+            .boxed())
+    })
+    .try_flatten()
+    .boxed()
+}
+
+pub(super) struct Group {
+    parts: Parts,
+    remaining: u32,
+    states: Vec<State>,
+    aggregate: Aggregate,
+}
+
+impl Group {
+    pub(super) async fn read(
+        &mut self,
+        out: &mut Vec<EventBody>,
+        cx: &mut Context,
+    ) -> Result<bool, StreamError> {
+        if self.remaining == 0 {
+            return Ok(false);
         }
-        let reading = if let Some(decoder) = &mut self.decoder {
-            decoder.read(&mut self.events, cx).await?
-        } else {
-            false
-        };
-        for event in self.events.drain(..) {
-            self.aggregate.push(self.index, event, out)?;
-        }
-        // A buffered upstream can produce a whole candidate in one step.
-        // Deliver it before waiting on another upstream connection.
-        if reading || (!out.is_empty() && cx.options.stream) {
-            return Ok(true);
-        }
-        self.decoder = None;
-        self.aggregate.end(self.index)?;
-        self.index += 1;
-        // Always advance once at EOF, including after the last candidate.
-        // This settles the finished exchange before the next permit is taken.
-        self.next = self.rest.next().await.transpose()?;
-        if self.next.is_some() != (self.index < self.total) {
-            return Err(invalid("unexpected number of generation responses"));
-        }
-        if self.index == self.total {
-            if let Some(usage) = self.aggregate.usage.take() {
-                out.push(EventBody::Usage {
-                    counts: Box::new(usage),
-                    mode: UsageMode::Snapshot,
-                });
+        let (index, part) = self
+            .parts
+            .try_next()
+            .await?
+            .ok_or_else(|| invalid("missing candidate"))?;
+        let state = &mut self.states[index];
+        match part {
+            Part::Head(response) if !response.status.is_success() => {
+                return Err(StreamError::Upstream(format!(
+                    "candidate {index} returned {}",
+                    response.status
+                )));
             }
-            let snapshot = std::mem::take(&mut self.aggregate.output);
-            out.push(EventBody::Completed {
-                snapshot: Some(Box::new(snapshot)),
-            });
+            Part::Head(_) => {}
+            Part::Events(events, held) => {
+                cx.hold(held).map_err(processing)?;
+                for event in events {
+                    self.aggregate.push(index, state, event, out)?
+                }
+            }
+            Part::Done => {
+                if !state.completed || !state.finished {
+                    return Err(invalid("incomplete candidate"));
+                }
+                self.remaining -= 1;
+                if self.remaining == 0 {
+                    let mut states = self.states.drain(..);
+                    let mut total = states.next().and_then(|s| s.latest);
+                    for s in states {
+                        if let (Some(sum), Some(next)) = (&mut total, s.latest) {
+                            merge_usage(sum, next)?;
+                        } else {
+                            total = None;
+                            break;
+                        }
+                    }
+                    if let Some(counts) = total {
+                        out.push(EventBody::Usage {
+                            counts: Box::new(counts),
+                            mode: UsageMode::Snapshot,
+                        });
+                    }
+                    let mut result = std::mem::take(&mut self.aggregate.output);
+                    result.candidates.sort_by_key(|c| c.index);
+                    out.push(EventBody::Completed {
+                        snapshot: Some(Box::new(result)),
+                    });
+                }
+            }
         }
         Ok(true)
     }
 }
-fn processing(e: ConversionError) -> StreamError {
-    StreamError::Processing(Box::new(e))
+
+#[derive(Default)]
+struct State {
+    latest: Option<Usage>,
+    finished: bool,
+    completed: bool,
 }
 
 #[derive(Default)]
 struct Aggregate {
     output: Output,
-    usage: Option<Usage>,
-    latest: Option<Usage>,
-    finished: bool,
-    completed: bool,
     ids: HashSet<String>,
+    started: bool,
 }
 
 impl Aggregate {
@@ -186,6 +273,7 @@ impl Aggregate {
     fn push(
         &mut self,
         index: usize,
+        state: &mut State,
         mut event: EventBody,
         out: &mut Vec<EventBody>,
     ) -> Result<(), StreamError> {
@@ -205,56 +293,42 @@ impl Aggregate {
             | EventBody::PartDone { at, .. }
             | EventBody::Delta { at, .. } => at.item.candidate = index,
             EventBody::CandidateDone { candidate, .. } => {
-                if self.finished || *candidate != 0 {
+                if state.finished || *candidate != 0 {
                     return Err(invalid("expected one candidate per generation"));
                 }
-                self.finished = true;
+                state.finished = true;
                 *candidate = index;
             }
             EventBody::Usage { counts, .. } => {
-                self.latest = Some(*std::mem::take(counts));
+                state.latest = Some(*std::mem::take(counts));
                 return Ok(());
             }
             EventBody::Completed { snapshot } => {
                 let mut output = snapshot
                     .take()
                     .ok_or_else(|| invalid("missing final candidate"))?;
-                if output.candidates.len() != 1 || self.completed {
+                if output.candidates.len() != 1 || state.completed {
                     return Err(invalid("expected one completed candidate per generation"));
                 }
                 output.candidates[0].index = index;
-                self.output.candidates.append(&mut output.candidates);
-                if index == 0 {
-                    self.output.created_at = output.created_at;
-                    self.output.service_tier = output.service_tier;
+                if self.output.candidates.is_empty() {
+                    self.output.service_tier = output.service_tier.take();
                 } else if self.output.service_tier != output.service_tier {
                     self.output.service_tier = None;
                 }
-                self.completed = true;
+                self.output.candidates.append(&mut output.candidates);
+                if index == 0 {
+                    self.output.created_at = output.created_at;
+                }
+                state.completed = true;
                 return Ok(());
             }
             EventBody::Failed(_) => return Err(invalid("a candidate failed")),
-            EventBody::Started { .. } if index != 0 => return Ok(()),
-            EventBody::Started { .. } | EventBody::Status(_) => {}
+            EventBody::Started { .. } if self.started => return Ok(()),
+            EventBody::Started { .. } => self.started = true,
+            EventBody::Status(_) => {}
         }
         out.push(event);
-        Ok(())
-    }
-
-    fn end(&mut self, index: usize) -> Result<(), StreamError> {
-        if !self.finished || !self.completed {
-            return Err(invalid("incomplete candidate"));
-        }
-        self.usage = match (index, self.usage.take(), self.latest.take()) {
-            (0, _, usage) => usage,
-            (_, Some(mut sum), Some(next)) => {
-                merge_usage(&mut sum, next)?;
-                Some(sum)
-            }
-            _ => None,
-        };
-        self.completed = false;
-        self.finished = false;
         Ok(())
     }
 }

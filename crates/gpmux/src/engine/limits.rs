@@ -56,6 +56,31 @@ impl Admission {
         Ok(admission)
     }
 
+    /// Siblings use the existing sale and can wait for an in-flight call
+    /// to release a shared permit. The caller enforces the request deadline.
+    pub(super) async fn acquire_sibling(
+        cache: Arc<dyn Cache>,
+        limits: Vec<Limit>,
+    ) -> Result<Self, Refusal> {
+        if !limits.iter().any(|l| matches!(l, Limit::Concurrent { .. })) {
+            return Self::acquire(cache, limits).await;
+        }
+        loop {
+            let result = Self::acquire(cache.clone(), limits.iter().cloned()).await;
+            // acquire refunded the other counters. Only concurrency can
+            // improve as the other candidates finish, never retry a rate cap.
+            if let Err(Refusal::Limited(key)) = &result
+                && limits
+                    .iter()
+                    .any(|limit| matches!(limit,Limit::Concurrent {key:held,..} if key==held))
+            {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            } else {
+                return result;
+            }
+        }
+    }
+
     async fn take(&mut self, limit: Limit) -> Result<(), Refusal> {
         let receipt = match limit {
             Limit::Rate {

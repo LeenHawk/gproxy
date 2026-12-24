@@ -239,7 +239,12 @@ impl Prepared {
                 limits::Refusal::Limited(_) => Refusal::CallerLimited,
                 other => Refusal::Flow(other),
             })?;
-        let mut permit = match limits::Admission::acquire(cache, self.attempt_flow).await {
+        let admitted = if self.attempt.purpose == "candidate" {
+            limits::Admission::acquire_sibling(cache, self.attempt_flow).await
+        } else {
+            limits::Admission::acquire(cache, self.attempt_flow).await
+        };
+        let mut permit = match admitted {
             Ok(permit) => permit,
             Err(error) => {
                 call.cancel()

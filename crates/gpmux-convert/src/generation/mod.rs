@@ -32,6 +32,19 @@ fn id(prefix: &str) -> String {
     format!("{prefix}{}", uuid::Uuid::new_v4().simple())
 }
 
+/// One reserved response and the receipt to close after consuming its body.
+pub struct CandidateResponse {
+    pub response: Response,
+    pub settle: futures_util::future::BoxFuture<
+        'static,
+        Result<(), gpmux_protocol::transport::StreamError>,
+    >,
+}
+pub type CandidateJob = futures_util::future::BoxFuture<
+    'static,
+    Result<CandidateResponse, gpmux_protocol::transport::StreamError>,
+>;
+
 /// Only the selected attempt owns the reverse mapping.
 pub struct Reply {
     client: Dialect,
@@ -186,20 +199,20 @@ impl Reply {
         self.calls
     }
 
-    /// Pull the next exchange only after the previous body finished. The
-    /// executor keeps the same target, deadline and accounting scope.
+    /// The executor admits each call independently. A slot stays occupied
+    /// through the final record and settlement, including for streaming calls.
     pub async fn translate_many(
         self,
-        first: Response,
-        rest: gpmux_protocol::transport::Incoming<Response>,
+        jobs: impl Iterator<Item = CandidateJob> + Send + 'static,
+        width: usize,
     ) -> Result<Response, ConversionError> {
         stream::fanout::translate(
             self.upstream,
             self.client,
             self.options,
             self.calls,
-            first,
-            rest,
+            jobs,
+            width,
         )
         .await
     }

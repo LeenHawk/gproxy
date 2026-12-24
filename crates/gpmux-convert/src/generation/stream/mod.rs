@@ -35,6 +35,7 @@ use http::{
 use native::Context;
 use std::task::Poll;
 
+#[derive(Clone)]
 pub(super) struct Options {
     /// The model name shown to the client.
     pub model: String,

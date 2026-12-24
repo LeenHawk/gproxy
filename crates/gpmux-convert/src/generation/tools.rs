@@ -6,7 +6,9 @@ use gpmux_protocol::Dialect;
 use serde_json::Value;
 use std::collections::HashMap;
 
+#[derive(Clone)]
 pub(super) struct Aliases(HashMap<String, Alias>);
+#[derive(Clone)]
 struct Alias {
     original: ToolName,
     wrapped: bool,

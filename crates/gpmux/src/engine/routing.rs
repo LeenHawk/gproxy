@@ -425,6 +425,7 @@ impl Plan<'_> {
         Some(Flight::new(
             group.node.live[option.slot].clone(),
             option.choice.target.model.clone(),
+            group.node.config.credentials[option.slot].slots,
         ))
     }
 

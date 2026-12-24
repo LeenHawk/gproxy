@@ -600,6 +600,14 @@ struct Steps<'a, 'r> {
     replay: Option<Replay>,
 }
 
+/// A reserved exchange. The send future has not been polled yet.
+struct Pending {
+    target: Target,
+    physical: Physical,
+    outgoing: exchange::Prepared,
+    video: Option<crate::store::ledger::Attempt>,
+}
+
 struct Sent {
     physical: Physical,
     target: Target,
@@ -658,9 +666,19 @@ impl Steps<'_, '_> {
         &mut self,
         name: &str,
         operation: Operation,
-        mut request: Request,
+        request: Request,
         step: bool,
     ) -> Result<Sent, Error> {
+        let pending = self.admit(name, operation, request).await?;
+        self.receive(pending, step).await
+    }
+
+    async fn admit(
+        &mut self,
+        name: &str,
+        operation: Operation,
+        mut request: Request,
+    ) -> Result<Pending, Error> {
         let run = self.run;
         let rt = run.runtime();
         if !self.logical.active() || *self.ordinal >= rt.config.max_exchanges.get() {
@@ -677,7 +695,7 @@ impl Steps<'_, '_> {
             target.model.clone()
         };
         let endpoint = rt.providers.get(&target.provider).ok_or(Error::NoTarget)?;
-        let mut context = {
+        let context = {
             let selected = exchange::select(run.access, &target, channel)?;
             let facts = exchange::facts(run.access, &selected, &target, run.streaming)?;
             let edits = if operation.kind() == run.route.operation.kind() {
@@ -706,8 +724,6 @@ impl Steps<'_, '_> {
         {
             return Err(exchange::invalid(name, "unsupported native operation"));
         }
-        let selected = exchange::select(run.access, &target, channel)?;
-        let facts = exchange::facts(run.access, &selected, &target, run.streaming)?;
         let id = new_id();
         let work = self.logical.call().map_or(
             accounting::Work::First {
@@ -741,7 +757,6 @@ impl Steps<'_, '_> {
             request,
             target: &target,
             context,
-            facts,
             log,
         }
         .prepare(endpoint.as_ref(), rt.config.document_limit)?;
@@ -772,7 +787,29 @@ impl Steps<'_, '_> {
         let video =
             (operation.kind() == OperationKind::CreateVideo).then(|| authorized.attempt.clone());
         *self.ordinal += 1;
-        let mut physical = self.logical.start(authorized);
+        let physical = self.logical.start(authorized);
+        Ok(Pending {
+            target,
+            physical,
+            outgoing,
+            video,
+        })
+    }
+
+    async fn receive(&self, pending: Pending, step: bool) -> Result<Sent, Error> {
+        let Pending {
+            target,
+            mut physical,
+            outgoing,
+            video,
+        } = pending;
+        let run = self.run;
+        let rt = run.runtime();
+        let operation = target.operation;
+        let native = self.choice.path == Path::Native;
+        let selected = exchange::select(run.access, &target, &self.choice.channel)?;
+        let facts = exchange::facts(run.access, &selected, &target, run.streaming)?;
+        let context;
         let sent = now_ms();
         let mut reply = match outgoing
             .send(
@@ -782,6 +819,7 @@ impl Steps<'_, '_> {
                     rt.config.document_limit
                 }),
                 rt.config.document_limit,
+                facts,
             )
             .await
         {
@@ -1048,18 +1086,33 @@ impl Run<'_> {
             };
             let start = Instant::now();
             let flight = self.plan.begin(id).ok_or(Error::NoTarget)?;
-            let result = steps
-                .dispatch(
-                    if state.failed.is_some() {
-                        "retry"
-                    } else {
-                        "primary"
-                    },
-                    choice.target.operation,
-                    request,
-                    false,
-                )
-                .await;
+            let purpose = if state.failed.is_some() {
+                "retry"
+            } else {
+                "primary"
+            };
+            // Reserve the single caller sale before beginning any sibling. No
+            // response headers are awaited until the whole batch can run.
+            let result = match steps.admit(purpose, choice.target.operation, request).await {
+                Ok(first) if copies > 1 => {
+                    let mapping = translate.expect("only converted requests can split");
+                    let request = repeated.expect("a split request is buffered");
+                    let target = first.target.clone();
+                    let width = flight.candidate_width().min(copies);
+                    let jobs =
+                        candidates::jobs(&steps, request, first, copies, self.deadline, flight);
+                    let reply = mapping
+                        .translate_many(jobs, width as usize)
+                        .await
+                        .map_err(Error::Reply)?;
+                    if reply.status.is_success() {
+                        self.remember(id).await;
+                    }
+                    return Ok((target, None, reply));
+                }
+                Ok(pending) => steps.receive(pending, false).await,
+                Err(e) => Err(e),
+            };
             let replayable = input.is_some() && *steps.ordinal <= previous + 1;
             let retry = replayable
                 && state.remaining > 1
@@ -1101,21 +1154,6 @@ impl Run<'_> {
                 state.remaining -= 1;
                 self.retry(&mut state, id, Failure::Rejected(status));
                 continue;
-            }
-            if status.is_success()
-                && let Some(request) = repeated
-            {
-                let mapping = translate.expect("only converted requests can split");
-                let rest =
-                    candidates::Series::new(&steps, request, copies - 1, physical, self.deadline)
-                        .responses();
-                let mut reply = mapping
-                    .translate_many(reply, rest)
-                    .await
-                    .map_err(Error::Reply)?;
-                self.remember(id).await;
-                exchange::track(&mut reply, flight, start);
-                return Ok((target, None, reply));
             }
             let delivered = async {
                 if let Some(translate) = translate {

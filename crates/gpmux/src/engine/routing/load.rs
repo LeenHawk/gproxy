@@ -43,12 +43,29 @@ impl Live {
 pub struct Flight {
     live: Arc<Live>,
     model: Option<String>,
+    slots: Option<u32>,
 }
 
 impl Flight {
-    pub(super) fn new(live: Arc<Live>, model: Option<String>) -> Self {
+    pub(super) fn new(live: Arc<Live>, model: Option<String>, slots: Option<u32>) -> Self {
         live.active.fetch_add(1, Relaxed);
-        Self { live, model }
+        Self { live, model, slots }
+    }
+
+    /// The initial dispatch already holds one slot. Shared limits are
+    /// enforced separately by admission on each upstream call.
+    pub(crate) fn candidate_width(&self) -> u32 {
+        let Some(slots) = self.slots else { return 4 };
+        let others = self.live.active().saturating_sub(1);
+        u64::from(slots).saturating_sub(others).max(1) as u32
+    }
+
+    /// Account for another active dispatch on this same credential.
+    pub(crate) fn siblings(&self) -> impl Fn() -> Self + Send + Sync + Clone + use<> {
+        let live = self.live.clone();
+        let model = self.model.clone();
+        let slots = self.slots;
+        move || Self::new(live.clone(), model.clone(), slots)
     }
 
     /// Report the time from dispatch to the first token, as a moving average.

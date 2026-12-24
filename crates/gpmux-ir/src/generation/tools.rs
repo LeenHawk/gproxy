@@ -88,6 +88,7 @@ pub enum ToolChoice {
     },
 }
 
+#[derive(Clone)]
 pub struct ToolName {
     pub namespace: Option<String>,
     pub name: String,

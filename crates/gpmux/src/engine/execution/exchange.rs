@@ -181,18 +181,16 @@ pub(super) struct Outgoing<'a> {
     pub request: Request,
     pub context: rewrite::Context,
     pub target: &'a Target,
-    pub facts: Facts<'a>,
     pub log: Option<Capture>,
 }
 
-pub(super) struct Prepared<'a> {
+pub(super) struct Prepared {
     send: super::endpoint::SendRequest,
     tap: Option<Box<crate::engine::metering::Tap>>,
     context: rewrite::Context,
-    facts: Facts<'a>,
 }
-impl<'a> Outgoing<'a> {
-    pub fn prepare(mut self, endpoint: &dyn Endpoint, limit: usize) -> Result<Prepared<'a>, Error> {
+impl Outgoing<'_> {
+    pub fn prepare(mut self, endpoint: &dyn Endpoint, limit: usize) -> Result<Prepared, Error> {
         let mut tap = Metering::new(limit, drop)
             .start(self.target.operation)
             .map(Box::new);
@@ -218,25 +216,29 @@ impl<'a> Outgoing<'a> {
             send,
             tap,
             context: self.context,
-            facts: self.facts,
         })
     }
 }
 
-impl Prepared<'_> {
-    pub async fn send(mut self, metering: Metering, limit: usize) -> Result<Exchange, Error> {
+impl Prepared {
+    pub async fn send(
+        mut self,
+        metering: Metering,
+        limit: usize,
+        mut facts: Facts<'_>,
+    ) -> Result<Exchange, Error> {
         let mut tap = self.tap;
         if let Some(tap) = &mut tap {
             tap.attach(metering);
         }
         let mut response = self.send.await.map_err(Error::Upstream)?;
-        self.facts.status = Some(response.status.as_u16());
+        facts.status = Some(response.status.as_u16());
         if upstream::format(&response.headers) == Format::Json
-            && self.context.needs_json(Direction::Response, &self.facts)
+            && self.context.needs_json(Direction::Response, &facts)
         {
             collect(&mut response, limit).await?;
         }
-        upstream::observe_response(&mut response, &mut self.context, &self.facts, &mut tap);
+        upstream::observe_response(&mut response, &mut self.context, &facts, &mut tap);
         Ok(Exchange {
             response,
             context: self.context,
