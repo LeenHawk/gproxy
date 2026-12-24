@@ -70,6 +70,7 @@ pub(super) struct Resold {
 }
 
 pub(super) struct Attempt {
+    pub exchanges: Option<crate::engine::vendor::Exchanges>,
     pub store: Store,
     pub accounting: Arc<Accounting>,
     pub attempt: ledger::Attempt,
@@ -124,6 +125,7 @@ impl Attempt {
         });
         let now = now_ms();
         let mut record = UsageRecord {
+            exchanges: self.exchanges.map(|trace| trace.take()).unwrap_or_default(),
             id: attempt.id.clone(),
             upstream_id: attempt.id.clone(),
             downstream_ids: attempt.call_id.iter().cloned().collect(),

@@ -17,6 +17,23 @@ DELETE FROM gpmux_usage WHERE id IN (
     WHERE ended_at_ms < $1
     LIMIT $2)";
 
+/// A physical HTTP call made inside a vendor operation. Keep this evidence
+/// separate from the normalized usage used to settle the enclosing attempt.
+/// URLs, headers and bodies are deliberately absent.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VendorExchange {
+    pub method: String,
+    pub dialect: Option<String>,
+    pub status: Option<u16>,
+    pub started_at_ms: i64,
+    pub headers_at_ms: Option<i64>,
+    pub ended_at_ms: Option<i64>,
+    pub response_bytes: u64,
+    pub complete: bool,
+    pub quantities: std::collections::BTreeMap<Metric, u64>,
+    pub completeness: Option<gpmux_metering::Completeness>,
+}
+
 /// The final usage of one upstream exchange, or of one unit on an upstream
 /// WebSocket. It does not depend on logs being enabled or kept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +54,8 @@ pub struct UsageRecord {
     pub timing: Timing,
     pub unit: Option<SocketUnit>,
     pub usage: Usage,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exchanges: Vec<VendorExchange>,
 }
 
 impl UsageRecord {
@@ -109,6 +128,8 @@ struct Details<'a> {
     timing: Cow<'a, Timing>,
     unit: Cow<'a, Option<SocketUnit>>,
     usage: Cow<'a, Usage>,
+    #[serde(default, skip_serializing_if = "<[VendorExchange]>::is_empty")]
+    exchanges: Cow<'a, [VendorExchange]>,
 }
 
 fn to_row(record: &UsageRecord) -> Result<entry::Model> {
@@ -130,6 +151,7 @@ fn to_row(record: &UsageRecord) -> Result<entry::Model> {
             timing: Cow::Borrowed(&record.timing),
             unit: Cow::Borrowed(&record.unit),
             usage: Cow::Borrowed(&record.usage),
+            exchanges: Cow::Borrowed(&record.exchanges),
         })?,
     })
 }
@@ -156,6 +178,7 @@ fn from_row(row: entry::Model, downstream_ids: Vec<String>) -> Result<UsageRecor
         timing: details.timing.into_owned(),
         unit: details.unit.into_owned(),
         usage: details.usage.into_owned(),
+        exchanges: details.exchanges.into_owned(),
     })
 }
 

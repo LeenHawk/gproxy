@@ -119,6 +119,14 @@ impl Logical {
 
     /// Take over the leases right before sending. Must run inside a runtime.
     pub fn start(&mut self, authorized: Authorized) -> Physical {
+        self.start_tracked(authorized, None)
+    }
+
+    pub(super) fn start_tracked(
+        &mut self,
+        authorized: Authorized,
+        exchanges: Option<super::vendor::Exchanges>,
+    ) -> Physical {
         if let Some((call, permit)) = authorized.call {
             let call = Arc::new(call);
             let lost = Arc::new(AtomicBool::new(false));
@@ -145,6 +153,7 @@ impl Logical {
         let (usage, measured) = oneshot::channel();
         let (report, end) = oneshot::channel();
         let attempt = Attempt {
+            exchanges,
             store: self.store.clone(),
             accounting: self.accounting.clone(),
             attempt: authorized.attempt,

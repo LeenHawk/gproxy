@@ -27,6 +27,8 @@ mod turns;
 #[cfg(not(target_arch = "wasm32"))]
 mod usage_writer;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod vendor;
+#[cfg(not(target_arch = "wasm32"))]
 pub use usage_writer::{UsageFailure, UsageWriter};
 mod upstream;
 pub use crate::channel::Target;

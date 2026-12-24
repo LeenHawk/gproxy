@@ -12,7 +12,7 @@ mod schema;
 mod sealing;
 pub mod supply;
 mod usage;
-pub use usage::{UsageQuery, UsageRecord, UsageScope};
+pub use usage::{UsageQuery, UsageRecord, UsageScope, VendorExchange};
 
 pub use config::{ConfigRevision, ConfigSnapshot};
 pub use credential::Credential;

@@ -1107,7 +1107,9 @@ impl Steps<'_, '_> {
         let video =
             (operation.kind() == OperationKind::CreateVideo).then(|| authorized.attempt.clone());
         *self.ordinal += 1;
-        let physical = self.logical.start(authorized);
+        let physical = self
+            .logical
+            .start_tracked(authorized, outgoing.exchanges.clone());
         Ok(Pending {
             upload: None,
             target,
@@ -1140,6 +1142,7 @@ impl Steps<'_, '_> {
                 } else {
                     rt.config.document_limit
                 }),
+                rt.config.event_limit,
                 rt.config.document_limit,
                 facts,
             )

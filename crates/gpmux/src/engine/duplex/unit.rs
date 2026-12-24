@@ -540,6 +540,7 @@ impl Context {
         at: i64,
     ) -> Result<(), accounting::Error> {
         let record = UsageRecord {
+            exchanges: Vec::new(),
             id: attempt.id.clone(),
             upstream_id: self.connection_id.clone(),
             downstream_ids: attempt.call_id.iter().cloned().collect(),

@@ -87,6 +87,7 @@ pub(super) async fn poll(
     let historical = accounting.original(store, &original).await?;
     let accounting = historical.as_ref().unwrap_or(accounting);
     let final_record = UsageRecord {
+        exchanges: Vec::new(),
         id: owner.clone(),
         upstream_id: owner,
         downstream_ids: vec![call.id.clone()],

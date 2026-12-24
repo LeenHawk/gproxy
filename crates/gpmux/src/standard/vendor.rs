@@ -119,6 +119,9 @@ fn sanitize<B>(request: &mut Request<B>) {
 }
 
 impl Endpoint for Vendor {
+    fn tracks_exchanges(&self) -> bool {
+        true
+    }
     fn operations(&self, model: Option<&str>) -> &[Operation] {
         &self.capabilities(model).operations
     }

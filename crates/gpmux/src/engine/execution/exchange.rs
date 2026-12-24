@@ -184,6 +184,7 @@ pub(super) struct Outgoing<'a> {
 }
 
 pub(super) struct Prepared {
+    pub exchanges: Option<crate::engine::vendor::Exchanges>,
     send: super::endpoint::SendRequest,
     tap: Option<Box<crate::engine::metering::Tap>>,
     context: rewrite::Context,
@@ -216,6 +217,7 @@ impl Outgoing<'_> {
                 .map_err(Error::Upstream)?
         };
         Ok(Prepared {
+            exchanges: endpoint.tracks_exchanges().then(Default::default),
             send,
             tap,
             context: self.context,
@@ -227,6 +229,7 @@ impl Prepared {
     pub async fn send(
         mut self,
         metering: Metering,
+        event_limit: usize,
         limit: usize,
         mut facts: Facts<'_>,
     ) -> Result<Exchange, Error> {
@@ -234,7 +237,11 @@ impl Prepared {
         if let Some(tap) = &mut tap {
             tap.attach(metering);
         }
-        let mut response = self.send.await.map_err(Error::Upstream)?;
+        let mut response = match self.exchanges {
+            Some(trace) => crate::engine::vendor::send(trace, limit, event_limit, self.send).await,
+            None => self.send.await,
+        }
+        .map_err(Error::Upstream)?;
         facts.status = Some(response.status.as_u16());
         if upstream::format(&response.headers) == Format::Json
             && self.context.needs_json(Direction::Response, &facts)

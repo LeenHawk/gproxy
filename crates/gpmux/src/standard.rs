@@ -209,7 +209,7 @@ impl Channels {
         let settings = profile.vendor.as_ref().ok_or(ManagementError::NotFound)?;
         let (client, socket) = self.clients_for(profile, channel).await?;
         let host = builtin::Host {
-            http: client,
+            http: Arc::new(crate::engine::vendor::Client(client)),
             socket,
             cache: self.cache.clone(),
             save: Arc::new(self.credentials.clone()),
@@ -500,7 +500,7 @@ impl Endpoint for Standard {
     }
 }
 
-async fn detect_events(operation: Operation, response: &mut Response) {
+pub(crate) async fn detect_events(operation: Operation, response: &mut Response) {
     use crate::protocol::HttpOperation;
     use crate::protocol::operation::openai::Responses;
     use crate::transport::Body;
