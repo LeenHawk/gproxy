@@ -1,12 +1,10 @@
 //! The host owns each pending login and stores only a completed credential.
-use super::{Account, Material, Provider};
-use gproxy_channel::channel::{QuotaAllowance, QuotaValue};
+use super::{Material, Provider};
 use gproxy_upstream::{
-    AuthorizationCode, AuthorizationRequest, AuthorizationStart, CredentialContext,
-    DeviceAuthorization, DevicePoll, LoginContext, LoginMode, login,
+    AuthorizationCode, AuthorizationRequest, AuthorizationStart, DeviceAuthorization, DevicePoll,
+    LoginContext, LoginMode, login,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Deserialize)]
@@ -224,48 +222,10 @@ impl Provider {
             expires_at_ms: acquired.expires_at_ms,
         }))
     }
-
-    pub async fn quota(&self, account: &Account) -> Result<Value, &'static str> {
-        let query = self
-            .channel
-            .quota_query()
-            .ok_or("quota query not supported")?;
-        let snapshot = query
-            .query(CredentialContext {
-                provider: self.view(),
-                credential: account.view(&self.id),
-                client: self.client.as_ref(),
-            })
-            .await
-            .map_err(|_| "quota query failed")?;
-        let entries: Vec<_> = snapshot.entries.into_iter().map(quota_entry).collect();
-        Ok(json!({"observed_at_ms":snapshot.observed_at_ms,"entries":entries}))
-    }
 }
 
 fn poll_time(interval: u64) -> Result<Instant, &'static str> {
     Instant::now()
         .checked_add(Duration::from_secs(interval.max(1)))
         .ok_or("invalid device polling interval")
-}
-
-fn allowance(kind: &str, v: QuotaAllowance) -> Value {
-    json!({"kind":kind,"used":v.used,"limit":v.limit,"remaining":v.remaining,"used_percent":v.used_percent,
-        "unlimited":v.unlimited,"unit":v.unit,"period_start_ms":v.period_start_ms,"period_end_ms":v.period_end_ms,
-        "reset_behavior":format!("{:?}",v.reset_behavior).to_lowercase()})
-}
-
-fn quota_entry(entry: gproxy_channel::channel::QuotaEntry) -> Value {
-    let value = match entry.value {
-        QuotaValue::Window(v) => allowance("window", v),
-        QuotaValue::RateLimit(v) => allowance("rate_limit", v),
-        QuotaValue::Budget(v) => allowance("budget", v),
-        QuotaValue::Balance(v) => json!({"kind":"balance","remaining":v.remaining,"unit":v.unit}),
-        QuotaValue::Breakdown(rows) => json!({"kind":"breakdown","rows":rows}),
-    };
-    json!({
-        "id":entry.id, "source_id":entry.source_id, "label":entry.label,
-        "subject":format!("{:?}",entry.subject).to_lowercase(),
-        "model_scope":entry.model_scope, "value":value
-    })
 }

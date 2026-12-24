@@ -168,7 +168,7 @@ async fn open(config: &Config) -> Result<Opened> {
         64 << 20,
         8 << 20,
     );
-    let channels = Arc::new(channels.with_cache(cache.clone()));
+    let channels = Arc::new(channels.with_cache(cache.clone()).with_store(store.clone()));
     let mut host = Host::new(store, cache, channels.clone());
     host.logs = Some(Logs {
         store: logs.clone(),
@@ -455,6 +455,16 @@ async fn refresh(manager: Manager, channels: Arc<Channels>, mut stop: oneshot::R
     }
 }
 
+/// Keep vendor balance polling independent of token refresh and shutdown.
+async fn recheck(manager: &Manager, channels: &Channels) {
+    let mut ticks = time::interval(Duration::from_secs(30));
+    ticks.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        channels.recheck(manager).await;
+    }
+}
+
 pub async fn serve(config: Config) -> Result<()> {
     let listener = Listener::bind(config.listen)
         .await
@@ -479,7 +489,7 @@ pub async fn serve(config: Config) -> Result<()> {
     )
     .with_channels(channels.clone())
     .with_logs(logs);
-    let mut api = Api::configured(manager.clone());
+    let mut api = Api::configured(manager.clone()).with_services(manager.clone(), channels.clone());
     if let Some(oauth) = oauth(&config, &manager, &operator, &base)? {
         api = oauth.install(api);
     }
@@ -508,7 +518,7 @@ pub async fn serve(config: Config) -> Result<()> {
     announce(&config);
     tracing::info!(%address, "gpmux is serving");
     let (halt, halted) = oneshot::channel();
-    let mut refresher = tokio::spawn(refresh(manager.clone(), channels, halted));
+    let mut refresher = tokio::spawn(refresh(manager.clone(), channels.clone(), halted));
     let result = tokio::select! {
         result = serving => result.map_err(context("serve")),
         () = shutdown => {
@@ -516,6 +526,7 @@ pub async fn serve(config: Config) -> Result<()> {
             Ok(())
         }
         () = upkeep(manager.store().clone(), memory) => Ok(()),
+        () = recheck(&manager,&channels) => Ok(()),
     };
     let _ = halt.send(());
     // A token request gives up after 10 seconds.

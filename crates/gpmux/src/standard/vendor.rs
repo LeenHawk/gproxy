@@ -1,4 +1,10 @@
 //! Vendor operations are compiled against each routed model before publication.
+mod quota;
+pub(super) mod service;
+mod supply;
+
+pub(super) use supply::Observer;
+
 use super::{Auth, detect_events, wire};
 use crate::{
     Connection,
@@ -10,10 +16,14 @@ use crate::{
     convert::generation::Requirements,
     engine::{Capture, execution::Endpoint},
     protocol::{Dialect, Operation, OperationKind, Transport},
+    store::supply::Source,
     transport::{Handshake, Request, Response},
 };
 use futures_util::future::BoxFuture;
-use http::header::{self, SEC_WEBSOCKET_PROTOCOL};
+use http::{
+    HeaderMap, StatusCode,
+    header::{self, SEC_WEBSOCKET_PROTOCOL},
+};
 use std::{collections::BTreeMap, sync::Arc};
 
 #[derive(Default, PartialEq, Eq)]
@@ -29,10 +39,17 @@ pub(super) struct Vendor {
     models: BTreeMap<String, Capabilities>,
     websocket: bool,
     function_tools_only: bool,
+    limits: Limits,
 }
 
 impl Vendor {
-    pub(super) fn new(provider: Provider, config: &config::Provider, auth: Auth) -> Self {
+    pub(super) fn new(
+        provider: Provider,
+        config: &config::Provider,
+        auth: Auth,
+        observer: Arc<Observer>,
+    ) -> Self {
+        let provider = Arc::new(provider);
         let websocket = provider.websocket();
         let compile = |model: Option<&str>| {
             let mut result = Capabilities::default();
@@ -78,7 +95,12 @@ impl Vendor {
             models,
             websocket,
             function_tools_only: provider.function_tools_only(),
-            provider: Arc::new(provider),
+            limits: Limits {
+                models: config.models.values().cloned().collect(),
+                provider: provider.clone(),
+                observer,
+            },
+            provider,
             auth,
         }
     }
@@ -87,6 +109,32 @@ impl Vendor {
         model
             .and_then(|m| self.models.get(m))
             .unwrap_or(&self.default)
+    }
+}
+
+/// The limits reported in the headers of ordinary responses.
+#[derive(Clone)]
+struct Limits {
+    provider: Arc<Provider>,
+    observer: Arc<Observer>,
+    models: Arc<[String]>,
+}
+
+impl Limits {
+    async fn observe(
+        &self,
+        account: &Account,
+        target: &Target,
+        sent: i64,
+        status: StatusCode,
+        headers: &HeaderMap,
+    ) {
+        let limits = self
+            .provider
+            .observe(account, target, status, headers, &self.models);
+        self.observer
+            .record(&account.id, limits, Source::Headers, sent)
+            .await;
     }
 }
 
@@ -108,6 +156,7 @@ fn sanitize<B>(request: &mut Request<B>) {
     for key in [
         "authorization",
         "x-api-key",
+        "api-key",
         "x-goog-api-key",
         "cookie",
         "proxy-authorization",
@@ -146,6 +195,7 @@ impl Endpoint for Vendor {
         log: Option<Capture>,
     ) -> Result<BoxFuture<'static, Result<Response, Failure>>, Failure> {
         let (auth, provider, target) = (self.auth.clone(), self.provider.clone(), target.clone());
+        let limits = self.limits.clone();
         Ok(Box::pin(async move {
             let account = auth.account(&provider, &target.credential_id).await?;
             sanitize(&mut request);
@@ -159,8 +209,12 @@ impl Endpoint for Vendor {
             if let Some(log) = &log {
                 log.request(&auth.profile.base, &mut request);
             }
-            match provider.send(account, &target, request).await {
+            let sent = supply::now_ms();
+            match provider.send(account.clone(), &target, request).await {
                 Ok(mut response) => {
+                    limits
+                        .observe(&account, &target, sent, response.status, &response.headers)
+                        .await;
                     response.headers.remove(header::SET_COOKIE);
                     detect_events(target.operation, &mut response).await;
                     if let Some(log) = log {
@@ -189,6 +243,7 @@ impl Endpoint for Vendor {
         log: Option<Capture>,
     ) -> Result<BoxFuture<'static, Result<Connection, Failure>>, Failure> {
         let (auth, provider, target) = (self.auth.clone(), self.provider.clone(), target.clone());
+        let limits = self.limits.clone();
         Ok(Box::pin(async move {
             let account = auth.account(&provider, &target.credential_id).await?;
             sanitize(&mut request);
@@ -196,8 +251,18 @@ impl Endpoint for Vendor {
             if let Some(log) = &log {
                 log.request_head(&auth.profile.base, &request);
             }
-            match provider.connect(account, &target, request).await? {
+            let sent = supply::now_ms();
+            match provider.connect(account.clone(), &target, request).await? {
                 client::Connection::Connected { handshake, socket } => {
+                    limits
+                        .observe(
+                            &account,
+                            &target,
+                            sent,
+                            handshake.status,
+                            &handshake.headers,
+                        )
+                        .await;
                     let socket = if let Some(log) = log {
                         log.response_head(&handshake);
                         log.socket(socket)
@@ -216,6 +281,9 @@ impl Endpoint for Vendor {
                     })
                 }
                 client::Connection::Rejected(mut r) => {
+                    limits
+                        .observe(&account, &target, sent, r.status, &r.headers)
+                        .await;
                     if let Some(log) = log {
                         log.response(&mut r);
                     }

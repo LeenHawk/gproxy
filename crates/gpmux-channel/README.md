@@ -78,6 +78,61 @@ constraints carried into the v5 converter.
   Other Chat channels retain native text tools unless the profile opts in.
 
 V5 accounts for the normalized operation. Internal exchanges of a multi-call
-vendor operation share one usage record. The catalog describes vendor
-capabilities. Additional v4 CLI service routes, quota resets and paid usage
-policies are separate host integrations.
+vendor operation share one usage record. Its `exchanges` array records HTTP
+method, status, timing, response bytes and completion per call. Recognized
+generation endpoints also report their own measured quantities. These details
+explain the normalized usage without adding a second charge. The catalog
+describes vendor capabilities.
+
+## Quota
+
+`Provider::quota` queries an account. `Provider::observe` reads the limits in
+the headers of a response. Both return the limits that the channel declares for
+the account. Other reported entries appear in the quota report only. A limit
+has its models and operations, its level, its end and whether paid balance can
+extend it. Channels that bill some models separately exclude them from the
+limit, evaluated for the models routed to the provider.
+
+The host records these limits as supply readings with
+`Channels::with_store`. An exhausted limit blocks the credential until it
+resets. A limit without a known end, such as a spent balance, is queried again
+by `Channels::recheck`. Paid usage is a host policy of the credential and is
+off by default. An `allow_paid_usage` flag in imported metadata is removed.
+
+`Provider::resets` lists reset credits and `Provider::redeem` spends one that
+the vendor lists as usable. Codex, Claude Code and Antigravity have them.
+
+## CLI services
+
+Claude Code, Codex and Volcengine declare routes that their CLIs call beside
+model operations. `Provider::serve` answers them in the caller's own view:
+
+| Route class | Answer |
+| --- | --- |
+| Identity, usage, settings | By the gateway, from the caller's own usage and an opaque ID |
+| Resource lists | By the gateway, with the resources this caller created |
+| Catalog reads | By the vendor |
+| Resource reads | By the vendor, with the credential that created the resource |
+| Uploads, tasks, installations | By the vendor, only with `services = "full"` |
+| Account, billing, key creation, remote control | 403 |
+| Telemetry | Empty success, nothing is forwarded |
+| Unknown paths | 404 |
+
+The `services` option of a vendor profile is `read` by default. `off` disables
+the routes. `full` permits calls that change the shared account. They can use
+its allowance without being metered by the gateway, and an installed plugin is
+shared by everyone on that account.
+
+A caller needs a gateway key or OAuth token with permission for the provider,
+the credential and the operation `vendor_service`. Policy rules limited to
+other operations do not cover these routes. Gateway credentials are removed
+before a call is forwarded. Of the vendor's response headers only those that
+describe the content are returned. A vendor 401 or 403 becomes a gateway error.
+
+Bindings of created resources belong to one key, grant or session of a user.
+They are kept in the host cache for 30 days, up to 1000 per kind. Without its
+binding a resource is not found. With the in-memory cache bindings are lost on
+restart.
+
+Model operations of a CLI use the ordinary metered routes. The caller's quota
+windows are not reported.

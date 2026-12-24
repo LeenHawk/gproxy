@@ -2,7 +2,7 @@
 use crate::Result;
 use gpmux::{
     oauth::Client,
-    standard::{OpenAiApi, Profile},
+    standard::{OpenAiApi, Profile, Services},
 };
 use serde::Deserialize;
 use std::{
@@ -38,6 +38,8 @@ pub struct Provider {
     pub channel: String,
     #[serde(default)]
     pub openai_api: OpenAiApi,
+    #[serde(default)]
+    pub services: Services,
     #[serde(default)]
     pub base_url: String,
     pub channel_config: Option<serde_json::Map<String, serde_json::Value>>,
@@ -177,6 +179,7 @@ impl Config {
                 channel: Some(provider.channel.clone()),
                 channel_config: provider.channel_config.clone(),
                 openai_api: provider.openai_api,
+                services: provider.services,
                 websocket: provider.websocket,
                 token_url: provider.token_url.clone(),
                 ..Default::default()

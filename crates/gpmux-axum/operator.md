@@ -27,6 +27,8 @@ let management = operator.management();
   | --- | --- |
   | `credentials`, `upstreams` | `manage_credentials` |
   | `credentials/{id}/enabled` | `manage_credentials` and `manage_configuration` |
+  | `profiles/{name}/credentials/{id}/*` | `manage_credentials` |
+  | `profiles/{name}/credentials/{id}/paid-usage` | `manage_credentials` and `manage_configuration` |
   | `users/{id}/enabled` | `manage_users` |
   | `logs`, `logs/{id}` | `view_logs` |
   | `logs/{id}/bodies/{direction}` | `view_logs` and `view_log_bodies` |
@@ -103,7 +105,51 @@ IDs. A standalone profile can be used before publishing a provider.
   `expected_version` for replacement.
 - `POST /admin/api/operator/profiles/{name}/credentials/{id}/quota` queries the
   channel if supported. The response contains the observation time and entries.
-  An absent quantity is unknown. This query does not change billing or routing.
+  An absent quantity is unknown. The limits that the channel declares for the
+  account are recorded and take part in routing. Billing does not change.
+- `GET .../resets` on the same path lists the reset credits of the account.
+  `POST .../resets` spends one. See below.
+- `PUT .../paid-usage` with `{"allowed":true}` lets the credential continue past
+  an exhausted limit that the channel can extend with paid balance. The default
+  is false. Only channels with `capabilities.paid_usage` accept true.
+
+### Quota resets
+
+List the credits first. An option has a `program`, an optional `grant_id`, the
+limits it `clears` and whether it is `usable` now.
+
+```sh
+ACCOUNT="$BASE/profiles/work/credentials/work-account"
+curl "$ACCOUNT/resets" -H "$AUTH"
+curl -X POST "$ACCOUNT/resets" -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"request_id":"a-new-uuid","program":"codex_rate_limits","grant_id":"credit-id"}'
+```
+
+The gateway never redeems a credit on its own. The request must name an option
+that the vendor lists as usable at that moment, otherwise the answer is 409 and
+nothing is spent. Use a new `request_id` for each intended reset. The gateway
+sends an ID once and remembers its result for a day: repeating the request
+returns the first result. If the vendor did not confirm the reset, the answer
+is 409. List the credits again before using a new ID.
+
+`outcome` is `reset`, `nothing_to_reset`, `no_credit`, `already_redeemed`,
+`ineligible`, `unavailable` or `cooldown`. After `reset` the reopened limits
+stop blocking the credential, and the gateway queries the account again.
+
+The remembered results are in the host cache. With the in-memory cache they are
+lost on restart.
+
+### Paid usage
+
+An exhausted limit takes its credential out of routing until it resets. With
+paid usage allowed, the gateway keeps using the credential if the channel says
+that paid balance extends this limit. Ceilings, budgets, rate limits and vendor
+refusals still apply. The switch publishes a configuration revision that sets
+`accounting.credentials.{id}.allow_paid_usage`. It does not turn on paid usage
+at the vendor. An `allow_paid_usage` field in imported credential metadata is
+dropped.
+
+### Login
 
 For login, use the same profile and credential in both requests. For example,
 with the `work` profile from the CLI guide, start at

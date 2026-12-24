@@ -3,7 +3,9 @@
 use super::*;
 use crate::operator::{MAX_SESSIONS, TokenDigest};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use gpmux::channel::builtin::{self, Login, LoginRequest, Material, Progress};
+use gpmux::channel::builtin::{
+    self, Login, LoginRequest, Material, Progress, Redeem, Redeemed, Resets,
+};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -13,6 +15,14 @@ pub(super) fn routes() -> Router<Operator> {
         .route(
             "/admin/api/operator/profiles/{name}/credentials/{id}/quota",
             post(quota),
+        )
+        .route(
+            "/admin/api/operator/profiles/{name}/credentials/{id}/resets",
+            get(resets).post(reset),
+        )
+        .route(
+            "/admin/api/operator/profiles/{name}/credentials/{id}/paid-usage",
+            put(paid_usage),
         )
         .route(
             "/admin/api/operator/profiles/{name}/credentials/{id}/login",
@@ -44,7 +54,73 @@ async fn quota(
 ) -> Reply<Value> {
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
-    Ok(Json(channels.quota(&name, &id).await?))
+    Ok(Json(channels.quota(&op.manager, &name, &id).await?))
+}
+
+async fn resets(
+    State(op): State<Operator>,
+    user: User,
+    Path((name, id)): Path<(String, String)>,
+) -> Reply<Resets> {
+    user.authorize(Action::ManageCredentials, Some(&id))?;
+    let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
+    Ok(Json(channels.resets(&name, &id).await?))
+}
+
+/// Spends a reset credit of the upstream account.
+async fn reset(
+    State(op): State<Operator>,
+    user: User,
+    Path((name, id)): Path<(String, String)>,
+    request: Body<Redeem>,
+) -> Reply<Redeemed> {
+    user.authorize(Action::ManageCredentials, Some(&id))?;
+    let request = body(request)?;
+    let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
+    tracing::info!(credential = %id, program = %request.program, "quota reset requested");
+    Ok(Json(
+        channels.reset(&op.manager, &name, &id, request).await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PaidUsage {
+    allowed: bool,
+}
+
+/// Publishes a configuration revision, so it also takes
+/// `manage_configuration`.
+async fn paid_usage(
+    State(op): State<Operator>,
+    user: User,
+    Path((name, id)): Path<(String, String)>,
+    request: Body<PaidUsage>,
+) -> Done {
+    user.authorize(Action::ManageCredentials, Some(&id))?;
+    let allowed = body(request)?.allowed;
+    let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
+    if !channels.paid_usage(&name, &id)? && allowed {
+        return Err(invalid("profile", "the channel has no paid usage"));
+    }
+    let snapshot = op.manager.snapshot();
+    let mut document = snapshot.document.clone();
+    document
+        .accounting
+        .credentials
+        .entry(id.clone())
+        .or_default()
+        .allow_paid_usage = allowed;
+    user.publish(Publish {
+        expected_revision: snapshot.revision,
+        value: document,
+        reason: format!(
+            "{} paid usage of credential {id}",
+            if allowed { "allow" } else { "forbid" }
+        ),
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub(in crate::operator) struct Pending {

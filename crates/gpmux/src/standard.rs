@@ -4,6 +4,7 @@ mod vendor;
 mod wire;
 
 pub use credentials::Credentials;
+pub use vendor::service::OPERATION as SERVICE_OPERATION;
 
 use crate::{
     Connection,
@@ -24,6 +25,7 @@ use std::{
     net::IpAddr,
     sync::Arc,
 };
+use vendor::Observer;
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -32,6 +34,18 @@ pub enum OpenAiApi {
     Both,
     Chat,
     Responses,
+}
+
+/// Which vendor CLI routes callers may use beside model calls.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Services {
+    Off,
+    /// Gateway answers and vendor reads.
+    #[default]
+    Read,
+    /// Also calls that change the shared account, such as uploads and tasks.
+    Full,
 }
 
 fn validate_channel(channel: &str, api: OpenAiApi) -> Result<(), &'static str> {
@@ -58,6 +72,7 @@ pub struct Profile {
     pub websocket: bool,
     pub token_url: Option<String>,
     pub credential_ids: Vec<String>,
+    pub services: Services,
 }
 
 impl Profile {
@@ -75,6 +90,7 @@ pub struct Channels {
     credentials: Credentials,
     profiles: BTreeMap<String, Arc<Bound>>,
     clients: ClientPool,
+    observer: Arc<Observer>,
 }
 
 fn trusted(raw: &str) -> Result<(), &'static str> {
@@ -114,6 +130,7 @@ struct Bound {
     websocket: bool,
     token_url: Option<String>,
     credential_ids: HashSet<String>,
+    services: Services,
 }
 
 impl Channels {
@@ -159,19 +176,6 @@ impl Channels {
                 .map_err(|_| ManagementError::Unavailable)?;
         }
         Ok(())
-    }
-
-    pub async fn quota(&self, name: &str, id: &str) -> Result<serde_json::Value, ManagementError> {
-        let provider = Arc::new(self.account_provider(name, id).await?);
-        let account = self
-            .credentials
-            .vendor(id, &provider)
-            .await
-            .map_err(|_| ManagementError::Unavailable)?;
-        provider
-            .quota(&account)
-            .await
-            .map_err(|_| ManagementError::Unavailable)
     }
 
     async fn clients_for(
@@ -225,6 +229,13 @@ impl Channels {
 
     pub fn with_cache(mut self, cache: Arc<dyn crate::cache::Cache>) -> Self {
         self.cache = cache;
+        self
+    }
+
+    /// Record the limits vendors report. Without a store, exhausted accounts
+    /// and the paid-usage policy have no effect on scheduling.
+    pub fn with_store(mut self, store: crate::store::Store) -> Self {
+        self.observer = Arc::new(Observer::new(store));
         self
     }
 
@@ -286,6 +297,7 @@ impl Channels {
                 websocket: profile.websocket,
                 token_url: profile.token_url,
                 credential_ids,
+                services: profile.services,
             };
             bound.insert(name, Arc::new(profile));
         }
@@ -293,6 +305,7 @@ impl Channels {
             credentials,
             profiles: bound,
             clients: ClientPool::default(),
+            observer: Default::default(),
             cache: Arc::new(crate::cache::MemoryCache::default()),
         })
     }
@@ -353,8 +366,12 @@ impl EndpointFactory for Channels {
                     credentials: self.credentials.clone(),
                     profile: profile.clone(),
                 };
-                let endpoint: Arc<dyn Endpoint> =
-                    Arc::new(vendor::Vendor::new(bound, provider, auth));
+                let endpoint: Arc<dyn Endpoint> = Arc::new(vendor::Vendor::new(
+                    bound,
+                    provider,
+                    auth,
+                    self.observer.clone(),
+                ));
                 return Ok(endpoint);
             }
             let (client, socket) = self.clients_for(profile, channel).await?;

@@ -3,6 +3,12 @@
 mod account;
 pub use account::{Challenge, Login, LoginRequest, Progress};
 mod operations;
+mod quota;
+pub use quota::{
+    End, Level, Limit, Models, Outcome, Quota, Redeem, Redeemed, ResetError, ResetOption, Resets,
+};
+mod service;
+pub use service::{Binding, Caller, CallerTotals, HostError, Reach, service};
 mod state;
 mod transport;
 
@@ -141,6 +147,10 @@ impl Material {
         }
         kind.validate_credential_secret(&material.secret)
             .map_err(|_| invalid)?;
+        // Paid usage is granted by the host's credential policy only.
+        if let Some(metadata) = material.metadata.as_object_mut() {
+            metadata.remove("allow_paid_usage");
+        }
         if material.expires_at_ms.is_none() {
             material.expires_at_ms = kind.initial_credential_expiry(&material.secret);
         }
@@ -237,6 +247,14 @@ impl Provider {
         }
     }
 
+    fn context<'a>(&'a self, account: &'a Account) -> CredentialContext<'a> {
+        CredentialContext {
+            provider: self.view(),
+            credential: account.view(&self.id),
+            client: self.client.as_ref(),
+        }
+    }
+
     pub fn websocket(&self) -> bool {
         self.client.socket.is_some() && self.channel.descriptor().capabilities.websocket
     }
@@ -263,11 +281,7 @@ impl Provider {
         let Some(reason) = self.due(account, now_ms) else {
             return Ok(None);
         };
-        let context = CredentialContext {
-            provider: self.view(),
-            credential: account.view(&self.id),
-            client: self.client.as_ref(),
-        };
+        let context = self.context(account);
         let update = self
             .channel
             .credential_refresh()

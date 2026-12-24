@@ -2,6 +2,7 @@
 mod errors;
 mod request;
 mod routes;
+mod services;
 
 use crate::{Api, Authenticate, oauth::OAuth, wire};
 use axum::{
@@ -32,6 +33,11 @@ impl Api {
     pub fn configured(manager: Manager) -> Self {
         let routes = routes::router::<config::Session>(Limits(Some(manager.clone())));
         Self(routes.route_layer(middleware::from_fn_with_state(manager, key_session)))
+    }
+
+    /// Mount supplementary CLI methods before applying the OAuth layer.
+    pub fn with_services(self, manager: Manager, channels: Arc<gpmux::standard::Channels>) -> Self {
+        Self(self.0.merge(services::router(manager, channels)))
     }
 
     /// Dispatch an HTTP request through the same routes and authentication as Server.
