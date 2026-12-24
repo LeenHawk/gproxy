@@ -1108,7 +1108,12 @@ impl ChannelServices for Codex {
                     if let Some(response) = usage::answer(&path, ctx.request).await? {
                         return Ok(response);
                     }
-                    let usage = ctx.caller.usage().await?;
+                    // The other usage routes answer without any host figures.
+                    let usage = if path == "/backend-api/wham/usage" {
+                        ctx.caller.usage().await?
+                    } else {
+                        CallerUsage::default()
+                    };
                     Ok(json_response(
                         StatusCode::OK,
                         &usage_route_answer(&path, &usage, &ctx.account.credential),

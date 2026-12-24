@@ -863,8 +863,7 @@ async fn caller_usage_reads_persisted_user_attribution_instead_of_opaque_scope()
         read(response.body).await;
         completion.await.unwrap();
     }
-    // Cross a page boundary within one millisecond. A timestamp-only
-    // cursor would skip the last row.
+    // More rows than one scan page: lifetime totals have no row budget.
     let chunk = gproxy_core::usage_scan::SCAN_CHUNK;
     h.core
         .store()
