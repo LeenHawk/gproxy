@@ -34,7 +34,7 @@ use gproxy_channel::channel::ServiceContext;
 pub use gproxy_channel::channel::ServiceView;
 use gproxy_protocol::{HttpBody, WireRequest, WireResponse, capability::UpstreamConnection};
 use gproxy_seaorm::BatchConnectionTrait;
-use gproxy_store::entity::{resource::resource_binding, usage::usage_record};
+use gproxy_store::entity::resource::resource_binding;
 pub use gproxy_upstream::CallerRole;
 use gproxy_upstream::{
     CallerIdentity, CallerUsage, CallerUsageWindow, CredentialContext, ResourceBindingRecord,
@@ -183,33 +183,14 @@ impl<C: BatchConnectionTrait + Send + Sync> TargetCaller<'_, C> {
         budgets: &[BudgetOwner],
     ) -> Result<CallerUsage, UpstreamError> {
         let mut usage = CallerUsage::default();
-        let mut cost = Decimal::ZERO;
-        let mut costed = false;
-        // Lifetime totals need every page, but only one page in memory.
         if let Some(user_id) = user_id {
-            use crate::usage_scan::{ScanOrder, scan, usage_condition};
-            scan(
-                self.core.store(),
-                usage_condition(None, None).add(usage_record::Column::UserId.eq(user_id)),
-                ScanOrder::Oldest,
-                None,
-                |row| {
-                    let (input, output) = (
-                        row.input_tokens().unwrap_or(0),
-                        row.output_tokens().unwrap_or(0),
-                    );
-                    usage.input_tokens = usage.input_tokens.saturating_add(input);
-                    usage.output_tokens = usage.output_tokens.saturating_add(output);
-                    if let Some(value) = row.cost {
-                        cost += value.decimal();
-                        costed = true;
-                    }
-                },
-            )
-            .await
-            .map_err(host_error)?;
+            let totals = crate::usage_scan::user_totals(self.core.store(), user_id)
+                .await
+                .map_err(host_error)?;
+            usage.input_tokens = totals.input_tokens;
+            usage.output_tokens = totals.output_tokens;
+            usage.cost = totals.cost.map(|cost| cost.to_string());
         }
-        usage.cost = costed.then(|| cost.to_string());
         usage.windows = self
             .core
             .budget_status(budgets, now_ms())

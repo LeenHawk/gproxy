@@ -1,9 +1,12 @@
 //! Key-paged reads of structured usage records, independent of logs.
 
-use gproxy_seaorm::BatchConnectionTrait;
+use gproxy_seaorm::{BatchConnectionTrait, BatchQuery, D1Type, FixedDecimal, Projection};
 use gproxy_store::{Store, StoreError, entity::usage::usage_record};
 use rust_decimal::Decimal;
-use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+use sea_orm::{
+    ColumnTrait, Condition, DbBackend, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
+    QueryTrait,
+};
 
 /// Maximum row budget for explicitly bounded reads, including credential spend.
 /// Unbounded usage aggregates do not apply this limit.
@@ -133,6 +136,69 @@ pub async fn scan<C: BatchConnectionTrait>(
     visit: impl FnMut(&UsageRecord),
 ) -> Result<ScanOutcome, StoreError> {
     scan_inner(store, condition, order, cap, visit).await
+}
+
+/// Lifetime totals of one user. `cost` is `None` when no record was priced.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UserTotals {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cost: Option<Decimal>,
+}
+
+/// Summed by the database: a user's history has no bound, and reading it row
+/// by row would hold the single SQLite connection for every page.
+pub async fn user_totals<C: BatchConnectionTrait>(
+    store: &Store<C>,
+    user_id: &str,
+) -> Result<UserTotals, StoreError> {
+    use sea_orm::sea_query::{Alias, ExprTrait};
+    use usage_record::Column as Col;
+    let db = store.connection();
+    let backend = db.get_database_backend();
+    // Text on the wire: a sum is an integer, a numeric or a decimal depending
+    // on the backend, and must not pass through a float.
+    let text = if backend == DbBackend::MySql {
+        "CHAR"
+    } else {
+        "TEXT"
+    };
+    let mut select = usage_record::Entity::find()
+        .select_only()
+        .filter(usage_condition(None, None).add(Col::UserId.eq(user_id)));
+    let mut projection = Projection::new();
+    for (column, name) in [
+        (Col::InputTokens, "input_tokens"),
+        (Col::OutputTokens, "output_tokens"),
+        (Col::Cost, "cost"),
+    ] {
+        select = select.expr_as(column.sum().cast_as(Alias::new(text)), name);
+        projection = projection.column(name, D1Type::Text, true)?;
+    }
+    let rows = db
+        .query_rows(BatchQuery::new(select.build(backend), projection))
+        .await?;
+    let Some(row) = rows.first() else {
+        return Ok(UserTotals::default());
+    };
+    let sum = |name: &str| -> Result<Option<i128>, DbErr> {
+        row.try_get::<Option<String>>("", name)?
+            .map(|value| {
+                value
+                    .parse()
+                    .map_err(|error| DbErr::Type(format!("{name} sum: {error}")))
+            })
+            .transpose()
+    };
+    let tokens = |value: Option<i128>| value.unwrap_or(0).clamp(0, i128::from(u64::MAX)) as u64;
+    Ok(UserTotals {
+        input_tokens: tokens(sum("input_tokens")?),
+        output_tokens: tokens(sum("output_tokens")?),
+        cost: sum("cost")?
+            .map(|atoms| Decimal::try_from_i128_with_scale(atoms, FixedDecimal::SCALE))
+            .transpose()
+            .map_err(|error| DbErr::Type(format!("cost sum: {error}")))?,
+    })
 }
 
 /// USD spent by this credential's own calls. Filtering occurs in SQL before
