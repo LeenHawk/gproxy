@@ -1,0 +1,22 @@
+# Allow only the workspace sources. Keys, databases, local settings and
+# reference trees in a checkout never reach the build daemon.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates
+!console
+
+**/.*
+**/node_modules
+**/target
+**/gpmux-data
+**/gpmux.toml
+**/gpmux.json
+**/*.db
+**/*.db-*
+**/*.key
+**/*.pem
+**/*.token
+console/dist
+console/dist-app
