@@ -15,7 +15,7 @@ use crate::{
 use futures_util::{Sink, stream::poll_fn};
 use http::{
     HeaderMap,
-    header::{CONTENT_ENCODING, CONTENT_TYPE},
+    header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE},
 };
 use std::{
     fmt::Display,
@@ -491,8 +491,16 @@ impl Shared {
     fn watch_http(&self, headers: &HeaderMap, body: &mut Body, response: bool) {
         let mut index = None;
         let mut reader = None;
+        let mut remaining = None;
 
         self.with(|p| {
+            // Delivery has already confirmed EOF and settled before it hands
+            // out the final declared byte. HTTP servers need not poll again.
+            if response && p.capture.record.side == crate::observability::Side::Downstream {
+                remaining = headers
+                    .get(CONTENT_LENGTH)
+                    .and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+            }
             if headers.contains_key(CONTENT_ENCODING) || (!response && p.limit.is_none()) {
                 return;
             }
@@ -518,6 +526,7 @@ impl Shared {
                     self.finish(Outcome::Succeeded);
                 }
             }
+            Body::Stream(_) if remaining == Some(0) => self.finish(Outcome::Succeeded),
             Body::Stream(stream) => {
                 let mut guard = Transfer {
                     shared: self.clone(),
@@ -534,9 +543,18 @@ impl Shared {
                 *stream = Box::pin(poll_fn(move |cx| {
                     let next = input.as_mut().poll_next(cx);
                     match &next {
-                        Poll::Ready(Some(Ok(bytes))) if !bytes.is_empty() => guard
-                            .shared
-                            .with(|p| p.http_chunk(index, response, bytes, &mut reader)),
+                        Poll::Ready(Some(Ok(bytes))) if !bytes.is_empty() => {
+                            guard
+                                .shared
+                                .with(|p| p.http_chunk(index, response, bytes, &mut reader));
+                            if let Some(left) = remaining {
+                                remaining = left.checked_sub(bytes.len() as u64);
+                                if remaining == Some(0) {
+                                    guard.shared.end_events(&mut reader);
+                                    guard.end(Outcome::Succeeded);
+                                }
+                            }
+                        }
                         Poll::Ready(Some(Err(error))) => guard.fail(error),
                         Poll::Ready(None) => {
                             guard.shared.end_events(&mut reader);
