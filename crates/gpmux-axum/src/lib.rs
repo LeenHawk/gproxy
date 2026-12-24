@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod management;
+mod proxy;
 pub mod wire;
 
 pub use management::{Management, ORGANIZATION_HEADER};
@@ -58,6 +59,7 @@ async fn authorize<A: Authenticate>(
 }
 
 /// Proxy handlers receive the authenticated gateway as an Axum extension.
+#[derive(Clone)]
 pub struct Api(Router);
 
 impl Api {

@@ -2306,11 +2306,16 @@ name = "gpmux-axum"
 version = "5.0.0-alpha.0"
 dependencies = [
  "axum",
+ "form_urlencoded",
  "futures-util",
  "gpmux",
+ "multer",
+ "percent-encoding",
  "serde",
+ "serde_json",
  "tokio",
  "tower",
+ "tracing",
 ]
 
 [[package]]

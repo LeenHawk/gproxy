@@ -29,6 +29,10 @@ and log writer across revisions.
 
 ## Request boundary
 
+The [HTTP and WebSocket API](../gpmux-axum/README.md) maps public paths to
+these operations for both hosts. Use `gpmux_axum::Api::configured` for gateway
+keys or `Api::standard` with a host authenticator.
+
 Transport handlers provide the operation, public product and **all** native
 resource IDs in `Route`, verified against the path, headers and request.
 The engine buffers bounded JSON that needs model or file checks, including
