@@ -2,15 +2,14 @@
 //! the page before advancing the cursor. A notification only wakes a reader,
 //! so missed notifications, slow readers and disconnects cannot stop the job.
 use super::{
-    Archive, Job, Phase, State, conversation,
-    exchange::invalid,
-    interaction, load,
+    Archive, Job, Phase, State, conversation, interaction, load,
     records::{self, Records},
 };
 use crate::{
-    Error,
+    Error, StateError,
+    api::invalid,
     cache::Subscription,
-    convert::{codec, state::StateError},
+    convert::codec,
     engine::routing,
     transport::{Body, Request, Response, StreamError},
 };
@@ -135,12 +134,18 @@ impl Job {
         let mut terminal = None;
         loop {
             let next = async {
-                events.try_next().await.map_err(|e| {
-                    Error::Reply(crate::convert::ConversionError {
-                        field: "stream".into(),
-                        reason: e.to_string(),
-                        rule: None,
-                    })
+                events.try_next().await.map_err(|error| match error {
+                    StreamError::Cancelled => Error::Cancelled,
+                    StreamError::Client(reason) => Error::ClientTransport(reason),
+                    StreamError::Upstream(reason) => {
+                        Error::Upstream(crate::channel::Failure::Transport(reason))
+                    }
+                    StreamError::Processing(error) => match error
+                        .downcast::<crate::convert::ConversionError>()
+                    {
+                        Ok(error) => Error::Reply(*error),
+                        Err(_) => crate::api::invalid_response("stream", "invalid event framing"),
+                    },
                 })
             };
             let result = if batch.is_empty() {
@@ -167,17 +172,20 @@ impl Job {
                 continue;
             }
             if terminal.is_some() {
-                return Err(invalid("stream", "unexpected event after completion"));
+                return Err(crate::api::invalid_response(
+                    "stream",
+                    "unexpected event after completion",
+                ));
             }
             let mut event: Value = serde_json::from_slice(&raw.data)
-                .map_err(|_| invalid("stream", "invalid event"))?;
+                .map_err(|_| crate::api::invalid_response("stream", "invalid event"))?;
             let name = event[if self.interaction {
                 "event_type"
             } else {
                 "type"
             }]
             .as_str()
-            .ok_or_else(|| invalid("stream", "missing event type"))?
+            .ok_or_else(|| crate::api::invalid_response("stream", "missing event type"))?
             .to_owned();
             if let Some(turn) = turn {
                 match name.as_str() {
@@ -234,8 +242,9 @@ impl Job {
                 size = 0;
             }
         }
-        let document =
-            terminal.ok_or_else(|| invalid("stream", "stream ended before the final event"))?;
+        let document = terminal.ok_or_else(|| {
+            crate::api::invalid_response("stream", "stream ended before the final event")
+        })?;
         *response = records::json(StatusCode::OK, &document)?;
         Ok(())
     }

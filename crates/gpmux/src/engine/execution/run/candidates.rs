@@ -96,6 +96,7 @@ pub(super) fn jobs(
                     logical: &mut logical,
                     state: Default::default(),
                     replay: None,
+                    history: None,
                 };
                 let (pending, flight) = match initial {
                     Some(first) => first,

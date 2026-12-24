@@ -3,6 +3,7 @@
 //! projection before the caller's response mapping runs.
 use super::{Endpoint, Target, endpoint::SendRequest};
 use crate::{
+    Error,
     channel::Failure,
     engine::Capture,
     transport::{Body, Frame, Handshake, Message, Request, Response, StreamError},
@@ -18,15 +19,15 @@ pub(super) fn prepare(
     request: Request,
     log: Option<Capture>,
     limit: usize,
-) -> Result<SendRequest, Failure> {
+) -> Result<SendRequest, Error> {
     let Body::Complete(bytes) = request.body else {
-        return Err(invalid("expected a Responses document"));
+        return Err(crate::api::invalid("body", "expected a Responses document"));
     };
-    let mut event: Value =
-        serde_json::from_slice(&bytes).map_err(|_| invalid("invalid Responses request"))?;
+    let mut event: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| crate::api::invalid("body", "invalid Responses request"))?;
     let fields = event
         .as_object_mut()
-        .ok_or_else(|| invalid("expected a Responses object"))?;
+        .ok_or_else(|| crate::api::invalid("body", "expected a Responses object"))?;
     fields.remove("stream");
     fields.remove("stream_options");
     fields.insert("type".into(), "response.create".into());
@@ -40,17 +41,19 @@ pub(super) fn prepare(
     ] {
         headers.remove(name);
     }
-    let connect = endpoint.handshake(
-        target,
-        Handshake {
-            method: Method::GET,
-            path: request.path,
-            query: request.query,
-            headers,
-            body: (),
-        },
-        log,
-    )?;
+    let connect = endpoint
+        .handshake(
+            target,
+            Handshake {
+                method: Method::GET,
+                path: request.path,
+                query: request.query,
+                headers,
+                body: (),
+            },
+            log,
+        )
+        .map_err(Error::Upstream)?;
     Ok(Box::pin(async move {
         let mut socket = connect.await?.socket;
         socket
@@ -104,7 +107,4 @@ pub(super) fn prepare(
             body: Body::Stream(Box::pin(body)),
         })
     }))
-}
-fn invalid(why: &str) -> Failure {
-    Failure::InvalidResponse(why.into())
 }

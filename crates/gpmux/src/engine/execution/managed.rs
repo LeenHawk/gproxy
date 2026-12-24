@@ -5,10 +5,10 @@ mod references;
 
 use super::{Runtime, new_id, now_ms, records::Records};
 use crate::{
-    Error, Resource,
+    Error, Resource, StateError,
     billing::Identity,
-    convert::{file_id, media::files, state::StateError},
-    engine::{Target, routing},
+    convert::{file_id, media::files},
+    engine::{Target, access::Access, routing},
     file::{self, ErrorKind, Operator},
     protocol::Operation,
     transport::{Body, Request, Response, StreamError},
@@ -61,6 +61,8 @@ struct Kept {
     name: Option<String>,
     mime: Option<String>,
     size: usize,
+    #[serde(default)]
+    provider: Option<String>,
     credential: String,
     place: Place,
     started_at_ms: i64,
@@ -195,6 +197,7 @@ impl Files {
             mime: files::media_type(file.filename.as_deref(), file.mime.as_deref()),
             name: file.filename,
             size: file.data.len(),
+            provider: Some(target.provider.clone()),
             credential: target.credential_id.clone(),
             place: match self.storage {
                 Some(_) => Place::Storage(format!("{FOLDER}{}/{object}", expires_at_ms / HOUR)),
@@ -233,11 +236,45 @@ impl Files {
         published.map(|_| ())
     }
 
+    /// Check each reference independently when editing a local conversation.
+    /// Files need not share a credential until a generation is dispatched.
+    pub(super) async fn authorize(
+        &self,
+        resources: &[Resource],
+        access: &crate::engine::access::Access<'_>,
+        catalog: &routing::Router,
+    ) -> Result<(), Error> {
+        for resource in resources {
+            if let Resource::File(id) = resource
+                && let Some(kept) = self.find(file_id(id)).await?
+            {
+                access.held(catalog, kept.provider.as_deref(), &kept.credential)?;
+            } else if let Some(key) = routing::resource_key(&self.records.owner, resource) {
+                let entry = self
+                    .records
+                    .cache
+                    .get(&key)
+                    .await
+                    .map_err(routing::unavailable)?
+                    .ok_or(Error::Resource(crate::resource::Error::NotFound))?;
+                let credential =
+                    std::str::from_utf8(&entry.value).map_err(|_| Error::Unavailable)?;
+                access.held(catalog, None, credential)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The content of a file this caller uploaded, None if there is no copy.
-    pub(super) async fn download(&self, id: &str) -> Result<Option<Response>, Error> {
+    pub(super) async fn download(
+        &self,
+        id: &str,
+        authorize: impl FnOnce(Option<&str>, &str) -> Result<(), Error>,
+    ) -> Result<Option<Response>, Error> {
         let Some(kept) = self.find(file_id(id)).await? else {
             return Ok(None);
         };
+        authorize(kept.provider.as_deref(), &kept.credential)?;
         let body = match &kept.place {
             Place::Storage(path) => match self.open(path, kept.size).await? {
                 Some(body) => body,
@@ -301,15 +338,51 @@ impl Files {
         Ok(())
     }
 
-    /// A previous Responses turn can introduce file IDs only after routing.
-    /// Resolve them against the selected credential before forwarding.
+    /// An ID that cannot be inlined restricts the next turn to its holder.
+    pub(super) async fn constrain_history<'a>(
+        &self,
+        items: impl Iterator<Item = &'a serde_json::value::RawValue>,
+        resources: &mut Vec<Resource>,
+        request_bytes: usize,
+    ) -> Result<(), Error> {
+        let mut room = self.records.limit.saturating_sub(request_bytes);
+        let mut files = BTreeMap::<String, Vec<Reference>>::new();
+        for item in items {
+            room = room.saturating_sub(item.get().len() + 1);
+            for r in references::saved(item)? {
+                files.entry(r.id.clone()).or_default().push(r);
+            }
+        }
+        if files.is_empty() {
+            return Ok(());
+        }
+        let mut required = Vec::new();
+        for (id, refs) in files {
+            let portable = self.find(&id).await?.is_some_and(|kept| {
+                let bytes = encoded_size(kept.size, refs.len());
+                if bytes > room || !refs.iter().all(|r| r.accepts(kept.mime.as_deref())) {
+                    return false;
+                }
+                room -= bytes;
+                true
+            });
+            if !portable {
+                required.push(id)
+            }
+        }
+        require(resources, required);
+        Ok(())
+    }
+
+    /// Recheck the expanded history against the actual dispatch credential.
     pub(super) async fn replay(
         &self,
         operation: Operation,
         request: &mut Request,
-        identity: &Identity,
+        access: &Access<'_>,
         credential: &str,
     ) -> Result<(), Error> {
+        let identity = access.identity();
         let mut resources = Vec::new();
         Self::constrain(operation, request, &mut resources)?;
         if resources.is_empty() {
@@ -318,7 +391,8 @@ impl Files {
         let verify = |ids| routing::verify(&*self.records.cache, identity, ids, credential);
         match verify(&resources).await {
             Err(Error::Resource(crate::resource::Error::NotFound)) => {
-                self.expand(operation, request, &mut resources).await?;
+                self.expand(operation, request, &mut resources, access)
+                    .await?;
                 routing::verify(&*self.records.cache, identity, &resources, credential).await
             }
             result => result,
@@ -332,6 +406,7 @@ impl Files {
         operation: Operation,
         request: &mut Request,
         resources: &mut Vec<Resource>,
+        access: &Access<'_>,
     ) -> Result<(), Error> {
         let Some((body, found)) = references::read(operation, request)? else {
             return Ok(());
@@ -374,7 +449,10 @@ impl Files {
             let held = holder.as_ref() == Some(&kept.credential);
             let inlined = match held {
                 true => None,
-                false => self.inline(text, &kept, &places, &mut room).await?,
+                false => {
+                    access.visible(kept.provider.as_deref(), &kept.credential)?;
+                    self.inline(text, &kept, &places, &mut room).await?
+                }
             };
             match inlined {
                 Some(inlined) => edits.extend(inlined),
@@ -397,8 +475,7 @@ impl Files {
         places: &[&Reference],
         room: &mut usize,
     ) -> Result<Option<Vec<references::Edit>>, Error> {
-        let size = kept.size.div_ceil(3) * 4;
-        let size = size.saturating_mul(places.len());
+        let size = encoded_size(kept.size, places.len());
         if size > *room {
             return Ok(None);
         }
@@ -584,6 +661,13 @@ async fn publish(records: &Records, id: &str, entry: &Entry) -> Result<Published
         }));
     }
     Err(Error::State(StateError::Conflict))
+}
+
+fn encoded_size(bytes: usize, occurrences: usize) -> usize {
+    bytes
+        .div_ceil(3)
+        .saturating_mul(4)
+        .saturating_mul(occurrences)
 }
 
 fn require(resources: &mut Vec<Resource>, ids: impl IntoIterator<Item = String>) {

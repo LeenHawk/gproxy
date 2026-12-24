@@ -1,13 +1,13 @@
 //! Interactions that ran on another protocol. The gateway keeps the finished
 //! resource with its whole input, so a later turn needs no other record.
 use super::{
-    exchange::{self, invalid},
-    new_id,
+    exchange, new_id,
     records::{self, Records},
 };
 use crate::{
-    Error, Resource, Route,
-    convert::{codec, state::StateError},
+    Error, Resource, Route, StateError,
+    api::invalid,
+    convert::codec,
     engine::{Target, metering::Format, upstream},
     protocol::OperationKind,
     transport::{Body, Request, Response},
@@ -36,27 +36,7 @@ pub(super) fn issued(id: &str) -> bool {
     id.starts_with(PREFIX)
 }
 
-/// Signatures only go back to where they came from.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct Issuer {
-    provider: String,
-    credential: String,
-    model: Option<String>,
-    dialect: String,
-    operation: String,
-}
-
-impl Issuer {
-    fn of(target: &Target) -> Self {
-        Self {
-            provider: target.provider.clone(),
-            credential: target.credential_id.clone(),
-            model: target.model.clone(),
-            dialect: target.operation.dialect().as_str().into(),
-            operation: target.operation.kind().as_str().into(),
-        }
-    }
-}
+use super::history::Issuer;
 
 #[derive(Serialize, Deserialize)]
 struct Record {
@@ -150,6 +130,24 @@ pub(super) async fn expand(
 }
 
 impl Continuation {
+    /// A token can only be used by the operation that produced it. Plain
+    /// history can move, with signatures removed by restore.
+    pub fn accepts(&self, target: &Target, operation: crate::protocol::Operation) -> bool {
+        self.0
+            .as_ref()
+            .is_none_or(|past| !past.token || past.issuer.matches(target, operation))
+    }
+
+    pub fn verify(&self, planned: &Target, dispatched: &Target) -> Result<(), Error> {
+        if let Some(past) = &self.0
+            && (past.token || !past.signatures.is_empty())
+            && past.issuer.matches(planned, planned.operation)
+        {
+            past.issuer.verify(dispatched)?;
+        }
+        Ok(())
+    }
+
     pub fn previous(&self) -> Option<&str> {
         self.0.as_ref().map(|past| past.id.as_str())
     }
@@ -160,7 +158,7 @@ impl Continuation {
         let Some(past) = &self.0 else {
             return Ok(());
         };
-        let own = past.issuer == Issuer::of(target);
+        let own = past.issuer.matches(target, target.operation);
         if past.token && !own {
             return Err(invalid(
                 "continuation_token",
@@ -247,13 +245,15 @@ impl Turn {
     /// that fails or breaks off can never be continued.
     pub async fn watch(
         mut self,
+        planned: &Target,
         target: &Target,
         mut response: Response,
     ) -> Result<Response, Error> {
         if !response.status.is_success() {
             return Ok(response);
         }
-        let issuer = Issuer::of(target);
+        let mut issuer = Issuer::of(planned);
+        issuer.dispatched(target);
         response.headers.remove(CONTENT_LENGTH);
         if upstream::format(&response.headers) == Format::Sse {
             let body = std::mem::replace(&mut response.body, Body::Complete(Bytes::new()));
@@ -265,7 +265,7 @@ impl Turn {
         let mut interaction: Value = serde_json::from_slice(complete(&response.body)?)
             .ok()
             .filter(Value::is_object)
-            .ok_or_else(|| invalid("response", "not an interaction"))?;
+            .ok_or_else(|| crate::api::invalid_response("response", "not an interaction"))?;
         self.identify(&mut interaction);
         let bytes = encode(&interaction)?;
         self.commit(issuer, interaction).await?;

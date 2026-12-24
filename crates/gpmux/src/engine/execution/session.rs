@@ -160,7 +160,7 @@ impl Session {
                 },
             };
             match self.open(connect, deadline).await {
-                Err(Error::NoTarget | Error::Forbidden) => {}
+                Err(Error::NoTarget) => {}
                 opened => return opened,
             }
         }
@@ -236,7 +236,7 @@ impl Session {
                             .map_err(|e| StreamError::Processing(Box::new(e)))?;
                         let mut local_conversation = false;
                         for resource in held {
-                            if matches!(&resource,crate::Resource::Conversation(id) if id.starts_with("conv_gw_"))
+                            if matches!(&resource,crate::Resource::Conversation(id) if super::conversation::issued(id))
                             {
                                 local_conversation = true;
                             } else {

@@ -7,16 +7,12 @@
 //! what the document limit allows for the final request.
 mod session;
 
-use super::{
-    Runtime,
-    exchange::{self, invalid},
-    now_ms,
-};
+use super::{Runtime, exchange, now_ms};
 use crate::{
-    Error, Reply, Resource, Route,
+    Error, Reply, Resource, Route, StateError,
+    api::invalid,
     billing::Identity,
     channel::Failure,
-    convert::state::StateError,
     engine::{Target, routing},
     protocol::{Dialect, OperationKind},
     resource,
@@ -72,10 +68,24 @@ pub(super) fn is_resumable(route: &Route, request: &Request) -> bool {
 /// resource that pins its target.
 pub(super) async fn receive(
     rt: &Runtime,
-    identity: &Identity,
+    access: &crate::engine::access::Access<'_>,
     resources: &mut Vec<Resource>,
     request: &mut Request,
 ) -> Result<Step, Error> {
+    let token = pairs(request)
+        .find(|(name, _)| name == "upload_id")
+        .map(|(_, value)| value.into_owned());
+    let session = if let Some(token) = token {
+        let session = Session::load(rt, access.identity().namespace(), token).await?;
+        access.held(
+            &rt.router,
+            Some(&session.record.provider),
+            &session.record.credential,
+        )?;
+        Some(session)
+    } else {
+        None
+    };
     if request.headers.contains_key(CONTENT_ENCODING) {
         return Err(invalid(
             "content-encoding",
@@ -86,10 +96,7 @@ pub(super) async fn receive(
         .unwrap_or_default()
         .to_ascii_lowercase();
     let command: Vec<_> = command.split(',').map(str::trim).collect();
-    let token = pairs(request)
-        .find(|(name, _)| name == "upload_id")
-        .map(|(_, value)| value.into_owned());
-    let Some(token) = token else {
+    let Some(mut session) = session else {
         if command != ["start"] {
             return Err(invalid(
                 COMMAND.as_str(),
@@ -100,8 +107,6 @@ pub(super) async fn receive(
             .await
             .map(|start| Step::Start(Box::new(start)));
     };
-    let mut session = Session::load(rt, identity.namespace(), token).await?;
-    let target = session.record.target(rt)?;
     let (upload, finalize) = match command.as_slice() {
         ["upload"] => (true, false),
         ["upload", "finalize"] => (true, true),
@@ -112,7 +117,7 @@ pub(super) async fn receive(
                 Phase::Finalizing => return Err(Error::State(StateError::Conflict)),
                 Phase::Done { .. } => "final",
             };
-            return Ok(Step::Reply(answer(target, status, session.record.received)));
+            return Ok(Step::Reply(answer(status, session.record.received)));
         }
         ["cancel"] => {
             if !matches!(session.record.phase, Phase::Active) || !session.replace(None).await? {
@@ -120,7 +125,7 @@ pub(super) async fn receive(
             }
             drop(session.stash());
             let received = session.record.received;
-            return Ok(Step::Reply(answer(target, "cancelled", received)));
+            return Ok(Step::Reply(answer("cancelled", received)));
         }
         _ => return Err(invalid(COMMAND.as_str(), "unsupported upload command")),
     };
@@ -133,7 +138,7 @@ pub(super) async fn receive(
                 headers.insert(CONTENT_TYPE, kind);
             }
             let body = body.clone().into();
-            return Ok(Step::Reply(respond(target, headers, body)));
+            return Ok(Step::Reply(respond(headers, body)));
         }
         _ => return Err(Error::State(StateError::Conflict)),
     }
@@ -148,7 +153,7 @@ pub(super) async fn receive(
         let body = std::mem::replace(&mut request.body, Body::Complete(Default::default()));
         session.append(body, room, CHUNK).await?;
         let received = session.record.received;
-        return Ok(Step::Reply(answer(target, "active", received)));
+        return Ok(Step::Reply(answer("active", received)));
     }
     exchange::buffer(request, if upload { room } else { 0 }).await?;
     let Body::Complete(last) = &request.body else {
@@ -277,11 +282,7 @@ impl Start {
         let mut headers = progress("active", 0);
         headers.insert(UPLOAD_URL, url);
         headers.insert(GRANULARITY, CHUNK.into());
-        let target = Target {
-            model: None,
-            ..target
-        };
-        Ok(respond(target, headers, Default::default()))
+        Ok(respond(headers, Default::default()))
     }
 }
 
@@ -384,13 +385,13 @@ fn progress(status: &'static str, received: usize) -> HeaderMap {
     headers
 }
 
-fn answer(target: Target, status: &'static str, received: usize) -> Reply {
-    respond(target, progress(status, received), Default::default())
+fn answer(status: &'static str, received: usize) -> Reply {
+    respond(progress(status, received), Default::default())
 }
 
-fn respond(target: Target, headers: HeaderMap, body: bytes::Bytes) -> Reply {
+fn respond(headers: HeaderMap, body: bytes::Bytes) -> Reply {
     Reply {
-        target,
+        target: None,
         response: Response {
             status: StatusCode::OK,
             headers,

@@ -7,22 +7,14 @@ use super::{
 };
 use crate::{
     Error,
+    api::invalid,
     billing::policy::Candidate,
-    convert::ConversionError,
     protocol::{Dialect, OperationKind},
     store::ledger::Outcome,
     transport::{Frame, Message, StreamError},
 };
 use serde_json::Value;
 use std::sync::Arc;
-
-fn invalid(field: &str, reason: &str) -> Error {
-    Error::Conversion(ConversionError {
-        field: field.into(),
-        rule: None,
-        reason: reason.into(),
-    })
-}
 
 /// None if the event was refused. The answer goes through the other half.
 pub(super) async fn forward(

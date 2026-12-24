@@ -31,9 +31,9 @@ and log writer across revisions.
 
 Transport handlers provide the operation, public product and **all** native
 resource IDs in `Route`, verified against the path, headers and request.
-Managed resources remain the host's responsibility. Pass JSON as a complete
-body for model aliasing and body edits. One-shot streams stay opaque and
-cannot be replayed. A channel that accepts uploads must use the selected
+The engine buffers bounded JSON that needs model or file checks, including
+streamed request bodies. It rejects encodings it cannot inspect. Native
+multipart uploads can remain one-shot streams. A channel that accepts uploads must use the selected
 target for the model and must never trust credentials supplied by the caller.
 
 HTTP and WebSocket handshakes share candidate selection. Permission,
@@ -50,13 +50,31 @@ after selection, and the scheduler has no input about it. The upstream's own
 usage is settled, not the converted one. A conversion that fails after the
 upstream answered still settles the upstream cost.
 
+## Local operations
+
+`Reply.target` is `Some(target)` for an upstream dispatch and `None` for work
+served entirely by the gateway. A local response does not select a provider,
+reserve an upstream slot or incur a sale. The authenticated identity scopes
+the record lookup, including its organization and key or OAuth grant.
+
+A request-only allow rule can authorize local work without configured
+providers. If a permission or ceiling needs target facts, one configured
+provider and credential must meet all conditions together. A stored upload
+or file download uses its own credential for that check. A destination for
+generation is authorized separately, after checking whether the source file
+is still visible to this caller.
+
+Invalid input returns `Error::InvalidRequest`. Rewrites, resource lookups and
+state conflicts have their own errors. `StateError` is exported by `gpmux`.
+Only a protocol mapping failure uses `Error::Conversion` or `Error::Reply`.
+
 ## Responses continuation
 
 A native upstream resolves its own response IDs, and a request that names one
 goes back to the credential that created it. Converted responses get a gateway
 ID. Their input and output are kept in the cache for `resource_ttl`, and the
-next request is expanded to its full input before it is sent. Any target can
-continue such a response. Its history is written before `response.completed`
+next request is expanded to its full input before it is sent. Non-portable file references restrict
+which targets can continue that response. Its history is written before `response.completed`
 is delivered. If that fails, the caller gets `response.failed` instead.
 `store: false` prevents persistent storage. Continuations of connection-only
 turns stay on that socket, including when the next request omits `store`.

@@ -1,7 +1,7 @@
 //! Proxy operations available to an authenticated API caller.
 use crate::{
     channel,
-    convert::{ConversionError, state::StateError},
+    convert::ConversionError,
     engine::Target,
     protocol::Operation,
     scheduler,
@@ -55,7 +55,8 @@ pub trait Gateway {
 }
 
 pub struct Reply {
-    pub target: Target,
+    /// Only an exchange dispatched to a provider has an upstream target.
+    pub target: Option<Target>,
     pub response: Response,
 }
 
@@ -67,8 +68,50 @@ pub struct Connection {
     pub socket: Socket,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateError {
+    Unavailable,
+    Conflict,
+    /// Never stored, evicted or owned by another caller.
+    Missing,
+    Expired,
+}
+
+impl std::fmt::Display for StateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Unavailable => "state access failed",
+            Self::Conflict => "state changed concurrently",
+            Self::Missing => "previous response not found, it may not have completed",
+            Self::Expired => "previous response has expired",
+        })
+    }
+}
+
+impl std::error::Error for StateError {}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn invalid(field: &str, reason: &str) -> Error {
+    Error::InvalidRequest {
+        field: field.to_owned(),
+        reason: reason.to_owned(),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn invalid_response(field: &str, reason: &str) -> Error {
+    Error::Upstream(channel::Failure::InvalidResponse(format!(
+        "{field}: {reason}"
+    )))
+}
+
 #[derive(Debug)]
 pub enum Error {
+    InvalidRequest {
+        field: String,
+        reason: String,
+    },
+    Rewrite(String),
     Unavailable,
     Capacity,
     CandidateQuota,
@@ -92,6 +135,8 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::InvalidRequest { .. } => "invalid request",
+            Self::Rewrite(_) => "request rewrite failed",
             Self::Capacity => "upstream capacity unavailable",
             Self::CandidateQuota => "upstream budget exhausted",
             Self::Unavailable => "gateway service unavailable",

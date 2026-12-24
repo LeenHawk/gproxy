@@ -32,4 +32,4 @@ pub use gpmux_resource as resource;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tokenizers::{TokenCount, TokenizerConfig, TokenizerManager, VocabularySource};
 
-pub use api::{Call, Connect, Connection, Error, Gateway, Reply, Resource, Route};
+pub use api::{Call, Connect, Connection, Error, Gateway, Reply, Resource, Route, StateError};

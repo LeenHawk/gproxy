@@ -151,6 +151,10 @@ impl<'a> Caller<'a> {
             })
     }
 
+    pub fn can_use_provider(&self, id: &str) -> bool {
+        self.sees(&self.policy.visibility.providers, id)
+    }
+
     pub fn can_use_credential(&self, id: &str) -> bool {
         self.sees(&self.policy.visibility.credentials, id)
             && self
@@ -212,6 +216,16 @@ impl<'a> Request<'a> {
         &self.model_groups
     }
 
+    /// A local operation has no target. Only the first matching rule can
+    /// grant it outright, and every key or grant must also be target-free.
+    /// Otherwise authorization needs a real provider and credential.
+    pub fn allows_local(&self) -> bool {
+        self.permissions
+            .first()
+            .is_some_and(|entry| entry.rule.then.effect == Effect::Allow && entry.request_only())
+            && self.caller.restrictions().all(|c| c.when.request_only())
+    }
+
     /// Authorize the complete target. Repeat after a rewrite changes the upstream model.
     pub fn authorize(&self, candidate: Candidate<'a>) -> Result<Target<'a>, Denial<'a>> {
         let target = self.target(candidate);
@@ -222,7 +236,7 @@ impl<'a> Request<'a> {
         {
             return Err(Denial::Ceiling);
         }
-        if !caller.sees(&caller.policy.visibility.providers, candidate.provider) {
+        if !caller.can_use_provider(candidate.provider) {
             return Err(Denial::Restricted);
         }
         let mut rules = self.permissions.iter().copied();

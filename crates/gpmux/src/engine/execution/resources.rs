@@ -1,6 +1,6 @@
 //! A native reference must be bound to the selected credential in this
 //! account. Listing a shared upstream must not expose another caller's IDs.
-use super::exchange::invalid;
+use crate::api::invalid_response as invalid;
 use crate::{
     Error, Resource, Route,
     billing::Identity,

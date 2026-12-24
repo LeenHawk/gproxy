@@ -3,8 +3,8 @@
 use super::{Issuer, Turn};
 use crate::{
     Error,
+    api::invalid,
     convert::codec::{Event, Framing, Records},
-    engine::execution::exchange::invalid,
     protocol::gemini::interactions::InteractionDelta,
     transport::{Body, StreamError},
 };
@@ -122,7 +122,7 @@ impl Steps {
         mut event: Value,
         size: usize,
     ) -> Result<(), Error> {
-        let bad = || invalid("step", "unexpected interaction event");
+        let bad = || crate::api::invalid_response("step", "unexpected interaction event");
         let index = event["index"].as_u64().ok_or_else(bad)?;
         if kind == "step.start" {
             let native = event["step"].take();
@@ -200,7 +200,12 @@ impl Steps {
                 match serde_json::from_str::<Value>(&step.arguments) {
                     Ok(arguments) if arguments.is_object() => step.native["arguments"] = arguments,
                     _ if truncated => continue,
-                    _ => return Err(invalid("arguments", "expected a JSON object")),
+                    _ => {
+                        return Err(crate::api::invalid_response(
+                            "arguments",
+                            "expected a JSON object",
+                        ));
+                    }
                 }
             }
             steps.push(step.native);

@@ -47,6 +47,8 @@ use std::{
 use tokio::time::sleep_until;
 
 mod candidates;
+mod request;
+use request::Metadata;
 
 /// State needed to send on the selected target. It carries no scheduler.
 struct DispatchScope<'a> {
@@ -72,13 +74,14 @@ struct HttpInput {
 
 #[derive(Default)]
 struct History {
+    thread: Option<Thread>,
+    background: bool,
     conversation: Option<conversation::Turn>,
     continuation: interaction::Continuation,
 }
 
 struct Run<'a> {
     scope: DispatchScope<'a>,
-    thread: Option<&'a Thread>,
     policy: &'a Policy,
     plan: routing::Plan<'a>,
     deadline: Instant,
@@ -97,7 +100,7 @@ impl Session {
         route: &'a Route,
         verified: &'a Verified,
         access: &'a Access<'a>,
-        thread: Option<&'a Thread>,
+        history: Option<&History>,
         streaming: bool,
         deadline: Instant,
     ) -> Result<Run<'a>, Error> {
@@ -129,14 +132,28 @@ impl Session {
                     return None;
                 }
                 let supported = endpoint.operations(target.model.as_deref());
-                if supported.contains(&target.operation) {
-                    return Some(Path::Native);
+                let (path, operation) = if supported.contains(&target.operation) {
+                    (Path::Native, target.operation)
+                } else {
+                    let converter = Converter::fallback(target.operation, supported, sockets)?;
+                    if pinned && !converter.same_protocol_socket() {
+                        return None;
+                    }
+                    (Path::Convert(converter), converter.target())
+                };
+                if let Some(history) = history {
+                    // Only a gateway worker can commit a local conversation on completion.
+                    if history.background
+                        && history.conversation.is_some()
+                        && path.preserves_protocol()
+                    {
+                        return None;
+                    }
+                    if !history.continuation.accepts(target, operation) {
+                        return None;
+                    }
                 }
-                let converter = Converter::fallback(target.operation, supported, sockets)?;
-                if pinned && !converter.same_protocol_socket() {
-                    return None;
-                }
-                Some(Path::Convert(converter))
+                Some(path)
             })
             .await?;
         let capture = rt.capture(&verified.caller.identity, route, &id, None);
@@ -152,7 +169,6 @@ impl Session {
                 started,
                 capture,
             },
-            thread,
             policy,
             plan,
             deadline,
@@ -178,45 +194,14 @@ impl Session {
             .await
             .map_err(|_| Error::Limit)??;
         exchange::sanitize(&mut request);
-        // Responses continuation, retention and references must be known before the
-        // first attempt. Only buffer streamed JSON here, never uploads or native media.
         let kind = route.operation.kind();
-        if (route.operation.dialect() == Dialect::OpenAiResponses
-            && matches!(
-                kind,
-                OperationKind::CreateConversation
-                    | OperationKind::CountTokens
-                    | OperationKind::CompactContent
-                    | OperationKind::GenerateContent
-            ))
-            || matches!(
-                kind,
-                OperationKind::CreateInteraction | OperationKind::CreateSpeech
-            )
-        {
-            if super::super::upstream::format(&request.headers)
-                != crate::engine::metering::Format::Json
-            {
-                return Err(exchange::invalid(
-                    "body",
-                    "expected an uncompressed JSON request",
-                ));
-            }
-            if matches!(request.body, Body::Stream(_)) {
-                tokio::time::timeout_at(
-                    deadline.into(),
-                    exchange::buffer(&mut request, rt.config.document_limit),
-                )
-                .await
-                .map_err(|_| Error::Limit)??;
-            }
-            // Only a conversation can be created without any fields.
-            let optional = route.operation.kind() == OperationKind::CreateConversation;
-            if !matches!(&request.body,Body::Complete(b) if b.iter().find(|b|!b.is_ascii_whitespace())==Some(&b'{') || optional && b.is_empty())
-            {
-                return Err(exchange::invalid("body", "expected a JSON object"));
-            }
-        }
+        request::inspect(
+            route.operation,
+            &mut request,
+            rt.config.document_limit,
+            deadline,
+        )
+        .await?;
         let continuation = if kind == OperationKind::CreateInteraction {
             let records = Records::new(rt, &verified.caller.identity);
             tokio::time::timeout_at(
@@ -228,7 +213,14 @@ impl Session {
         } else {
             Default::default()
         };
-        let metadata = Metadata::read(&request, route.model.as_deref(), kind)?;
+        let metadata = if matches!(
+            kind,
+            OperationKind::UpdateConversation | OperationKind::CreateConversationItems
+        ) {
+            Metadata::default()
+        } else {
+            Metadata::read(&request, route.model.as_deref(), kind)?
+        };
         let background = metadata.background
             && (kind == OperationKind::CreateInteraction || route.operation == super::bridge::HTTP);
         let input = HttpInput {
@@ -254,7 +246,7 @@ impl Session {
         tokio::spawn(async move {
             let result = session.serve(input, Some(&mut job)).await;
             match job.finish(result).await {
-                Ok(()) | Err(Error::State(crate::convert::state::StateError::Conflict)) => {}
+                Ok(()) | Err(Error::State(crate::StateError::Conflict)) => {}
                 Err(error) => tracing::error!(?error, "failed to publish background result"),
             }
         });
@@ -285,22 +277,6 @@ impl Session {
             route.model.as_deref(),
         )
         .map_err(|_| Error::Forbidden)?;
-        let may_reference = managed::accepts(route.operation);
-        if may_reference
-            && matches!(request.body, Body::Stream(_))
-            && super::super::upstream::format(&request.headers)
-                == crate::engine::metering::Format::Json
-        {
-            tokio::time::timeout_at(
-                deadline.into(),
-                exchange::buffer(&mut request, rt.config.document_limit),
-            )
-            .await
-            .map_err(|_| Error::Limit)??;
-        }
-        if kind == OperationKind::CreateConversationItems {
-            managed::Files::constrain(route.operation, &request, &mut route.resources)?;
-        }
         if let Some(local) = control::path(kind, &request, &mut route.resources)? {
             return tokio::time::timeout_at(
                 deadline.into(),
@@ -309,14 +285,18 @@ impl Session {
             .await
             .map_err(|_| Error::Limit)?;
         }
+        let may_reference = managed::accepts(route.operation);
+        if kind == OperationKind::CreateConversationItems {
+            tokio::time::timeout_at(
+                deadline.into(),
+                exchange::json_object(&mut request, rt.config.document_limit, false),
+            )
+            .await
+            .map_err(|_| Error::Limit)??;
+        }
         let (mut opening, mut finalizing) = (None, None);
         if super::upload::is_resumable(&route, &request) {
-            let step = super::upload::receive(
-                rt,
-                &verified.caller.identity,
-                &mut route.resources,
-                &mut request,
-            );
+            let step = super::upload::receive(rt, &access, &mut route.resources, &mut request);
             match tokio::time::timeout_at(deadline.into(), step)
                 .await
                 .map_err(|_| Error::Limit)??
@@ -333,6 +313,8 @@ impl Session {
         }
         let owner = &verified.caller.identity;
         let mut history = History {
+            thread: None,
+            background: job.is_some(),
             continuation,
             conversation: None,
         };
@@ -353,7 +335,7 @@ impl Session {
         }
         // Prefer the holder's native ID. Expand a retained copy only if
         // no eligible target can use every reference as it stands.
-        if may_reference && kind != OperationKind::CreateConversationItems {
+        if may_reference {
             managed::Files::constrain(route.operation, &request, &mut route.resources)?;
         }
         if matches!(
@@ -362,22 +344,28 @@ impl Session {
                 | OperationKind::DeleteFile
                 | OperationKind::RetrieveFileContent
         ) {
-            let id = crate::convert::media::file_path(&request.path)?;
+            let id = crate::convert::media::file_path(&request.path)
+                .map_err(|e| crate::api::invalid(&e.field, &e.reason))?;
             route.resources.retain(|r| !matches!(r, Resource::File(_)));
             route.resources.push(Resource::File(id.clone()));
             if kind == OperationKind::RetrieveFileContent {
-                let target = self.local_target(&route, &access).await?;
                 let files = managed::Files::new(rt, owner);
-                if let Some(response) =
-                    tokio::time::timeout_at(deadline.into(), files.download(&id))
-                        .await
-                        .map_err(|_| Error::Limit)??
+                if let Some(response) = tokio::time::timeout_at(
+                    deadline.into(),
+                    files.download(&id, |provider, credential| {
+                        access.held(&rt.router, provider, credential)
+                    }),
+                )
+                .await
+                .map_err(|_| Error::Limit)??
                 {
-                    return Ok(Reply { target, response });
+                    return Ok(Reply {
+                        target: None,
+                        response,
+                    });
                 }
             }
         }
-        let mut thread = None;
         if route.operation.dialect() == Dialect::OpenAiResponses
             && matches!(
                 kind,
@@ -411,7 +399,20 @@ impl Session {
                 route.resources.extend(previous.map(Resource::Response));
             }
             route.resources.extend(held);
-            thread = Some(opened);
+            if opened.has_history() {
+                let files = managed::Files::new(rt, owner);
+                tokio::time::timeout_at(
+                    deadline.into(),
+                    files.constrain_history(
+                        opened.saved_items(),
+                        &mut route.resources,
+                        bytes.len(),
+                    ),
+                )
+                .await
+                .map_err(|_| Error::Limit)??;
+            }
+            history.thread = Some(opened);
         }
         let plan = tokio::time::timeout_at(
             deadline.into(),
@@ -419,7 +420,7 @@ impl Session {
                 &route,
                 &verified,
                 &access,
-                thread.as_ref(),
+                Some(&history),
                 input.streaming,
                 deadline,
             ),
@@ -428,19 +429,22 @@ impl Session {
         .map_err(|_| Error::Limit)?;
         let mut expanded;
         let mut run = match plan {
-            Err(Error::NoTarget | Error::Forbidden)
+            Err(Error::NoTarget)
                 if kind == OperationKind::CreateConversation
                     && route
                         .resources
                         .iter()
                         .all(|r| matches!(r, Resource::File(_))) =>
             {
-                let target = self.local_target(&route, &access).await?;
+                self.local_access(&route, &access).await?;
                 let response = conversation::create(Records::new(rt, owner), request).await?;
-                return Ok(Reply { target, response });
+                return Ok(Reply {
+                    target: None,
+                    response,
+                });
             }
 
-            Err(Error::NoTarget | Error::Forbidden)
+            Err(original @ (Error::NoTarget | Error::Forbidden))
                 if may_reference
                     && route
                         .resources
@@ -451,17 +455,27 @@ impl Session {
                 let files = managed::Files::new(rt, owner);
                 tokio::time::timeout_at(
                     deadline.into(),
-                    files.expand(route.operation, &mut request, &mut expanded.resources),
+                    files.expand(
+                        route.operation,
+                        &mut request,
+                        &mut expanded.resources,
+                        &access,
+                    ),
                 )
                 .await
                 .map_err(|_| Error::Limit)??;
+                // A different plan is possible only if a file constraint
+                // was removed. Never retry the same denied route.
+                if expanded.resources == route.resources {
+                    return Err(original);
+                }
                 tokio::time::timeout_at(
                     deadline.into(),
                     self.plan(
                         &expanded,
                         &verified,
                         &access,
-                        thread.as_ref(),
+                        Some(&history),
                         input.streaming,
                         deadline,
                     ),
@@ -499,11 +513,17 @@ impl Session {
                 Ok((target, None, response)) => logical
                     .deliver_group(response, rt.config.stream_idle)
                     .await
-                    .map(|response| Reply { target, response }),
+                    .map(|response| Reply {
+                        target: Some(target),
+                        response,
+                    }),
                 Ok((target, Some(physical), response)) => physical
                     .respond(logical, response, rt.config.stream_idle)
                     .await
-                    .map(|response| Reply { target, response }),
+                    .map(|response| Reply {
+                        target: Some(target),
+                        response,
+                    }),
                 Err(Error::Cancelled) => logical
                     .abort(crate::store::ledger::Outcome::Cancelled)
                     .await
@@ -632,115 +652,16 @@ impl Session {
     }
 }
 
-/// The few fields that matter before a target is known. Streamed bodies stay opaque.
-#[derive(Default)]
-struct Metadata {
-    background: bool,
-    streaming: bool,
-    store: Option<bool>,
-    previous_response_id: Option<String>,
-    resource: Option<Resource>,
-}
-
-impl Metadata {
-    fn read(request: &Request, product: Option<&str>, kind: OperationKind) -> Result<Self, Error> {
-        #[derive(serde::Deserialize)]
-        struct Fields<'a> {
-            #[serde(borrow)]
-            model: Option<std::borrow::Cow<'a, str>>,
-            stream: Option<bool>,
-            #[serde(borrow)]
-            background: Option<&'a serde_json::value::RawValue>,
-            store: Option<bool>,
-            previous_response_id: Option<String>,
-        }
-        #[derive(serde::Deserialize)]
-        struct Interaction {
-            model: Option<String>,
-            agent: Option<String>,
-            previous_interaction_id: Option<String>,
-            stream: Option<bool>,
-            background: Option<bool>,
-        }
-        let events = || {
-            request.path.ends_with(":streamGenerateContent")
-                || request
-                    .headers
-                    .get(http::header::ACCEPT)
-                    .is_some_and(|v| v.as_bytes().windows(17).any(|w| w == b"text/event-stream"))
-        };
-        if let Body::Complete(bytes) = &request.body
-            && bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{')
-            && super::super::upstream::format(&request.headers)
-                == crate::engine::metering::Format::Json
-        {
-            if kind == OperationKind::CreateSpeech {
-                use crate::protocol::openai::audio::{SpeechStreamFormat, SpeechVoice};
-                #[derive(serde::Deserialize)]
-                struct Speech {
-                    model: Option<String>,
-                    voice: SpeechVoice,
-                    stream_format: Option<SpeechStreamFormat>,
-                }
-                let speech: Speech = serde_json::from_slice(bytes)
-                    .map_err(|_| exchange::invalid("body", "invalid speech metadata"))?;
-                if speech.model.is_some() && speech.model.as_deref() != product {
-                    return Err(Error::Forbidden);
-                }
-                return Ok(Self {
-                    streaming: speech.stream_format == Some(SpeechStreamFormat::Sse),
-                    resource: match speech.voice {
-                        SpeechVoice::Custom(voice) => Some(Resource::Voice(voice.id)),
-                        SpeechVoice::Name(_) => None,
-                    },
-                    ..Self::default()
-                });
-            }
-            if kind == OperationKind::CreateInteraction {
-                let f: Interaction = serde_json::from_slice(bytes)
-                    .map_err(|_| exchange::invalid("body", "invalid interaction metadata"))?;
-                let model = match (&f.model, &f.agent) {
-                    (Some(name), None) | (None, Some(name)) => Some(name.as_str()),
-                    (None, None) if f.previous_interaction_id.is_some() => None,
-                    _ => return Err(exchange::invalid("model", "expected one model or agent")),
-                };
-                if model.is_some() && model != product {
-                    return Err(Error::Forbidden);
-                }
-                let stream = request
-                    .query
-                    .as_deref()
-                    .and_then(|q| form_urlencoded::parse(q.as_bytes()).find(|(k, _)| k == "stream"))
-                    .map(|(_, v)| v == "true");
-                return Ok(Self {
-                    streaming: f.stream.or(stream).unwrap_or_else(events),
-                    background: f.background.unwrap_or(false),
-                    resource: f.previous_interaction_id.map(Resource::Interaction),
-                    ..Self::default()
-                });
-            }
-            let fields = serde_json::from_slice::<Fields>(bytes)
-                .map_err(|_| exchange::invalid("body", "invalid request metadata"))?;
-            if fields.model.is_some() && fields.model.as_deref() != product {
-                return Err(Error::Forbidden);
-            }
-            return Ok(Self {
-                streaming: fields.stream.unwrap_or_else(events),
-                background: fields.background.is_some_and(|v| v.get() == "true"),
-                store: fields.store,
-                previous_response_id: fields.previous_response_id,
-                resource: None,
-            });
-        }
-        Ok(Self {
-            streaming: events(),
-            ..Self::default()
-        })
-    }
-}
-
 fn record_failure(log: Capture, e: &Error) {
     let (stage, reason) = match e {
+        Error::InvalidRequest { .. } => (Stage::Admission, ErrorKind::Client),
+        Error::Rewrite(_) => (Stage::RequestRewrite, ErrorKind::Internal),
+        Error::State(crate::StateError::Unavailable)
+        | Error::Resource(crate::resource::Error::Storage) => {
+            (Stage::Admission, ErrorKind::Internal)
+        }
+        Error::Resource(_) | Error::State(_) => (Stage::Admission, ErrorKind::Client),
+        Error::Upstream(Failure::InvalidResponse(_)) => (Stage::ResponseHead, ErrorKind::Protocol),
         Error::Conversion(_) | Error::Reply(_) => (Stage::Conversion, ErrorKind::Conversion),
         Error::Forbidden => (Stage::Admission, ErrorKind::Forbidden),
         Error::Limit => (Stage::Admission, ErrorKind::RateLimited),
@@ -935,6 +856,7 @@ struct Steps<'a, 'r> {
     logical: &'a mut Logical,
     state: rewrite::Attempt,
     replay: Option<Replay>,
+    history: Option<&'a History>,
 }
 
 /// A reserved exchange. The send future has not been polled yet.
@@ -1002,7 +924,7 @@ impl convert::Context for Steps<'_, '_> {
             let key = format!("{purpose}_{}", self.ordinal);
             self.state
                 .publish(&key, context)
-                .map_err(|e| exchange::invalid(purpose, e.reason))?;
+                .map_err(|e| Error::Rewrite(format!("{purpose}: {}", e.reason)))?;
         }
         Ok(result.reply)
     }
@@ -1064,6 +986,15 @@ impl Steps<'_, '_> {
             }
             context
         };
+        if let Some(history) = self.history
+            && operation == self.choice.target.operation
+        {
+            let planned = &self.choice.target;
+            history.continuation.verify(planned, &target)?;
+            if let Some(thread) = &history.thread {
+                thread.verify(planned, &target)?;
+            }
+        }
         if !endpoint
             .operations(target.model.as_deref())
             .contains(&operation)
@@ -1071,7 +1002,7 @@ impl Steps<'_, '_> {
                 && (operation.kind() != OperationKind::GenerateContent
                     || !endpoint.supports_socket()))
         {
-            return Err(exchange::invalid(name, "unsupported native operation"));
+            return Err(Error::NoTarget);
         }
         let id = new_id();
         let work = self.logical.call().map_or(
@@ -1238,9 +1169,14 @@ impl Steps<'_, '_> {
         if binding {
             let resource = run.bind(&target, &mut reply, video.as_ref()).await?;
             if let (Some(upload), Resource::File(id)) = (upload, resource) {
-                managed::Files::new(rt, owner)
+                // Ownership is committed. A failed optional mirror must not
+                // turn an accepted upload into a request to upload it again.
+                if let Err(error) = managed::Files::new(rt, owner)
                     .save(upload, &target, &id)
-                    .await?;
+                    .await
+                {
+                    tracing::warn!(%error, "upstream accepted upload without a retained copy");
+                }
             }
         }
         if reply.status.is_success()
@@ -1452,12 +1388,6 @@ impl Run<'_> {
             let records = || Records::new(self.runtime(), &self.verified.caller.identity);
             history.continuation.restore(&choice.target, &mut source)?;
             let converted = !choice.path.preserves_protocol();
-            if job.is_some() && !converted && history.conversation.is_some() {
-                return Err(exchange::invalid(
-                    "background",
-                    "the native background job cannot update a gateway conversation",
-                ));
-            }
             let mut worker = job.as_deref_mut().filter(|_| converted);
             let reserved = worker
                 .as_deref()
@@ -1477,7 +1407,7 @@ impl Run<'_> {
             } else {
                 None
             };
-            let replay = match self.thread {
+            let replay = match history.thread.as_ref() {
                 Some(thread) => thread.prepare(
                     &mut source,
                     &choice.target,
@@ -1485,13 +1415,13 @@ impl Run<'_> {
                 )?,
                 None => None,
             };
-            if self.thread.is_some_and(Thread::has_history) {
+            if history.thread.as_ref().is_some_and(Thread::has_history) {
                 let identity = &self.verified.caller.identity;
                 managed::Files::new(self.runtime(), identity)
                     .replay(
                         self.route.operation,
                         &mut source,
-                        identity,
+                        self.access,
                         &choice.target.credential_id,
                     )
                     .await?;
@@ -1504,6 +1434,7 @@ impl Run<'_> {
                 logical,
                 state: Default::default(),
                 replay,
+                history: Some(history),
             };
             let previous = *steps.ordinal;
             let (request, translate) = match choice.path {
@@ -1637,13 +1568,13 @@ impl Run<'_> {
                         .await?;
                     }
                     if let Some(interaction) = interaction {
-                        reply = interaction.watch(&target, reply).await?;
+                        reply = interaction.watch(&choice.target, &target, reply).await?;
                     }
                     if let Some(turn) = &history.conversation {
                         reply = turn.watch(&target, reply).await?;
                     }
-                    if let Some(thread) = self.thread {
-                        reply = thread.watch(reply).await?;
+                    if let Some(thread) = history.thread.as_ref() {
+                        reply = thread.watch(&target, reply).await?;
                     }
                 }
                 Ok(reply)
@@ -1708,10 +1639,17 @@ impl Run<'_> {
                         if Some(value.as_ref()) != target.model.as_deref()
                             && Some(value.as_ref()) != self.route.model.as_deref()
                         {
-                            return Err(Error::Forbidden);
+                            return Err(crate::api::invalid(
+                                "model",
+                                "query model differs from the routed model",
+                            ));
                         }
-                        pairs
-                            .append_pair("model", target.model.as_deref().ok_or(Error::Forbidden)?);
+                        pairs.append_pair(
+                            "model",
+                            target.model.as_deref().ok_or_else(|| {
+                                crate::api::invalid("model", "missing route model")
+                            })?,
+                        );
                     } else {
                         pairs.append_pair(&name, &value);
                     }
@@ -1862,7 +1800,9 @@ impl DispatchScope<'_> {
                     .next()
                     .map(str::to_owned)
             })
-            .ok_or_else(|| exchange::invalid("id", "missing upstream resource identifier"))?;
+            .ok_or_else(|| {
+                crate::api::invalid_response("id", "missing upstream resource identifier")
+            })?;
         if let Some(attempt) = video {
             crate::engine::settlement::video::bind(&self.runtime().store, attempt, &id)
                 .await
@@ -1870,8 +1810,9 @@ impl DispatchScope<'_> {
         }
         let resource = match target.operation.kind() {
             OperationKind::GenerateContent => {
-                let issued = serde_json::from_slice::<routing::Issued>(bytes)
-                    .map_err(|_| exchange::invalid("output", "not a Responses object"))?;
+                let issued = serde_json::from_slice::<routing::Issued>(bytes).map_err(|_| {
+                    crate::api::invalid_response("output", "not a Responses object")
+                })?;
                 issued
                     .hold(
                         self.runtime().cache.as_ref(),

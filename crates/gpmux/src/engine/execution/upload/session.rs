@@ -1,15 +1,12 @@
 //! The cached record of one upload and the parts it refers to. Every change of
 //! the record is a compare-and-swap, so instances need no common lock.
 use crate::{
-    Error,
+    Error, StateError,
     cache::{Cache, CasOutcome, Replacement, Version},
-    convert::state::StateError,
     engine::{
-        Target,
         execution::{Runtime, new_id, now_ms},
         routing::{key, unavailable},
     },
-    protocol::OperationKind,
     resource,
     transport::{Body, StreamError},
 };
@@ -79,26 +76,6 @@ impl Record {
             .filter(|left| *left > 0)
             .map(Duration::from_millis)
             .ok_or(Error::Resource(resource::Error::Expired))
-    }
-
-    /// The target chosen at the start, if it is still configured.
-    pub fn target(&self, rt: &Runtime) -> Result<Target, Error> {
-        let endpoint = rt.provider(&self.provider).ok_or(Error::NoTarget)?;
-        let operation = endpoint
-            .operations(None)
-            .iter()
-            .copied()
-            .find(|operation| {
-                operation.kind() == OperationKind::UploadFile
-                    && operation.dialect().as_str() == self.dialect
-            })
-            .ok_or(Error::NoTarget)?;
-        Ok(Target {
-            provider: self.provider.clone(),
-            credential_id: self.credential.clone(),
-            model: None,
-            operation,
-        })
     }
 }
 

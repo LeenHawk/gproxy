@@ -4,15 +4,12 @@ use super::{
     record::{Fields, Items, raw},
 };
 use crate::{
-    Error,
-    convert::{
-        codec::{Event, Framing, Records as Frames},
-        state::StateError,
-    },
+    Error, StateError,
+    convert::codec::{Event, Framing, Records as Frames},
     engine::{
         Target,
         execution::{
-            exchange::{collect, invalid},
+            exchange::collect,
             history::{event_type, fail},
             records::Records,
         },
@@ -152,13 +149,18 @@ impl Turn {
         }
         let turn = &self.0;
         let output: Items = response.output.into_iter().filter(|i| whole(i)).collect();
-        edit(&turn.records, &turn.id, |conversation| {
-            // The answer belongs to items that have changed since.
-            if conversation.revision != turn.revision {
-                return Err(Error::State(StateError::Conflict));
-            }
-            conversation.append(turn.input.iter().chain(&output))
-        })
+        edit(
+            &turn.records,
+            &turn.id,
+            super::open(&turn.records, &turn.id).await?,
+            |conversation| {
+                // The answer belongs to items that have changed since.
+                if conversation.revision != turn.revision {
+                    return Err(Error::State(StateError::Conflict));
+                }
+                conversation.append(turn.input.iter().chain(&output))
+            },
+        )
         .await
     }
 }
@@ -177,7 +179,7 @@ fn whole(item: &RawValue) -> bool {
 }
 
 fn unreadable() -> Error {
-    invalid("response", "not a Responses object")
+    crate::api::invalid_response("response", "not a Responses object")
 }
 
 fn processing(error: impl std::error::Error + Send + Sync + 'static) -> StreamError {

@@ -1,9 +1,8 @@
 //! Which credential holds a native resource or served a session, per caller namespace.
 use crate::{
-    Error, Resource,
+    Error, Resource, StateError,
     billing::Identity,
     cache::{Cache, CacheError, CasOutcome, Entry, Replacement},
-    convert::state::StateError,
     resource,
 };
 use serde::Serialize;

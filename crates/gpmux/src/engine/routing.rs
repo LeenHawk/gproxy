@@ -132,6 +132,11 @@ impl Router {
         })
     }
 
+    /// The configured providers, independent of availability and scheduling.
+    pub(super) fn providers(&self) -> impl Iterator<Item = &Provider> {
+        self.nodes.iter().map(|node| &node.config)
+    }
+
     /// Project a native catalog through product aliases and the same
     /// candidate permissions used by execution.
     pub(super) fn filter_models(
@@ -267,6 +272,7 @@ impl Router {
         }
 
         let mut denied = false;
+        let mut authorized = false;
         let mut options = Vec::new();
         let mut groups = Vec::new();
         for node in &self.nodes {
@@ -286,7 +292,9 @@ impl Router {
                 channel,
                 upstream_model: native.map(String::as_str),
             }) else {
-                denied = true;
+                denied |= required
+                    .as_ref()
+                    .is_none_or(|holder| credentials.iter().any(|c| c.id.as_bytes() == holder));
                 continue;
             };
             let start = options.len();
@@ -299,6 +307,7 @@ impl Router {
                     denied = true;
                     continue;
                 }
+                authorized = true;
                 let mut target = Target {
                     provider: id.clone(),
                     credential_id: credential.id.clone(),
@@ -331,7 +340,7 @@ impl Router {
             }
         }
         if options.is_empty() {
-            return Err(if denied {
+            return Err(if denied && !authorized {
                 Error::Forbidden
             } else {
                 Error::NoTarget

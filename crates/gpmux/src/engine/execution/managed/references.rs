@@ -1,7 +1,7 @@
 //! Stored files that a request body refers to. Only places where a protocol
 //! defines a reference are read, so tool arguments cannot be mistaken for one.
 //! A replacement leaves every other byte of the body as the caller sent it.
-use super::super::exchange::invalid;
+use crate::api::invalid;
 use crate::{
     Error,
     convert::{file_id, media::files},
@@ -236,6 +236,20 @@ pub(super) fn scan_body(operation: Operation, body: &[u8]) -> Result<Vec<Referen
             }
         }
     }
+    Ok(scan.found)
+}
+
+/// Inspect a single saved Responses item before routing the next turn.
+pub(super) fn saved(item: &RawValue) -> Result<Vec<Reference>, Error> {
+    let body = item.get();
+    if !body.contains("file_id") && !body.contains("\\u") {
+        return Ok(Vec::new());
+    }
+    let mut scan = Scan {
+        body,
+        found: Vec::new(),
+    };
+    scan.item(item, 0)?;
     Ok(scan.found)
 }
 

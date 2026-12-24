@@ -9,8 +9,7 @@ use super::{
     records::{self, Records, Stamp},
 };
 use crate::{
-    Error, Reply,
-    convert::state::StateError,
+    Error, Reply, StateError,
     engine::Target,
     protocol::OperationKind as Kind,
     resource,
@@ -124,9 +123,12 @@ impl Job {
             return Err(Error::Unavailable);
         };
         let mut value: Value = serde_json::from_slice(bytes)
-            .map_err(|_| exchange::invalid("body", "expected JSON"))?;
+            .map_err(|_| crate::api::invalid("body", "expected JSON"))?;
         if value["store"] == false {
-            return Err(exchange::invalid("store", "a background job needs storage"));
+            return Err(crate::api::invalid(
+                "store",
+                "a background job needs storage",
+            ));
         }
         if let Some(fields) = value.as_object_mut() {
             fields.remove("background");
@@ -177,7 +179,7 @@ impl Job {
             .take()
             .ok_or(Error::Unavailable)?
             .send(Ok(Reply {
-                target: target.clone(),
+                target: Some(target.clone()),
                 response,
             }));
         Ok(())
@@ -338,13 +340,14 @@ pub(super) async fn manage(
     let Some((mut state, mut stamp)) = load(records, id).await? else {
         return match kind {
             Kind::RetrieveResponse => {
+                let response = archive.retrieve(id).await?;
                 if journal::requested(&request, false)?.is_some() {
-                    return Err(exchange::invalid(
+                    return Err(crate::api::invalid(
                         "stream",
                         "response was not created with streaming",
                     ));
                 }
-                archive.retrieve(id).await
+                Ok(response)
             }
             Kind::DeleteResponse => {
                 archive.delete(id).await?;
@@ -372,7 +375,7 @@ pub(super) async fn manage(
         let progress = state
             .journal
             .as_ref()
-            .ok_or_else(|| exchange::invalid("stream", "job was not created with streaming"))?;
+            .ok_or_else(|| crate::api::invalid("stream", "job was not created with streaming"))?;
         return journal::resume(records, id, progress, first, state.active()).await;
     }
     match kind {

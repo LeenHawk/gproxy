@@ -2,12 +2,13 @@
 //! kept as native JSON once it has finished, before its last event is
 //! delivered. A later request becomes self-contained before it is sent, so
 //! passthrough and conversions need no history of their own.
-use super::{exchange::invalid, now_ms};
+use super::now_ms;
 use crate::{
-    Error,
+    Error, StateError,
+    api::invalid,
     convert::{
         codec::{Event, Framing, Records},
-        state::{Block, Replay, StateError, issued_at},
+        state::{Block, Replay, issued_at},
     },
     engine::{Target, metering::Format, upstream},
     transport::{Body, Request, Response, StreamError},
@@ -45,22 +46,52 @@ struct Record {
 }
 
 /// Signatures and encrypted reasoning only go back to where they came from.
-#[derive(PartialEq, Serialize, Deserialize)]
-struct Issuer {
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Issuer {
     provider: String,
     credential: String,
     model: Option<String>,
     dialect: String,
+    #[serde(default)]
+    operation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rewritten: Option<String>,
 }
 
 impl Issuer {
-    fn of(target: &Target) -> Self {
+    pub(super) fn of(target: &Target) -> Self {
         Self {
             provider: target.provider.clone(),
             credential: target.credential_id.clone(),
             model: target.model.clone(),
             dialect: target.operation.dialect().as_str().into(),
+            operation: Some(target.operation.kind().as_str().into()),
+            rewritten: None,
         }
+    }
+
+    // Earlier Responses records predate the operation field.
+    pub(super) fn matches(&self, target: &Target, operation: crate::protocol::Operation) -> bool {
+        self.provider == target.provider
+            && self.credential == target.credential_id
+            && self.model == target.model
+            && self.dialect == operation.dialect().as_str()
+            && self.operation.as_deref().unwrap_or("generate_content") == operation.kind().as_str()
+    }
+
+    pub(super) fn dispatched(&mut self, target: &Target) {
+        if self.model != target.model {
+            self.rewritten.clone_from(&target.model);
+        }
+    }
+
+    pub(super) fn verify(&self, dispatched: &Target) -> Result<(), Error> {
+        if self.rewritten.as_ref().or(self.model.as_ref()) != dispatched.model.as_ref() {
+            return Err(Error::Rewrite(
+                "cannot send signed history to a different model".into(),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -259,10 +290,12 @@ impl History {
 
     /// A native upstream rejects reasoning that it cannot verify.
     fn items(&self, target: &Target, native: bool) -> Items {
-        let issuer = Issuer::of(target);
         let mut items = Vec::new();
         for Past { record, .. } in &self.turns {
-            let own = record.issuer.as_ref() == Some(&issuer);
+            let own = record
+                .issuer
+                .as_ref()
+                .is_some_and(|issuer| issuer.matches(target, target.operation));
             items.extend(record.input.iter().cloned());
             let output = record.output.iter();
             items.extend(output.filter(|item| !native || usable(item, own)).cloned());
@@ -271,11 +304,15 @@ impl History {
     }
 
     fn replay(&self, target: &Target) -> Replay {
-        let issuer = Issuer::of(target);
         let records = self.turns.iter().map(|turn| &turn.record);
         Replay::new(
             records
-                .filter(|record| record.issuer.as_ref() == Some(&issuer))
+                .filter(|record| {
+                    record
+                        .issuer
+                        .as_ref()
+                        .is_some_and(|issuer| issuer.matches(target, target.operation))
+                })
                 .flat_map(|record| record.replay.iter().cloned()),
         )
     }
@@ -315,6 +352,35 @@ pub(super) struct Thread {
 pub(super) type Slot = Arc<Mutex<Option<Pending>>>;
 
 impl Thread {
+    pub(super) fn verify(&self, planned: &Target, dispatched: &Target) -> Result<(), Error> {
+        if let Some(history) = &self.history {
+            for turn in &history.turns {
+                let record = &turn.record;
+                if let Some(issuer) = &record.issuer
+                    && issuer.matches(planned, planned.operation)
+                    && let Err(mismatch) = issuer.verify(dispatched)
+                    && (!record.replay.is_empty()
+                        || planned.operation.dialect() == crate::protocol::Dialect::OpenAiResponses
+                            && record
+                                .output
+                                .iter()
+                                .any(|v| usable(v, true) && !usable(v, false)))
+                {
+                    return Err(mismatch);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn saved_items(&self) -> impl Iterator<Item = &RawValue> {
+        self.history
+            .iter()
+            .flat_map(|h| &h.turns)
+            .flat_map(|turn| turn.record.input.iter().chain(&turn.record.output))
+            .map(Box::as_ref)
+    }
+
     pub fn has_history(&self) -> bool {
         self.history.is_some()
     }
@@ -450,9 +516,15 @@ impl Thread {
 
     /// Commit a finished turn before the client learns that it has finished.
     /// A turn that breaks off leaves nothing behind.
-    pub async fn watch(&self, mut response: Response) -> Result<Response, Error> {
-        if lock(&self.pending).is_none() {
-            return Ok(response);
+    pub async fn watch(&self, target: &Target, mut response: Response) -> Result<Response, Error> {
+        {
+            let mut slot = lock(&self.pending);
+            let Some(pending) = slot.as_mut() else {
+                return Ok(response);
+            };
+            if let Some(issuer) = &mut pending.record.issuer {
+                issuer.dispatched(target);
+            }
         }
         let limit = self.archive.records.limit;
         if upstream::format(&response.headers) != Format::Sse {
@@ -564,7 +636,7 @@ impl Pending {
         }
         let bytes = response;
         let response: Finished = serde_json::from_slice(response)
-            .map_err(|_| invalid("response", "not a Responses object"))?;
+            .map_err(|_| crate::api::invalid_response("response", "not a Responses object"))?;
         if !matches!(
             response.status.as_deref(),
             None | Some("completed" | "incomplete")

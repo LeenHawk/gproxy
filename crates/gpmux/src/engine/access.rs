@@ -42,6 +42,74 @@ impl<'a> Access<'a> {
         self.caller.identity()
     }
 
+    /// Authorize gateway-owned work without planning a dispatch. A scoped
+    /// rule must have a single provider and credential satisfying all bounds.
+    pub fn local(&self, catalog: &super::routing::Router) -> Result<(), crate::Error> {
+        if self.request.allows_local() {
+            return Ok(());
+        }
+        self.authorize_in(catalog, None, None)
+    }
+
+    /// Visibility of a source copy is independent of permission to generate
+    /// on its provider. The destination still needs full authorization.
+    pub fn visible(&self, provider: Option<&str>, credential: &str) -> Result<(), crate::Error> {
+        if !self.caller.can_use_credential(credential)
+            || provider.is_some_and(|id| !self.caller.can_use_provider(id))
+        {
+            return Err(crate::Error::Forbidden);
+        }
+        Ok(())
+    }
+
+    /// A retained file or upload belongs to a specific credential. Never
+    /// authorize it using an unrelated credential that happens to be enabled.
+    pub fn held(
+        &self,
+        catalog: &super::routing::Router,
+        provider: Option<&str>,
+        credential: &str,
+    ) -> Result<(), crate::Error> {
+        self.visible(provider, credential)?;
+        if provider.is_some() && self.request.allows_local() {
+            return Ok(());
+        }
+        self.authorize_in(catalog, provider, Some(credential))
+    }
+
+    fn authorize_in(
+        &self,
+        catalog: &super::routing::Router,
+        provider: Option<&str>,
+        credential: Option<&str>,
+    ) -> Result<(), crate::Error> {
+        for node in catalog.providers() {
+            if provider.is_some_and(|id| id != node.id) {
+                continue;
+            }
+            let model = match self.model {
+                Some(product) => match node.models.get(product) {
+                    Some(id) => Some(id.as_str()),
+                    None => continue,
+                },
+                None => None,
+            };
+            let candidate = policy::Candidate {
+                provider: &node.id,
+                channel: &node.channel,
+                upstream_model: model,
+            };
+            if self.request.authorize(candidate).is_ok()
+                && node.credentials.iter().any(|c| {
+                    credential.is_none_or(|id| id == c.id) && self.caller.can_use_credential(&c.id)
+                })
+            {
+                return Ok(());
+            }
+        }
+        Err(crate::Error::Forbidden)
+    }
+
     pub fn strategy(&self) -> Option<policy::Selected<'a>> {
         self.request.strategy()
     }

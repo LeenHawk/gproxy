@@ -1,6 +1,6 @@
 //! The native resources that a Responses exchange names and creates.
 use super::binding::{resource_key, unavailable};
-use crate::{Error, Resource, billing::Identity, cache::Cache, convert::ConversionError};
+use crate::{Error, Resource, billing::Identity, cache::Cache};
 use futures_util::future::try_join_all;
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::value::RawValue;
@@ -48,13 +48,7 @@ pub(crate) fn references(body: &[u8]) -> Result<Vec<Resource>, Error> {
     if body.is_empty() {
         return Ok(Vec::new());
     }
-    let invalid = |field: &str| {
-        Error::Conversion(ConversionError {
-            field: field.into(),
-            rule: None,
-            reason: "references cannot be read".into(),
-        })
-    };
+    let invalid = |field: &str| crate::api::invalid(field, "references cannot be read");
     let fields: Fields = serde_json::from_slice(body).map_err(|_| invalid("body"))?;
     let items: Vec<Item> = match fields.input {
         Some(input) if !input.get().starts_with('"') => {

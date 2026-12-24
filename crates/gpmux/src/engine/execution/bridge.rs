@@ -6,11 +6,11 @@ use super::{
     history::{Local, Slot, Thread, event_type, fail, take},
 };
 use crate::{
-    Call, Connection, Error, Reply, Route,
+    Call, Connection, Error, Reply, Route, StateError,
     config::Manager,
     convert::{
         codec::{Event, collect, events},
-        state::{StateError, response_id},
+        state::response_id,
     },
     engine::{duplex::describe, metering::Format, upstream},
     protocol::{
@@ -476,18 +476,49 @@ async fn warm(
     previous: Option<&str>,
     body: &Bytes,
 ) -> Result<Value, Error> {
-    if !crate::engine::routing::references(body)?.is_empty() {
-        return Err(super::exchange::invalid(
+    let deadline = session.begin()?;
+    let verified = tokio::time::timeout_at(deadline, session.check_local(route))
+        .await
+        .map_err(|_| Error::Limit)??;
+    let archive = session.archive(&verified, Some(local));
+    let held = crate::engine::routing::references(body)?;
+    for resource in &held {
+        if let crate::Resource::Conversation(id) = resource
+            && super::conversation::issued(id)
+        {
+            super::conversation::open(&archive.records, id).await?;
+        } else if crate::engine::routing::bound(
+            &*session.runtime.cache,
+            &verified.caller.identity,
+            resource,
+        )
+        .await?
+        .is_none()
+        {
+            return Err(Error::Resource(resource::Error::NotFound));
+        }
+    }
+    if !held.is_empty() {
+        return Err(crate::api::invalid(
             "input",
             "generate: false cannot refer to a conversation or an item",
         ));
     }
-    let deadline = session.begin()?.into_std();
-    let verified = session.check(route, deadline).await?;
-    let archive = session.archive(&verified, Some(local));
     let thread = Thread::open(archive, previous, false, true, Slot::default()).await?;
-    if thread.pinned() {
-        return Err(super::exchange::invalid(
+    if let Some(id) = previous
+        && thread.pinned()
+    {
+        if crate::engine::routing::bound(
+            &*session.runtime.cache,
+            &verified.caller.identity,
+            &crate::Resource::Response(id.to_owned()),
+        )
+        .await?
+        .is_none()
+        {
+            return Err(Error::State(StateError::Missing));
+        }
+        return Err(crate::api::invalid(
             "previous_response_id",
             "only its upstream can continue this response",
         ));

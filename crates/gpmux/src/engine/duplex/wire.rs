@@ -1,8 +1,7 @@
 //! The few fields that decide about admission. Everything else is skipped.
 //! A repeated field is an error, so both ends agree on what was authorized.
 use crate::{
-    Error,
-    convert::state::StateError,
+    Error, StateError,
     engine::execution::new_id,
     protocol::{Dialect, Operation},
     resource,
@@ -214,6 +213,12 @@ pub(in crate::engine) fn describe(error: &Error) -> (u16, &'static str, &'static
             "limit_exceeded",
             "a usage limit was reached".into(),
         ),
+        Error::InvalidRequest { field, reason } => (
+            400,
+            "invalid_request_error",
+            "invalid_event",
+            format!("{field}: {reason}"),
+        ),
         Error::Conversion(detail) => (
             400,
             "invalid_request_error",
@@ -232,7 +237,9 @@ pub(in crate::engine) fn describe(error: &Error) -> (u16, &'static str, &'static
             "not_found",
             "a conversation or item was not found".into(),
         ),
-        Error::Reply(_) => (502, "server_error", "invalid_response", error.to_string()),
+        Error::Reply(_) | Error::Upstream(crate::channel::Failure::InvalidResponse(_)) => {
+            (502, "server_error", "invalid_response", error.to_string())
+        }
         error => (503, "server_error", "unavailable", error.to_string()),
     }
 }

@@ -2,10 +2,9 @@
 //! parts at a time. Writers that lose a race cannot overwrite a newer turn.
 use super::{Runtime, new_id};
 use crate::{
-    Error,
+    Error, StateError,
     billing::Identity,
     cache::{Cache, CasOutcome, Replacement, Version},
-    convert::state::StateError,
     engine::routing::{key, unavailable},
     transport::{Body, Response},
 };

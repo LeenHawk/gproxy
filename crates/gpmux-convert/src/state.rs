@@ -79,25 +79,3 @@ pub fn issued_at(id: &str) -> Option<SystemTime> {
     let millis = u64::from_str_radix(id.strip_prefix(GATEWAY)?.get(..12)?, 16).ok()?;
     UNIX_EPOCH.checked_add(Duration::from_millis(millis))
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StateError {
-    Unavailable,
-    Conflict,
-    /// Never stored, evicted or owned by another caller.
-    Missing,
-    Expired,
-}
-
-impl std::fmt::Display for StateError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Unavailable => "state access failed",
-            Self::Conflict => "state changed concurrently",
-            Self::Missing => "previous response not found, it may not have completed",
-            Self::Expired => "previous response has expired",
-        })
-    }
-}
-
-impl std::error::Error for StateError {}

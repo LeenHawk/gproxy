@@ -2,17 +2,18 @@
 //! that offers them. Responses requests are expanded before a target is
 //! chosen, so they never carry reasoning that only its issuer can read.
 use super::{
-    exchange::{buffer, invalid},
+    exchange::buffer,
     now_ms,
     records::{Records, Stamp, json},
 };
+use crate::protocol::OperationKind;
 use crate::{
-    Error, Resource,
-    convert::state::StateError,
+    Error, Resource, StateError,
+    api::invalid,
     resource,
     transport::{Body, Request, Response},
 };
-use http::{Method, StatusCode, header::CONTENT_LENGTH};
+use http::{StatusCode, header::CONTENT_LENGTH};
 use record::{Conversation, Fields, Items, raw};
 use serde::Deserialize;
 use serde_json::{json as object, value::RawValue};
@@ -31,6 +32,16 @@ const MAX_ADDED: usize = 20;
 const MAX_PAGE: usize = 100;
 
 type Metadata = BTreeMap<String, String>;
+
+pub(super) fn issued(id: &str) -> bool {
+    id.starts_with(PREFIX)
+}
+
+pub(super) struct Owned(Conversation, Stamp);
+pub(super) async fn open(records: &Records, id: &str) -> Result<Owned, Error> {
+    let (record, stamp) = load(records, id).await?;
+    Ok(Owned(record, stamp))
+}
 
 fn not_found() -> Error {
     Error::Resource(resource::Error::NotFound)
@@ -52,14 +63,15 @@ async fn load(records: &Records, id: &str) -> Result<(Conversation, Stamp), Erro
 async fn edit<T>(
     records: &Records,
     id: &str,
+    mut current: Owned,
     change: impl Fn(&mut Conversation) -> Result<T, Error>,
 ) -> Result<T, Error> {
     for _ in 0..ATTEMPTS {
-        let (mut conversation, stamp) = load(records, id).await?;
+        let Owned(mut conversation, stamp) = current;
         let result = change(&mut conversation)?;
         match records.put(KIND, id, Some(&stamp), &conversation).await {
             Ok(_) => return Ok(result),
-            Err(Error::State(StateError::Conflict)) => {}
+            Err(Error::State(StateError::Conflict)) => current = open(records, id).await?,
             Err(error) => return Err(error),
         }
     }
@@ -89,87 +101,90 @@ pub(super) async fn create(records: Records, mut request: Request) -> Result<Res
     json(StatusCode::OK, &conversation.public(&id))
 }
 
-pub(super) async fn manage(records: Records, mut request: Request) -> Result<Response, Error> {
-    let path = std::mem::take(&mut request.path);
-    let (_, path) = path.rsplit_once("/conversations/").ok_or_else(not_found)?;
-    let path: Vec<_> = path.split('/').collect();
-    let id = path[0];
-    if !id.starts_with(PREFIX) {
-        return Err(not_found());
-    }
-    match (&request.method, &path[1..]) {
-        (&Method::GET, []) => {
-            let (conversation, _) = load(&records, id).await?;
-            json(StatusCode::OK, &conversation.public(id))
-        }
-        (&Method::POST, []) => {
-            #[derive(Deserialize)]
-            struct Fields {
-                metadata: Option<Metadata>,
+impl Owned {
+    pub(super) async fn manage(
+        self,
+        records: &Records,
+        id: &str,
+        kind: OperationKind,
+        item: Option<&str>,
+        mut request: Request,
+    ) -> Result<Response, Error> {
+        use OperationKind::*;
+        match (kind, item) {
+            (RetrieveConversation, None) => {
+                let conversation = &self.0;
+                json(StatusCode::OK, &conversation.public(id))
             }
-            let fields: Fields = parse(&body(&mut request, records.limit).await?)?;
-            let metadata = fields.metadata.unwrap_or_default();
-            check_metadata(&metadata)?;
-            let updated = edit(&records, id, |conversation| {
-                conversation.metadata.clone_from(&metadata);
-                Ok(conversation.public(id))
-            });
-            json(StatusCode::OK, &updated.await?)
-        }
-        (&Method::DELETE, []) => {
-            remove(&records, id).await?;
-            json(
-                StatusCode::OK,
-                &object!({"id": id, "object": "conversation.deleted", "deleted": true}),
-            )
-        }
-        (&Method::GET, ["items"]) => {
-            let page = Page::read(request.query.as_deref())?;
-            let (conversation, _) = load(&records, id).await?;
-            json(StatusCode::OK, &page.of(&conversation)?)
-        }
-        (&Method::POST, ["items"]) => {
-            #[derive(Deserialize)]
-            struct Fields {
-                items: Items,
-            }
-            let fields: Fields = parse(&body(&mut request, records.limit).await?)?;
-            check_items(&fields.items)?;
-            let limit = records.limit;
-            let added = edit(&records, id, |conversation| {
-                let start = conversation.items.len();
-                conversation.append(&fields.items)?;
-                if conversation.bytes() > limit {
-                    return Err(too_long());
+            (UpdateConversation, None) => {
+                #[derive(Deserialize)]
+                struct Fields {
+                    metadata: Option<Metadata>,
                 }
-                let added = &conversation.items[start..];
-                let added: Result<Vec<_>, _> = added.iter().map(|entry| entry.public()).collect();
-                Ok(list(added?, false))
-            });
-            json(StatusCode::OK, &added.await?)
+                let fields: Fields = parse(&body(&mut request, records.limit).await?)?;
+                let metadata = fields.metadata.unwrap_or_default();
+                check_metadata(&metadata)?;
+                let updated = edit(records, id, self, |conversation| {
+                    conversation.metadata.clone_from(&metadata);
+                    Ok(conversation.public(id))
+                });
+                json(StatusCode::OK, &updated.await?)
+            }
+            (DeleteConversation, None) => {
+                remove(records, id, self.1).await?;
+                json(
+                    StatusCode::OK,
+                    &object!({"id": id, "object": "conversation.deleted", "deleted": true}),
+                )
+            }
+            (ListConversationItems, None) => {
+                let page = Page::read(request.query.as_deref())?;
+                let conversation = &self.0;
+                json(StatusCode::OK, &page.of(conversation)?)
+            }
+            (CreateConversationItems, None) => {
+                #[derive(Deserialize)]
+                struct Fields {
+                    items: Items,
+                }
+                let fields: Fields = parse(&body(&mut request, records.limit).await?)?;
+                check_items(&fields.items)?;
+                let limit = records.limit;
+                let added = edit(records, id, self, |conversation| {
+                    let start = conversation.items.len();
+                    conversation.append(&fields.items)?;
+                    if conversation.bytes() > limit {
+                        return Err(too_long());
+                    }
+                    let added = &conversation.items[start..];
+                    let added: Result<Vec<_>, _> =
+                        added.iter().map(|entry| entry.public()).collect();
+                    Ok(list(added?, false))
+                });
+                json(StatusCode::OK, &added.await?)
+            }
+            (RetrieveConversationItem, Some(item)) => {
+                let conversation = &self.0;
+                let entry = conversation.items.iter().find(|entry| entry.id == item);
+                json(StatusCode::OK, &entry.ok_or_else(not_found)?.public()?)
+            }
+            (DeleteConversationItem, Some(item)) => {
+                let deleted = edit(records, id, self, |conversation| {
+                    conversation.delete(item)?;
+                    Ok(conversation.public(id))
+                });
+                json(StatusCode::OK, &deleted.await?)
+            }
+            _ => Err(invalid("path", "unknown conversation operation")),
         }
-        (&Method::GET, ["items", item]) => {
-            let (conversation, _) = load(&records, id).await?;
-            let entry = conversation.items.iter().find(|entry| entry.id == *item);
-            json(StatusCode::OK, &entry.ok_or_else(not_found)?.public()?)
-        }
-        (&Method::DELETE, ["items", item]) => {
-            let deleted = edit(&records, id, |conversation| {
-                conversation.delete(item)?;
-                Ok(conversation.public(id))
-            });
-            json(StatusCode::OK, &deleted.await?)
-        }
-        _ => Err(invalid("path", "unknown conversation operation")),
     }
 }
 
 /// Unlike an edit, this wins over a turn that finishes at the same time.
-async fn remove(records: &Records, id: &str) -> Result<(), Error> {
+async fn remove(records: &Records, id: &str, mut stamp: Stamp) -> Result<(), Error> {
     for _ in 0..ATTEMPTS {
-        let (_, stamp) = load(records, id).await?;
         match records.remove(KIND, id, &stamp).await {
-            Err(Error::State(StateError::Conflict)) => {}
+            Err(Error::State(StateError::Conflict)) => stamp = load(records, id).await?.1,
             result => return result,
         }
     }
@@ -200,7 +215,7 @@ pub(super) async fn expand(
         return Ok(None);
     }
     let id = match parse::<Named>(bytes)?.conversation {
-        Some(Reference::Id(id) | Reference::Object { id }) if id.starts_with(PREFIX) => id,
+        Some(Reference::Id(id) | Reference::Object { id }) if issued(&id) => id,
         _ => return Ok(None),
     };
     let mut fields: Fields = parse(bytes)?;

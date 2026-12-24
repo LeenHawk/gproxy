@@ -3,8 +3,9 @@
 use super::{Endpoint, Runtime, Target};
 use crate::{
     Error,
+    api::invalid,
     billing::policy,
-    convert::{ConversionError, codec},
+    convert::codec,
     engine::{Capture, Metering, access::Access, metering::Format, upstream},
     rewrite::{self, Direction, Facts, Unit},
     transport::{Body, Request, Response, StreamError},
@@ -15,14 +16,6 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
-
-pub(super) fn invalid(field: &str, reason: &str) -> Error {
-    Error::Conversion(ConversionError {
-        field: field.into(),
-        rule: None,
-        reason: reason.into(),
-    })
-}
 
 pub(super) fn sanitize<B>(request: &mut Request<B>) {
     for name in [
@@ -161,7 +154,7 @@ pub(super) fn edit(
                 let id = value
                     .get(selector)
                     .and_then(Value::as_str)
-                    .ok_or_else(|| invalid("model", "model edit removed the target"))?;
+                    .ok_or_else(|| Error::Rewrite("model edit removed the target".into()))?;
                 if Some(id) != facts.model {
                     model = Some(id.to_owned());
                 }
@@ -169,7 +162,7 @@ pub(super) fn edit(
         }
         if changed {
             *bytes = serde_json::to_vec(&value)
-                .map_err(|_| invalid("body", "invalid edit"))?
+                .map_err(|_| Error::Rewrite("invalid edit".into()))?
                 .into();
             request.headers.remove(CONTENT_LENGTH);
         }
@@ -216,11 +209,12 @@ impl Outgoing<'_> {
             log.rewrites(self.context.changed());
         }
         let send = if self.target.operation.transport() == crate::protocol::Transport::WebSocket {
-            super::responses_socket::prepare(endpoint, self.target, self.request, self.log, limit)
+            super::responses_socket::prepare(endpoint, self.target, self.request, self.log, limit)?
         } else {
-            endpoint.prepare(self.target, self.request, self.log)
-        }
-        .map_err(Error::Upstream)?;
+            endpoint
+                .prepare(self.target, self.request, self.log)
+                .map_err(Error::Upstream)?
+        };
         Ok(Prepared {
             send,
             tap,
@@ -274,7 +268,28 @@ pub(super) async fn collect(response: &mut Response, limit: usize) -> Result<(),
     Ok(())
 }
 
-/// A conversion reads the whole request before anything is sent.
+/// Make the complete JSON body available for metadata and ownership checks.
+pub(super) async fn json_object(
+    request: &mut Request,
+    limit: usize,
+    optional: bool,
+) -> Result<(), Error> {
+    if upstream::format(&request.headers) != Format::Json {
+        return Err(invalid("body", "expected an uncompressed JSON request"));
+    }
+    buffer(request, limit).await?;
+    let Body::Complete(bytes) = &request.body else {
+        return Err(Error::Unavailable);
+    };
+    if (optional && bytes.is_empty())
+        || bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{')
+    {
+        Ok(())
+    } else {
+        Err(invalid("body", "expected a JSON object"))
+    }
+}
+
 pub(super) async fn buffer(request: &mut Request, limit: usize) -> Result<(), Error> {
     let body = std::mem::replace(&mut request.body, Body::Complete(Default::default()));
     let bytes = codec::collect(body, limit).await.map_err(|e| match e {
