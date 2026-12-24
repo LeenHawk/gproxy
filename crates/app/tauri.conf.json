@@ -17,6 +17,7 @@
     "active": true,
     "targets": ["deb", "rpm", "appimage", "app", "dmg", "nsis"],
     "category": "DeveloperTool",
+    "linux": { "rpm": { "compression": { "type": "zstd", "level": 3 } } },
     "shortDescription": "LLM gateway",
     "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
   }
