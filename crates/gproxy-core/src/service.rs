@@ -182,39 +182,32 @@ impl<C: BatchConnectionTrait + Send + Sync> TargetCaller<'_, C> {
         user_id: Option<&str>,
         budgets: &[BudgetOwner],
     ) -> Result<CallerUsage, UpstreamError> {
-        let rows = match user_id {
-            Some(user_id) => self
-                .core
-                .store()
-                .usage_records()
-                .query(
-                    usage_record::Entity::find()
-                        .filter(usage_record::Column::UserId.eq(user_id))
-                        .filter(
-                            usage_record::Column::Operation.is_in(
-                                gproxy_protocol::Operation::usage_operations()
-                                    .map(gproxy_protocol::Operation::id),
-                            ),
-                        ),
-                )
-                .await
-                .map_err(host_error)?,
-            None => Vec::new(),
-        };
         let mut usage = CallerUsage::default();
         let mut cost = Decimal::ZERO;
         let mut costed = false;
-        for row in rows {
-            let (input, output) = (
-                row.input_tokens().unwrap_or(0),
-                row.output_tokens().unwrap_or(0),
-            );
-            usage.input_tokens = usage.input_tokens.saturating_add(input);
-            usage.output_tokens = usage.output_tokens.saturating_add(output);
-            if let Some(value) = row.cost {
-                cost += value.decimal();
-                costed = true;
-            }
+        // Lifetime totals need every page, but only one page in memory.
+        if let Some(user_id) = user_id {
+            use crate::usage_scan::{ScanOrder, scan, usage_condition};
+            scan(
+                self.core.store(),
+                usage_condition(None, None).add(usage_record::Column::UserId.eq(user_id)),
+                ScanOrder::Oldest,
+                None,
+                |row| {
+                    let (input, output) = (
+                        row.input_tokens().unwrap_or(0),
+                        row.output_tokens().unwrap_or(0),
+                    );
+                    usage.input_tokens = usage.input_tokens.saturating_add(input);
+                    usage.output_tokens = usage.output_tokens.saturating_add(output);
+                    if let Some(value) = row.cost {
+                        cost += value.decimal();
+                        costed = true;
+                    }
+                },
+            )
+            .await
+            .map_err(host_error)?;
         }
         usage.cost = costed.then(|| cost.to_string());
         usage.windows = self
@@ -299,6 +292,15 @@ impl<C: BatchConnectionTrait + Send + Sync> ServiceCaller for TargetCaller<'_, C
                 Facts::Scope {
                     user_id, budgets, ..
                 } => self.caller_usage(user_id.as_deref(), budgets).await,
+                Facts::Pool => self.pool_usage().await,
+            }
+        })
+    }
+
+    fn window_usage<'a>(&'a self) -> UpstreamFuture<'a, CallerUsage> {
+        Box::pin(async move {
+            match &self.facts {
+                Facts::Scope { budgets, .. } => self.caller_usage(None, budgets).await,
                 Facts::Pool => self.pool_usage().await,
             }
         })

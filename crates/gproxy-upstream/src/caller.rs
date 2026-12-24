@@ -65,6 +65,10 @@ pub trait ServiceCaller: ClientBounds {
     fn role(&self) -> CallerRole;
     fn identity(&self) -> &CallerIdentity;
     fn usage<'a>(&'a self) -> UpstreamFuture<'a, CallerUsage>;
+    /// Only the quota windows are required. Hosts may skip lifetime accounting.
+    fn window_usage<'a>(&'a self) -> UpstreamFuture<'a, CallerUsage> {
+        self.usage()
+    }
     fn find_binding<'a>(
         &'a self,
         kind: &'a str,

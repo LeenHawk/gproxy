@@ -863,7 +863,29 @@ async fn caller_usage_reads_persisted_user_attribution_instead_of_opaque_scope()
         read(response.body).await;
         completion.await.unwrap();
     }
-    for (user_id, expected) in [(Some("user-a"), 3), (None, 0)] {
+    // Cross a page boundary within one millisecond. A timestamp-only
+    // cursor would skip the last row.
+    let chunk = gproxy_core::usage_scan::SCAN_CHUNK;
+    h.core
+        .store()
+        .usage_records()
+        .insert_many(
+            (0..=chunk)
+                .map(|i| usage_record::ActiveModel {
+                    request_id: Set(format!("paged-{i:06}")),
+                    user_id: Set(Some("user-a".into())),
+                    started_at_ms: Set(1),
+                    operation: Set("generate_content".into()),
+                    model: Set("test".into()),
+                    input_tokens: Set(Some(1)),
+                    metrics: Set(json!({})),
+                    ..Default::default()
+                })
+                .collect(),
+        )
+        .await
+        .unwrap();
+    for (user_id, expected) in [(Some("user-a"), 3 + chunk + 1), (None, 0)] {
         let response = h
             .core
             .call_service(ServiceRequest {

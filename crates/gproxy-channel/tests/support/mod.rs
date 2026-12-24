@@ -11,6 +11,7 @@ pub struct ScriptCaller {
     pub role: CallerRole,
     pub identity: CallerIdentity,
     pub usage: CallerUsage,
+    pub windows_only: bool,
     pub bindings: Mutex<Vec<ResourceBindingRecord>>,
 }
 
@@ -23,6 +24,7 @@ impl ScriptCaller {
                 display_name: None,
             },
             usage: CallerUsage::default(),
+            windows_only: false,
             bindings: Mutex::new(Vec::new()),
         }
     }
@@ -64,8 +66,18 @@ impl ServiceCaller for ScriptCaller {
         &self.identity
     }
     fn usage<'a>(&'a self) -> UpstreamFuture<'a, CallerUsage> {
+        assert!(!self.windows_only, "unexpected lifetime usage scan");
         let usage = self.usage.clone();
         Box::pin(async move { Ok(usage) })
+    }
+    fn window_usage<'a>(&'a self) -> UpstreamFuture<'a, CallerUsage> {
+        let windows = self.usage.windows.clone();
+        Box::pin(async move {
+            Ok(CallerUsage {
+                windows,
+                ..Default::default()
+            })
+        })
     }
     fn find_binding<'a>(
         &'a self,

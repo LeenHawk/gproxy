@@ -973,7 +973,7 @@ impl ChannelServices for Claudecode {
                 Prefix => Ok(not_found("unknown route")),
                 Identity => Ok(json_response(StatusCode::OK, &identity_answer(&path, &ctx))),
                 Usage => {
-                    let usage = ctx.caller.usage().await?;
+                    let usage = ctx.caller.window_usage().await?;
                     Ok(json_response(StatusCode::OK, &usage_answer(&usage)))
                 }
                 Settings => Ok(settings_answer(&path, ctx.account.provider.config)),

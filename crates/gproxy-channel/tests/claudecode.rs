@@ -1535,7 +1535,7 @@ async fn usage_reflects_the_host_allotment() {
     let s = secret("at");
     let client = ScriptClient::new(vec![reply(StatusCode::OK, json!({}))]);
     let accounts = [account(&config, &s, &client)];
-    let allotted = ScriptCaller::member("m").with_usage(CallerUsage {
+    let mut allotted = ScriptCaller::member("m").with_usage(CallerUsage {
         windows: vec![CallerUsageWindow {
             key: "5h".into(),
             used_percent: Some(34.5),
@@ -1544,6 +1544,7 @@ async fn usage_reflects_the_host_allotment() {
         }],
         ..CallerUsage::default()
     });
+    allotted.windows_only = true;
     let bare = ScriptCaller::admin("a");
     let services = Claudecode.services().unwrap();
     let usage = |caller, view| {
