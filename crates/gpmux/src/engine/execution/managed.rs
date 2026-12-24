@@ -527,10 +527,21 @@ impl Files {
 
 async fn expire(storage: &Operator) -> file::Result<()> {
     let now = now_ms() / HOUR;
+    let recursive = storage.info().capability().delete_with_recursive();
     for folder in storage.list(FOLDER).await? {
-        let hour = folder.name().trim_end_matches('/').parse::<i64>();
-        if hour.is_ok_and(|hour| hour < now) {
+        let hour = folder
+            .name()
+            .strip_suffix('/')
+            .and_then(|s| s.parse::<i64>().ok());
+        if hour.is_none_or(|hour| hour >= now) {
+            continue;
+        }
+        if recursive {
             storage.delete_with(folder.path()).recursive(true).await?;
+        } else {
+            // S3 exposes prefixes. Stream their objects into the batch deleter.
+            let objects = storage.lister_with(folder.path()).recursive(true).await?;
+            storage.delete_try_stream(objects).await?;
         }
     }
     Ok(())
