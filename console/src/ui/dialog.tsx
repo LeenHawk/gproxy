@@ -54,7 +54,13 @@ export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wid
         if (!sticky) onClose()
       }}
       // Browsers close a dialog on a second Escape without asking.
-      onClose={() => (sticky ? ref.current?.showModal() : onClose())}
+      onClose={(event) => {
+        // The close event is queued. React Strict Mode may have already
+        // remounted and reopened this dialog by the time it arrives.
+        if (event.currentTarget.open) return
+        if (sticky) event.currentTarget.showModal()
+        else onClose()
+      }}
     >
       {onSubmit ? <form onSubmit={submit}>{content}</form> : <div>{content}</div>}
     </dialog>

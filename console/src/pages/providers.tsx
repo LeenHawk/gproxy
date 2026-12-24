@@ -1,31 +1,35 @@
 import { Plus } from "lucide-react"
-import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useChannels, useProviderList } from "@/api/queries"
+import { useProviderList } from "@/api/queries"
 import type { ConfigDocument, Provider, ProviderSummary } from "@/api/types"
 import { equal } from "@/lib/document"
-import { useDraft, type Edit } from "@/lib/draft"
+import { useDraft } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
-import { navigate, to } from "@/lib/router"
-import { Button, Link, TextField } from "@/ui/controls"
-import { Dialog } from "@/ui/dialog"
+import { navigate, to, useParams } from "@/lib/router"
+import { Button, Link } from "@/ui/controls"
 import { Page, Section } from "@/ui/page"
 import { Empty, ErrorState, Loaded } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
+import { SetupPage, setupPath, VendorPicker } from "./setup"
 
 export function ProvidersPage() {
   const { t } = useTranslation()
   const { config, document, base, edit, readOnly } = useDraft()
-  const [adding, setAdding] = useState(false)
+  const [params] = useParams()
+  const adding = params.get("new")
   // Listing providers is a smaller right than reading the configuration.
   const denied = config.error !== null && !document
   const list = useProviderList(denied)
+  const add = () => navigate(setupPath())
+  if (adding !== null && document && !readOnly) {
+    return adding ? <SetupPage key={adding} id={adding} document={document} edit={edit} /> : <VendorPicker document={document} edit={edit} />
+  }
   return (
     <Page
       title={t("nav.providers")}
       note={t("providers.note")}
-      tools={document && <Button variant="primary" disabled={readOnly} onClick={() => setAdding(true)}>
+      tools={document && <Button variant="primary" disabled={readOnly} onClick={add}>
         <Plus size={16} aria-hidden />{t("providers.add")}
       </Button>}
     >
@@ -33,14 +37,13 @@ export function ProvidersPage() {
       {document
         ? document.providers.length
           ? <ProviderTable document={document} published={base?.value} />
-          : <Empty title={t("providers.empty")} action={<Button onClick={() => setAdding(true)}>{t("providers.add")}</Button>}>
+          : <Empty title={t("providers.empty")} action={<Button onClick={add}>{t("providers.add")}</Button>}>
               <p>{t("providers.emptyBody")}</p>
             </Empty>
         : denied && list.data
           ? <Section title={t("providers.visible")} note={t("providers.visibleNote")}><SummaryTable items={list.data.items} /></Section>
           : denied && list.error ? <ErrorState error={config.error} permission="view_configuration" retry={() => void config.refetch()} />
             : <Loaded result={config} rows={6}>{() => null}</Loaded>}
-      {adding && document && <AddProvider document={document} edit={edit} onClose={() => setAdding(false)} />}
     </Page>
   )
 }
@@ -86,40 +89,4 @@ function SummaryTable({ items }: { items: ProviderSummary[] }) {
     { id: "channel", label: t("providers.channel"), cell: (item) => item.channel, sort: (item) => item.channel },
   ]
   return <Table label={t("nav.providers")} columns={columns} rows={items} rowKey={(item) => item.id} />
-}
-
-/** Generic wire formats of the host, next to the vendor catalog. */
-export function useChannelIds(): string[] {
-  const channels = useChannels()
-  return [...new Set(["openai", "claude", "gemini", ...(channels.data?.map((channel) => channel.id) ?? [])])]
-}
-
-function AddProvider({ document, edit, onClose }: { document: ConfigDocument; edit: Edit; onClose: () => void }) {
-  const { t } = useTranslation()
-  const [id, setId] = useState("")
-  const [channel, setChannel] = useState("")
-  const [profile, setProfile] = useState("")
-  const taken = document.providers.some((provider) => provider.id === id.trim())
-  const channels = useChannelIds()
-  const add = () => {
-    const provider: Provider = {
-      id: id.trim(), name: id.trim(), enabled: true, channel: channel.trim(), pool: "default", weight: null,
-      credentials: [], models: {}, profile: profile.trim() || id.trim(),
-    }
-    edit((current) => ({ ...current, providers: [...current.providers, provider] }))
-    onClose()
-    navigate(to("providers", provider.id))
-  }
-  return (
-    <Dialog title={t("providers.add")} onClose={onClose} onSubmit={() => !taken && add()} footer={<>
-      <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary" disabled={taken}>{t("providers.continue")}</Button>
-    </>}>
-      <TextField code required label={t("providers.id")} hint={t("providers.idHint")} value={id} onChange={setId}
-        error={taken ? t("providers.taken") : undefined} />
-      <TextField code required label={t("providers.channel")} value={channel} onChange={setChannel} suggestions={channels}
-        hint={<Link to="/channels">{t("providers.channelHint")}</Link>} />
-      <TextField code label={t("providers.profile")} hint={t("providers.profileHint")} placeholder={id} value={profile} onChange={setProfile} />
-    </Dialog>
-  )
 }

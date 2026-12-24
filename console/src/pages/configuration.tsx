@@ -1,33 +1,46 @@
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { request } from "@/api/client"
+import { call } from "@/api/client"
 import { useAction, useConfigHistory, useConfigStatus } from "@/api/queries"
 import type { ConfigDocument, ConfigRevision, Execution, Retention, SideCapture } from "@/api/types"
+import { advanced } from "@/lib/advanced"
 import { useDraft, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { to } from "@/lib/router"
+import { useStore } from "@/lib/store"
+import { AdvancedToggle } from "@/ui/advanced"
 import { Button, CopyButton, Link, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
 import { Page, Section, Tabs } from "@/ui/page"
-import { ErrorText, Loaded } from "@/ui/states"
+import { SchedulingForm } from "@/ui/scheduling"
+import { ErrorText, Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
 
-const TABS = ["settings", "document", "history"] as const
+import { Quantity } from "@/ui/quantity"
+
+const Policies = lazy(() => import("@/policies").then(({ PolicySections }) => ({ default: PolicySections })))
+const TABS = ["settings", "scheduling", "policies", "document", "history"] as const
 
 export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const { t } = useTranslation()
-  const tab = TABS.find((name) => name === asked) ?? "settings"
   const { config, document, edit, readOnly } = useDraft()
+  const raw = useStore(advanced)
+  const tabs = TABS.filter((name) => raw || name !== "document")
+  const tab = tabs.find((name) => name === asked) ?? "settings"
   return (
-    <Page title={t("nav.configuration")} note={<Revision />}>
+    <Page title={t("nav.configuration")} note={<Revision />} tools={<AdvancedToggle />}>
       <Tabs label={t("nav.configuration")} value={tab}
-        items={TABS.map((value) => ({ value, label: t(`configuration.${value}`), to: `/configuration/${value}` }))} />
+        items={tabs.map((value) => ({ value, label: t(`configuration.${value}`), to: `/configuration/${value}` }))} />
       {readOnly && <p><Status tone="caution">{t("draft.readOnly")}</Status></p>}
       {tab === "history" ? <History />
         : document
-          ? tab === "settings"
-            ? <fieldset className="plain" disabled={readOnly}><Settings document={document} edit={edit} /></fieldset>
+          ? tab !== "document"
+            ? <fieldset className="plain" disabled={readOnly}>
+                {tab === "policies" ? (
+                  <Suspense fallback={<Loading rows={8} />}><Policies document={document} edit={edit} /></Suspense>
+                ) : tab === "settings" ? <Settings document={document} edit={edit} /> : <SchedulingForm document={document} edit={edit} />}
+              </fieldset>
             : <DocumentEditor document={document} edit={edit} readOnly={readOnly} />
           : <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>}
     </Page>
@@ -37,7 +50,7 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
 function Revision() {
   const { t } = useTranslation()
   const status = useConfigStatus()
-  const refresh = useAction(() => request<number>("POST", "/config/refresh"), ["config"])
+  const refresh = useAction(() => call("POST /config/refresh"), ["config"])
   if (!status.data) return null
   const { active_revision: active, stored_revision: stored, rejected_revision: rejected } = status.data
   if (rejected === null && active === stored) return t("configuration.active", { revision: active })
@@ -60,19 +73,14 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
   const setRetention = (next: Partial<Retention>) => edit((current) => ({ ...current, retention: { ...current.retention, ...next } }))
   const setCapture = (side: "downstream" | "upstream", next: Partial<SideCapture>) =>
     edit((current) => ({ ...current, capture: { ...current.capture, [side]: { ...current.capture[side], ...next } } }))
-  /** Limits the gateway requires to be positive ignore an empty input. */
-  const required = (name: "deadline_secs" | "stream_idle_secs" | "attempts" | "document_limit" | "resource_ttl_secs", scale = 1) => ({
-    label: t(`settings.${name}`),
-    min: 1,
-    value: Math.round(execution[name] / scale),
-    onChange: (value: number | null) => value && setExecution({ [name]: value * scale }),
+  const required = (name: Exclude<keyof Execution, "upload_base_url">) => ({
+    label: t(`settings.${name}`), value: execution[name],
+    onChange: (value: number | null) => { if (value) setExecution({ [name]: value }) },
   })
-  const days = (name: "bodies_secs" | "records_secs" | "usage_secs") => ({
-    label: t(`settings.${name}`),
-    min: 1,
-    hint: t("settings.daysHint"),
-    value: retention[name] === null ? null : Math.round(retention[name] / 86_400),
-    onChange: (value: number | null) => setRetention({ [name]: value === null ? null : Math.max(1, value) * 86_400 }),
+  const retentionField = (name: keyof Retention) => ({
+    label: t(`settings.${name}`), value: retention[name], optional: true,
+    hint: name === "max_body_bytes" ? t("settings.unlimitedHint") : t("settings.daysHint"),
+    onChange: (value: number | null) => setRetention({ [name]: value }),
   })
   return (
     <>
@@ -90,23 +98,24 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
       </Section>
       <Section title={t("settings.retention")} note={t("settings.retentionNote")}>
         <div className="form-grid">
-          <NumberField {...days("records_secs")} />
-          <NumberField {...days("bodies_secs")} />
-          <NumberField {...days("usage_secs")} />
-          <NumberField label={t("settings.max_body_bytes")} hint={t("settings.unlimitedHint")} min={1}
-            value={retention.max_body_bytes === null ? null : Math.round(retention.max_body_bytes / 2 ** 20)}
-            onChange={(value) => setRetention({ max_body_bytes: value === null ? null : value * 2 ** 20 })} />
+          <Quantity kind="time" {...retentionField("records_secs")} />
+          <Quantity kind="time" {...retentionField("bodies_secs")} />
+          <Quantity kind="time" {...retentionField("usage_secs")} />
+          <Quantity kind="time" {...retentionField("abandoned_after_secs")} />
+          <Quantity kind="bytes" {...retentionField("max_body_bytes")} />
         </div>
       </Section>
       <Section title={t("settings.execution")}>
         <div className="form-grid">
-          <NumberField {...required("deadline_secs")} />
-          <NumberField {...required("stream_idle_secs")} />
-          <NumberField {...required("attempts")} hint={t("settings.attemptsHint")} />
-          <NumberField {...required("document_limit", 2 ** 20)} />
-          <NumberField {...required("resource_ttl_secs", 3600)} />
-          <NumberField label={t("settings.session_ttl_secs")} hint={t("settings.sessionHint")} min={1} value={Math.round(document.session_ttl_secs / 60)}
-            onChange={(value) => value && edit((current) => ({ ...current, session_ttl_secs: value * 60 }))} />
+          <Quantity kind="time" {...required("deadline_secs")} />
+          <Quantity kind="time" {...required("stream_idle_secs")} />
+          <NumberField min={1} {...required("attempts")} hint={t("settings.attemptsHint")} />
+          <NumberField min={1} {...required("max_exchanges")} />
+          <Quantity kind="bytes" {...required("event_limit")} />
+          <Quantity kind="bytes" {...required("document_limit")} />
+          <Quantity kind="time" {...required("resource_ttl_secs")} />
+          <Quantity kind="time" label={t("settings.session_ttl_secs")} hint={t("settings.sessionHint")} value={document.session_ttl_secs}
+            onChange={(value) => value && edit((current) => ({ ...current, session_ttl_secs: value }))} />
           <TextField code type="url" label={t("settings.upload_base_url")} hint={t("settings.uploadHint")} value={execution.upload_base_url ?? ""}
             onChange={(value) => edit((current) => {
               const { upload_base_url: _, ...rest } = current.execution
@@ -126,32 +135,38 @@ const SECTIONS = [
 
 function readSection(document: ConfigDocument, section: string): unknown {
   const [head = "", key] = section.split(".")
-  return key ? (document[head] as Record<string, unknown>)[key] : document[head]
+  const value = document[head as keyof ConfigDocument]
+  return key ? (value as unknown as Record<string, unknown> | undefined)?.[key] : value
 }
 
 function writeSection(document: ConfigDocument, section: string, value: unknown): ConfigDocument {
   const [head = "", key] = section.split(".")
-  return { ...document, [head]: key ? { ...(document[head] as object), [key]: value } : value }
+  return { ...document, [head]: key ? { ...(document[head as keyof ConfigDocument] as object), [key]: value } : value }
 }
 
 function DocumentEditor({ document, edit, readOnly }: { document: ConfigDocument; edit: Edit; readOnly: boolean }) {
   const { t } = useTranslation()
   const [section, setSection] = useState<string>(SECTIONS[0])
+  const [edits, setEdits] = useState<Record<string, { value: string; from: string }>>({})
   const text = JSON.stringify(readSection(document, section), null, 2)
   return (
     <Section title={t("configuration.document")} note={t("document.note")}
       tools={<CopyButton value={JSON.stringify(document, null, 2)} label={t("document.copyAll")} />}>
       <SelectField label={t("document.section")} value={section} onChange={setSection}
-        options={SECTIONS.map((value) => ({ value, label: `${t(`document.${value.replace(".", "_")}` as "document.providers")} (${value})` }))} />
-      <SectionEditor key={section} text={text} readOnly={readOnly} apply={(value) => edit((current) => writeSection(current, section, value))} />
+        options={SECTIONS.map((value) => ({ value, label: `${edits[value] ? "• " : ""}${t(`document.${value.replace(".", "_")}` as "document.providers")} (${value})` }))} />
+      <SectionEditor key={section} text={text} readOnly={readOnly} typed={edits[section] ?? null}
+        setTyped={(typed) => setEdits(({ [section]: _, ...rest }) => typed ? { ...rest, [section]: typed } : rest)}
+        apply={(value) => edit((current) => writeSection(current, section, value))} />
     </Section>
   )
 }
 
-function SectionEditor({ text, readOnly, apply }: { text: string; readOnly: boolean; apply: (value: unknown) => void }) {
+type RawEdit = { value: string; from: string } | null
+
+function SectionEditor({ text, readOnly, apply, typed, setTyped }: {
+  text: string; readOnly: boolean; apply: (value: unknown) => void; typed: RawEdit; setTyped: (value: RawEdit) => void
+}) {
   const { t } = useTranslation()
-  /** What was typed, and the text it started from. */
-  const [typed, setTyped] = useState<{ value: string; from: string } | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const value = typed?.value ?? text
   const changed = value !== text

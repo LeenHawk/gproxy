@@ -2,11 +2,19 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useChannels, useConfig } from "@/api/queries"
 import { CHANNEL_CAPABILITIES, type Channel } from "@/api/types"
+import { advanced } from "@/lib/advanced"
+import { useLabel, spoken } from "@/lib/label"
 import { to } from "@/lib/router"
-import { CopyButton, Link, TextField } from "@/ui/controls"
+import { useFlows } from "@/lib/login"
+import { methodsOf } from "@/lib/material"
+import { settingsOf, type Setting } from "@/lib/settings"
+import { useStore } from "@/lib/store"
+import { Link, TextField } from "@/ui/controls"
+import { useKindName } from "@/ui/material-form"
 import { Facts, Page, Section } from "@/ui/page"
 import { Empty, Loaded } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
+import { setupPath } from "./setup"
 
 export function ChannelsPage() {
   const { t } = useTranslation()
@@ -48,8 +56,8 @@ export function ChannelsPage() {
 }
 
 function LoginModes({ channel }: { channel: Channel }) {
-  const { t } = useTranslation()
-  return channel.loginModes.map((mode) => t(`loginMode.${mode}`)).join(", ") || t("loginMode.import")
+  const kindName = useKindName()
+  return methodsOf(channel).map(({ id }) => kindName(channel, id)).join(", ")
 }
 
 export function ChannelPage({ id }: { id: string }) {
@@ -57,7 +65,8 @@ export function ChannelPage({ id }: { id: string }) {
   const channels = useChannels()
   const channel = channels.data?.find((item) => item.id === id)
   return (
-    <Page title={channel?.displayName ?? id} back={{ to: "/channels", label: t("nav.channels") }} note={<code>{id}</code>}>
+    <Page title={channel?.displayName ?? id} back={{ to: "/channels", label: t("nav.channels") }} note={<code>{id}</code>}
+      tools={channel && <Link className="button primary" to={setupPath(id)}>{t("channels.setup")}</Link>}>
       <Loaded result={channels} permission="manage_credentials">
         {() => channel ? <ChannelDetail channel={channel} /> : <Empty title={t("channels.none")} />}
       </Loaded>
@@ -67,35 +76,32 @@ export function ChannelPage({ id }: { id: string }) {
 
 function ChannelDetail({ channel }: { channel: Channel }) {
   const { t } = useTranslation()
-  const snippet = [
-    `[profiles.${channel.id}]`,
-    `channel = "${channel.id}"`,
-    `credential_ids = ["${channel.id}-1"]`,
-    ...channel.configKeys.filter((key) => key.required).map((key) => key.name === "base_url"
-      ? `base_url = "${key.placeholder ?? "https://"}"`
-      : `# channel_config = { ${key.name} = … }`),
-  ].join("\n")
-  const columns: Column<Channel["configKeys"][number]>[] = [
-    { id: "name", label: t("channels.key"), primary: true, cell: (key) => <code>{key.name}</code>, sort: (key) => key.name },
-    { id: "required", label: t("channels.required"), aside: true, cell: (key) => (key.required ? t("channels.required") : <span className="faint">{t("channels.optional")}</span>) },
-    { id: "kind", label: t("channels.kind"), cell: (key) => <code>{key.kind}</code> },
-    { id: "description", label: t("channels.description"), cell: (key) => <span lang="en" className="wrap">{key.description}</span> },
+  const text = useLabel()
+  const raw = useStore(advanced)
+  const flows = useFlows(channel)
+  const columns: Column<Setting>[] = [
+    {
+      id: "name", label: t("channels.key"), primary: true, sort: (item) => item.name,
+      cell: ({ name }) => <>{text(`setting.${name}`, spoken(name))}{raw && <> <code>{name}</code></>}</>,
+    },
+    { id: "required", label: t("channels.required"), aside: true, cell: (item) => (item.required ? t("channels.required") : <span className="faint">{t("channels.optional")}</span>) },
+    { id: "group", label: t("channels.group"), cell: (item) => t(`group.${item.group}`), sort: (item) => item.group },
+    {
+      id: "description", label: t("channels.description"),
+      cell: ({ name, description }) => <span className="wrap">{text(`settingHint.${name}`, "") || <span lang="en">{description}</span>}</span>,
+    },
   ]
   return (
     <>
       <Section title={t("channels.abilities")}>
         <Facts items={[
           [t("channels.login"), <LoginModes key="l" channel={channel} />],
-          ...(channel.loginVariants.length ? [[t("login.variant"), channel.loginVariants.map((item) => item.label).join(", ")] as [string, string]] : []),
-          [t("channels.kinds"), <code key="k">{channel.credentialKinds.join(", ") || "–"}</code>],
+          ...(flows.length > 1 ? [[t("login.variant"), flows.map((item) => item.label).join(", ")] as [string, string]] : []),
           ...CHANNEL_CAPABILITIES.map((name): [string, string] => [t(`capability.${name}`), t(channel.capabilities[name] ? "state.yes" : "state.no")]),
         ]} />
       </Section>
-      <Section title={t("channels.profile")} note={t("provider.profileNote")} tools={<CopyButton value={snippet} label={t("copy.action")} />}>
-        <pre className="snippet">{snippet}</pre>
-      </Section>
       <Section title={t("channels.settings")} note={t("channels.settingsNote")}>
-        <Table label={t("channels.settings")} columns={columns} rows={channel.configKeys} rowKey={(key) => key.name} />
+        <Table label={t("channels.settings")} columns={columns} rows={settingsOf(channel)} rowKey={(item) => item.name} />
       </Section>
     </>
   )

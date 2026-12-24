@@ -1,12 +1,11 @@
 import {
-  QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type QueryKey,
+  QueryClient, skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient,
 } from "@tanstack/react-query"
 import { useEffect } from "react"
-import { ApiError, query, request } from "./client"
+import { ApiError, call } from "./client"
 import type {
-  AccountView, BillingStats, Channel, ConfigDocument, ConfigPreview, ConfigRevision, ConfigStatus,
-  CredentialView, Dimension, Key, LedgerUnit, LogBody, LogDetail, LogEntry, Member, Organization, Page,
-  ProviderSummary, Upstream, UsageRecord, Versioned,
+  BillingReport, ConfigDocument, Direction, LedgerUnit, LogEntry, LogFilter, PendingFilter, UsageFilter,
+  UsageRecord, Versioned,
 } from "./types"
 
 export const PAGE = 500
@@ -22,21 +21,22 @@ export const queryClient = new QueryClient({
   },
 })
 
-const get = <T,>(path: string, organization?: string | null) =>
-  ({ signal }: { signal: AbortSignal }) => request<T>("GET", path, { signal, organization })
+interface Context {
+  signal: AbortSignal
+}
 
 // Configuration
 
 export const useConfig = () =>
-  useQuery({ queryKey: ["config", "current"], queryFn: get<Versioned<ConfigDocument>>("/config") })
+  useQuery({ queryKey: ["config", "current"], queryFn: ({ signal }: Context) => call("GET /config", { signal }) })
 
 export const useConfigStatus = () =>
-  useQuery({ queryKey: ["config", "status"], queryFn: get<ConfigStatus>("/config/status"), refetchInterval: 15_000 })
+  useQuery({ queryKey: ["config", "status"], queryFn: ({ signal }: Context) => call("GET /config/status", { signal }), refetchInterval: 15_000 })
 
 export const useConfigRevision = (revision: number) =>
   useQuery({
     queryKey: ["revision", revision],
-    queryFn: get<Versioned<ConfigDocument>>(`/config/history/${revision}`),
+    queryFn: ({ signal }: Context) => call("GET /config/history/{revision}", { path: { revision }, signal }),
     enabled: revision > 0,
     staleTime: Infinity,
   })
@@ -45,71 +45,77 @@ export const useConfigHistory = () =>
   useInfiniteQuery({
     queryKey: ["config", "history"],
     queryFn: ({ pageParam, signal }) =>
-      request<Page<ConfigRevision>>("GET", `/config/history${query({ limit: 50, before: pageParam })}`, { signal }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.next_cursor,
+      call("GET /config/history", { query: { limit: 50, before: pageParam }, signal }),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.next_cursor === null ? null : Number(page.next_cursor),
   })
 
 export const useConfigPreview = (base: Versioned<ConfigDocument> | undefined, enabled: boolean) =>
   useQuery({
     queryKey: ["preview", base],
-    queryFn: ({ signal }) => request<ConfigPreview>("POST", "/config/preview", { body: base, signal }),
-    enabled: enabled && base !== undefined,
+    queryFn: base ? ({ signal }: Context) => call("POST /config/preview", { body: base, signal }) : skipToken,
+    enabled,
     staleTime: Infinity,
     gcTime: 0,
   })
 
 export const useProviderList = (enabled: boolean) =>
-  useQuery({ queryKey: ["providers"], queryFn: get<Page<ProviderSummary>>("/providers?limit=200"), enabled })
+  useQuery({ queryKey: ["providers"], queryFn: ({ signal }: Context) => call("GET /providers", { query: { limit: 200 }, signal }), enabled })
 
 // Upstream accounts
 
 export const useChannels = () =>
-  useQuery({ queryKey: ["channels"], queryFn: get<Channel[]>("/operator/channels"), staleTime: Infinity })
+  useQuery({ queryKey: ["channels"], queryFn: ({ signal }: Context) => call("GET /operator/channels", { signal }), staleTime: Infinity })
 
 export const useCredentials = () =>
-  useQuery({ queryKey: ["credentials"], queryFn: get<CredentialView[]>("/operator/credentials") })
+  useQuery({ queryKey: ["credentials"], queryFn: ({ signal }: Context) => call("GET /operator/credentials", { signal }) })
 
 export const useUpstreams = () =>
-  useQuery({ queryKey: ["upstreams"], queryFn: get<Upstream[]>("/operator/upstreams"), refetchInterval: 30_000 })
+  useQuery({ queryKey: ["upstreams"], queryFn: ({ signal }: Context) => call("GET /operator/upstreams", { signal }), refetchInterval: 30_000 })
 
 // Accounts
 
 export const useAccount = () =>
-  useQuery({ queryKey: ["account"], queryFn: get<AccountView>("/account") })
-
-const listing = <T,>(key: QueryKey, path: string, params: Record<string, string | boolean>, organization?: string | null) => ({
-  queryKey: key,
-  queryFn: ({ pageParam, signal }: { pageParam: string | null; signal: AbortSignal }) =>
-    request<Page<T>>("GET", path + query({ ...params, limit: 100, cursor: pageParam }), { signal, organization }),
-  initialPageParam: null as string | null,
-  getNextPageParam: (page: Page<T>) => page.next_cursor,
-})
+  useQuery({ queryKey: ["account"], queryFn: ({ signal }: Context) => call("GET /account", { signal }) })
 
 export const useKeys = (organization: string | null, allMembers: boolean) =>
-  useInfiniteQuery(listing<Key>(["keys", organization, allMembers], "/keys", { all_members: allMembers }, organization))
+  useInfiniteQuery({
+    queryKey: ["keys", organization, allMembers],
+    queryFn: ({ pageParam, signal }) =>
+      call("GET /keys", { query: { all_members: allMembers, limit: 100, cursor: pageParam }, organization, signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor,
+  })
 
 export const useOrganizations = () =>
-  useInfiniteQuery(listing<Organization>(["organizations"], "/organizations", {}))
+  useInfiniteQuery({
+    queryKey: ["organizations"],
+    queryFn: ({ pageParam, signal }) => call("GET /organizations", { query: { limit: 100, cursor: pageParam }, signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor,
+  })
 
 export const useMembers = (id: string) =>
-  useQuery({ queryKey: ["members", id], queryFn: get<Member[]>(`/organizations/${encodeURIComponent(id)}/members`) })
+  useQuery({ queryKey: ["members", id], queryFn: ({ signal }: Context) => call("GET /organizations/{id}/members", { path: { id }, signal }) })
 
 // Records. The gateway has no totals across users, so pages are read newest
 // first and views state how far back they reach.
-
-type Filter = Record<string, string | number | null | undefined>
 
 interface Cursor {
   before_ms: number
   before_id: string
 }
 
-function useRecords<T>(key: string, path: string, filter: Filter, cursor: (last: T) => Cursor, enabled: boolean) {
+function useRecords<T>(
+  key: string,
+  filter: object,
+  read: (page: Partial<Cursor> & { limit: number }, signal: AbortSignal) => Promise<T[]>,
+  cursor: (last: T) => Cursor,
+  enabled: boolean,
+) {
   const result = useInfiniteQuery({
     queryKey: [key, filter],
-    queryFn: ({ pageParam, signal }) =>
-      request<T[]>("GET", path + query({ ...filter, limit: PAGE, ...pageParam }), { signal }),
+    queryFn: ({ pageParam, signal }) => read({ limit: PAGE, ...pageParam }, signal),
     initialPageParam: null as Cursor | null,
     getNextPageParam: (page: T[]) => {
       const last = page.at(-1)
@@ -128,43 +134,42 @@ function useRecords<T>(key: string, path: string, filter: Filter, cursor: (last:
   return result
 }
 
-export const useLogs = (filter: Filter, enabled = true) =>
-  useRecords<LogEntry>("logs", "/operator/logs", filter,
+export const useLogs = (filter: LogFilter, enabled = true) =>
+  useRecords<LogEntry>("logs", filter,
+    (page, signal) => call("GET /operator/logs", { query: { ...filter, ...page }, signal }),
     ({ record }) => ({ before_ms: record.started_at_ms, before_id: record.id }), enabled)
 
-export const useUsage = (filter: Filter, enabled = true) =>
-  useRecords<UsageRecord>("usage", "/operator/usage", filter,
+export const useUsage = (filter: UsageFilter, enabled = true) =>
+  useRecords<UsageRecord>("usage", filter,
+    (page, signal) => call("GET /operator/usage", { query: { ...filter, ...page }, signal }),
     (record) => ({ before_ms: record.ended_at_ms, before_id: record.id }), enabled)
 
-export const usePending = (filter: Filter) =>
-  useRecords<LedgerUnit>("pending", "/operator/billing/pending", filter,
+export const usePending = (filter: PendingFilter) =>
+  useRecords<LedgerUnit>("pending", filter,
+    (page, signal) => call("GET /operator/billing/pending", { query: { ...filter, ...page }, signal }),
     (unit) => ({ before_ms: unit.opened_at_ms, before_id: unit.id }), true)
 
 const logDetail = (id: string) => ({
   queryKey: ["log", id],
-  queryFn: get<LogDetail>(`/operator/logs/${encodeURIComponent(id)}`),
+  queryFn: ({ signal }: Context) => call("GET /operator/logs/{id}", { path: { id }, signal }),
 })
 
 export const useLog = (id: string) => useQuery(logDetail(id))
 export const useLinkedLogs = (ids: string[]) => useQueries({ queries: ids.map(logDetail) })
 
-export const useLogBody = (id: string, direction: string, turn: number, enabled: boolean) =>
+export const useLogBody = (id: string, direction: Direction, turn: number, enabled: boolean) =>
   useQuery({
     queryKey: ["body", id, direction, turn],
-    queryFn: get<LogBody>(`/operator/logs/${encodeURIComponent(id)}/bodies/${direction}?turn=${turn}`),
+    queryFn: ({ signal }: Context) =>
+      call("GET /operator/logs/{id}/bodies/{direction}", { path: { id, direction }, query: { turn }, signal }),
     enabled,
     staleTime: Infinity,
   })
 
-export const useBilling = (organization: string | null, body: {
-  from_ms: number
-  until_ms: number
-  by: Dimension | null
-  all_members: boolean
-}) =>
+export const useBilling = (organization: string | null, body: BillingReport) =>
   useQuery({
     queryKey: ["billing", organization, body],
-    queryFn: ({ signal }) => request<BillingStats[]>("POST", "/billing/stats", { body, organization, signal }),
+    queryFn: ({ signal }) => call("POST /billing/stats", { body, organization, signal }),
     placeholderData: (previous) => previous,
   })
 

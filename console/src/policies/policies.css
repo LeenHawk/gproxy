@@ -1,0 +1,65 @@
+/* Forms for permissions, limits, rewrites and prices. */
+.policy-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+ol.policy-rows > li { grid-template-columns: 22px minmax(0, 1fr) auto; }
+.policy-rows > li:first-child { border-top: 0; }
+.policy-rows > li > div { min-width: 0; overflow-wrap: anywhere; }
+.policy-rows p { color: var(--ink-2); }
+.policy-rows li[data-disabled] h3 { color: var(--ink-2); font-weight: 400; }
+.policy-rows small { color: var(--ink-2); }
+.policy-place { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.policy-actions { display: flex; align-items: flex-start; }
+.policy-rows .policy-notice { margin-top: 2px; }
+.policies .policy-notice { overflow-wrap: anywhere; }
+.policy-sub { margin-top: 16px; }
+.policy-sub > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-top: 10px; border-top: 1px solid var(--ink); }
+.policy-sub > header .hint { flex: 1 1 260px; }
+
+.policy-form { display: grid; gap: 18px; }
+.policy-form > * { min-width: 0; }
+.policy-form > h3 { padding-top: 12px; border-top: 1px solid var(--rule); }
+.policy-form > h3 + .hint { margin-top: -14px; }
+.policy-inline { justify-self: start; }
+.policy-part { display: grid; gap: 8px; min-width: 0; }
+.policy-part > .entries, .policy-value > .field + .field { padding-left: 10px; border-left: 2px solid var(--rule); }
+.policy-value { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px 24px; align-items: start; }
+.policy-outline { padding-left: 14px; font-size: 13px; overflow-wrap: anywhere; }
+
+.policy-picks { max-height: 232px; padding: 4px 8px; border: 1px solid var(--rule); background: var(--sheet); overflow-y: auto; }
+.policy-picks label { display: flex; align-items: center; gap: 8px; min-height: calc(var(--control) - 4px); overflow-wrap: anywhere; cursor: pointer; }
+.policy-picks span { min-width: 0; }
+.policy-form .field input:is([type="checkbox"], [type="radio"]) { flex: none; width: 16px; min-height: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--ink); }
+.policy-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.policy-joined { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.policy-joined > select { width: auto; }
+.policy-form .entries .button { justify-self: start; }
+.policy-form .entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.policy-form .radios { display: grid; gap: 6px; }
+.policy-form .radios label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.policy-form .radios input { margin-top: 2px; }
+.policy-form .radios span { min-width: 0; }
+.policy-form .radios small { display: block; color: var(--ink-2); }
+@media (pointer: coarse) { .policy-form .radios label { min-height: 44px; } }
+
+.policy-kept { padding: 10px 14px; border: 1px dashed var(--ink-2); }
+.section > .policy-kept { margin-top: 12px; }
+.policy-kept li { color: var(--ink-2); overflow-wrap: anywhere; }
+
+.policy-card { display: grid; gap: 14px; padding: 6px 14px 14px; border: 1px solid var(--ink-2); }
+.policy-card > legend { padding: 0 6px; font-weight: 650; }
+.policy-card-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-bottom: -10px; }
+.policy-price { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; padding-top: 10px; border-top: 1px solid var(--rule); }
+.policy-price > div { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: start; }
+.policy-price > div:has(.error) + .icon-button { align-self: start; margin-top: 22px; }
+.policy-price > details { grid-column: 1 / -1; }
+.policy-price > details > .form-grid { padding: 8px 0; }
+.policy-price > p { overflow-wrap: anywhere; }
+.policy-price small { color: var(--ink-2); }
+
+.policy-clauses { display: grid; gap: 12px; justify-items: start; }
+.policy-clauses > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) ; gap: 8px 12px; align-items: start; width: 100%; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+.policy-clauses > div > .icon-button { justify-self: end; margin-top: 22px; }
+@media (max-width: 719px) {
+  .policy-price > div { grid-template-columns: minmax(0, 1fr); }
+  .policy-clauses > div { grid-template-columns: minmax(0, 1fr); }
+  .policy-clauses > div > .icon-button { margin-top: 0; }
+}

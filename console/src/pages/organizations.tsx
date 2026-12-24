@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { request } from "@/api/client"
+import { call } from "@/api/client"
 import { useAccount, useAction, useMembers, useOrganizations } from "@/api/queries"
 import { ROLES, type Member, type Organization, type Role } from "@/api/types"
 import { to } from "@/lib/router"
@@ -51,7 +51,7 @@ function CreateOrganization({ onClose }: { onClose: () => void }) {
   const [id, setId] = useState("")
   const [owner, setOwner] = useState<string | null>(null)
   const create = useAction((body: { id: string; name: string; owner_id: string }) =>
-    request<void>("POST", "/organizations", { body }), ["organizations", "account"])
+    call("POST /organizations", { body }), ["organizations", "account"])
   const { busy, error, submit } = useSubmit(
     () => create.mutateAsync({ id: id.trim(), name: name.trim(), owner_id: (owner ?? me ?? "").trim() }),
     () => {
@@ -79,7 +79,7 @@ function UserAccess() {
   const [disabling, setDisabling] = useState(false)
   const user = id.trim()
   const change = useAction((enabled: boolean) =>
-    request<void>("PUT", `/operator/users/${encodeURIComponent(user)}/enabled`, { body: { enabled } }), [])
+    call("PUT /operator/users/{id}/enabled", { path: { id: user }, body: { enabled } }), [])
   return (
     <Section title={t("users.title")} note={t("users.note")}>
       <form className="inline-form" onSubmit={(event) => {
@@ -114,11 +114,10 @@ export function OrganizationPage({ id }: { id: string }) {
   const members = useMembers(id)
   const [action, setAction] = useState<Action | null>(null)
   const item = organizations.data?.pages.flatMap((page) => page.items).find((entry) => entry.id === id)
-  const path = `/organizations/${encodeURIComponent(id)}`
-  const enable = useAction((enabled: boolean) => request<void>("PUT", `${path}/enabled`, { body: enabled }), ["organizations", "account"])
+  const enable = useAction((enabled: boolean) => call("PUT /organizations/{id}/enabled", { path: { id }, body: enabled }), ["organizations", "account"])
   const setRole = useAction(({ user, role }: { user: string; role: Role }) =>
-    request<void>("PUT", `${path}/members/${encodeURIComponent(user)}`, { body: role }), ["members", "account"])
-  const remove = useAction((user: string) => request<void>("DELETE", `${path}/members/${encodeURIComponent(user)}`), ["members", "account"])
+    call("PUT /organizations/{id}/members/{user_id}", { path: { id, user_id: user }, body: role }), ["members", "account"])
+  const remove = useAction((user: string) => call("DELETE /organizations/{id}/members/{user_id}", { path: { id, user_id: user } }), ["members", "account"])
   const close = () => setAction(null)
   const columns: Column<Member>[] = [
     { id: "user", label: t("filter.user_id"), primary: true, cell: (member) => member.user_id, sort: (member) => member.user_id },
@@ -157,7 +156,7 @@ export function OrganizationPage({ id }: { id: string }) {
           {(rows) => <Table label={t("organizations.members")} columns={columns} rows={rows} rowKey={(member) => member.user_id} />}
         </Loaded>
       </Section>
-      {action?.kind === "rename" && item && <Rename item={item} path={path} onClose={close} />}
+      {action?.kind === "rename" && item && <Rename item={item} onClose={close} />}
       {action?.kind === "add" && <AddMember save={(user, role) => setRole.mutateAsync({ user, role })} onClose={close} />}
       {action?.kind === "disable" && (
         <Confirm danger title={t("organizations.disableTitle", { name: item?.name })} action={t("organizations.disable")} onClose={close}
@@ -175,10 +174,10 @@ export function OrganizationPage({ id }: { id: string }) {
   )
 }
 
-function Rename({ item, path, onClose }: { item: Organization; path: string; onClose: () => void }) {
+function Rename({ item, onClose }: { item: Organization; onClose: () => void }) {
   const { t } = useTranslation()
   const [name, setName] = useState(item.name)
-  const rename = useAction(() => request<void>("PUT", `${path}/name`, { body: name.trim() }), ["organizations", "account"])
+  const rename = useAction(() => call("PUT /organizations/{id}/name", { path: { id: item.id }, body: name.trim() }), ["organizations", "account"])
   const { busy, error, submit } = useSubmit(() => rename.mutateAsync(), onClose)
   return (
     <Dialog title={t("organizations.rename")} onClose={onClose} onSubmit={submit} footer={<>

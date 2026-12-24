@@ -1,10 +1,6 @@
 import { createStore } from "@/lib/store"
+import { API_PREFIX, ORGANIZATION_HEADER, type Api, type ManagementError, type Session } from "./generated"
 import { hosted, send } from "./transport"
-
-export interface Session {
-  token: string
-  expires_at_ms: number
-}
 
 export type ErrorKind =
   | "session" | "disabled" | "forbidden" | "notFound" | "conflict"
@@ -25,13 +21,6 @@ export class ApiError extends Error {
 export const session = createStore<Session | null>(null, "gpmux.session", sessionStorage)
 /** Set when a session ended without the user asking for it. */
 export const sessionExpired = createStore(false)
-
-const ORGANIZATION_HEADER = "gpmux-organization"
-
-type ManagementError =
-  | "Forbidden" | "NotFound" | "Unavailable"
-  | { Conflict: { reason: string } }
-  | { InvalidField: { field: string; reason: string } }
 
 function failure(status: number, body: string): ApiError {
   let error: ManagementError | null = null
@@ -57,7 +46,7 @@ function failure(status: number, body: string): ApiError {
   }
 }
 
-export interface Options {
+interface Options {
   body?: unknown
   organization?: string | null
   signal?: AbortSignal
@@ -65,7 +54,8 @@ export interface Options {
   token?: string
 }
 
-export async function request<T>(method: string, path: string, options: Options = {}): Promise<T> {
+/** The untyped request below `call`. Prefer `call`. */
+async function request<T>(method: string, path: string, options: Options = {}): Promise<T> {
   const headers: Record<string, string> = { accept: "application/json" }
   const token = options.token ?? session.get()?.token
   if (token && !hosted) headers.authorization = `Bearer ${token}`
@@ -75,7 +65,7 @@ export async function request<T>(method: string, path: string, options: Options 
 
   let response
   try {
-    response = await send({ method, path: `/admin/api${path}`, headers, body, signal: options.signal })
+    response = await send({ method, path: API_PREFIX + path, headers, body, signal: options.signal })
   } catch (error) {
     options.signal?.throwIfAborted()
     throw new ApiError("network", 0, error instanceof Error ? error.message : String(error))
@@ -92,9 +82,7 @@ export async function request<T>(method: string, path: string, options: Options 
   throw error
 }
 
-type Param = string | number | boolean | null | undefined
-
-export function query(params: Record<string, Param>): string {
+function query(params: object): string {
   const search = new URLSearchParams()
   for (const [name, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") search.set(name, String(value))
@@ -103,15 +91,39 @@ export function query(params: Record<string, Param>): string {
   return text && `?${text}`
 }
 
+export type Endpoint = keyof Api
+
+/** A field of an endpoint, required only if it has a required member. */
+type Field<E, Name extends string> = E extends Record<Name, infer T>
+  ? { [key in Name as object extends T ? never : key]: T } & { [key in Name as object extends T ? key : never]?: T }
+  : { [key in Name]?: never }
+
+type Input<E> = Field<E, "path"> & Field<E, "query"> & Field<E, "body">
+  & { organization?: E extends { organization: true } ? string | null : never }
+  & Pick<Options, "signal" | "token">
+
+/** One request of the generated contract, such as `call("GET /keys", { query: { limit: 50 } })`. */
+export function call<E extends Endpoint>(
+  endpoint: E,
+  ...input: object extends Input<Api[E]> ? [input?: Input<Api[E]>] : [input: Input<Api[E]>]
+): Promise<Api[E]["response"]>
+export function call(endpoint: string, input: object = {}): Promise<unknown> {
+  const { path = {}, query: search = {}, ...options } =
+    input as Options & { path?: Record<string, string | number>; query?: object }
+  const [method, template] = endpoint.split(" ")
+  const url = template.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(path[name]))
+  return request(method, url + query(search), options)
+}
+
 export async function signIn(token: string): Promise<void> {
-  session.set(await request<Session>("POST", "/operator/login", { token }))
+  session.set(await call("POST /operator/login", { token }))
   sessionExpired.set(false)
 }
 
 /** Ends the session here even if the gateway cannot be reached. */
 export async function signOut(): Promise<void> {
   try {
-    await request<void>("POST", "/operator/logout")
+    await call("POST /operator/logout")
   } finally {
     session.set(null)
     sessionExpired.set(false)

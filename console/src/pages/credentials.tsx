@@ -1,26 +1,27 @@
 import { Plus } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { request } from "@/api/client"
-import { useAction, useChannels, useConfig, useCredentials, useUpstreams } from "@/api/queries"
-import type { CredentialVersion, CredentialView, Upstream } from "@/api/types"
-import { editProvider, useDraft } from "@/lib/draft"
-import { navigate, to } from "@/lib/router"
+import { useCredentials, useUpstreams } from "@/api/queries"
+import type { CredentialView, Provider, Upstream } from "@/api/types"
+import { useDraft } from "@/lib/draft"
+import { to } from "@/lib/router"
 import { health, problems } from "@/lib/upstream"
-import { Button, Field, Link, SelectField, TextField } from "@/ui/controls"
-import { Dialog, useSubmit } from "@/ui/dialog"
+import { Button, Link, SelectField } from "@/ui/controls"
+import { Dialog } from "@/ui/dialog"
 import { Page } from "@/ui/page"
 import { ProblemText } from "@/ui/problem"
-import { Empty, ErrorText, Loaded } from "@/ui/states"
+import { Empty, Loaded } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
-import { SignInDialog } from "./credential-sign-in"
+import { CredentialDialog } from "./credential-dialog"
+import { setupPath } from "./setup"
 
 export function CredentialsPage() {
   const { t } = useTranslation()
   const credentials = useCredentials()
   const upstreams = useUpstreams()
-  const [dialog, setDialog] = useState<"add" | "sign-in" | null>(null)
+  const { document, readOnly } = useDraft()
+  const [adding, setAdding] = useState(false)
   const states = new Map(upstreams.data?.map((item) => [item.credential_id, item]))
   const columns: Column<CredentialView>[] = [
     {
@@ -32,17 +33,14 @@ export function CredentialsPage() {
     { id: "version", label: t("credentials.version"), numeric: true, cell: (item) => item.version ?? "–", sort: (item) => item.version },
   ]
   return (
-    <Page title={t("nav.credentials")} note={t("credentials.note")} tools={<>
-      <Button onClick={() => setDialog("sign-in")}>{t("login.open")}</Button>
-      <Button variant="primary" onClick={() => setDialog("add")}><Plus size={16} aria-hidden />{t("credentials.add")}</Button>
-    </>}>
+    <Page title={t("nav.credentials")} note={t("credentials.note")} tools={document &&
+      <Button variant="primary" disabled={readOnly} onClick={() => setAdding(true)}><Plus size={16} aria-hidden />{t("credentials.add")}</Button>}>
       <Loaded result={credentials} permission="manage_credentials" rows={6}>
         {(items) => items.length
           ? <Table label={t("nav.credentials")} columns={columns} rows={items} rowKey={(item) => item.id} />
           : <Empty title={t("credentials.empty")}><p>{t("credentials.emptyBody")}</p></Empty>}
       </Loaded>
-      {dialog === "add" && <AddCredential onClose={() => setDialog(null)} />}
-      {dialog === "sign-in" && <SignInDialog onClose={() => setDialog(null)} />}
+      {adding && <AddCredential onClose={() => setAdding(false)} />}
     </Page>
   )
 }
@@ -60,68 +58,22 @@ export function CredentialState({ item, upstream, now }: { item: CredentialView;
   )
 }
 
-/** What a stored secret is: text for a generic profile, or a vendor's own form. */
-export function SecretFields({ channel, setChannel, secret, setSecret }: {
-  channel: string
-  setChannel: (value: string) => void
-  secret: string
-  setSecret: (value: string) => void
-}) {
-  const { t } = useTranslation()
-  const channels = useChannels()
-  const kinds = channels.data?.find((item) => item.id === channel)?.credentialKinds.join(", ")
-  return (
-    <>
-      <SelectField label={t("secret.format")} value={channel} onChange={setChannel}
-        hint={channel ? t("secret.vendorHint", { kinds: kinds || "–" }) : t("secret.plainHint")}
-        options={[
-          { value: "", label: t("secret.plain") },
-          ...(channels.data ?? []).map((item) => ({ value: item.id, label: item.displayName })),
-        ]} />
-      <Field label={t("secret.label")} hint={t("secret.hint")}>
-        {(field) => (
-          <textarea {...field} className="code" rows={4} required autoComplete="off" autoCapitalize="none" spellCheck={false}
-            value={secret} onChange={(event) => setSecret(event.target.value)} />
-        )}
-      </Field>
-    </>
-  )
-}
-
+/** A credential belongs to a connection, so the first question is which one. */
 function AddCredential({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
-  const { document, edit } = useDraft()
-  const config = useConfig()
-  const [id, setId] = useState("")
-  const [channel, setChannel] = useState("")
-  const [secret, setSecret] = useState("")
-  const [provider, setProvider] = useState("")
-  const create = useAction((body: { id: string; secret: string; channel: string | null }) =>
-    request<CredentialVersion>("POST", "/operator/credentials", { body }), ["credentials", "upstreams"])
-  const { busy, error, submit } = useSubmit(
-    () => create.mutateAsync({ id: id.trim(), secret: secret.trim(), channel: channel || null }),
-    () => {
-      if (provider) {
-        editProvider(edit, provider, (current) => ({
-          ...current, credentials: [...current.credentials, { id: id.trim(), weight: null, slots: null }],
-        }))
-      }
-      onClose()
-      navigate(to("credentials", id.trim()))
-    },
-  )
+  const { document } = useDraft()
+  const providers = document?.providers ?? []
+  const [chosen, setChosen] = useState(providers[0]?.id ?? "")
+  const [provider, setProvider] = useState<Provider | null>(null)
+  if (provider) return <CredentialDialog provider={provider} onClose={onClose} />
   return (
-    <Dialog title={t("credentials.add")} onClose={onClose} onSubmit={submit} footer={<>
+    <Dialog title={t("credentials.add")} onClose={onClose} onSubmit={() => setProvider(providers.find((item) => item.id === chosen) ?? null)} footer={<>
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary" busy={busy}>{t("credentials.store")}</Button>
+      {providers.length > 0 && <Button type="submit" variant="primary">{t("providers.continue")}</Button>}
     </>}>
-      <TextField code required label={t("credentials.id")} hint={t("credentials.idHint")} value={id} onChange={setId} />
-      <SecretFields channel={channel} setChannel={setChannel} secret={secret} setSecret={setSecret} />
-      {config.data && (
-        <SelectField label={t("credentials.bind")} hint={t("credentials.bindHint")} value={provider} onChange={setProvider}
-          options={[{ value: "", label: t("credentials.bindNone") }, ...(document?.providers ?? []).map((item) => ({ value: item.id, label: item.name }))]} />
-      )}
-      <ErrorText error={error} />
+      {providers.length > 0 && <SelectField label={t("credentials.bind")} value={chosen} onChange={setChosen}
+        options={providers.map((item) => ({ value: item.id, label: item.name || item.id }))} />}
+      <p>{t("credentials.otherVendor")} <Link to={setupPath()}>{t("providers.add")}</Link></p>
     </Dialog>
   )
 }

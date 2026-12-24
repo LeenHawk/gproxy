@@ -1,0 +1,321 @@
+import { Plus, Trash2 } from "lucide-react"
+import { useState } from "react"
+import type { ConfigDocument, JsonValue, PolicyRules, RewriteAction, RewriteEdit, RewriteRule, RewriteTarget } from "@/api/types"
+import type { Edit } from "@/lib/draft"
+import { Button, IconButton, SelectField, TextField, Toggle } from "@/ui/controls"
+import { RadioEntries } from "@/ui/entries"
+import { Section } from "@/ui/page"
+import { ConditionFields, useConditionText } from "./condition"
+import { AddButton, Form, IdField, Kept, Picks, Rows, ValueField, ValueText, type Row } from "./fields"
+import {
+  anyRequest, editRules, formatClauses, freeId, idTaken, move, neverMatches, OPERATIONS, parseClauses, put, rewriteEdit, rewriteUses,
+  nativeModels, type Clause, type Scalar,
+} from "./model"
+import { useText, type Say } from "./text"
+
+// A rewrite says what to change. An application rule says for which requests.
+
+type ApplyRule = PolicyRules["rewrites"][number]
+interface Props { document: ConfigDocument; edit: Edit }
+
+const ACTIONS = ["set", "replace", "remove", "capture", "set_from", "restore"] as const
+type ActionKind = (typeof ACTIONS)[number]
+const TARGETS = ["json", "header", "query"] as const
+type TargetKind = (typeof TARGETS)[number]
+
+const actionKind = (action: RewriteAction): ActionKind | undefined => ACTIONS.find((kind) => action === kind || (typeof action === "object" && kind in action))
+const targetKind = (target: RewriteTarget): TargetKind | undefined => TARGETS.find((kind) => kind in target)
+const targetName = (target: RewriteTarget) => ("json" in target ? target.json.path : "header" in target ? target.header : target.query)
+
+/** Only JSON fields can be captured, and only the request has a query. */
+const actionsFor = (target: TargetKind): readonly ActionKind[] =>
+  target === "json" ? ACTIONS : target === "header" ? ["set", "replace", "remove", "restore"] : ["set", "replace", "remove"]
+
+const source = (action: RewriteAction) => (typeof action === "string" ? "" : "restore" in action ? action.restore : "set_from" in action ? action.set_from : "")
+
+function actionText(action: RewriteAction, say: Say) {
+  if (action === "remove" || action === "capture") return say(`action_text_${action}`)
+  if (typeof action === "string") return say("newer")
+  if ("set" in action) return <>{say("action_text_set")} <ValueText value={action.set} /></>
+  if ("replace" in action) return <>{say("action_text_replace")} <ValueText value={action.replace.from} /> → <ValueText value={action.replace.to} /></>
+  if ("set_from" in action) return say("action_text_set_from", { name: action.set_from })
+  return "restore" in action ? say("action_text_restore", { name: action.restore }) : say("newer")
+}
+
+function useClauseText() {
+  const { say, word } = useText()
+  return (when: string) => {
+    const clauses = parseClauses(when)
+    if (!clauses) return <>{say("expression")} <code>{when}</code></>
+    return clauses.map(({ field, op, value }, index) => {
+      const known = splitField(field)
+      return <span key={index}>{index > 0 && ` ${say("and")} `}{word(`field_${known.base.replaceAll(".", "_")}`, known.base)}{known.rest && <> <code>{known.rest}</code></>} {say(OPERATORS[op] ?? "op_eq")} <ValueText value={value} /></span>
+    })
+  }
+}
+
+export function Rewrites({ document, edit }: Props) {
+  const { say } = useText()
+  const describe = useConditionText(document)
+  const clauseText = useClauseText()
+  const [editing, setEditing] = useState<{ rule: RewriteRule; original: string | null } | null>(null)
+  const [applying, setApplying] = useState<{ rule: ApplyRule; isNew: boolean } | null>(null)
+  const applications = document.accounting.rules.rewrites
+  const applied = new Set(applications.filter(({ disabled }) => !disabled).flatMap(({ then }) => then))
+
+  const rewrites = document.rewrites.map((rule): Row => {
+    const { target, action, when } = rewriteEdit(rule)
+    const [on, kind] = [targetKind(target), actionKind(action)]
+    const users = rewriteUses(document, rule.name)
+    return {
+      id: rule.name,
+      title: on ? <>{say("request" in rule ? "on_request" : "on_response")}: {say(`target_${on}`)} <code>{targetName(target)}</code></> : say("newer"),
+      details: [
+        actionText(action, say),
+        ...(when ? [<>{say("if")} {clauseText(when)}</>] : []),
+        ...("json" in target && target.json.event ? [say("only_event", { event: target.json.event })] : []),
+      ],
+      notes: applied.has(rule.name) ? [] : [say("rewrite_idle")],
+      edit: on && kind ? () => setEditing({ rule, original: rule.name }) : undefined,
+      items: [],
+      remove: {
+        body: say("rewrite_delete"),
+        blocked: users.length ? say("rewrite_used", { list: users.join(", ") }) : undefined,
+        // An application without rewrites would be left behind without a purpose.
+        run: () => {
+          edit((current) => ({ ...current, rewrites: current.rewrites.filter(({ name }) => name !== rule.name) }))
+          editRules(edit, "rewrites", (rules) => rules.flatMap((item) => {
+            if (!item.then.includes(rule.name)) return [item]
+            const then = item.then.filter((name) => name !== rule.name)
+            return then.length ? [{ ...item, then }] : []
+          }))
+        },
+      },
+    }
+  })
+  const rules = applications.map((rule, index): Row => ({
+    id: rule.id,
+    title: rule.then.join(" → ") || say("nothing"),
+    details: [describe.all(rule.when).join(" · ") || say("every_request")],
+    notes: neverMatches(rule.when) ? [say("never_matches")] : [],
+    disabled: rule.disabled,
+    managedBy: rule.managed_by,
+    edit: rule.managed_by ? undefined : () => setApplying({ rule, isNew: false }),
+    items: [
+      { label: say("up"), disabled: index === 0, onSelect: () => editRules(edit, "rewrites", (list) => move(list, index, -1)) },
+      { label: say("down"), disabled: index === applications.length - 1, onSelect: () => editRules(edit, "rewrites", (list) => move(list, index, 1)) },
+      ...(rule.managed_by ? [] : [{
+        label: say(rule.disabled ? "enable" : "disable"),
+        onSelect: () => editRules(edit, "rewrites", (list) => put(list, { ...rule, disabled: !rule.disabled })),
+      }]),
+    ],
+    remove: rule.managed_by ? undefined : {
+      body: say("apply_delete"),
+      blocked: anchors(document, "before_rewrite", rule.id, say),
+      run: () => editRules(edit, "rewrites", (list) => list.filter(({ id }) => id !== rule.id)),
+    },
+  }))
+  return (
+    <>
+      <Section title={say("rewrites")} note={say("rewrites_note")} tools={<AddButton onClick={() => setEditing({
+        original: null, rule: { name: freeName(document), request: { target: { json: { path: "", event: null } }, action: { set: "" } } },
+      })}>{say("rewrite_add")}</AddButton>}>
+        {rewrites.length ? <Rows label={say("rewrites")} rows={rewrites} /> : <p className="hint">{say("rewrites_none")}</p>}
+        {document.rewrites.length > 0 && <div className="policy-sub">
+          <header>
+            <h3>{say("applications")}</h3>
+            <p className="hint">{say("applications_note")}</p>
+            <AddButton onClick={() => setApplying({ isNew: true, rule: { id: freeId(document, "apply"), disabled: false, when: anyRequest(), then: [] } })}>{say("apply_add")}</AddButton>
+          </header>
+          <Rows numbered label={say("applications")} rows={rules} />
+        </div>}
+      </Section>
+      {editing && <RewriteForm {...editing} document={document} edit={edit} onClose={() => setEditing(null)} />}
+      {applying && <ApplyForm {...applying} document={document} edit={edit} onClose={() => setApplying(null)} />}
+    </>
+  )
+}
+
+/** Organizations place their own rules before a platform rule, which then has to stay. */
+export function anchors(document: ConfigDocument, anchor: "before_sell" | "before_rewrite", id: string, say: Say): string | undefined {
+  const organizations = Object.entries(document.offers).filter(([, offer]) => offer[anchor] === id).map(([organization]) => organization)
+  return organizations.length ? say("anchor_used", { list: organizations.join(", ") }) : undefined
+}
+
+function freeName({ rewrites }: ConfigDocument): string {
+  let number = 1
+  while (rewrites.some(({ name }) => name === `rewrite_${number}`)) number += 1
+  return `rewrite_${number}`
+}
+
+function ApplyForm({ document, edit, rule, isNew, onClose }: Props & { rule: ApplyRule; isNew: boolean; onClose: () => void }) {
+  const { say } = useText()
+  const [value, setValue] = useState(rule)
+  const problem = !value.then.length || neverMatches(value.when) ? say("choose_missing") : undefined
+  return (
+    <Form title={say(isNew ? "apply_add" : "apply_edit")} onClose={onClose} problem={problem} onSave={() => editRules(edit, "rewrites", (rules) => put(rules, value))}>
+      <Picks label={say("rewrites")} hint={say("apply_order")} error={value.then.length ? undefined : say("choose_one")} value={value.then}
+        options={document.rewrites.map(({ name }) => ({ value: name, label: name }))} onChange={(then) => setValue({ ...value, then })} />
+      {value.then.length > 1 && <p>{say("order")}: {value.then.join(" → ")}</p>}
+      <h3>{say("applies_to")}</h3>
+      <ConditionFields document={document} value={value.when} onChange={(when) => setValue({ ...value, when })}
+        parts={["scope", "users", "keys", "public_models", "operations", "providers", "upstream_models"]} />
+      <IdField value={value.id} isNew={isNew} taken={idTaken(document, value.id)} onChange={(id) => setValue({ ...value, id })} />
+    </Form>
+  )
+}
+
+function RewriteForm({ document, edit, rule, original, onClose }: Props & { rule: RewriteRule; original: string | null; onClose: () => void }) {
+  const { say } = useText()
+  const [name, setName] = useState(rule.name)
+  const [side, setSide] = useState<"request" | "response">("request" in rule ? "request" : "response")
+  const [value, setValue] = useState<RewriteEdit>(rewriteEdit(rule))
+  const [everywhere, setEverywhere] = useState(original === null)
+  const { target, action, when } = value
+  const on = targetKind(target)!
+  const kind = actionKind(action)!
+  const set = (next: Partial<RewriteEdit>) => setValue({ ...value, ...next })
+  const setTarget = (next: TargetKind) => set({
+    target: next === "json" ? { json: { path: "", event: null } } : next === "header" ? { header: "" } : { query: "" },
+    // Headers and query parameters are always text.
+    action: { set: "" },
+  })
+  const setAction = (next: ActionKind) => set({
+    action: next === "remove" || next === "capture" ? next : next === "set" ? { set: "" } : next === "replace" ? { replace: { from: "", to: "" } }
+      : next === "set_from" ? { set_from: "" } : { restore: "" },
+  })
+  const kinds = on === "json" ? undefined : ["text" as const]
+  const sources = document.rewrites.filter((item) => item.name !== name && {
+    set_from: ["capture"], restore: ["replace", "set", "set_from"],
+  }[kind as "set_from" | "restore"]?.includes(actionKind(rewriteEdit(item).action) ?? "")).map((item) => item.name)
+  const from = source(action)
+  // The expression is written once on saving, and only if a condition was edited.
+  const [clauses, setClauses] = useState(() => (when === undefined ? [] : parseClauses(when)))
+  const [reworded, setReworded] = useState(false)
+  const setWhen = (next: Clause[]) => {
+    setClauses(next)
+    setReworded(true)
+  }
+  const wildcard = kind === "capture" && targetName(target).split(".").includes("*")
+  const problem = clauses?.some(({ field }) => !/^[A-Za-z]\w*(\.\w+)+$/.test(field)) ? say("clause_wrong") : wildcard ? say("capture_wildcard") : undefined
+  const save = () => {
+    const { when: _, ...others } = value
+    const content = !reworded ? value : clauses?.length ? { ...others, when: formatClauses(clauses) } : others
+    const next: RewriteRule = side === "request" ? { name, request: content } : { name, response: content }
+    edit((current) => ({ ...current, rewrites: original === null ? [...current.rewrites, next] : current.rewrites.map((item) => (item.name === original ? next : item)) }))
+    if (original === null && everywhere) {
+      editRules(edit, "rewrites", (rules) => [...rules, { id: freeId(document, "apply"), disabled: false, when: anyRequest(), then: [name] }])
+    }
+  }
+  return (
+    <Form title={say(original === null ? "rewrite_add" : "rewrite_edit")} onClose={onClose} onSave={save} problem={problem}>
+      <div className="form-grid">
+        <RadioEntries label={say("direction")} value={side} options={(["request", "response"] as const).map((item) => ({ value: item, label: say(`on_${item}`), hint: say(`on_${item}_hint`) }))}
+          onChange={(next) => {
+            setSide(next as "request" | "response")
+            if (next === "response" && on === "query") setTarget("json")
+          }} />
+        <RadioEntries label={say("target")} value={on} onChange={(next) => setTarget(next as TargetKind)}
+          options={TARGETS.filter((item) => item !== "query" || side === "request").map((item) => ({ value: item, label: say(`target_${item}`) }))} />
+      </div>
+      <div className="form-grid">
+        {"json" in target && <>
+          <TextField code required label={say("path")} hint={say("path_hint")} placeholder="reasoning.effort" pattern="[^.]+(\.[^.]+)*" title={say("path_hint")}
+            value={target.json.path} onChange={(path) => set({ target: { json: { ...target.json, path } } })} />
+          {side === "response" && <TextField code label={say("event")} hint={say("event_hint")} value={target.json.event ?? ""}
+            onChange={(event) => set({ target: { json: { ...target.json, event: event || null } } })} />}
+        </>}
+        {"header" in target && <TextField code required label={say("header_name")} pattern="[A-Za-z0-9!#$%&'*+.^_`\|~\-]+" title={say("header_wrong")}
+          value={target.header} onChange={(header) => set({ target: { header } })} />}
+        {"query" in target && <TextField code required label={say("query_name")} value={target.query} onChange={(query) => set({ target: { query } })} />}
+        <SelectField label={say("change")} hint={say(`change_${kind}_hint`)} value={kind} onChange={(next) => setAction(next as ActionKind)}
+          options={actionsFor(on).map((item) => ({ value: item, label: say(`change_${item}`) }))} />
+      </div>
+      {typeof action === "object" && "set" in action && <ValueField key="set" label={say("new_value")} kinds={kinds} value={action.set} onChange={(next) => set({ action: { set: next } })} />}
+      {typeof action === "object" && "replace" in action && <>
+        <ValueField key="from" label={say("old_value")} kinds={kinds} value={action.replace.from} onChange={(next) => set({ action: { replace: { ...action.replace, from: next } } })} />
+        <ValueField key="to" label={say("new_value")} kinds={kinds} value={action.replace.to} onChange={(next) => set({ action: { replace: { ...action.replace, to: next } } })} />
+      </>}
+      {(kind === "set_from" || kind === "restore") && <SelectField required label={say(`source_${kind}`)} value={from}
+        options={[{ value: "", label: say("choose") }, ...[...new Set([...(from ? [from] : []), ...sources])].map((item) => ({ value: item, label: item }))]}
+        onChange={(next) => set({ action: kind === "restore" ? { restore: next } : { set_from: next } })} />}
+      <h3>{say("rewrite_when")}</h3>
+      {clauses
+        ? <Clauses document={document} side={side} value={clauses} onChange={setWhen} />
+        : <><Kept items={[<code key="when">{when}</code>]} /><Button className="policy-inline" onClick={() => setWhen([])}>{say("expression_clear")}</Button></>}
+      {original === null && <Toggle label={say("everywhere")} hint={say("everywhere_hint")} checked={everywhere} onChange={setEverywhere} />}
+      <IdField value={name} isNew={original === null} pattern="[A-Za-z0-9_]+" hint={say("id_letters")} onChange={setName}
+        taken={document.rewrites.some((item) => item.name === name)} />
+    </Form>
+  )
+}
+
+const OPERATORS: Record<string, "op_eq" | "op_ne" | "op_lt" | "op_le" | "op_gt" | "op_ge"> = {
+  "==": "op_eq", "!=": "op_ne", "<": "op_lt", "<=": "op_le", ">": "op_gt", ">=": "op_ge",
+}
+
+interface FieldRule { kind: "text" | "number" | "boolean" | "any"; response?: true }
+const FIELDS: Record<string, FieldRule> = {
+  "request.model": { kind: "text" }, "request.operation": { kind: "text" }, "request.dialect": { kind: "text" }, "request.streaming": { kind: "boolean" },
+  "provider.id": { kind: "text" }, "provider.channel": { kind: "text" }, "credential.id": { kind: "text" }, "caller.user": { kind: "text" }, "caller.organization": { kind: "text" },
+  "event.type": { kind: "text", response: true }, "response.status": { kind: "number", response: true }, "request.changed": { kind: "boolean", response: true },
+}
+/** Followed by a path or name. */
+const PREFIXES: Record<string, FieldRule> = {
+  "request.body": { kind: "any" }, "request.headers": { kind: "text" }, "response.body": { kind: "any", response: true }, "response.headers": { kind: "text", response: true },
+  "caller.groups": { kind: "boolean" }, "model.groups": { kind: "boolean" }, "provider.groups": { kind: "boolean" }, "upstream.groups": { kind: "boolean" },
+  "credential.tags": { kind: "boolean" }, changed: { kind: "boolean" }, original: { kind: "any" }, vars: { kind: "any" },
+}
+function splitField(field: string): { base: string; rest: string; rule: FieldRule } {
+  const exact = FIELDS[field]
+  if (exact) return { base: field, rest: "", rule: exact }
+  const base = Object.keys(PREFIXES).find((prefix) => field.startsWith(`${prefix}.`))
+  return base ? { base, rest: field.slice(base.length + 1), rule: PREFIXES[base]! } : { base: field, rest: "", rule: { kind: "any" } }
+}
+const initial = (kind: FieldRule["kind"]): Scalar => (kind === "number" ? 200 : kind === "boolean" ? true : "")
+
+function Clauses({ document, side, value, onChange }: { document: ConfigDocument; side: "request" | "response"; value: Clause[]; onChange: (value: Clause[]) => void }) {
+  const { say, word } = useText()
+  const { groups } = document.accounting.rules
+  const set = (index: number, next: Partial<Clause>) => onChange(value.map((item, i) => (i === index ? { ...item, ...next } : item)))
+  const names = Object.entries({ ...FIELDS, ...PREFIXES }).filter(([, rule]) => side === "response" || !rule.response).map(([name]) => name)
+  const values: Record<string, string[]> = {
+    "request.model": nativeModels(document), "request.operation": OPERATIONS, "request.dialect": ["openai", "openai_chat", "openai_responses", "claude", "gemini"],
+    "provider.id": document.providers.map(({ id }) => id), "provider.channel": [...new Set(document.providers.map(({ channel }) => channel))],
+    "credential.id": document.providers.flatMap(({ credentials }) => credentials.map(({ id }) => id)),
+  }
+  const ids = (list: { id: string }[]) => list.map(({ id }) => id)
+  const rests: Record<string, string[]> = {
+    "caller.groups": ids(groups.users), "model.groups": ids(groups.public_models), "provider.groups": ids(groups.providers), "upstream.groups": ids(groups.upstream_models),
+    changed: document.rewrites.map(({ name }) => name), original: document.rewrites.map(({ name }) => name), vars: document.rewrites.map(({ name }) => name),
+  }
+  return (
+    <div className="policy-clauses">
+      {!value.length && <p className="hint">{say("clauses_none")}</p>}
+      {value.map((clause, index) => {
+        const { base, rest, rule } = splitField(clause.field.endsWith(".") ? `${clause.field}_` : clause.field)
+        const typed = clause.field.endsWith(".") ? "" : rest
+        const numeric = typeof clause.value === "number"
+        const operators = numeric ? Object.keys(OPERATORS) : ["==", "!="]
+        return (
+          <div key={index} role="group" aria-label={say("clause", { number: index + 1 })}>
+            <SelectField label={say("field")} value={base} options={[...new Set([...names, base])].map((name) => ({ value: name, label: word(`field_${name.replaceAll(".", "_")}`, name) }))}
+              onChange={(next) => {
+                const found = FIELDS[next] ?? PREFIXES[next]!
+                set(index, { field: next in PREFIXES ? `${next}.` : next, op: "==", value: initial(found.kind) })
+              }} />
+            {base in PREFIXES && <TextField code required label={say(`rest_${/headers$/.test(base) ? "header" : /body$/.test(base) ? "path" : "name"}`)} suggestions={rests[base]} value={typed}
+              pattern="\w+(\.\w+)*" title={say("clause_wrong")} onChange={(next) => set(index, { field: `${base}.${/headers$/.test(base) ? next.toLowerCase().replaceAll("-", "_") : next}` })} />}
+            <SelectField label={say("comparison")} value={clause.op} options={operators.map((op) => ({ value: op, label: say(OPERATORS[op]!) }))} onChange={(op) => set(index, { op })} />
+            {rule.kind === "text" && typeof clause.value === "string"
+              ? <TextField code required label={say("value")} suggestions={values[base]} value={clause.value} onChange={(next) => set(index, { value: next })} />
+              : <ValueField key={base} label={say("value")} value={clause.value as JsonValue} kinds={rule.kind === "any" ? ["text", "number", "boolean", "null"] : [rule.kind]}
+                  onChange={(next) => set(index, { value: next as Scalar, ...(typeof next !== "number" && !["==", "!="].includes(clause.op) && { op: "==" }) })} />}
+            <IconButton icon={Trash2} label={say("clause_remove", { number: index + 1 })} onClick={() => onChange(value.filter((_, i) => i !== index))} />
+          </div>
+        )
+      })}
+      <Button onClick={() => onChange([...value, { field: "request.model", op: "==", value: "" }])}><Plus size={14} aria-hidden />{say("clause_add")}</Button>
+    </div>
+  )
+}

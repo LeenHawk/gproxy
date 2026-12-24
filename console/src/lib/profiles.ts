@@ -1,0 +1,147 @@
+import { useQuery } from "@tanstack/react-query"
+import { call, session } from "@/api/client"
+import { queryClient } from "@/api/queries"
+import type { Channel, CredentialVersion, ProfileView, SaveProfile } from "@/api/types"
+import { equal } from "./document"
+import type { Connection, Values } from "./settings"
+import { createStore } from "./store"
+
+// Connection profiles. The gateway stores every save as a new snapshot with a
+// name of its own, so a published revision keeps the profile it was tested
+// with. Secrets are only ever sent, never read back.
+
+export const useProfiles = () =>
+  useQuery({ queryKey: ["profiles"], queryFn: ({ signal }) => call("GET /operator/profiles", { signal }) })
+
+/** Only what was changed, so it also applies to a newer snapshot. */
+export interface Edits {
+  base_url?: string
+  websocket?: boolean
+  services?: Connection["services"]
+  openai_api?: Connection["openai_api"]
+  /** Undefined removes the setting. */
+  values: Values
+}
+
+export const NO_EDITS: Edits = { values: {} }
+
+/**
+ * Unsaved connection edits by provider. They can hold header values and client
+ * secrets, so they stay in memory and go with the session.
+ */
+export const connectionEdits = createStore<Record<string, Edits>>({})
+session.subscribe(() => {
+  if (!session.get()) connectionEdits.set({})
+})
+
+export function setConnectionEdits(provider: string, edits: Edits): void {
+  const { [provider]: _, ...others } = connectionEdits.get()
+  connectionEdits.set(isEdited(edits) ? { ...others, [provider]: edits } : others)
+}
+
+export const isEdited = ({ values, ...edits }: Edits) => Object.keys(edits).length > 0 || Object.keys(values).length > 0
+
+export function applyEdits(view: ProfileView | null, { values, ...edits }: Edits): Connection {
+  const merged: Values = { ...view?.settings, ...view?.advanced, ...values }
+  return {
+    base_url: view?.base_url ?? "",
+    websocket: view?.websocket ?? false,
+    services: view?.services ?? "read",
+    openai_api: view?.openai_api ?? "both",
+    ...edits,
+    values: Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)),
+  }
+}
+
+/** An edit back to the stored value is no edit. */
+export function editConnection(view: ProfileView | null, edits: Edits, change: Omit<Edits, "values">): Edits {
+  const stored = applyEdits(view, NO_EDITS)
+  const next: Edits = { ...edits, ...change }
+  for (const name of ["base_url", "websocket", "services", "openai_api"] as const) if (next[name] === stored[name]) delete next[name]
+  return next
+}
+
+export function editValue(view: ProfileView | null, edits: Edits, name: string, value: unknown): Edits {
+  const stored = view?.settings[name] ?? view?.advanced[name]
+  const { [name]: _, ...others } = edits.values
+  const same = !view?.redacted.includes(name) && equal(stored, value)
+  return { ...edits, values: same ? others : { ...others, [name]: value } }
+}
+
+/** Masked settings nobody touched. They are kept by not sending them. */
+export const keptSecrets = (view: ProfileView | null, edits: Edits) =>
+  (view?.redacted ?? []).filter((name) => !(name in edits.values))
+
+/** What the typed part of a profile holds. Everything deeper is sent as `advanced`. */
+function isFlat(value: unknown): boolean {
+  const isText = (item: unknown) => typeof item === "string"
+  const isList = (item: unknown) => Array.isArray(item) && item.every(isText)
+  if (typeof value !== "object") return isText(value) || typeof value === "boolean" || Number.isSafeInteger(value)
+  if (value === null || Array.isArray(value)) return isList(value)
+  const items = Object.values(value)
+  return items.every(isText) || items.every(isList)
+}
+
+/**
+ * `source` is the newest snapshot whose credentials the new one takes over. It
+ * differs from `view` if a setup is submitted again after an error.
+ */
+export async function saveProfile(channel: Channel, view: ProfileView | null, edits: Edits, credentials: string[],
+  source: ProfileView | null = view): Promise<ProfileView> {
+  const { values, base_url, ...connection } = applyEdits(view, edits)
+  const kept = keptSecrets(view, edits)
+  const settings: Values = {}
+  const advanced: Values = {}
+  for (const [name, value] of Object.entries(values)) {
+    if (!kept.includes(name)) (isFlat(value) ? settings : advanced)[name] = value
+  }
+  const body = {
+    ...connection,
+    source: source?.managed ? source.name : null,
+    channel: channel.id,
+    credential_ids: credentials,
+    base_url: base_url.trim() || null,
+    settings,
+    advanced,
+    clear: (source?.redacted ?? []).filter((name) => !kept.includes(name) && !(name in settings) && !(name in advanced)),
+  } as SaveProfile
+  const saved = await call("POST /operator/profiles", { body })
+  queryClient.setQueryData<ProfileView[]>(["profiles"], (list) => [...(list ?? []).filter((item) => item.name !== saved.name), saved])
+  return saved
+}
+
+/** A profile of this kind sends requests itself, and its secret is plain text. */
+export const isGeneric = (view: ProfileView) => !view.vendor
+
+// Credentials
+
+export type Secret =
+  /** The vendor's own field names. */
+  | { channel: string; auth_kind: string; fields: Record<string, string> }
+  /** Text as the vendor's tools write it, or a plain key for a generic profile. */
+  | { channel: string | null; secret: string }
+
+/** Without a version the credential is new. */
+export async function storeCredential(id: string, version: number | null, secret: Secret): Promise<CredentialVersion> {
+  const stored = await (version === null
+    ? call("POST /operator/credentials", { body: { id, ...secret } })
+    : call("PUT /operator/credentials/{id}", { path: { id }, body: { expected_version: version, ...secret } }))
+  refreshCredentials()
+  return stored
+}
+
+export function refreshCredentials(): void {
+  for (const key of ["credentials", "upstreams"]) void queryClient.invalidateQueries({ queryKey: [key] })
+}
+
+/** `crypto.randomUUID` is missing on plain HTTP beyond loopback. */
+export const randomId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")
+
+function numbered(name: string, taken: string[]): string {
+  let number = 1
+  while (taken.includes(`${name}-${number}`)) number++
+  return `${name}-${number}`
+}
+export const freeProviderId = (name: string, taken: string[]) => (taken.includes(name) ? numbered(name, [...taken, `${name}-1`]) : name)
+export const freeCredentialId = (provider: string, taken: string[]) => numbered(provider, taken)

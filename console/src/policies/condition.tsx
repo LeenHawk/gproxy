@@ -1,0 +1,217 @@
+import { useState } from "react"
+import type { AccountScope, Condition, ConfigDocument, Selector, UpstreamModel } from "@/api/types"
+import { useOrganizations } from "@/api/queries"
+import { spoken } from "@/lib/label"
+import { SelectField, type Option } from "@/ui/controls"
+import { Kept, Picks } from "./fields"
+import {
+  hasExclusions, nothingSelected, OPERATIONS, publicModels, scopeEmpty, scopeIds, scopeMode, selectAll, selectorMode,
+  type ScopeMode, type SelectorMode,
+} from "./model"
+import { useText } from "./text"
+
+// For whom and for what a rule applies.
+
+export type Part = keyof Condition
+const PARTS: Part[] = ["scope", "users", "keys", "public_models", "operations", "providers", "upstream_models", "credentials"]
+
+const upstreamKey = ({ provider, model }: UpstreamModel) => JSON.stringify([provider, model])
+const upstreamName = ({ provider, model }: UpstreamModel) => `${provider}: ${model}`
+function upstreamOf(key: string): UpstreamModel {
+  const [provider = "", model = ""] = JSON.parse(key) as string[]
+  return { provider, model }
+}
+
+export function useOperation() {
+  const { word } = useText()
+  return (name: string) => word(`operation_${name}`, spoken(name))
+}
+
+/** The conditions of a rule as short phrases. Empty if it applies to everything. */
+export function useConditionText(document: ConfigDocument) {
+  const { say } = useText()
+  const operation = useOperation()
+  const { groups } = document.accounting.rules
+  const names: Partial<Record<Part, { id: string; name: string }[]>> = {
+    users: groups.users, public_models: groups.public_models, providers: groups.providers, upstream_models: groups.upstream_models,
+  }
+  const providers = new Map(document.providers.map(({ id, name }) => [id, name || id]))
+
+  const listed = <T,>(part: Part, ids: T[] | undefined, chosen: string[] | undefined, text: (id: T) => string) => [
+    ...(ids ?? []).map(text),
+    ...(chosen ?? []).map((id) => say("group_name", { name: names[part]?.find((group) => group.id === id)?.name || id })),
+  ].join(", ") || say("nothing")
+  const selector = <T,>(part: Part, value: Selector<T>, text: (id: T) => string): string[] => {
+    const except = hasExclusions(value) ? listed(part, value.exclude.ids, value.exclude.groups, text) : ""
+    if (selectorMode(value) !== "only") return except ? [say("phrase_except", { part: say(`part_${part}`), list: except })] : []
+    const list = listed(part, value.ids, value.groups, text)
+    return [say("phrase_only", { part: say(`part_${part}`), list }) + (except && ` (${say("without", { list: except })})`)]
+  }
+  const list = (part: Part, value: string[] | undefined, text = (id: string) => id) =>
+    value ? [say("phrase_only", { part: say(`part_${part}`), list: value.map(text).join(", ") || say("nothing") })] : []
+
+  const scope = (value: AccountScope): string[] => {
+    const mode = scopeMode(value)
+    return mode === "any" ? [] : [say(`scope_phrase_${mode}`, { list: scopeIds(value).join(", ") || say("nothing") })]
+  }
+  return {
+    scope,
+    users: (value: Selector) => selector("users", value, (id) => id),
+    all: (when: Condition): string[] => PARTS.flatMap((part) => {
+      switch (part) {
+        case "scope": return scope(when.scope)
+        case "users": return selector(part, when.users, (id) => id)
+        case "public_models": return selector(part, when.public_models, (id) => id)
+        case "providers": return selector(part, when.providers, (id) => providers.get(id) ?? id)
+        case "upstream_models": return selector(part, when.upstream_models, upstreamName)
+        case "operations": return list(part, when.operations, operation)
+        default: return list(part, when[part])
+      }
+    }),
+  }
+}
+
+export function ScopeField({ value, onChange, modes = ["any", "personal", "only", "except"] }: {
+  value: AccountScope
+  onChange: (value: AccountScope) => void
+  modes?: ScopeMode[]
+}) {
+  const { say } = useText()
+  const organizations = useOrganizations().data?.pages.flatMap((page) => page.items) ?? []
+  const mode = scopeMode(value)
+  return (
+    <div className="policy-part">
+      <SelectField label={say("part_scope")} value={mode} options={modes.map((item) => ({ value: item, label: say(`scope_${item}`) }))}
+        onChange={(next) => onChange(next === "only" ? { only: [] } : next === "except" ? { except: [] } : next as "any" | "personal")} />
+      {typeof value !== "string" && <Picks label={say("organizations")} free={say("organization_id")} value={scopeIds(value)}
+        error={scopeEmpty(value) ? say("choose_one") : undefined}
+        options={organizations.map(({ id, name }) => ({ value: id, label: name || id }))}
+        onChange={(ids) => onChange("only" in value ? { only: ids } : { except: ids })} />}
+    </div>
+  )
+}
+
+/** All, only some, or all but some. Groups and single objects are in one list. */
+export function SelectorField<T>({ part, value, onChange, options, groups, toKey, fromKey, free }: {
+  part: "users" | "public_models" | "providers" | "upstream_models"
+  value: Selector<T>
+  onChange: (value: Selector<T>) => void
+  options: Option[]
+  groups: { id: string; name: string }[]
+  toKey: (id: T) => string
+  fromKey: (key: string) => T
+  free?: string
+}) {
+  const { say } = useText()
+  // Kept here because "all except" nothing reads back as "all".
+  const [mode, setMode] = useState(() => selectorMode(value))
+  const side = mode === "only" ? { ids: value.ids ?? [], groups: value.groups ?? [] } : value.exclude
+  // IDs may contain any character, so the two kinds are told apart by a prefix.
+  const chosen = [...side.groups.map((id) => `g:${id}`), ...side.ids.map((id) => `i:${toKey(id)}`)]
+  const set = (picked: string[]) => {
+    const of = (kind: string) => picked.filter((key) => key.startsWith(kind)).map((key) => key.slice(2))
+    const [ids, chosenGroups] = [of("i:").map(fromKey), of("g:")]
+    onChange(mode === "only"
+      ? { ids, ...(chosenGroups.length && { groups: chosenGroups }), exclude: value.exclude }
+      : { exclude: { ids, groups: chosenGroups } })
+  }
+  const listed = [
+    ...groups.map(({ id, name }) => ({ value: `g:${id}`, label: say("group_name", { name: name || id }) })),
+    ...options.map((option) => ({ value: `i:${option.value}`, label: option.label })),
+    // Not configured any more, but still part of the rule.
+    ...side.ids.map(toKey).filter((key) => !options.some((option) => option.value === key))
+      .map((key) => ({ value: `i:${key}`, label: part === "upstream_models" ? upstreamName(upstreamOf(key)) : key })),
+  ]
+  const unknownGroups = side.groups.filter((id) => !groups.some((group) => group.id === id)).map((id) => ({ value: `g:${id}`, label: say("group_name", { name: id }) }))
+  return (
+    <div className="policy-part">
+      <SelectField label={say(`part_${part}`)} value={mode}
+        options={(["all", "only", "except"] as const).map((item) => ({ value: item, label: say(`mode_${item}`) }))}
+        onChange={(next) => {
+          setMode(next as SelectorMode)
+          onChange(next === "only" ? { ...selectAll<T>(), ids: [] } : selectAll<T>())
+        }} />
+      {mode !== "all" && <Picks label={say(mode === "only" ? "pick_only" : "pick_except", { part: say(`part_${part}`) })}
+        error={nothingSelected(value) ? say("choose_one") : undefined}
+        options={[...listed, ...unknownGroups]} free={free} fromFree={(text) => `i:${text}`} value={chosen} onChange={set} />}
+      {mode === "only" && hasExclusions(value) && <p className="hint">{say("exclusions_kept", { list: [...value.exclude.groups, ...value.exclude.ids.map(toKey)].join(", ") })}</p>}
+    </div>
+  )
+}
+
+const same = (id: string) => id
+
+export function UsersField({ document, value, onChange }: { document: ConfigDocument; value: Selector; onChange: (value: Selector) => void }) {
+  const { say } = useText()
+  return <SelectorField part="users" value={value} onChange={onChange} options={[]} free={say("user_id")}
+    groups={document.accounting.rules.groups.users} toKey={same} fromKey={same} />
+}
+
+function ListField({ part, value, onChange, options, free }: {
+  part: "keys" | "operations" | "credentials"
+  value: string[] | undefined
+  onChange: (value: string[] | undefined) => void
+  options: Option[]
+  free?: string
+}) {
+  const { say } = useText()
+  return (
+    <div className="policy-part">
+      <SelectField label={say(`part_${part}`)} value={value ? "only" : "all"} onChange={(next) => onChange(next === "only" ? [] : undefined)}
+        options={(["all", "only"] as const).map((item) => ({ value: item, label: say(`mode_${item}`) }))} />
+      {value && <Picks label={say("pick_only", { part: say(`part_${part}`) })} error={!value.length ? say("choose_one") : undefined}
+        value={value} options={options} free={free} onChange={onChange} />}
+    </div>
+  )
+}
+
+export function ConditionFields({ document, value, onChange, parts, scopes }: {
+  document: ConfigDocument
+  value: Condition
+  onChange: (value: Condition) => void
+  /** What this kind of rule can depend on. */
+  parts: Part[]
+  scopes?: ScopeMode[]
+}) {
+  const { say } = useText()
+  const operation = useOperation()
+  const describe = useConditionText(document)
+  const { groups } = document.accounting.rules
+  const set = (next: Partial<Condition>) => onChange({ ...value, ...next })
+  const setList = (part: "keys" | "operations" | "credentials", next: string[] | undefined) => {
+    const { [part]: _, ...others } = value
+    onChange(next ? { ...others, [part]: next } : others)
+  }
+  const others = { ...value }
+  for (const part of parts) {
+    if (part === "scope") others.scope = "any"
+    else if (part === "keys" || part === "operations" || part === "credentials") delete others[part]
+    else if (part === "upstream_models") others.upstream_models = selectAll()
+    else others[part] = selectAll()
+  }
+  const upstream = document.providers.flatMap(({ id, models }) => [...new Set(Object.values(models))].map((model) => ({ provider: id, model })))
+  return (
+    <>
+      <div className="form-grid">
+        {parts.map((part) => {
+          switch (part) {
+            case "scope": return <ScopeField key={part} value={value.scope} modes={scopes} onChange={(scope) => set({ scope })} />
+            case "users": return <UsersField key={part} document={document} value={value.users} onChange={(users) => set({ users })} />
+            case "public_models": return <SelectorField key={part} part={part} value={value.public_models} groups={groups.public_models} toKey={same} fromKey={same}
+              options={publicModels(document).map((id) => ({ value: id, label: id }))} onChange={(next) => set({ public_models: next })} />
+            case "providers": return <SelectorField key={part} part={part} value={value.providers} groups={groups.providers} toKey={same} fromKey={same}
+              options={document.providers.map(({ id, name }) => ({ value: id, label: name || id }))} onChange={(next) => set({ providers: next })} />
+            case "upstream_models": return <SelectorField key={part} part={part} value={value.upstream_models} groups={groups.upstream_models} toKey={upstreamKey} fromKey={upstreamOf}
+              options={upstream.map((item) => ({ value: upstreamKey(item), label: upstreamName(item) }))} onChange={(next) => set({ upstream_models: next })} />
+            case "operations": return <ListField key={part} part={part} value={value.operations} free={say("operation_id")}
+              options={OPERATIONS.map((id) => ({ value: id, label: operation(id) }))} onChange={(next) => setList(part, next)} />
+            case "keys": return <ListField key={part} part={part} value={value.keys} free={say("key_id")} options={[]} onChange={(next) => setList(part, next)} />
+            case "credentials": return <ListField key={part} part={part} value={value.credentials}
+              options={document.providers.flatMap(({ credentials }) => credentials).map(({ id }) => ({ value: id, label: id }))} onChange={(next) => setList(part, next)} />
+          }
+        })}
+      </div>
+      <Kept items={describe.all(others)} />
+    </>
+  )
+}

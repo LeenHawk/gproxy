@@ -1,23 +1,25 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ApiError, request } from "@/api/client"
+import { ApiError, call } from "@/api/client"
 import { useAction, useChannels, useConfig, useCredentials, useUpstreams } from "@/api/queries"
-import type { CredentialPolicy, CredentialVersion, CredentialView, QuotaSnapshot, UpstreamLimit } from "@/api/types"
+import type { CredentialPolicy, UpstreamFailure, UpstreamLimit } from "@/api/types"
 import { Meter } from "@/charts/meter"
 import { useDraft } from "@/lib/draft"
 import { useFormat, type Format } from "@/lib/format"
+import { accountPath } from "@/lib/login"
 import { navigate, to } from "@/lib/router"
 import { isOutdated, resetsAt, usedShare } from "@/lib/upstream"
 import { Button, Link, NumberField, Toggle } from "@/ui/controls"
-import { Confirm, Dialog, useSubmit } from "@/ui/dialog"
+import { Confirm } from "@/ui/dialog"
 import { Facts, Page, Section } from "@/ui/page"
 import { Empty, ErrorText, Loaded } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
-import { accountPath, SignInDialog } from "./credential-sign-in"
-import { CredentialState, SecretFields } from "./credentials"
+import { CredentialDialog } from "./credential-dialog"
+import { Resets } from "./credential-resets"
+import { CredentialState } from "./credentials"
 
-type DialogName = "replace" | "sign-in" | "disable" | "remove"
+type DialogName = "replace" | "disable" | "remove"
 
 export function CredentialPage({ id }: { id: string }) {
   const { t } = useTranslation()
@@ -30,11 +32,10 @@ export function CredentialPage({ id }: { id: string }) {
   const upstream = upstreams.data?.find((state) => state.credential_id === id)
   const provider = config.data?.value.providers.find((entry) => entry.credentials.some((credential) => credential.id === id))
   const channel = channels.data?.find((entry) => entry.id === provider?.channel)
-  const path = `/operator/credentials/${encodeURIComponent(id)}`
 
-  const enable = useAction((enabled: boolean) => request<CredentialVersion>("PUT", `${path}/enabled`, { body: { enabled } }),
+  const enable = useAction((enabled: boolean) => call("PUT /operator/credentials/{id}/enabled", { path: { id }, body: { enabled } }),
     ["credentials", "upstreams", "config"])
-  const remove = useAction(() => request<void>("DELETE", path), ["credentials", "upstreams"])
+  const remove = useAction(() => call("DELETE /operator/credentials/{id}", { path: { id } }), ["credentials", "upstreams"])
   const close = () => setDialog(null)
 
   return (
@@ -49,11 +50,8 @@ export function CredentialPage({ id }: { id: string }) {
               onSuccess: () => toast(t("credential.enabled", { id })),
               onError: (error) => toast(error.message, "fault"),
             })}>{t("credential.enable")}</Button>)}
-        <Button onClick={() => setDialog("sign-in")}>{t("login.open")}</Button>
-        {item.version !== null && <>
-          <Button onClick={() => setDialog("replace")}>{t("credential.replace")}</Button>
-          <Button variant="danger" onClick={() => setDialog("remove")}>{t("credential.remove")}</Button>
-        </>}
+        <Button onClick={() => setDialog("replace")}>{t(item.version === null ? "credential.add" : "credential.replace")}</Button>
+        {item.version !== null && <Button variant="danger" onClick={() => setDialog("remove")}>{t("credential.remove")}</Button>}
       </>}
     >
       <Loaded result={credentials} permission="manage_credentials">
@@ -70,14 +68,13 @@ export function CredentialPage({ id }: { id: string }) {
               ? <Limits limits={upstream.limits} now={upstreams.dataUpdatedAt} />
               : <Empty title={t("credential.noLimits")}><p>{t(item.providers.length ? "credential.noLimitsBody" : "credential.noLimitsUnbound")}</p></Empty>}
           </Section>
-          {(channel?.capabilities.quotaQuery ?? !provider) && <Quota id={id} profile={provider?.profile ?? undefined} />}
+          {channel?.capabilities.quotaQuery && provider?.profile && <Quota id={id} profile={provider.profile} />}
+          {channel?.capabilities.quotaReset && provider?.profile && item.version !== null && <Resets target={{ profile: provider.profile, credential: id }} />}
           {upstream && upstream.failures.length > 0 && <Section title={t("credential.failures")}><Failures failures={upstream.failures} /></Section>}
-          <Policy id={id} dimensions={(upstream?.limits ?? []).filter((limit) => limit.reading.kind === "allowance").map((limit) => limit.reading.dimension)} />
+          <Policy id={id} paid={channel?.capabilities.paidUsage ?? false} dimensions={(upstream?.limits ?? []).filter((limit) => limit.reading.kind === "allowance").map((limit) => limit.reading.dimension)} />
         </> : <Empty title={t("credential.missing")}><Link to="/credentials">{t("nav.credentials")}</Link></Empty>}
       </Loaded>
-      {dialog === "sign-in" && <SignInDialog credential={id} onClose={close} />}
-      {/* The ID "openai" also names the generic profile, whose secret is plain text. */}
-      {dialog === "replace" && item && <Replace item={item} path={path} channel={channel && channel.id !== "openai" ? channel.id : ""} onClose={close} />}
+      {dialog === "replace" && item && <CredentialDialog provider={provider} stored={item} onClose={close} />}
       {dialog === "disable" && (
         <Confirm title={t("credential.disableTitle", { id })} action={t("credential.disable")} onClose={close}
           run={async () => {
@@ -151,12 +148,10 @@ function Limits({ limits, now }: { limits: UpstreamLimit[]; now: number }) {
   return <Table label={t("credential.limits")} columns={columns} rows={limits} rowKey={({ reading, shared }) => `${reading.kind} ${reading.dimension} ${shared}`} />
 }
 
-type Failure = { operation: string; model: string | null; streak: number; failed_at_ms: number }
-
-function Failures({ failures }: { failures: Failure[] }) {
+function Failures({ failures }: { failures: UpstreamFailure[] }) {
   const { t } = useTranslation()
   const format = useFormat()
-  const columns: Column<Failure>[] = [
+  const columns: Column<UpstreamFailure>[] = [
     { id: "operation", label: t("filter.operation"), primary: true, cell: (item) => <code>{item.operation}</code> },
     { id: "model", label: t("filter.model"), cell: (item) => item.model ?? "–" },
     { id: "streak", label: t("credential.streak"), numeric: true, cell: (item) => format.number(item.streak) },
@@ -166,27 +161,14 @@ function Failures({ failures }: { failures: Failure[] }) {
 }
 
 /** Asked on demand, because it is a request to the vendor. */
-function Quota({ id, profile: known }: { id: string; profile?: string }) {
+function Quota({ id, profile }: { id: string; profile: string }) {
   const { t } = useTranslation()
   const format = useFormat()
-  const [typed, setTyped] = useState("")
-  const profile = known ?? typed.trim()
-  const query = useAction(() => request<QuotaSnapshot>("POST", accountPath({ profile, credential: id }, "quota")), [])
+  const query = useAction(() => call("POST /operator/profiles/{name}/credentials/{id}/quota", { path: accountPath({ profile, credential: id }) }), [])
   const number = (value: number | string | null) => (value === null ? null : Number(value))
   return (
-    <Section title={t("quota.title")} note={t("quota.note")}>
-      <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault()
-        query.mutate()
-      }}>
-        {!known && (
-          <div className="field">
-            <label htmlFor="quota-profile">{t("providers.profile")}</label>
-            <input id="quota-profile" className="code" required value={typed} onChange={(event) => setTyped(event.target.value)} />
-          </div>
-        )}
-        <Button type="submit" busy={query.isPending}>{t("quota.query")}</Button>
-      </form>
+    <Section title={t("quota.title")} note={t("quota.note")}
+      tools={<Button busy={query.isPending} onClick={() => query.mutate()}>{t("quota.query")}</Button>}>
       {query.error instanceof ApiError && query.error.kind === "notFound"
         ? <p className="hint">{t("quota.unsupported")}</p>
         : <ErrorText error={query.error} />}
@@ -223,9 +205,10 @@ function Quota({ id, profile: known }: { id: string; profile?: string }) {
 
 const NO_POLICY: CredentialPolicy = { disabled: false, allow_paid_usage: false, max_used: {} }
 
-function Policy({ id, dimensions }: { id: string; dimensions: string[] }) {
+function Policy({ id, dimensions, paid }: { id: string; dimensions: string[]; paid: boolean }) {
   const { t } = useTranslation()
   const { document, edit, readOnly } = useDraft()
+  const [asking, setAsking] = useState(false)
   // A policy may only name credentials of a configured provider.
   const bound = document?.providers.some((provider) => provider.credentials.some((item) => item.id === id))
   if (!document || !bound) return null
@@ -241,7 +224,8 @@ function Policy({ id, dimensions }: { id: string; dimensions: string[] }) {
   return (
     <Section title={t("policy.title")} note={t("policy.note")}>
       <fieldset className="plain" disabled={readOnly}>
-        <Toggle label={t("policy.paid")} hint={t("policy.paidHint")} checked={policy.allow_paid_usage} onChange={(allow_paid_usage) => change({ allow_paid_usage })} />
+        {(paid || policy.allow_paid_usage) && <Toggle label={t("policy.paid")} hint={t("policy.paidHint")} checked={policy.allow_paid_usage}
+          onChange={(allowed) => (allowed ? setAsking(true) : change({ allow_paid_usage: false }))} />}
         {names.length > 0 && <div className="form-grid">
           {names.map((name) => (
             <NumberField key={name} label={t("policy.ceiling", { name })} hint={t("policy.ceilingHint")} max={100}
@@ -252,30 +236,12 @@ function Policy({ id, dimensions }: { id: string; dimensions: string[] }) {
               }} />
           ))}
         </div>}
+        {!paid && !policy.allow_paid_usage && !names.length && <p className="hint">{t("policy.none")}</p>}
       </fieldset>
+      {asking && <Confirm title={t("policy.paidTitle", { id })} action={t("policy.paidConfirm")} onClose={() => setAsking(false)}
+        run={() => Promise.resolve(change({ allow_paid_usage: true }))}>
+        <p>{t("policy.paidBody")}</p>
+      </Confirm>}
     </Section>
-  )
-}
-
-function Replace({ item, path, channel: initial, onClose }: { item: CredentialView; path: string; channel: string; onClose: () => void }) {
-  const { t } = useTranslation()
-  const [channel, setChannel] = useState(initial)
-  const [secret, setSecret] = useState("")
-  const replace = useAction(() => request<CredentialVersion>("PUT", path, {
-    body: { channel: channel || null, secret: secret.trim(), expected_version: item.version },
-  }), ["credentials", "upstreams"])
-  const { busy, error, submit } = useSubmit(() => replace.mutateAsync(), () => {
-    toast(t("credential.replaced", { id: item.id }))
-    onClose()
-  })
-  return (
-    <Dialog title={t("credential.replaceTitle", { id: item.id })} onClose={onClose} onSubmit={submit} footer={<>
-      <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary" busy={busy}>{t("credential.replace")}</Button>
-    </>}>
-      <p>{t("credential.replaceBody")}</p>
-      <SecretFields channel={channel} setChannel={setChannel} secret={secret} setSecret={setSecret} />
-      <ErrorText error={error} />
-    </Dialog>
   )
 }

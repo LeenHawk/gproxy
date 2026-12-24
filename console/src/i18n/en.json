@@ -7,6 +7,10 @@
     "signedInAs": "Signed in as {{user}}.", "theme": "Appearance", "title": "Account", "until": "This session ends at {{time}}."
   },
   "action": { "cancel": "Cancel", "close": "Close", "refresh": "Refresh", "retry": "Try again", "save": "Save", "stored": "I have stored it" },
+  "advanced": {
+    "apply": "Take over", "mode": "Advanced", "only": "Set. Switch on Advanced to edit it.", "pending": "Not taken over yet",
+    "unset": "Not set. Switch on Advanced to edit it."
+  },
   "allowance": {
     "empty": "No allowance reported", "emptyBody": "Vendors report subscription windows with their replies. They appear here after the first call.",
     "note": "Used share, as last reported by the vendor", "resets": "resets {{time}}", "title": "Allowances"
@@ -48,15 +52,38 @@
     "absent": "not set", "added": "added", "after": "After", "before": "Before", "changed": "changed", "removed": "removed", "reordered": "reordered"
   },
   "channels": {
-    "abilities": "Abilities", "count_one": "{{count}} channel", "count_other": "{{count}} channels", "description": "Description", "key": "Setting",
-    "kind": "Type", "kinds": "Credential types", "login": "Sign-in", "none": "No such channel", "note": "Upstream vendors this gateway can talk to",
-    "optional": "optional", "profile": "Connection profile", "required": "required", "search": "Search", "settings": "Settings",
-    "settingsNote": "Read from channel_config of the profile. base_url is a field of the profile itself.", "used": "Used by"
+    "abilities": "Abilities", "count_one": "{{count}} channel", "count_other": "{{count}} channels", "description": "Description",
+    "group": "Area", "key": "Setting", "login": "Sign-in", "none": "No such channel", "note": "Upstream vendors this gateway can talk to",
+    "optional": "optional", "required": "required", "search": "Search", "settings": "Settings",
+    "settingsNote": "What a connection to this vendor can set", "setup": "Set up", "used": "Used by"
   },
   "completeness": { "complete": "Complete", "missing": "Not reported", "partial": "Incomplete" },
   "configuration": {
+    "policies": "Policies and pricing",
     "active": "Revision {{revision}} is active", "behind": "Revision {{stored}} is published, {{active}} is still running",
-    "document": "Document", "history": "History", "refresh": "Load now", "settings": "Settings"
+    "document": "Document", "history": "History", "refresh": "Load now", "scheduling": "Scheduling", "settings": "Settings"
+  },
+  "connect": {
+    "default": "Vendor's default", "defaultIs": "{{value}} (default)", "more": "More settings", "moreHint": "All have a default",
+    "openai_api": "OpenAI API", "openai_apiHint": "Requests for the other one are converted.", "openai_api_both": "Chat and Responses",
+    "openai_api_chat": "Only Chat", "openai_api_responses": "Only Responses", "raw": "All settings as JSON",
+    "rawHint": "The gateway keeps settings it does not know. Hidden values are not listed.",
+    "services": "Account services for client programs",
+    "servicesFull": "Everyone with access to this provider can change the vendor account.",
+    "servicesHint": "Such as usage and profile requests of the vendor's own CLI.", "services_full": "Read and change",
+    "services_off": "Off", "services_read": "Read only", "set_one": "{{count}} set", "set_other": "{{count}} set", "websocket": "WebSocket",
+    "websocketHint": "Keeps one connection to the vendor open for several replies."
+  },
+  "connection": {
+    "copied": "Copy created. Add its account now.", "copy": "Create editable copy",
+    "copyBody": "The copy starts with the same settings. The keys stay with the file, so you add the account again. Nothing changes for running traffic before you publish.",
+    "copySecrets": "These hidden values are not copied: {{list}}.", "copyTitle": "Replace the connection with a copy?",
+    "discard": "Discard", "generic": "This general connection can only be changed in its file.",
+    "hostNote": "Set in gpmux.toml on the server", "missing": "This provider has no connection yet. Check the settings and save them.",
+    "save": "Save connection", "saved": "Connection saved. It takes effect after publication.", "title": "Connection",
+    "to": "How the gateway reaches",
+    "unknownVendor": "Its connection is not on this gateway, and the vendor is unknown. Choose another profile in advanced mode.",
+    "unsaved": "Not saved yet"
   },
   "copy": { "action": "Copy", "done": "Copied", "failed": "The browser refused to copy. Select the text instead." },
   "coverage": {
@@ -65,21 +92,42 @@
     "partial_other": "The newest {{value}} records, since {{since}}. Older ones are not included."
   },
   "credential": {
-    "disable": "Disable", "disableBody": "New requests use other credentials. Models without another credential stop working. This publishes a configuration revision at once.",
-    "disableTitle": "Disable {{id}}?", "disabled": "{{id}} is disabled", "enable": "Enable", "enabled": "{{id}} is enabled", "failedAt": "Last failure",
-    "failures": "Recent failures", "limits": "Reported limits", "limitsNote": "What the vendor said about this account in its replies",
-    "missing": "There is no such credential", "noLimits": "No limits reported",
-    "noLimitsBody": "They appear after the first call that reports one.", "noLimitsUnbound": "Assign the credential to a provider first.",
-    "openRequests": "Requests with this credential", "remove": "Delete", "removeBody": "The stored secret is deleted and cannot be restored. Providers that use it can no longer send requests with it.",
+    "add": "Add secret", "addTitle": "Add the secret of {{id}}", "disable": "Disable",
+    "disableBody": "New requests use other credentials. Models without another credential stop working. This publishes a configuration revision at once.",
+    "disableTitle": "Disable {{id}}?", "disabled": "{{id}} is disabled", "enable": "Enable", "enabled": "{{id}} is enabled",
+    "failedAt": "Last failure", "failures": "Recent failures", "limits": "Reported limits",
+    "limitsNote": "What the vendor said about this account in its replies", "missing": "There is no such credential",
+    "noLimits": "No limits reported", "noLimitsBody": "They appear after the first call that reports one.",
+    "noLimitsUnbound": "Assign the credential to a provider first.", "openRequests": "Requests with this credential", "remove": "Delete",
+    "removeBody": "The stored secret is deleted and cannot be restored. Providers that use it can no longer send requests with it.",
     "removeTitle": "Delete {{id}}?", "removed": "{{id}} is deleted", "replace": "Replace secret",
     "replaceBody": "New requests use the new secret at once. The old one is overwritten.", "replaceTitle": "Replace the secret of {{id}}",
-    "replaced": "The secret of {{id}} is replaced", "streak": "Failures in a row"
+    "replaced": "The secret of {{id}} is replaced", "stored": "{{id}} is stored", "streak": "Failures in a row"
+  },
+  "credentialKind": {
+    "api_key": "API key", "aws_access_key": "AWS access key", "aws_bedrock_api_key": "Bedrock API key", "claudecode_api_key": "Setup token",
+    "claudeweb_cookie": "Session key", "cookie": "Cookie", "federation": "Workload identity federation", "oauth": "OAuth tokens",
+    "raw": "Vendor JSON", "service_account": "Service account", "sign_in": "Sign in"
+  },
+  "credentialKindHint": {
+    "aws_access_key": "Access key of an IAM user or role.",
+    "claudecode_api_key": "From claude setup-token. It is valid for a year and has no quota query.",
+    "claudeweb_cookie": "From the browser in which you are signed in to claude.ai.",
+    "federation": "The gateway signs in to Anthropic with a key of its own.", "oauth": "Tokens that a program of the vendor has stored.",
+    "orcaterm_oauth": "The cookies of a signed-in OrcaTerm session.",
+    "playground_cookie": "From the browser in which you are signed in to AI Studio.",
+    "raw": "A complete credential as the vendor's tools write it.",
+    "service_account": "Choose the JSON key file from Google Cloud. It fills in the fields.",
+    "sign_in": "Sign in at the vendor. The gateway keeps and renews the tokens."
   },
   "credentials": {
-    "add": "Add credential", "bind": "Assign to provider", "bindHint": "Becomes part of your unpublished changes.", "bindNone": "Not yet",
-    "empty": "No credentials yet", "emptyBody": "Add an API key or sign in to a vendor account.", "id": "Credential ID",
-    "idHint": "A name of your choice, such as openai-main. The profile must list it.", "notStored": "No secret stored",
-    "note": "Vendor accounts and keys the gateway sends requests with", "state": "State", "store": "Store credential", "unbound": "Not assigned", "version": "Version"
+    "add": "Add credential", "bind": "Provider", "connectFirst": "Save the connection of this provider first.",
+    "empty": "No credentials yet", "emptyBody": "Add an API key or sign in to a vendor account.",
+    "hostFull": "The connection comes from gpmux.toml, which lists its credentials. Create an editable copy of the connection to add another one.",
+    "id": "Credential ID", "idHint": "Shown in records, such as openai-main.", "notStored": "No secret stored",
+    "note": "Vendor accounts and keys the gateway sends requests with", "otherVendor": "An account with another vendor?",
+    "publishHint": "The secret is stored at once. The assignment joins your unpublished changes.", "state": "State",
+    "store": "Store credential", "taken": "This ID exists already.", "unbound": "Not assigned", "version": "Version"
   },
   "dimension": {
     "key": "Key", "model": "Model", "operation": "Operation", "outcome": "Result", "price_rule": "Price rule", "provider": "Provider", "user": "User"
@@ -97,6 +145,10 @@
     "conflicts_one": "{{count}} conflict", "conflicts_other": "{{count}} conflicts", "discard": "Discard", "edited": "edited", "label": "Unpublished changes", "new": "new",
     "readOnly": "This configuration has numbers a browser cannot represent exactly. Edit it through the API.", "review": "Review and publish"
   },
+  "entries": {
+    "add": "Add", "addTo": "Add: {{label}}", "header": "Header", "item": "{{label}}, {{number}}", "name": "Name",
+    "remove": "Remove {{item}}", "value": "Value"
+  },
   "error": {
     "conflict": "Something else changed in the meantime: {{reason}}", "disabled": "This account is disabled, or the browser sent the request from another site.",
     "forbidden": "You do not have permission to do this.", "forbiddenBody": "Ask for this right in the management rules:", "forbiddenTitle": "You do not have access",
@@ -109,18 +161,47 @@
     "conversion": "Conversion failed", "forbidden": "Not permitted", "internal": "Internal error", "protocol": "Unexpected reply format",
     "rate_limited": "Rate limited", "timeout": "Timed out", "transport": "Connection failed", "upstream": "Upstream error"
   },
+  "federation": {
+    "copyIssuer": "Copy issuer", "copyKey": "Copy public key", "create": "Create key",
+    "ids": "Create a federation rule there and enter its IDs below.",
+    "insecure": "The browser only creates keys over HTTPS. Enter an existing key below.",
+    "key": "Create a key for the gateway, or enter one below.",
+    "register": "In the Claude Console, add an issuer with a pasted (inline) public key.",
+    "registerHint": "The private key leaves this page only when you store the credential."
+  },
   "filter": {
     "active_one": "{{count}} filter", "active_other": "{{count}} filters", "any": "Any", "clear": "Clear filters", "credential_id": "Credential", "key_id": "Key ID",
     "model": "Model", "more": "Filters", "operation": "Operation", "provider": "Provider", "status": "HTTP status", "user_id": "User"
   },
   "firstSteps": {
-    "channels": "See channels", "credential": "Store an API key or sign in to an account.", "profile": "Add a connection profile to gpmux.toml and restart the gateway.",
-    "provider": "Add a provider with its models and publish.", "title": "No routes yet. Three steps to the first call:"
+    "channels": "See channels", "credential": "Store an API key or sign in to an account.",
+    "profile": "Choose a vendor and set up its connection.", "provider": "Add the models of the provider and publish.",
+    "title": "No routes yet. Three steps to the first call:"
+  },
+  "flow": {
+    "claudecode_claude_ai": "Claude subscription", "claudecode_setup_token": "Setup token, valid for a year",
+    "kiro_aws": "AWS Builder ID or Identity Center"
+  },
+  "group": {
+    "connection": "Connection", "identity": "Client identity", "quota": "Quota query", "requests": "Requests", "servers": "Sign-in servers"
+  },
+  "groupHint": {
+    "identity": "What the vendor sees as the client", "quota": "Only for reading balances",
+    "servers": "Other addresses than the vendor's own"
   },
   "history": {
     "active": "active", "author": "Author", "changes": "Changes from the previous revision", "first": "This is the initial configuration.", "number": "Revision",
     "restore": "Restore", "restoreBody": "The content of revision {{revision}} is published as a new revision. Nothing is removed from the history.",
     "restoreTitle": "Restore revision {{revision}}?", "revision": "Revision {{revision}}", "same": "No difference.", "time": "Published", "title": "History"
+  },
+  "issue": {
+    "apiVersion": "A deployment needs an API version.", "fallbackEmpty": "Add at least one model.",
+    "header": "A header name has only letters, digits and hyphens.",
+    "headerValue": "A header value cannot have line breaks or characters beyond ASCII.",
+    "https": "Use https://. Plain http:// is only allowed on this machine.", "integer": "Enter a whole number.",
+    "required": "This is needed.", "resourceOrAddress": "Enter the resource name or an address.",
+    "segment": "Use lower-case letters, digits and hyphens.", "tooMany": "These are too many.",
+    "url": "Enter a complete address that starts with https://, without query or password."
   },
   "keys": {
     "actions": "Actions for {{name}}", "create": "Create key", "created": "Created", "edit": "Edit key", "empty": "No keys", "emptyBody": "Applications call the gateway with a key.",
@@ -139,16 +220,29 @@
   "limitKind": { "allowance": "Allowance", "rate": "Rate limit" },
   "login": {
     "approve": "Sign in and approve. The vendor then opens an address that starts with", "callback": "Address after approval",
-    "callbackHint": "Copy the whole address from the browser, even if the page shows an error.", "chooseChannel": "Choose a channel", "copyCode": "Copy code", "copyLink": "Copy link",
-    "creates": "Stores a new credential.", "done": "Signed in. {{id}} is stored.", "enterCode": "Open the vendor's page and enter this code:", "expires": "The code expires {{time}}.",
-    "finish": "Finish sign-in", "method": "Method", "open": "Sign in to vendor", "openLink": "Open sign-in page", "openPage": "Open the vendor's sign-in page.",
-    "profileHint": "A profile of gpmux.toml that lists this credential.", "replaces": "Replaces version {{version}} of the stored secret.", "restart": "Start again", "show": "Show credential",
-    "start": "Continue", "title": "Sign in to vendor", "used": "Each sign-in can be tried only once. Start again to get a new link.", "variant": "Account types", "waiting": "Waiting for approval."
+    "callbackHint": "Copy the whole address from the browser, even if the page shows an error.", "continue": "Continue",
+    "copyCode": "Copy code", "copyLink": "Copy link", "done": "Signed in. {{id}} is stored.",
+    "enterCode": "Open the vendor's page and enter this code:", "expires": "The code expires {{time}}.", "finish": "Finish sign-in",
+    "method": "Method", "openLink": "Open sign-in page", "openPage": "Open the vendor's sign-in page.", "restart": "Start again",
+    "start": "Continue", "title": "Sign in to vendor", "used": "Each sign-in can be tried only once. Start again to get a new link.",
+    "variant": "Account types", "waiting": "Waiting for approval."
   },
   "loginMode": { "api_key": "API key", "authorization_code": "Browser", "device_code": "Device code", "import": "Import only" },
+  "material": {
+    "choose": "Choose file", "extra": "For the quota query", "extraHint": "Optional",
+    "fileFailed": "{{file}} contains none of these fields.",
+    "fileHint_cookies": "JSON from an extension such as Cookie-Editor. Only Google's cookies are taken.",
+    "fileHint_service_account": "Read in this browser. Only the fields below are sent.",
+    "fileHint_tokens": "Read in this browser. Only the fields below are sent.", "fileRead": "{{file}} filled in: {{fields}}",
+    "file_cookies": "Cookie export (optional)", "file_service_account": "Key file", "file_tokens": "Token file (optional)",
+    "method": "How to connect the account", "none": "This vendor only offers sign-in, which needs a provider.",
+    "optional": "{{name}} (optional)", "plain": "Plain key for a gpmux.toml profile", "raw": "JSON or text",
+    "rawHint": "Stored encrypted. It cannot be shown again.", "vendor": "Vendor",
+    "vendorHint": "This credential belongs to no provider. Assign it to one to sign in instead."
+  },
   "metric": {
     "audio_characters": "Audio characters", "audio_input_tokens": "Audio input tokens", "audio_milliseconds": "Audio (ms)", "audio_output_tokens": "Audio output tokens",
-    "cache_read_tokens": "Cache reads", "cache_write12h_tokens": "Cache writes, 12 h", "cache_write_1h_tokens": "Cache writes, 1 h", "cache_write_30m_tokens": "Cache writes, 30 min",
+    "cache_read_tokens": "Cache reads", "cache_write12h_tokens": "Cache writes, 12 h", "cache_write1h_tokens": "Cache writes, 1 h", "cache_write30m_tokens": "Cache writes, 30 min",
     "cache_write5m_tokens": "Cache writes, 5 min", "cache_write_tokens": "Cache writes", "calls": "Calls", "image_input_tokens": "Image input tokens", "image_output_tokens": "Image output tokens",
     "images": "Images", "input_tokens": "Input tokens", "live_milliseconds": "Live (ms)", "output_tokens": "Output tokens", "reasoning_tokens": "Reasoning tokens", "requests": "Requests",
     "tool_input_tokens": "Tool input tokens", "video_input_tokens": "Video input tokens", "video_milliseconds": "Video (ms)", "video_output_tokens": "Video output tokens", "videos": "Videos",
@@ -159,6 +253,18 @@
     "organizations": "Organizations", "overview": "Overview", "providers": "Providers", "requests": "Requests", "route": "Routing", "skip": "Skip to content", "usage": "Usage", "watch": "Activity"
   },
   "notFound": { "body": "The address may be incomplete.", "title": "There is no such page" },
+  "option": {
+    "account_type_business": "Business", "account_type_enterprise": "Enterprise", "account_type_individual": "Individual",
+    "agent_kind_antigravity": "Antigravity's own agent", "agent_kind_custom_agent": "Custom agent",
+    "client_identity_agent_sdk": "Claude Agent SDK", "client_identity_cli": "Claude Code", "dialects_claude": "Claude Messages",
+    "dialects_gemini": "Gemini", "dialects_gemini_interactions": "Gemini Interactions", "dialects_openai": "OpenAI Responses",
+    "dialects_openai_chat": "OpenAI Chat", "dialects_openai_responses_websocket": "OpenAI WebSocket", "edition_enterprise": "Enterprise",
+    "edition_personal": "Personal", "fallback_mode_default": "Use the vendor's recommended model",
+    "fallback_mode_models": "Use the models listed here", "fallback_mode_off": "Return the refusal", "login_provider_github": "GitHub",
+    "login_provider_google": "Google", "oauth_provider_github": "GitHub", "oauth_provider_google": "Google",
+    "oauth_provider_txcloud": "Tencent Cloud", "oauth_provider_wechat": "WeChat", "product_code": "Coding plan",
+    "product_platform": "Open platform"
+  },
   "organizations": {
     "add": "Add member", "create": "Create organization", "created": "{{name}} is created", "disable": "Disable", "disableBody": "Keys and sessions of this organization are refused. Its data stays.",
     "disableTitle": "Disable {{name}}?", "empty": "No organizations", "emptyBody": "An organization gives several users shared keys, limits and billing.", "enable": "Enable",
@@ -168,6 +274,28 @@
   },
   "outcome": { "cancelled": "Cancelled", "failed": "Failed", "in_progress": "Running", "succeeded": "Succeeded" },
   "overview": { "allRequests": "All requests" },
+  "pairKey": { "api_providers": "Model", "endpoints": "Step", "models": "Name in requests" },
+  "pairValue": { "api_providers": "Vendor, such as openai", "endpoints": "Address", "models": "Vendor's name" },
+  "part": {
+    "access_key_id": "Access key ID", "access_token": "Access token", "account_id": "Account ID", "api_key": "API key",
+    "audience": "Audience", "auth_user": "Account number", "chatgpt_account_id": "ChatGPT account ID", "claudecode_api_key": "Setup token",
+    "client_email": "Service account address", "client_id": "Client ID", "client_secret": "Client secret", "cookie": "Cookies",
+    "device_id": "Device ID", "domain": "Domain", "federation_rule_id": "Federation rule ID", "issuer": "Issuer", "key_id": "Key ID",
+    "location": "Location", "organization_id": "Organization ID", "private_key": "Private key", "profile_arn": "Profile ARN",
+    "project_id": "Project ID", "refresh_token": "Refresh token", "region": "Region", "project_name": "Project name", "seat_id": "Seat ID",
+    "secret_access_key": "Secret access key", "service_account_id": "Service account ID", "session_key": "Session key",
+    "session_token": "Session token", "subject": "Subject", "user_id": "User ID", "workspace_id": "Workspace ID"
+  },
+  "partHint": {
+    "auth_user": "If several Google accounts are signed in: the first is 0.", "aws_bedrock_session_token": "Only for temporary keys.",
+    "cloudflare_ai_gateway_account_id": "If the address does not contain it.",
+    "refresh_token": "Without it the credential ends with the access token.", "seat_id": "For the quota of the enterprise edition.",
+    "session_key": "The value of the sessionKey cookie. It starts with sk-ant-sid."
+  },
+  "partIssue": {
+    "cookie": "The sign-in cookie is missing. Paste all cookies as name=value.", "pem": "Paste the whole key, from BEGIN to END.",
+    "prefix": "This starts with {{prefix}}.", "required": "This is needed.", "spaces": "This cannot contain spaces or line breaks."
+  },
   "pendingState": { "open": "Registered", "sent": "Sent", "unknown": "Needs review" },
   "phase": { "finish": "Finish", "first": "Until first output", "output": "Output", "prepare": "Prepare", "wait": "Wait for reply" },
   "plot": {
@@ -175,28 +303,36 @@
     "label": "Requests by time and duration", "note": "By start time and duration", "role": "chart"
   },
   "policy": {
-    "ceiling": "Stop {{name}} at (%)", "ceilingHint": "Keeps the rest for your own use. Empty means no stop.", "note": "Takes effect after publication", "paid": "Allow paid usage",
-    "paidHint": "Continue after an exhausted allowance if the vendor charges for more.", "title": "Limits you set"
+    "ceiling": "Stop {{name}} at (%)", "ceilingHint": "Keeps the rest for your own use. Empty means no stop.",
+    "none": "This account has nothing to limit yet.", "note": "Takes effect after publication", "paid": "Allow paid usage",
+    "paidBody": "Once the allowance is used up, requests go on and the vendor charges the account for them. This starts after you publish.",
+    "paidConfirm": "Allow", "paidHint": "Continue after an exhausted allowance if the vendor charges for more.",
+    "paidTitle": "Allow paid usage of {{id}}?", "title": "Limits you set"
   },
   "problem": {
     "exhausted": "{{name}} is used up", "exhaustedUntil": "{{name}} is used up, resets {{time}}", "failing_one": "{{count}} failure in a row: {{target}}", "failing_other": "{{count}} failures in a row: {{target}}",
     "invalid": "The vendor rejects this credential: {{reason}}", "limited": "Refused by {{name}}", "limitedUntil": "Refused by {{name}}, next try {{time}}"
   },
   "provider": {
-    "addModel": "Add model", "attach": "Assign credential", "attachAction": "Assign", "attached": "Already assigned to a provider.", "basics": "General",
-    "credentialsNote": "Weight sets the share of requests, slots the parallel requests before others are preferred", "detach": "Unassign {{id}}", "duplicateModel": "This name exists twice. The first one counts.",
-    "enabled": "Provider enabled", "enabledHint": "A disabled provider gets no requests.", "missing": "There is no such provider",
-    "modelsNote": "Applications ask for the public name. The vendor receives its own.", "name": "Name", "noCredentials": "Without a credential this provider gets no requests.",
-    "noModels": "Without a model this provider gets no requests.", "note": "Edits take effect after review and publication", "paste": "Paste list", "pasteApply": "Take over",
+    "addModel": "Add model", "attach": "Assign {{id}}", "available": "Also available for this connection:", "basics": "General",
+    "credentialsNote": "Weight sets the share of requests, slots the parallel requests before others are preferred",
+    "detach": "Unassign {{id}}", "duplicateModel": "This name exists twice. The first one counts.", "enabled": "Provider enabled",
+    "enabledHint": "A disabled provider gets no requests.", "missing": "There is no such provider",
+    "modelsNote": "Applications ask for the public name. The vendor receives its own.", "name": "Name",
+    "noCredentials": "Without a credential this provider gets no requests.", "noModels": "Without a model this provider gets no requests.",
+    "note": "Edits take effect after review and publication", "paste": "Paste list", "pasteApply": "Take over",
     "pasteLabel": "One model per line, as public-name = upstream-name", "poolHint": "Scheduling rules select providers by pool.",
-    "profileNote": "Belongs in gpmux.toml. The gateway reads it at the start.", "profileTitle": "Connection profile", "remove": "Remove provider", "removeModel": "Remove model {{name}}",
-    "slots": "Slots", "weightHint": "Share of requests among providers of one model."
+    "remove": "Remove provider", "removeModel": "Remove model {{name}}", "slots": "Slots",
+    "weightHint": "Share of requests among providers of one model."
   },
   "providers": {
-    "add": "Add provider", "channel": "Channel", "channelHint": "Compare channels", "continue": "Continue", "empty": "No providers", "emptyBody": "A provider connects public models to a vendor and its credentials.",
-    "id": "Provider ID", "idHint": "Rules and records refer to it. It cannot be changed later.", "models": "Models", "note": "Where requests can go", "nothing": "None", "others_one": "and {{count}} more",
-    "others_other": "and {{count}} more", "pool": "Pool", "profile": "Profile", "profileHint": "Name of a connection profile in gpmux.toml.", "state": "State", "taken": "This ID exists already.",
-    "visible": "Visible providers", "visibleNote": "You can see but not edit them. Editing takes view_configuration and manage_configuration.", "weight": "Weight"
+    "add": "Add provider", "channel": "Channel", "continue": "Continue", "empty": "No providers",
+    "emptyBody": "A provider connects public models to a vendor and its credentials.", "id": "Provider ID",
+    "idHint": "Rules and records refer to it. It cannot be changed later.", "models": "Models", "note": "Where requests can go",
+    "nothing": "None", "others_one": "and {{count}} more", "others_other": "and {{count}} more", "pool": "Pool", "profile": "Profile",
+    "profileHint": "Name of a connection. Each saved change has a new name.", "state": "State", "taken": "This ID exists already.",
+    "visible": "Visible providers",
+    "visibleNote": "You can see but not edit them. Editing takes view_configuration and manage_configuration.", "weight": "Weight"
   },
   "quota": {
     "empty": "The vendor reported nothing.", "note": "Asks the vendor directly and changes nothing", "observed": "As of {{time}}", "query": "Ask now", "remaining": "{{amount}} left", "title": "Vendor quota", "unlimited": "Unlimited", "unsupported": "This profile has no quota query."
@@ -210,6 +346,23 @@
   "requests": {
     "duration": "Duration", "empty": "No requests in this period", "emptyBody": "They appear here once an application calls the gateway.", "emptyFilter": "Choose a longer period or fewer filters.",
     "firstOutput": "First output", "outcome": "Result", "side": "Side", "size": "Reply", "started": "Started", "unnamed": "Unknown operation"
+  },
+  "resets": {
+    "available_one": "{{count}} left", "available_other": "{{count}} left", "confirm": "Spend credit",
+    "confirmBody": "This spends one credit of the vendor account {{id}}. It cannot be taken back.", "confirmTitle": "Use “{{name}}”?",
+    "empty": "The vendor offers no reset for this account.", "expires": "Expires {{time}}", "list": "Show credits",
+    "next": "Available again {{time}}", "note": "Credits of the vendor that empty a used allowance",
+    "outcome_already_redeemed": "This credit was spent before", "outcome_cooldown": "The last reset was too recent",
+    "outcome_ineligible": "The vendor does not allow this reset now", "outcome_no_credit": "No credit is left",
+    "outcome_nothing_to_reset": "There was nothing to reset", "outcome_reset": "The allowance is reset",
+    "outcome_unavailable": "This reset is not available now", "reason_cannot_clear": "It does not cover the limit that is reached.",
+    "reason_cooldown": "The last reset was too recent.", "reason_expired": "Expired.", "reason_ineligible": "This account is not eligible.",
+    "reason_needs_limit": "Usable once a limit it covers is reached.", "reason_no_fable_usage": "No Fable usage this week.",
+    "reason_no_grant": "No credit is left.", "reason_not_at_wall": "Usable once a limit is reached.",
+    "reason_not_limited": "Usable once a limit is reached.", "reason_not_next_grant": "Another credit of this kind is used first.",
+    "reason_paused": "Paused by the vendor.", "reason_plan_manager_only": "Only the manager of the plan can use it.",
+    "reason_unavailable": "Not usable now.", "reason_usage_below_threshold": "Too little is used yet.", "scope": "Resets {{list}}",
+    "title": "Reset credits", "use": "Use"
   },
   "review": {
     "base": "Based on revision {{revision}}", "changes_one": "{{count}} change", "changes_other": "{{count}} changes", "conflicts": "Changed by both",
@@ -227,17 +380,115 @@
     "openRequests": "Open requests", "provider": "Provider", "title": "Routes", "unattributed_one": "{{count}} call has no record of its public model and is only counted at the provider.",
     "unattributed_other": "{{count}} calls have no record of their public model and are only counted at the provider."
   },
-  "secret": {
-    "format": "Format", "hint": "Stored encrypted. It cannot be shown again.", "label": "Key or JSON", "plain": "Plain text", "plainHint": "For the generic openai, claude and gemini profiles: an API key or OAuth JSON, stored as entered.",
-    "vendorHint": "Checked and completed by the channel. Accepts: {{kinds}}"
+  "routing": {
+    "allow": "Allow", "allow_fallbacks": "Try other providers on failure", "audio": "Audio", "completion": "Output",
+    "data_collection": "Providers that keep data", "deny": "Exclude", "enforce_distillable_text": "Only models that allow distillation",
+    "ignore": "Never these providers", "image": "Image", "max_price": "Highest price",
+    "max_priceHint": "Tokens in US dollars per million, the others per unit.", "newModel": "New model", "oneValue": "Use one value",
+    "only": "Only these providers", "order": "Providers in this order", "partition": "Compare providers",
+    "partition_model": "Within each model", "partition_none": "Across all models", "percentiles": "Set by percentile",
+    "preferred_max_latency": "Preferred latency, seconds at most",
+    "preferred_min_throughput": "Preferred throughput, tokens per second at least", "prompt": "Input",
+    "quantizations": "Quantizations, such as fp8", "request": "Request", "require_parameters": "Only with support for all parameters",
+    "sort": "Prefer by", "sort_exacto": "Best tool calls (Exacto)", "sort_latency": "Lowest latency", "sort_price": "Lowest price",
+    "sort_throughput": "Highest throughput", "zdr": "Only without data retention"
   },
+  "scheduling": {
+    "capacity_stop": "Reject the request", "capacity_wait": "Wait for a free slot", "choice": "Choice of account",
+    "choiceNote": "Applies when several providers or credentials can serve a model", "credentials": "Among credentials",
+    "credentialsHint": "Within the chosen provider.", "failure_NextCredential": "Try the next credential",
+    "failure_NextProvider": "Try the next provider", "failure_SameCredential": "Try the same credential again",
+    "failure_Stop": "Return the error", "on_capacity": "If all slots are taken", "on_failure": "After a failed attempt",
+    "on_failureHint": "The number of attempts is set under Settings.", "poolOrder": "Order of pools", "pools": "Pools",
+    "poolsHint": "The next pool is used when the one before has no usable provider. Empty uses all pools together. Existing: {{list}}",
+    "poolsNote": "Groups of providers, set at each provider", "prefer_session": "Keep conversations on one account",
+    "prefer_sessionHint": "Uses the vendor's prompt cache better.", "providers": "Among providers",
+    "providersHint": "Weights are set at the providers.",
+    "refined": "The document also has scheduling rules or filters. They stay as they are and may take precedence.",
+    "select_first": "Always the first available", "select_random": "At random", "select_round_robin": "In turn",
+    "select_weighted_random": "At random by weight", "trouble": "Failures and full accounts", "wait": "Longest wait (ms)"
+  },
+  "secret": {
+    "conceal": "Hide what I typed", "keep": "Keep the stored value", "remove": "Remove", "removed": "Will be removed", "replace": "Replace",
+    "reveal": "Show what I typed", "stored": "Stored, not shown"
+  },
+  "setting": {
+    "account_type": "Account type", "agent_intent": "Agent intent", "agent_kind": "Agent", "allowed_headers": "Client headers to pass on",
+    "anthropic_version": "Anthropic API version", "api_providers": "Model vendors", "api_version": "API version",
+    "auth_base_url": "Sign-in server", "auth_header": "Header for the key", "auth_prefix": "Text before the key",
+    "authorize_url": "Authorization page", "base_url": "Address", "cli_version": "CLI version", "client_id": "OAuth client ID",
+    "client_identity": "Appear as", "client_name": "Client name", "client_secret": "OAuth client secret",
+    "client_version": "Client version", "console_base_url": "Console address", "control_base_url": "Management address",
+    "deployment": "Deployment", "device_authorization_url": "Device code address", "device_model": "Device model",
+    "device_name": "Device name", "dialects": "API formats", "edition": "Plan edition",
+    "enable_claude_magic_cache": "Cache markers for Claude", "enable_gemini_magic_tool_delivery": "Reply through a tool call",
+    "enable_openai_magic_cache": "Cache markers for OpenAI", "endpoints": "Addresses of single steps",
+    "fallback_mode": "When Claude refuses", "fallback_models": "Fallback models", "function_tools_only": "Function tools only",
+    "github_api_url": "GitHub API address", "headers": "Extra headers", "ide_name": "IDE name", "ide_type": "IDE type",
+    "ide_version": "IDE version", "identity_system_block": "Add the identity to the system prompt",
+    "international": "International edition", "issuer": "Issuer", "locale": "Locale", "location": "Location",
+    "login_provider": "Sign-in service", "management_base_url": "Management address", "max_newlines": "Largest number of line breaks",
+    "max_tokens": "Output tokens without a limit in the request", "media_base_url": "Media address",
+    "model_providers": "Provider routing by model", "models": "Model names at the vendor",
+    "normalize_service_tier": "Translate service tier", "oauth_device_code_url": "Device code address", "oauth_host": "OAuth server",
+    "oauth_provider": "Sign-in service", "oauth_token_url": "Token address", "originator": "Originator", "os": "Operating system",
+    "os_version": "System version", "product": "Product", "profile_arn": "Profile ARN", "project": "Google Cloud project",
+    "project_slug": "Project name", "prompt": "Text before each conversation", "provider": "Provider routing",
+    "quota_api_key": "Management key", "quota_base_url": "Quota address", "quota_team_id": "Team ID",
+    "referer": "Address of your application", "region": "Region", "resource": "Resource name", "scope": "Requested rights",
+    "site_url": "Account service address", "speech_base_url": "Speech address", "sso_start_url": "SSO start page",
+    "synthesize_cli_identity": "Complete the CLI headers", "timezone": "Time zone", "title": "Name of your application",
+    "token_url": "Token address", "usage_accounting": "Report the price of each call", "usage_base_url": "Usage address",
+    "user_agent": "User agent", "workos_base_url": "WorkOS address", "zero_data_retention": "Zero data retention"
+  },
+  "settingHint": {
+    "account_type": "Only if GitHub reports the wrong address.", "agent_kind": "Which agent Antigravity sees.",
+    "allowed_headers": "Headers of the application that also reach the vendor.",
+    "api_providers": "Only for models Factory added after this version.", "api_version": "Needed with a deployment.",
+    "auth_header": "Such as api-key. Empty uses the usual header of each format.",
+    "auth_prefix": "Such as Bearer and a space. Only used with a header of your own.", "base_url": "Empty uses the vendor's own address.",
+    "base_urlRequired": "Where the API is, without the path of an operation, such as https://llm.example.com/v1.",
+    "client_id": "Only if you have an OAuth client of your own.", "client_identity": "Which program Anthropic sees.",
+    "control_base_url": "For model lists, plan and quota.", "deployment": "Only for the older API with one address per deployment.",
+    "dialects": "What the upstream understands. Other requests are converted. Without a choice all but WebSocket are assumed.",
+    "edition": "Quota of the enterprise edition also needs a seat ID.",
+    "enable_claude_magic_cache": "A marker text in the prompt sets a cache point.",
+    "enable_gemini_magic_tool_delivery": "If the client puts the marker text for it into the prompt.",
+    "enable_openai_magic_cache": "A marker text in the prompt sets a cache point.",
+    "fallback_mode": "Lets the vendor answer with another model.", "fallback_models": "Tried in this order, three at most.",
+    "function_tools_only": "For an upstream that rejects built-in tools. They are offered as functions instead.",
+    "headers": "Sent with every request. Values are not shown again.", "international": "Off means the edition for mainland China.",
+    "location": "Such as us-central1, europe-west4 or global.", "management_base_url": "For model lists and limits.",
+    "model_providers": "Replaces the routing above for one model.",
+    "normalize_service_tier": "OpenAI's fast becomes OpenRouter's priority.", "product": "Empty follows the address.",
+    "profile_arn": "For accounts whose sign-in did not report one.", "project": "Empty takes the project of the service account.",
+    "provider": "Which providers OpenRouter may use if a request does not say.",
+    "quota_api_key": "A separate key for the balance, not the one for requests.", "referer": "Shown in OpenRouter's statistics.",
+    "region": "Such as us-east-1.", "resource": "The first part of https://….openai.azure.com. Not needed with an address.",
+    "sso_start_url": "For an organization with IAM Identity Center. Empty means AWS Builder ID.",
+    "synthesize_cli_identity": "For applications other than the Codex CLI.", "timezone": "Such as Europe/Berlin. Empty means UTC.",
+    "title": "Shown in OpenRouter's statistics.", "usage_accounting": "OpenRouter then adds the price to its reply.",
+    "zero_data_retention": "Asks the vendor not to keep requests."
+  },
+  "units": {"label": "Unit for {{name}}", "days": "days", "hours": "hours", "minutes": "minutes", "seconds": "seconds", "B": "B", "KiB": "KiB", "MiB": "MiB", "GiB": "GiB"},
   "settings": {
-    "attempts": "Attempts per request", "attemptsHint": "Including the first one.", "bodies_secs": "Keep content (days)", "body": "Content", "bodyHint": "Prompts and replies, with secrets removed.",
-    "capture": "Logging", "captureNote": "What is recorded of every request", "daysHint": "Empty keeps it without end.", "deadline_secs": "Time limit for a reply (s)", "document_limit": "Largest buffered body (MiB)",
-    "execution": "Requests", "max_body_bytes": "Space for content (MiB)", "metadata": "Metadata", "records_secs": "Keep request records (days)", "resource_ttl_secs": "Keep stored responses (h)",
-    "retention": "Retention", "retentionNote": "Older records are deleted", "sessionHint": "How long a conversation prefers its last credential.", "session_ttl_secs": "Session affinity (min)",
-    "stream_idle_secs": "Longest pause in a stream (s)", "trace": "Record steps", "traceHint": "Scheduling, conversion and rewriting steps of each request.", "unlimitedHint": "Empty means unlimited.",
-    "uploadHint": "Public address of the gateway for file uploads.", "upload_base_url": "Upload address", "usage_secs": "Keep usage (days)"
+    "max_exchanges": "HTTP calls per request", "event_limit": "Maximum event size", "abandoned_after_secs": "Mark unfinished logs abandoned after",
+    "attempts": "Attempts per request", "attemptsHint": "Including the first one.", "bodies_secs": "Keep content", "body": "Content", "bodyHint": "Prompts and replies, with secrets removed.",
+    "capture": "Logging", "captureNote": "What is recorded of every request", "daysHint": "Empty keeps it without end.", "deadline_secs": "Time limit for a reply", "document_limit": "Largest buffered body",
+    "execution": "Requests", "max_body_bytes": "Space for content", "metadata": "Metadata", "records_secs": "Keep request records", "resource_ttl_secs": "Keep stored responses",
+    "retention": "Retention", "retentionNote": "Older records are deleted", "sessionHint": "How long a conversation prefers its last credential.", "session_ttl_secs": "Session affinity",
+    "stream_idle_secs": "Longest pause in a stream", "trace": "Record steps", "traceHint": "Scheduling, conversion and rewriting steps of each request.", "unlimitedHint": "Empty means unlimited.",
+    "uploadHint": "Public address of the gateway for file uploads.", "upload_base_url": "Upload address", "usage_secs": "Keep usage"
+  },
+  "setup": {
+    "account": "Account", "accountNote": "Stored encrypted and never shown again", "add": "Add provider", "addAndSignIn": "Add and sign in",
+    "connection": "Connection", "connectionNote": "Where and how the gateway reaches the vendor", "custom": "Other compatible API",
+    "customHint": "Any server that speaks the API of OpenAI, Claude or Gemini",
+    "done": "The provider is ready. Publish your changes to use it.", "host": "Connections of gpmux.toml",
+    "hostNote": "Set up by the administrator of the server, but not used yet", "naming": "Name",
+    "note": "Nothing receives requests before you publish", "pickNote": "Which vendor do you have an account with?",
+    "publishHint": "The provider joins your unpublished changes. Review and publish them to use it.", "title": "Add provider",
+    "titleFor": "Add {{name}}", "vendors": "Vendors"
   },
   "side": { "client": "Client", "downstream": "Client requests", "upstream": "Upstream calls" },
   "signIn": {

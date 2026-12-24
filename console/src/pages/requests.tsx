@@ -36,7 +36,7 @@ export function RequestsPage() {
   // The gateway chooses the provider later, so client requests carry none.
   const names = FILTERS.filter((name) => side === "upstream" || (name !== "provider" && name !== "credential_id"))
   const filter = {
-    side, outcome: params.get("outcome"), from_ms: window.from, until_ms: window.until,
+    side, outcome: OUTCOMES.find((value) => value === params.get("outcome")), from_ms: window.from, until_ms: window.until,
     ...Object.fromEntries(names.map((name) => [name, params.get(name)])),
   }
   const result = useLogs(filter)

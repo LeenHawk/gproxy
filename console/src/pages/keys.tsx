@@ -1,9 +1,9 @@
 import { Plus } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { query, request } from "@/api/client"
+import { call } from "@/api/client"
 import { useAccount, useAction, useConfig, useKeys } from "@/api/queries"
-import type { Key, KeySettings } from "@/api/types"
+import type { Key, ReplaceKey } from "@/api/types"
 import { useFormat } from "@/lib/format"
 import { organization } from "@/lib/preferences"
 import { useStore } from "@/lib/store"
@@ -33,10 +33,11 @@ export function KeysPage() {
   const me = account.data?.account.user_id
   const close = () => setAction(null)
 
-  const path = (key: Key, suffix = "") =>
-    `/keys/${encodeURIComponent(key.id)}${suffix}${key.user_id === me ? "" : query({ user_id: key.user_id })}`
-  const revoke = useAction((key: Key) => request<void>("DELETE", path(key), { organization: selected }), ["keys"])
-  const rotate = useAction((key: Key) => request<{ secret: string }>("POST", path(key, "/rotate"), { organization: selected }), ["keys"])
+  const revoke = useAction((key: Key) => call("DELETE /keys/{id}", {
+    organization: selected, path: { id: key.id }, query: { user_id: key.user_id === me ? undefined : key.user_id },
+  }), ["keys"])
+  const rotate = useAction((key: Key) =>
+    call("POST /keys/{id}/rotate", { organization: selected, path: { id: key.id } }), ["keys"])
 
   const now = result.dataUpdatedAt
   const state = (key: Key) => {
@@ -83,7 +84,7 @@ export function KeysPage() {
       </Loaded>
       {action?.kind === "create" && <KeyForm account={selected} onClose={close}
         onIssued={(secret) => setAction({ kind: "secret", secret, rotated: false })} />}
-      {action?.kind === "edit" && <KeyForm account={selected} current={action.key} path={path(action.key)} onClose={close} />}
+      {action?.kind === "edit" && <KeyForm account={selected} current={action.key} owner={action.key.user_id === me ? undefined : action.key.user_id} onClose={close} />}
       {action?.kind === "rotate" && (
         <Confirm title={t("keys.rotateTitle", { name: action.key.name })} action={t("keys.rotate")} onClose={() =>
           setAction((current) => (current?.kind === "secret" ? current : null))}
@@ -113,10 +114,10 @@ export function KeysPage() {
 /** Local date and time as the input element writes it. */
 const toLocal = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 
-function KeyForm({ account, current, path, onIssued, onClose }: {
+function KeyForm({ account, current, owner, onIssued, onClose }: {
   account: string | null
   current?: Key
-  path?: string
+  owner?: string
   onIssued?: (secret: string) => void
   onClose: () => void
 }) {
@@ -128,16 +129,16 @@ function KeyForm({ account, current, path, onIssued, onClose }: {
   const policies = [...new Set([...Object.keys(config.data?.value.accounting.rules.ceilings ?? {}), ...(current?.policy_id ? [current.policy_id] : [])])]
   const save = useAction(async () => {
     const unchanged = current?.expires_at_ms && toLocal(current.expires_at_ms) === expires
-    const body: KeySettings = {
+    const body: ReplaceKey = {
       name: name.trim(), policy_id: policy || null,
       // The input has no seconds. Keep the exact time unless it was edited.
       expires_at_ms: unchanged ? current.expires_at_ms : expires ? new Date(expires).getTime() : null,
     }
-    if (path) {
-      await request<void>("PUT", path, { body, organization: account })
+    if (current) {
+      await call("PUT /keys/{id}", { body, organization: account, path: { id: current.id }, query: { user_id: owner } })
       return null
     }
-    return request<{ secret: string }>("POST", "/keys", { body, organization: account })
+    return call("POST /keys", { body, organization: account })
   }, ["keys"])
   const { busy, error, submit } = useSubmit(async () => {
     const issued = await save.mutateAsync()

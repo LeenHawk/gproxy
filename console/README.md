@@ -26,7 +26,15 @@ desktop app bundles it. [DESIGN.md](DESIGN.md) describes the interface.
 
 ## Rules
 
-- `src/api/types.ts` follows the Rust types by hand. Change both together.
+- Register management routes with `routes!` in `gpmux-axum`. The handlers and
+  their Rust DTOs define the web and IPC contracts. Run `pnpm generate:api`
+  after a change and commit `src/api/generated.ts`. `pnpm check:api` detects
+  drift. Use the typed `call` function in pages. `src/api/types.ts` holds view
+  aliases and display ordering only.
+- Channel fields, choices, credential kinds and secret input names come from
+  the compiled channel catalog. Grouping, translated labels and widgets live
+  in `src/lib/settings.ts`, `src/i18n` and `src/ui`. Keep JSON entry inside
+  Advanced mode.
 - Pages change the configuration only through `useDraft().edit`. The review page
   publishes. Enabling a credential is the exception, the gateway publishes it.
 - Unknown quantities show a dash. Lists say how far back they reach.

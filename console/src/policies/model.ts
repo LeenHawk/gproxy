@@ -1,0 +1,200 @@
+import type {
+  AccountScope, Condition, ConfigDocument, Edition, JsonValue, PolicyRules, PriceCondition, PriceSettlement, RewriteEdit, RewriteRule, Selector,
+} from "@/api/types"
+import type { Edit } from "@/lib/draft"
+
+// Reading and changing the policy parts of a configuration document.
+
+export const METRICS = [
+  "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cache_write5m_tokens", "cache_write30m_tokens",
+  "cache_write1h_tokens", "cache_write12h_tokens", "reasoning_tokens", "image_input_tokens", "image_output_tokens", "video_input_tokens",
+  "video_output_tokens", "audio_input_tokens", "audio_output_tokens", "tool_input_tokens", "web_searches", "web_fetches", "images", "videos",
+  "audio_characters", "live_milliseconds", "audio_milliseconds", "video_milliseconds", "requests",
+]
+
+/** The usual ones. Others can be typed. */
+export const OPERATIONS = [
+  "generate_content", "count_tokens", "compact_content", "list_models", "get_model", "create_embedding", "rerank", "web_search",
+  "create_image", "edit_image", "create_video", "create_speech", "create_transcription", "create_translation", "create_moderation",
+  "connect_realtime", "connect_live", "upload_file",
+]
+
+// Rules
+
+export const selectAll = <T = string>(): Selector<T> => ({ exclude: { ids: [], groups: [] } })
+export const anyRequest = (): Condition => ({
+  scope: "any", users: selectAll(), public_models: selectAll(), providers: selectAll(), upstream_models: selectAll(),
+})
+
+export type SelectorMode = "all" | "only" | "except"
+export const hasExclusions = ({ exclude }: Selector<unknown>) => exclude.ids.length + exclude.groups.length > 0
+export const selectorMode = (selector: Selector<unknown>): SelectorMode =>
+  selector.ids || selector.groups ? "only" : hasExclusions(selector) ? "except" : "all"
+
+export type ScopeMode = "any" | "personal" | "only" | "except"
+export const scopeMode = (scope: AccountScope): ScopeMode =>
+  typeof scope === "string" ? scope : "only" in scope ? "only" : "except"
+export const scopeIds = (scope: AccountScope): string[] =>
+  typeof scope === "string" ? [] : "only" in scope ? scope.only : scope.except
+
+/** Chosen as "only these", but without any, so it could never match. */
+export const nothingSelected = (selector: Selector<unknown>) =>
+  selectorMode(selector) === "only" && !selector.ids?.length && !selector.groups?.length
+export const scopeEmpty = (scope: AccountScope) => typeof scope !== "string" && !scopeIds(scope).length
+
+export function neverMatches(when: Condition): boolean {
+  return scopeEmpty(when.scope)
+    || [when.users, when.public_models, when.providers, when.upstream_models].some((item) => nothingSelected(item as Selector<unknown>))
+    || [when.keys, when.operations, when.credentials].some((list) => list?.length === 0)
+}
+
+type RuleList = "permissions" | "management" | "rewrites" | "sell" | "cost" | "limits"
+
+export function editRules<K extends RuleList>(edit: Edit, list: K, change: (rules: PolicyRules[K]) => PolicyRules[K]): void {
+  edit((document) => {
+    const { accounting } = document
+    return { ...document, accounting: { ...accounting, rules: { ...accounting.rules, [list]: change(accounting.rules[list]) } } }
+  })
+}
+
+export const editAccounting = (edit: Edit, change: (accounting: ConfigDocument["accounting"]) => Partial<ConfigDocument["accounting"]>) =>
+  edit((document) => ({ ...document, accounting: { ...document.accounting, ...change(document.accounting) } }))
+
+export const put = <T extends { id: string }>(list: T[], item: T): T[] =>
+  list.some(({ id }) => id === item.id) ? list.map((old) => (old.id === item.id ? item : old)) : [...list, item]
+
+export function move<T>(list: T[], index: number, by: -1 | 1): T[] {
+  const next = [...list]
+  next.splice(index + by, 0, ...next.splice(index, 1))
+  return next
+}
+
+/** Rules of every kind and delegations share one set of IDs. */
+function ruleIds({ accounting: { rules, constraints } }: ConfigDocument): Set<string> {
+  const lists = [rules.delegations, rules.permissions, rules.management, rules.strategies, rules.rewrites, rules.sell, rules.cost, rules.limits]
+  return new Set([...lists.flatMap((list) => list.map(({ id }) => id)), ...Object.keys(constraints)])
+}
+
+export function freeId(document: ConfigDocument, prefix: string): string {
+  const used = ruleIds(document)
+  let number = 1
+  while (used.has(`${prefix}-${number}`)) number += 1
+  return `${prefix}-${number}`
+}
+export const idTaken = (document: ConfigDocument, id: string) => ruleIds(document).has(id)
+
+const unique = (values: string[]) => [...new Set(values)].sort()
+export const publicModels = ({ providers }: ConfigDocument) => unique(providers.flatMap(({ models }) => Object.keys(models)))
+export const nativeModels = ({ providers }: ConfigDocument) => unique(providers.flatMap(({ models }) => Object.values(models)))
+
+// Money, in billionths of the main unit
+
+/** Null unless the text is a plain decimal that a nano count represents exactly. */
+export function toNanos(text: string): number | null {
+  const match = /^(\d+)(?:\.(\d{1,9}))?$/.exec(text.trim())
+  if (!match) return null
+  const nanos = Number(match[1] + (match[2] ?? "").padEnd(9, "0"))
+  return Number.isSafeInteger(nanos) ? nanos : null
+}
+
+export function fromNanos(nanos: number): string {
+  const digits = String(Math.abs(nanos)).padStart(10, "0")
+  const decimals = digits.slice(-9).replace(/0+$/, "")
+  return `${nanos < 0 ? "-" : ""}${digits.slice(0, -9)}${decimals && `.${decimals}`}`
+}
+
+export const FACTOR = /^\d{1,12}(\.\d{1,6})?$/
+export const exactSettlement = (): PriceSettlement => ({ quantum: 1, rounding: "half_up" })
+export const always = (): PriceCondition => ({ service_tiers: null, sizes: null, qualities: null, min_context: null })
+export const isAlways = (when: PriceCondition) => Object.values(when).every((value) => value === null)
+
+/** Currencies that price plans can charge. Budgets must use one of them. */
+export function currencies({ accounting: { books, plans } }: ConfigDocument): string[] {
+  return unique([
+    ...books.map(({ terms }) => terms.currency),
+    ...plans.flatMap(({ terms }) =>
+      typeof terms === "string" ? [] : "per_request" in terms ? [terms.per_request.currency] : "resale" in terms ? [terms.resale.currency] : []),
+  ])
+}
+
+// Versions of price books and plans
+
+export interface Versions<T> {
+  id: string
+  latest: Edition<T>
+  /** In effect at `now`. */
+  current: Edition<T> | undefined
+}
+
+export function versions<T>(editions: Edition<T>[], now: number): Versions<T>[] {
+  const groups = new Map<string, Edition<T>[]>()
+  for (const edition of editions) groups.set(edition.id, [...(groups.get(edition.id) ?? []), edition])
+  return [...groups].map(([id, list]) => {
+    const sorted = [...list].sort((a, b) => a.version - b.version)
+    const started = sorted.filter(({ from_ms }) => from_ms <= now).at(-1)
+    return { id, latest: sorted.at(-1)!, current: started && (started.until_ms === null || now < started.until_ms) ? started : undefined }
+  })
+}
+
+export const hasEdition = (editions: Edition<unknown>[] | undefined, { id, version }: Edition<unknown>) =>
+  !!editions?.some((item) => item.id === id && item.version === version)
+
+export const putEdition = <T>(editions: Edition<T>[], next: Edition<T>): Edition<T>[] =>
+  hasEdition(editions, next)
+    ? editions.map((item) => (item.id === next.id && item.version === next.version ? next : item))
+    : [...editions, next]
+
+// Rewrites
+
+export const rewriteEdit = (rule: RewriteRule): RewriteEdit => ("request" in rule ? rule.request : rule.response)
+
+export type Scalar = string | number | boolean | null
+export interface Clause {
+  field: string
+  op: string
+  value: Scalar
+}
+
+const TERM = /\s*(!?)([A-Za-z][\w.]*)(?:\s*(==|!=|<=|>=|<|>)\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|true|false|null))?\s*(&&|$)/y
+
+/** Comparisons joined by "and". Null for any expression beyond that. */
+export function parseClauses(source: string): Clause[] | null {
+  const clauses: Clause[] = []
+  let at = 0
+  for (;;) {
+    TERM.lastIndex = at
+    const match = TERM.exec(source)
+    if (!match) return null
+    const [text, not, field = "", op, literal = "", next] = match
+    if ((not && op) || /^(true|false|null)$/.test(field)) return null
+    try {
+      clauses.push({ field, op: op ?? "==", value: op ? JSON.parse(literal) as Scalar : !not })
+    } catch {
+      return null
+    }
+    if (next !== "&&") return clauses
+    at += text.length
+  }
+}
+
+export const formatClauses = (clauses: Clause[]): string =>
+  clauses.map(({ field, op, value }) => `${field} ${op} ${JSON.stringify(value)}`).join(" && ")
+
+export type ValueKind = "text" | "number" | "boolean" | "null" | "list" | "other"
+export function valueKind(value: JsonValue): ValueKind {
+  if (value === null) return "null"
+  if (Array.isArray(value)) return value.every((item) => typeof item === "string") ? "list" : "other"
+  return typeof value === "string" ? "text" : typeof value === "object" ? "other" : typeof value as "number" | "boolean"
+}
+
+/** Where a rewrite is named, apart from the rules that apply it. */
+export function rewriteUses(document: ConfigDocument, name: string): string[] {
+  const mentions = new RegExp(`\\b(changed|original|vars)\\.(\\w+\\.)?${name}(?![\\w.])`)
+  const rewrites = document.rewrites.filter((rule) => {
+    const { when, action } = rewriteEdit(rule)
+    const source = typeof action === "string" ? "" : "restore" in action ? action.restore : "set_from" in action ? action.set_from : ""
+    return rule.name !== name && (source.split(".").at(-1) === name || (when && mentions.test(when)))
+  }).map((rule) => rule.name)
+  const offers = Object.entries(document.offers).filter(([, offer]) => offer.rewrites.includes(name)).map(([organization]) => organization)
+  return [...rewrites, ...offers]
+}

@@ -90,7 +90,7 @@ function FirstSteps() {
   return (
     <Empty title={t("firstSteps.title")}>
       <ol>
-        <li>{t("firstSteps.profile")} <Link to="/channels">{t("firstSteps.channels")}</Link></li>
+        <li>{t("firstSteps.profile")} <Link to="/providers?new=">{t("firstSteps.channels")}</Link></li>
         <li>{t("firstSteps.credential")} <Link to="/credentials">{t("nav.credentials")}</Link></li>
         <li>{t("firstSteps.provider")} <Link to="/providers">{t("nav.providers")}</Link></li>
       </ol>

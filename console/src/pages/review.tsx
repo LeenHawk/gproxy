@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ApiError, request } from "@/api/client"
+import { invalidRows } from "@/lib/model-rows"
+import { advanced } from "@/lib/advanced"
+import { ApiError, call } from "@/api/client"
 import { useAction, useConfig, useConfigPreview, useConfigRevision } from "@/api/queries"
 import type { ConfigDocument, ConfigPreview, Publish } from "@/api/types"
 import { diff } from "@/lib/document"
@@ -24,7 +26,9 @@ export function ReviewPage() {
   const current = useStore(draft)
   const candidate = useMemo(
     () => (current ? { revision: current.base.revision, value: current.value } : undefined), [current])
-  const preview = useConfigPreview(candidate, conflicts.length === 0)
+  const invalid = useStore(invalidRows)
+  const blocked = candidate?.value.providers.filter((provider) => Object.hasOwn(invalid, provider.id)) ?? []
+  const preview = useConfigPreview(candidate, !blocked.length && !conflicts.length)
   const { refetch } = config
   const outdated = preview.error instanceof ApiError && preview.error.kind === "conflict"
   useEffect(() => {
@@ -32,9 +36,9 @@ export function ReviewPage() {
     if (outdated) void refetch()
   }, [outdated, refetch])
   const [reason, setReason] = useState("")
-  const publish = useAction((body: Publish<ConfigDocument>) => request<number>("PUT", "/config", { body }), AFFECTED)
+  const publish = useAction((body: Publish<ConfigDocument>) => call("PUT /config", { body }), AFFECTED)
   const { busy, error, submit } = useSubmit(async () => {
-    if (!candidate) return
+    if (!candidate || blocked.length || conflicts.length) return
     const revision = await publish.mutateAsync({ expected_revision: candidate.revision, value: candidate.value, reason: reason.trim() })
     draft.set(null)
     toast(t("review.published", { revision }))
@@ -67,7 +71,10 @@ export function ReviewPage() {
       )}
       <Section title={t("review.changes", { count: changes.length })}><ChangeList changes={changes} /></Section>
       <Section title={t("review.effect")} note={t("review.effectNote")}>
-        {conflicts.length > 0 ? <p className="hint">{t("review.resolveFirst")}</p>
+        {blocked.length > 0 ? blocked.map(({ id, name }) => (
+          <p key={id}><Status tone="fault">{t("review.resolveFirst")}</Status>{" "}
+            <Link to={`/providers/${encodeURIComponent(id)}`}>{t("review.openProvider", { name: name || id })}</Link></p>
+        )) : conflicts.length > 0 ? <p className="hint">{t("review.resolveFirst")}</p>
           : preview.error && !outdated ? <PreviewError error={preview.error} />
             : preview.data ? <Effect preview={preview.data} /> : <Loading rows={2} />}
       </Section>
@@ -76,7 +83,7 @@ export function ReviewPage() {
         submit()
       }}>
         <TextField required label={t("review.reason")} hint={t("review.reasonHint")} value={reason} onChange={setReason} />
-        <Button type="submit" variant="primary" busy={busy} disabled={!preview.data}>{t("review.publish")}</Button>
+        <Button type="submit" variant="primary" busy={busy} disabled={!preview.data || blocked.length > 0 || conflicts.length > 0}>{t("review.publish")}</Button>
         <ErrorText error={error} />
         {error instanceof ApiError && error.kind === "conflict" && (
           <Button onClick={() => void config.refetch()}>{t("review.update")}</Button>
@@ -97,7 +104,7 @@ function PreviewError({ error }: { error: Error }) {
       <ErrorText error={error} />
       {provider
         ? <Link to={`/providers/${encodeURIComponent(provider.id)}`}>{t("review.openProvider", { name: provider.name || provider.id })}</Link>
-        : <Link to="/configuration/document">{t("review.openDocument")}</Link>}
+        : <Link to="/configuration/document" onClick={() => advanced.set(true)}>{t("review.openDocument")}</Link>}
     </>
   )
 }
@@ -152,7 +159,7 @@ export function RevisionPage({ revision }: { revision: number }) {
 function Restore({ revision, expected, onClose }: { revision: number; expected: number; onClose: () => void }) {
   const { t } = useTranslation()
   const [reason, setReason] = useState("")
-  const restore = useAction(() => request<number>("POST", "/config/rollback", {
+  const restore = useAction(() => call("POST /config/rollback", {
     body: { expected_revision: expected, source_revision: revision, reason: reason.trim() },
   }), AFFECTED)
   const { busy, error, submit } = useSubmit(async () => {

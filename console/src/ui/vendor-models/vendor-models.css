@@ -1,0 +1,11 @@
+.vendor-models { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.vendor-models-list { max-height: min(360px, 50vh); overflow-y: auto; border-block: 1px solid var(--rule); }
+.vendor-models-list li + li { border-top: 1px solid var(--rule); }
+.vendor-models-list label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: var(--row); padding: 4px 8px 4px 2px; cursor: pointer; }
+.vendor-models-list label:hover { background: var(--hover); }
+.vendor-models-list label:has(:disabled) { color: var(--ink-2); cursor: default; }
+.vendor-models-list input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
+.vendor-models-list :is(code, small) { overflow-wrap: anywhere; }
+.vendor-models-list small { display: block; color: var(--ink-2); font-size: 13px; }
+.vendor-models .with-action > .button { margin-top: 22px; }
+@media (pointer: coarse) { .vendor-models-list label { min-height: 44px; } }

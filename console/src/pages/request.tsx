@@ -108,7 +108,7 @@ function MeteredUsage({ calls }: { calls: LogDetail[] }) {
         const totals = new Map<string, number>()
         for (const record of records) {
           for (const [metric, value] of Object.entries(record.usage.quantities)) {
-            totals.set(metric, (totals.get(metric) ?? 0) + value)
+            if (value !== undefined) totals.set(metric, (totals.get(metric) ?? 0) + value)
           }
         }
         if (!totals.size) return <p className="hint">{t("request.noUsage")}</p>
@@ -222,7 +222,7 @@ function Trace({ detail: { record } }: { detail: LogDetail }) {
             <div>
               {t(`stage.${stage}` as "stage.channel", { defaultValue: stage })}{": "}
               {t(`traceAction.${action.action}` as "traceAction.selected", { defaultValue: action.action })}{" "}
-              <code>{action.rule ?? action.step ?? action.reason}</code>
+              <code>{"rule" in action ? action.rule : "step" in action ? action.step : "reason" in action ? action.reason : null}</code>
             </div>
           </li>
         ))}
