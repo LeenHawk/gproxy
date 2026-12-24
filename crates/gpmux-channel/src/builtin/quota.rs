@@ -4,8 +4,8 @@ use crate::Target;
 use gpmux_protocol::Operation;
 use gproxy_channel::channel::{
     QuotaAllowance, QuotaDimension, QuotaEntry, QuotaHeaderContext, QuotaModel, QuotaReset,
-    QuotaResetBehavior, QuotaResetOutcome, QuotaResetRequest, QuotaScope, QuotaTracking,
-    QuotaValue, QuotaWindow,
+    QuotaResetBehavior, QuotaResetOutcome, QuotaResetRequest, QuotaScope, QuotaSubject,
+    QuotaTracking, QuotaValue, QuotaWindow,
 };
 use gproxy_upstream::CredentialView;
 use http::{HeaderMap, StatusCode};
@@ -76,12 +76,106 @@ impl Limit {
     }
 }
 
+/// What the vendor reports, in its own units. Quantities are decimal strings,
+/// and None means unreported, never zero.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaSnapshot"))]
+pub struct QuotaReport {
+    pub observed_at_ms: i64,
+    pub entries: Vec<ReportEntry>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaEntry"))]
+pub struct ReportEntry {
+    pub id: String,
+    pub source_id: String,
+    pub label: Option<String>,
+    pub subject: ReportSubject,
+    pub model_scope: ReportModels,
+    pub value: ReportValue,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaSubject"))]
+pub enum ReportSubject {
+    Account,
+    Organization,
+    Project,
+    Key,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaModels"))]
+pub enum ReportModels {
+    All,
+    Models(Vec<String>),
+    ExceptModels(Vec<String>),
+    ModelPrefixes(Vec<String>),
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaValue"))]
+pub enum ReportValue {
+    Window(ReportAllowance),
+    RateLimit(ReportAllowance),
+    Budget(ReportAllowance),
+    Balance {
+        remaining: Option<String>,
+        unit: Option<String>,
+    },
+    /// How used quota is made up, not a limit of its own.
+    Breakdown {
+        rows: Vec<ReportRow>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaAllowance"))]
+pub struct ReportAllowance {
+    pub used: Option<String>,
+    pub limit: Option<String>,
+    pub remaining: Option<String>,
+    /// From 0 to 100.
+    pub used_percent: Option<String>,
+    pub unlimited: Option<bool>,
+    pub unit: Option<String>,
+    pub period_start_ms: Option<i64>,
+    pub period_end_ms: Option<i64>,
+    pub reset_behavior: ReportReset,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaResetBehavior"))]
+pub enum ReportReset {
+    Periodic,
+    Recovering,
+    /// The allowance expires at the end of the period and is not replenished.
+    Expiring,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaBreakdownRow"))]
+pub struct ReportRow {
+    pub key: String,
+    pub label: Option<String>,
+    pub percent: String,
+}
+
 pub struct Quota {
-    pub report: Value,
+    pub report: QuotaReport,
     pub limits: Vec<Limit>,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ResetOption {
     pub program: String,
     pub grant_id: Option<String>,
@@ -98,6 +192,7 @@ pub struct ResetOption {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Resets {
     pub available_count: Option<u64>,
     pub expires_at_ms: Option<i64>,
@@ -109,6 +204,7 @@ pub struct Resets {
 /// redemption.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct Redeem {
     pub request_id: String,
     pub program: String,
@@ -118,6 +214,7 @@ pub struct Redeem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ResetOutcome"))]
 pub enum Outcome {
     Reset,
     NothingToReset,
@@ -129,6 +226,7 @@ pub enum Outcome {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Redeemed {
     pub outcome: Outcome,
     pub reason: Option<String>,
@@ -165,9 +263,12 @@ impl Provider {
             .await
             .map_err(|_| "quota query failed")?;
         let limits = self.limits(account, &snapshot.entries, models);
-        let entries: Vec<_> = snapshot.entries.into_iter().map(report).collect();
+        let entries = snapshot.entries.into_iter().map(report).collect();
         Ok(Quota {
-            report: json!({"observed_at_ms":snapshot.observed_at_ms,"entries":entries}),
+            report: QuotaReport {
+                observed_at_ms: snapshot.observed_at_ms,
+                entries,
+            },
             limits,
         })
     }
@@ -423,23 +524,62 @@ fn covered(
     )
 }
 
-fn allowance(kind: &str, v: QuotaAllowance) -> Value {
-    json!({"kind":kind,"used":v.used,"limit":v.limit,"remaining":v.remaining,"used_percent":v.used_percent,
-        "unlimited":v.unlimited,"unit":v.unit,"period_start_ms":v.period_start_ms,"period_end_ms":v.period_end_ms,
-        "reset_behavior":format!("{:?}",v.reset_behavior).to_lowercase()})
+fn allowance(v: QuotaAllowance) -> ReportAllowance {
+    ReportAllowance {
+        used: v.used.map(|n| n.to_string()),
+        limit: v.limit.map(|n| n.to_string()),
+        remaining: v.remaining.map(|n| n.to_string()),
+        used_percent: v.used_percent.map(|n| n.to_string()),
+        unlimited: v.unlimited,
+        unit: v.unit,
+        period_start_ms: v.period_start_ms,
+        period_end_ms: v.period_end_ms,
+        reset_behavior: match v.reset_behavior {
+            QuotaResetBehavior::Periodic => ReportReset::Periodic,
+            QuotaResetBehavior::Recovering => ReportReset::Recovering,
+            QuotaResetBehavior::Expiring => ReportReset::Expiring,
+            QuotaResetBehavior::Unknown => ReportReset::Unknown,
+        },
+    }
 }
 
-fn report(entry: QuotaEntry) -> Value {
-    let value = match entry.value {
-        QuotaValue::Window(v) => allowance("window", v),
-        QuotaValue::RateLimit(v) => allowance("rate_limit", v),
-        QuotaValue::Budget(v) => allowance("budget", v),
-        QuotaValue::Balance(v) => json!({"kind":"balance","remaining":v.remaining,"unit":v.unit}),
-        QuotaValue::Breakdown(rows) => json!({"kind":"breakdown","rows":rows}),
-    };
-    json!({
-        "id":entry.id, "source_id":entry.source_id, "label":entry.label,
-        "subject":format!("{:?}",entry.subject).to_lowercase(),
-        "model_scope":entry.model_scope, "value":value
-    })
+fn report(entry: QuotaEntry) -> ReportEntry {
+    ReportEntry {
+        id: entry.id,
+        source_id: entry.source_id,
+        label: entry.label,
+        subject: match entry.subject {
+            QuotaSubject::Account => ReportSubject::Account,
+            QuotaSubject::Organization => ReportSubject::Organization,
+            QuotaSubject::Project => ReportSubject::Project,
+            QuotaSubject::Key => ReportSubject::Key,
+            QuotaSubject::Unknown => ReportSubject::Unknown,
+        },
+        model_scope: match entry.model_scope {
+            QuotaScope::All => ReportModels::All,
+            QuotaScope::Models(ids) => ReportModels::Models(ids),
+            QuotaScope::ExceptModels(ids) => ReportModels::ExceptModels(ids),
+            QuotaScope::ModelPrefixes(ids) => ReportModels::ModelPrefixes(ids),
+            QuotaScope::Unknown => ReportModels::Unknown,
+        },
+        value: match entry.value {
+            QuotaValue::Window(v) => ReportValue::Window(allowance(v)),
+            QuotaValue::RateLimit(v) => ReportValue::RateLimit(allowance(v)),
+            QuotaValue::Budget(v) => ReportValue::Budget(allowance(v)),
+            QuotaValue::Balance(v) => ReportValue::Balance {
+                remaining: v.remaining.map(|n| n.to_string()),
+                unit: v.unit,
+            },
+            QuotaValue::Breakdown(rows) => ReportValue::Breakdown {
+                rows: rows
+                    .into_iter()
+                    .map(|row| ReportRow {
+                        key: row.key,
+                        label: row.label,
+                        percent: row.percent.to_string(),
+                    })
+                    .collect(),
+            },
+        },
+    }
 }

@@ -190,3 +190,22 @@ pub mod assertion {
 
     impl ActiveModelBehavior for ActiveModel {}
 }
+
+/// Immutable encrypted vendor profiles. A monotonically increasing primary
+/// key serializes concurrent changes to credential ownership across hosts.
+pub mod channel_profile {
+    use sea_orm::entity::prelude::*;
+
+    #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
+    #[sea_orm(table_name = "gpmux_channel_profiles")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub revision: i64,
+        pub ciphertext: Vec<u8>,
+    }
+
+    #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}

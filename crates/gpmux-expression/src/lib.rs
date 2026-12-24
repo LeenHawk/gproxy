@@ -40,6 +40,7 @@ impl<'a> Scalar<'a> {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(try_from = "String")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(type = "string"))]
 pub struct Expression {
     source: String,
     root: Node,

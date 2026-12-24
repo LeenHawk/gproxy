@@ -51,7 +51,7 @@ fn run() -> Result<()> {
             }
             Some("migrate") if command.is_none() && path.is_none() => return migrate::main(args),
             Some("channels") => {
-                let catalog = gpmux::channel::builtin::catalog().collect::<Vec<_>>();
+                let catalog = gpmux::channel::builtin::channel_info().collect::<Vec<_>>();
                 println!("{}", serde_json::to_string_pretty(&catalog)?);
                 return Ok(());
             }

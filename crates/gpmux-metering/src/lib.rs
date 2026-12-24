@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 /// reasoning. Detail counters overlap their parent and must not be added again.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Metric {
     InputTokens,
     OutputTokens,
@@ -58,6 +59,7 @@ pub enum Metric {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Completeness {
     Missing,
     Partial,
@@ -66,6 +68,7 @@ pub enum Completeness {
 
 /// Hints from the effective request. Requested parameters never count as consumption.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RequestFacts {
     pub model: Option<String>,
     #[serde(alias = "serviceTier")]
@@ -80,6 +83,7 @@ pub struct RequestFacts {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Usage {
     pub request: RequestFacts,
     pub response_model: Option<String>,

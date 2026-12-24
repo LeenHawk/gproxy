@@ -2,11 +2,13 @@
 use super::supply::{Observer, now_ms};
 use crate::{
     cache::{Cache, CasOutcome, Replacement},
-    channel::builtin::{Account, Outcome, Provider, Redeem, Redeemed, ResetError, Resets},
+    channel::builtin::{
+        Account, Outcome, Provider, QuotaReport, Redeem, Redeemed, ResetError, Resets,
+    },
     config::Manager,
     management::ManagementError,
     standard::Channels,
-    store::supply::{Source, Subject},
+    store::supply::Source,
 };
 use futures_util::StreamExt;
 use std::{sync::Arc, time::Duration};
@@ -50,7 +52,7 @@ async fn query(
     account: &Account,
     models: &[String],
     observer: &Observer,
-) -> Result<serde_json::Value, ManagementError> {
+) -> Result<QuotaReport, ManagementError> {
     let sent = now_ms();
     let quota = provider
         .quota(account, models)
@@ -82,7 +84,7 @@ impl Channels {
         manager: &Manager,
         name: &str,
         id: &str,
-    ) -> Result<serde_json::Value, ManagementError> {
+    ) -> Result<QuotaReport, ManagementError> {
         let (provider, account) = self.held(name, id).await?;
         query(
             &provider,
@@ -164,34 +166,34 @@ impl Channels {
         };
         futures_util::stream::iter(&due)
             .for_each_concurrent(8, |subject| async move {
-                let Some((name, id)) = self.owner(subject) else {
+                let Some(id) = subject.as_str().strip_prefix("credential:") else {
                     return;
                 };
                 let snapshot = manager.snapshot();
-                if snapshot.accounting.credential_policy(id).disabled
-                    || !snapshot.document.providers.iter().any(|provider| {
-                        provider.enabled
-                            && provider.profile.as_deref() == Some(name)
-                            && provider.credentials.iter().any(|cred| cred.id == id)
-                    })
-                {
+                if snapshot.accounting.credential_policy(id).disabled {
                     return;
                 }
-                drop(snapshot);
+                let Some(name) = snapshot
+                    .document
+                    .providers
+                    .iter()
+                    .filter(|provider| {
+                        provider.enabled && provider.credentials.iter().any(|cred| cred.id == id)
+                    })
+                    .filter_map(|p| p.profile.as_deref())
+                    .find(|name| {
+                        self.profiles
+                            .get(name)
+                            .is_some_and(|profile| profile.vendor.is_some())
+                    })
+                else {
+                    return;
+                };
                 if let Err(error) = self.quota(manager, name, id).await {
                     tracing::debug!(credential = %id, %error, "channel limit check failed");
                 }
             })
             .await;
-    }
-
-    fn owner<'a>(&'a self, subject: &'a Subject) -> Option<(&'a str, &'a str)> {
-        let id = subject.as_str().strip_prefix("credential:")?;
-        let (name, _) = self
-            .profiles
-            .iter()
-            .find(|(_, p)| p.vendor.is_some() && p.credential_ids.contains(id))?;
-        Some((name, id))
     }
 }
 

@@ -7,6 +7,7 @@ pub mod quota;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "BillingIdentity"))]
 pub struct Identity {
     pub user_id: String,
     pub organization_id: Option<String>,
@@ -15,6 +16,7 @@ pub struct Identity {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Access {
     Session,
     Key(String),

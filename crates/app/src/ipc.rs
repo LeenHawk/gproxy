@@ -3,8 +3,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{HeaderValue, Request, header},
 };
-use gpmux_axum::Management;
-use serde::{Deserialize, Serialize};
+use gpmux_axum::{ConsoleRequest, ConsoleResponse, Management};
 use std::sync::{Mutex, PoisonError};
 
 #[derive(Clone)]
@@ -32,21 +31,6 @@ impl Console {
             .clone()
             .ok_or_else(|| "the gateway is stopping".into())
     }
-}
-
-#[derive(Deserialize)]
-pub struct ConsoleRequest {
-    method: String,
-    path: String,
-    #[serde(default)]
-    headers: Vec<(String, String)>,
-    body: Option<String>,
-}
-
-#[derive(Serialize)]
-pub struct ConsoleResponse {
-    status: u16,
-    body: String,
 }
 
 /// `capabilities/console.json` limits this command to the main window.

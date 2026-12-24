@@ -39,10 +39,23 @@ for session and account behavior.
 
 ## Migration
 
-Use [the migration guide](migration.md) for an existing v4 SQLite database.
+Use [the migration guide](migration.md) for an existing v4 SQLite database or v4 configuration export.
 Run `gpmux migrate --from v4.db --to new-dir --dry-run` against an offline
 copy first. Review skipped records, pricing changes and disabled providers
 before switching clients.
+
+## Console setup
+
+For a first connection, open **Providers**, choose **Add provider** and select
+the vendor. Enter its connection settings and credential, then add the public
+model names. The vendor list can be fetched once an account has been stored.
+Review and publish the changes to switch traffic. An advanced editor is
+available for settings unsupported by the forms.
+
+Managed connection revisions are encrypted in the gateway database. Keep the
+master key with the backup. A connection read from a local file remains
+read-only in the console. The same credential ID cannot be claimed by a
+different connection.
 
 ## Providers
 

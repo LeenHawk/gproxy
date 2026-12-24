@@ -7,6 +7,7 @@ use std::num::NonZeroU64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaScope"))]
 pub enum Scope {
     Personal,
     Organization,
@@ -56,15 +57,16 @@ impl Scope {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "CalendarPeriod"))]
 pub enum Period {
     Total,
     Fixed {
         anchor_ms: i64,
         duration_ms: NonZeroU64,
     },
-    Day(Tz),
-    Week(Tz),
-    Month(Tz),
+    Day(#[cfg_attr(feature = "ts", ts(type = "string"))] Tz),
+    Week(#[cfg_attr(feature = "ts", ts(type = "string"))] Tz),
+    Month(#[cfg_attr(feature = "ts", ts(type = "string"))] Tz),
 }
 
 impl Period {

@@ -1,11 +1,17 @@
 //! Bind the standalone vendor implementations to v5 operations and clients.
 //! No v4 router, persistence layer or accounting runs here.
 mod account;
-pub use account::{Challenge, Login, LoginRequest, Progress};
+mod fields;
+pub use account::{Callback, Challenge, Login, LoginRequest, Progress};
+pub use fields::{
+    ChannelInfo, CredentialField, CredentialFile, CredentialForm, channel_info, options,
+};
 mod operations;
 mod quota;
 pub use quota::{
-    End, Level, Limit, Models, Outcome, Quota, Redeem, Redeemed, ResetError, ResetOption, Resets,
+    End, Level, Limit, Models, Outcome, Quota, QuotaReport, Redeem, Redeemed, ReportAllowance,
+    ReportEntry, ReportModels, ReportReset, ReportRow, ReportSubject, ReportValue, ResetError,
+    ResetOption, Resets,
 };
 mod service;
 pub use service::{Binding, Caller, CallerTotals, HostError, Reach, service};
@@ -23,6 +29,7 @@ use gpmux_protocol::{
 pub use gproxy_channel::ChannelDescriptor;
 use gproxy_channel::{BaseChannel, ChannelBinding, channels};
 use gproxy_protocol::capability::CapabilityError;
+pub use gproxy_upstream::ConfigKeyKind;
 use gproxy_upstream::{
     CredentialCompletion, CredentialContext, CredentialUpdate, CredentialView, ProviderView,
     RefreshReason, UpstreamError,
@@ -42,7 +49,29 @@ static CHANNELS: LazyLock<BTreeMap<&'static str, Arc<dyn BaseChannel>>> = LazyLo
 });
 
 pub fn catalog() -> impl Iterator<Item = ChannelDescriptor> {
-    CHANNELS.values().map(|c| c.descriptor())
+    CHANNELS.values().map(|c| {
+        let mut descriptor = c.descriptor();
+        // These options were consumed by v4's host. Do not publish inert
+        // settings as editable vendor features.
+        descriptor.config_keys.retain(|key| {
+            !matches!(key.name, "credential_strategy" | "forward_thinking")
+                && !(matches!(c.id(), "aws_bedrock" | "azure" | "vertex")
+                    && key.name.starts_with("fallback_"))
+        });
+        if matches!(
+            c.id(),
+            "custom" | "opendesign" | "opencodego" | "opencodezen"
+        ) {
+            descriptor
+                .config_keys
+                .push(gproxy_upstream::ConfigKey::optional(
+                    "function_tools_only",
+                    ConfigKeyKind::Bool,
+                    "Wrap custom text tools for Chat endpoints that only accept functions.",
+                ));
+        }
+        descriptor
+    })
 }
 
 pub fn available(id: &str) -> bool {
@@ -82,7 +111,6 @@ impl Material {
         text: &str,
         public_base_url: Option<&str>,
     ) -> Result<Self, &'static str> {
-        let kind = CHANNELS.get(channel).ok_or("unknown channel")?;
         if text.trim().is_empty() {
             return Err("empty channel credential");
         }
@@ -92,6 +120,16 @@ impl Material {
         } else {
             json!({"api_key":text})
         };
+        Self::import_value(channel, raw, public_base_url)
+    }
+
+    fn import_value(
+        channel: &str,
+        raw: Value,
+        public_base_url: Option<&str>,
+    ) -> Result<Self, &'static str> {
+        let kind = CHANNELS.get(channel).ok_or("unknown channel")?;
+        let invalid = "invalid channel credential";
         let mut material = if raw.get("auth_kind").is_some() && raw.get("secret").is_some() {
             serde_json::from_value(raw).map_err(|_| invalid)?
         } else {

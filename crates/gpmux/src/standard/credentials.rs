@@ -125,6 +125,10 @@ impl Credentials {
         }))
     }
 
+    pub(super) fn store(&self) -> &Store {
+        &self.0.store
+    }
+
     pub async fn verify(&self, id: &str) -> Result<()> {
         self.load(id).await.map(drop)
     }
@@ -134,7 +138,7 @@ impl Credentials {
             return Err(CredentialError::Invalid);
         }
         Secret::parse(secret.to_owned())?;
-        let sealed = self.seal(id, secret.as_bytes())?;
+        let sealed = self.seal(&make_scope(id), secret.as_bytes())?;
         Ok(match expected {
             Some(version) => self.0.store.update_credential(id, version, sealed).await?,
             None => self.0.store.insert_credential(id, sealed).await?,
@@ -247,15 +251,14 @@ impl Credentials {
             oauth.refresh_token = Some(rt);
         }
         let text = serde_json::to_string(&oauth).map_err(|_| CredentialError::Invalid)?;
-        let sealed = self.seal(id, text.as_bytes())?;
+        let sealed = self.seal(&make_scope(id), text.as_bytes())?;
         self.0.store.update_credential(id, version, sealed).await?;
         Ok(())
     }
 
-    fn seal(&self, id: &str, plain: &[u8]) -> Result<Vec<u8>> {
+    pub(super) fn seal(&self, scope: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
         let mut nonce = [0u8; NONCE];
         getrandom::fill(&mut nonce).map_err(|_| CredentialError::Crypto)?;
-        let scope = make_scope(id);
         let mut out = Vec::with_capacity(NONCE + 1 + plain.len() + TAG);
         out.extend_from_slice(&nonce);
         out.push(FORMAT);
@@ -264,29 +267,23 @@ impl Credentials {
         let tag = self
             .0
             .cipher
-            .encrypt_inout_detached(&nonce.into(), &scope, data)
+            .encrypt_inout_detached(&nonce.into(), scope, data)
             .map_err(|_| CredentialError::Crypto)?;
         out.extend_from_slice(&tag);
         Ok(out)
     }
 
-    fn open_bytes(&self, id: &str, sealed: &[u8]) -> Result<Vec<u8>> {
+    pub(super) fn open_bytes(&self, scope: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
         let (nonce, rest) = sealed
             .split_first_chunk::<NONCE>()
             .ok_or(CredentialError::Crypto)?;
         let (body, tag) = rest
             .split_last_chunk::<TAG>()
             .ok_or(CredentialError::Crypto)?;
-        let scope = make_scope(id);
         let mut plain = body.to_vec();
         self.0
             .cipher
-            .decrypt_inout_detached(
-                nonce.into(),
-                &scope,
-                plain.as_mut_slice().into(),
-                tag.into(),
-            )
+            .decrypt_inout_detached(nonce.into(), scope, plain.as_mut_slice().into(), tag.into())
             .map_err(|_| CredentialError::Crypto)?;
         if plain.first().copied() != Some(FORMAT) {
             return Err(CredentialError::Crypto);
@@ -303,7 +300,7 @@ impl Credentials {
             .map_err(|_| CredentialError::Storage)?
             .ok_or(CredentialError::NotFound)?;
         let sealed = &cred.ciphertext;
-        let plain = self.open_bytes(id, sealed)?;
+        let plain = self.open_bytes(&make_scope(id), sealed)?;
         let text = String::from_utf8(plain).map_err(|_| CredentialError::Invalid)?;
         Ok((Secret::parse(text)?, cred.version))
     }

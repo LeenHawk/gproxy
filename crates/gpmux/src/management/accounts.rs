@@ -28,6 +28,7 @@ type Result<T, E = ManagementError> = std::result::Result<T, E>;
 const MAX_PAGE: u32 = 200;
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct AccountView {
     pub account: Account,
     pub role: Option<Role>,
@@ -36,21 +37,25 @@ pub struct AccountView {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Membership {
     pub organization: Organization,
     pub role: Role,
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct ListKeys {
     /// List the keys of all members of the selected organization.
     #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub all_members: bool,
     pub cursor: Option<String>,
     pub limit: NonZeroU32,
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct IssuedKey {
     pub key: Key,
     /// Shown only once.
@@ -58,17 +63,20 @@ pub struct IssuedKey {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RotatedKey {
     pub secret: String,
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct ListOrganizations {
     pub cursor: Option<String>,
     pub limit: NonZeroU32,
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CreateOrganization {
     pub id: String,
     pub name: String,
@@ -76,6 +84,7 @@ pub struct CreateOrganization {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct TrialRequest {
     /// The selected account by default. Others take `manage_permissions`.
     pub account: Option<Account>,
@@ -88,6 +97,7 @@ pub struct TrialRequest {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct TrialTarget {
     pub provider: String,
     pub channel: String,
@@ -98,6 +108,7 @@ pub struct TrialTarget {
 
 /// Fields the user may not see are absent.
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct TrialReport {
     pub revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -111,6 +122,7 @@ pub struct TrialReport {
 /// The first entry of `permissions`, `prices` and `costs` decides. The others
 /// match but are covered by it.
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct TrialOutcome {
     pub allowed: bool,
     /// Denied by the visibility of an object, whatever the permissions say.
@@ -133,6 +145,7 @@ pub struct TrialOutcome {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PermissionMatch {
     pub rule: String,
     pub effect: Effect,
@@ -140,6 +153,7 @@ pub struct PermissionMatch {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RulePlan {
     pub rule: String,
     pub plan: String,
@@ -211,11 +225,13 @@ pub struct Session {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct BillingReport {
     pub from_ms: i64,
     pub until_ms: i64,
     pub by: Option<ledger::Dimension>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub all_members: bool,
 }
 

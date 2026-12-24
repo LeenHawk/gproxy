@@ -58,6 +58,7 @@ const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
 /// Text that went through a [`Redactor`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Redacted(String);
 
 impl Deref for Redacted {

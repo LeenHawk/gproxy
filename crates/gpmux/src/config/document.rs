@@ -24,6 +24,7 @@ use std::{
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ConfigDocument"))]
 pub struct Document {
     pub providers: Vec<Provider>,
     pub offers: BTreeMap<String, super::organization::Offers>,
@@ -43,6 +44,7 @@ pub struct Document {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Provider {
     pub id: String,
     pub name: String,
@@ -69,6 +71,7 @@ fn enabled() -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct Execution {
     pub deadline_secs: NonZeroU32,
     pub resource_ttl_secs: NonZeroU32,

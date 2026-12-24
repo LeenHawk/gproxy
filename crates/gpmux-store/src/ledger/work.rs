@@ -17,6 +17,7 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 /// The groups each participant belonged to when the unit was opened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LedgerGroups"))]
 pub struct Groups {
     pub users: Vec<String>,
     pub providers: Vec<String>,
@@ -25,6 +26,7 @@ pub struct Groups {
 
 /// The price fixed before dispatch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LedgerQuote"))]
 pub struct Quote {
     pub rule_id: String,
     /// The book and version, unless the rule names a price itself.
@@ -145,6 +147,7 @@ pub struct Receipt {
 
 /// The current state of a call or an attempt.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LedgerUnit"))]
 pub struct Unit {
     pub side: Side,
     pub id: String,

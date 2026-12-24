@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Stage {
     Authentication,
     Admission,
@@ -22,6 +23,7 @@ pub enum Stage {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ErrorKind {
     Authentication,
     Forbidden,
@@ -55,6 +57,7 @@ impl ErrorKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "action")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "TraceAction"))]
 pub enum Action {
     Authenticated,
     Selected,
@@ -66,6 +69,7 @@ pub enum Action {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct TraceEvent {
     pub at_ms: i64,
     pub stage: Stage,
@@ -73,6 +77,7 @@ pub struct TraceEvent {
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Trace {
     pub events: Vec<TraceEvent>,
     pub omitted: u64,
@@ -90,6 +95,7 @@ impl Trace {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Timing {
     pub sent_at_ms: Option<i64>,
     pub headers_at_ms: Option<i64>,
@@ -126,6 +132,7 @@ impl Timing {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Traffic {
     pub request_bytes: u64,
     pub response_bytes: u64,

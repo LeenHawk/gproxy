@@ -6,6 +6,7 @@ use std::num::NonZeroU64;
 /// Evaluate rules in order, then use the explicit default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "SchedulingPolicy"))]
 pub struct Policy {
     pub rules: Vec<Rule>,
     pub default: Strategy,
@@ -13,6 +14,7 @@ pub struct Policy {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "SchedulingRule"))]
 pub struct Rule {
     pub name: String,
     pub when: Expression,
@@ -21,6 +23,7 @@ pub struct Rule {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Strategy {
     pub pools: Vec<String>,
     pub prefer_session: bool,
@@ -32,6 +35,7 @@ pub struct Strategy {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Selection {
     pub filter: Option<Expression>,
     #[serde(default)]
@@ -41,6 +45,7 @@ pub struct Selection {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Select {
     First,
     RoundRobin,
@@ -49,6 +54,7 @@ pub enum Select {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Capacity {
     Stop,
     WaitMillis(NonZeroU64),
@@ -56,6 +62,7 @@ pub enum Capacity {
 
 /// Applies only to upstream failures already cleared for replay by the engine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Fallback {
     Stop,
     SameCredential,
@@ -66,6 +73,7 @@ pub enum Fallback {
 /// Missing measurements sort after known values in either direction.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Order {
     Asc(Expression),
     Desc(Expression),

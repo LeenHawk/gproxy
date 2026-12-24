@@ -1,11 +1,13 @@
 pub(super) mod channels;
+mod models;
+mod profiles;
 use super::{Operator, bearer, digest, status};
+use crate::contract::routes;
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::{get, post, put},
 };
 use gpmux::{
     billing::policy::ManagementAction as Action,
@@ -30,30 +32,35 @@ const MAX_PAGE: u64 = 500;
 
 pub(super) fn routes(operator: Operator) -> Router {
     channels::routes()
-        .route("/admin/api/operator/logout", post(logout))
-        .route(
-            "/admin/api/operator/credentials",
-            get(credentials).post(create),
-        )
-        .route(
-            "/admin/api/operator/credentials/{id}",
-            put(rotate).delete(remove),
-        )
-        .route(
-            "/admin/api/operator/credentials/{id}/enabled",
-            put(enable_credential),
-        )
-        .route("/admin/api/operator/users/{id}/enabled", put(enable_user))
-        .route("/admin/api/operator/upstreams", get(upstreams))
-        .route("/admin/api/operator/logs", get(logs))
-        .route("/admin/api/operator/logs/{id}", get(log))
-        .route(
-            "/admin/api/operator/logs/{id}/bodies/{direction}",
-            get(log_body),
-        )
-        .route("/admin/api/operator/usage", get(usage))
-        .route("/admin/api/operator/billing/pending", get(pending))
+        .merge(profiles::routes())
+        .merge(models::routes())
+        .merge(operations())
         .with_state(operator)
+}
+
+#[cfg(feature = "ts")]
+pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
+    describe(contract);
+    channels::describe(contract);
+    profiles::describe(contract);
+    models::describe(contract);
+}
+
+routes! {
+    fn operations() -> Router<Operator>;
+    post "/admin/api/operator/logout" => logout;
+    get "/admin/api/operator/credentials" => credentials;
+    post "/admin/api/operator/credentials" => create;
+    put "/admin/api/operator/credentials/{id}" => rotate;
+    delete "/admin/api/operator/credentials/{id}" => remove;
+    put "/admin/api/operator/credentials/{id}/enabled" => enable_credential;
+    put "/admin/api/operator/users/{id}/enabled" => enable_user;
+    get "/admin/api/operator/upstreams" => upstreams;
+    get "/admin/api/operator/logs" => logs;
+    get "/admin/api/operator/logs/{id}" => log;
+    get "/admin/api/operator/logs/{id}/bodies/{direction}" => log_body;
+    get "/admin/api/operator/usage" => usage;
+    get "/admin/api/operator/billing/pending" => pending;
 }
 
 struct Failure(ManagementError);
@@ -108,6 +115,7 @@ async fn logout(
 
 /// Metadata only. No response carries a secret or its ciphertext.
 #[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 struct CredentialView {
     id: String,
     /// None if the configuration names a credential that is not stored.
@@ -140,21 +148,28 @@ async fn credentials(State(operator): State<Operator>, user: User) -> Reply<Vec<
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "CreateCredential", optional_fields = nullable))]
 struct Create {
     channel: Option<String>,
     id: String,
-    secret: String,
+    secret: Option<String>,
+    auth_kind: Option<String>,
+    fields: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "RotateCredential", optional_fields = nullable))]
 struct Rotate {
     channel: Option<String>,
-    secret: String,
+    secret: Option<String>,
+    auth_kind: Option<String>,
+    fields: Option<BTreeMap<String, String>>,
     expected_version: i64,
 }
 
 #[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "CredentialVersion"))]
 struct Version {
     id: String,
     version: i64,
@@ -199,7 +214,12 @@ async fn create(
 ) -> Result<(StatusCode, Json<Version>), Failure> {
     let request = body(request)?;
     user.authorize(Action::ManageCredentials, Some(&request.id))?;
-    let secret = channels::import(request.channel, request.secret)?;
+    let secret = channels::import(
+        request.channel,
+        request.secret,
+        request.auth_kind,
+        request.fields,
+    )?;
     let created = put_secret(&operator, request.id, &secret, None).await?;
     Ok((StatusCode::CREATED, created))
 }
@@ -213,7 +233,12 @@ async fn rotate(
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let request = body(request)?;
     let expected = Some(request.expected_version);
-    let secret = channels::import(request.channel, request.secret)?;
+    let secret = channels::import(
+        request.channel,
+        request.secret,
+        request.auth_kind,
+        request.fields,
+    )?;
     put_secret(&operator, id, &secret, expected).await
 }
 
@@ -227,6 +252,7 @@ async fn remove(State(operator): State<Operator>, user: User, Path(id): Path<Str
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "SetEnabled"))]
 struct Enabled {
     enabled: bool,
 }
@@ -286,6 +312,7 @@ async fn enable_user(
 }
 
 #[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 struct Upstream {
     credential_id: String,
     enabled: bool,
@@ -296,6 +323,7 @@ struct Upstream {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "UpstreamFailure"))]
 struct FailureView {
     operation: String,
     model: Option<String>,
@@ -304,6 +332,7 @@ struct FailureView {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "UpstreamLimit"))]
 struct LimitView {
     /// The limit belongs to an account that credentials may share.
     shared: bool,
@@ -373,6 +402,7 @@ fn limit(limit: Option<u64>) -> u64 {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LogFilter", optional_fields = nullable))]
 struct Filter {
     side: Option<Side>,
     user_id: Option<String>,
@@ -391,6 +421,7 @@ struct Filter {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LogEntry"))]
 struct LogView {
     record: Record,
     bodies: Vec<BodyInfo>,
@@ -428,6 +459,7 @@ async fn logs(
 }
 
 #[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LogDetail"))]
 struct LogDetailView {
     record: Record,
     bodies: Vec<BodyInfo>,
@@ -454,8 +486,10 @@ async fn log(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "BodyTurn"))]
 struct Turn {
     #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     turn: u64,
 }
 
@@ -478,6 +512,7 @@ async fn log_body(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 struct UsageFilter {
     user_id: Option<String>,
     key_id: Option<String>,
@@ -516,6 +551,7 @@ async fn usage(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PendingFilter", optional_fields = nullable))]
 struct Pending {
     side: Option<ledger::Side>,
     state: Option<ledger::State>,

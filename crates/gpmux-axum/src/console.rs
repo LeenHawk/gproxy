@@ -7,6 +7,24 @@ use axum::{
     routing::get,
 };
 
+/// Desktop IPC uses the same path, JSON and authorization as HTTP.
+#[derive(serde::Deserialize)]
+#[cfg_attr(feature="ts",derive(ts_rs::TS),ts(optional_fields=nullable))]
+pub struct ConsoleRequest {
+    pub method: String,
+    pub path: String,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+    pub body: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ConsoleResponse {
+    pub status: u16,
+    pub body: String,
+}
+
 type Assets = fn(&str) -> Option<(&'static str, &'static [u8])>;
 
 impl Server {

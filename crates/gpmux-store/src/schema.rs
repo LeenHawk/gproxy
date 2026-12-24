@@ -26,6 +26,7 @@ impl Store {
             .register(config::Entity)
             .register(config_history::Entity)
             .register(credential::Entity)
+            .register(crate::entity::channel_profile::Entity)
             .register(sealing_key::Entity)
             .register(user::Entity)
             .register(client::Entity)

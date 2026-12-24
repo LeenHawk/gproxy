@@ -52,6 +52,7 @@ pub enum Error {
 /// `nanos` are billionths of the currency's main unit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Money {
     pub currency: String,
     pub nanos: i64,
@@ -59,6 +60,7 @@ pub struct Money {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Rounding {
     Down,
     Up,
@@ -69,6 +71,7 @@ pub enum Rounding {
 /// The total of one unit is rounded once, to a multiple of `quantum` nanos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceSettlement"))]
 pub struct Settlement {
     pub quantum: NonZeroU32,
     pub rounding: Rounding,
@@ -76,6 +79,7 @@ pub struct Settlement {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceBook"))]
 pub struct Book {
     pub currency: String,
     pub settlement: Settlement,
@@ -90,6 +94,7 @@ pub struct Book {
 /// An absent list covers everything, an empty one nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceCard"))]
 pub struct Card {
     pub models: Option<Vec<String>>,
     pub operations: Option<Vec<String>>,
@@ -120,6 +125,7 @@ fn default_context() -> Vec<Metric> {
 /// decides how a separately priced one is billed when part of a prompt is cached.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum MixedCache {
     /// Leave the uncached input unbilled and report it.
     #[default]
@@ -133,6 +139,7 @@ pub enum MixedCache {
 /// [`Metric::Requests`], counted once per unit unless the usage has a number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Price {
     pub metric: Metric,
     #[serde(default)]
@@ -148,6 +155,7 @@ pub struct Price {
 /// Prices in nanos. Bands ascend from zero.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceRate"))]
 pub enum Rate {
     Flat(i64),
     /// The last band reached prices the whole quantity.
@@ -158,6 +166,7 @@ pub enum Rate {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceBand"))]
 pub struct Band {
     pub from: u64,
     pub nanos: i64,
@@ -166,6 +175,7 @@ pub struct Band {
 /// All given conditions must hold. An unknown value matches none.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceCondition"))]
 pub struct When {
     pub service_tiers: Option<Vec<String>>,
     pub sizes: Option<Vec<String>>,
@@ -176,6 +186,7 @@ pub struct When {
 /// Applies to the listed metrics only, or to all without a list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceAdjustment"))]
 pub struct Adjustment {
     #[serde(default)]
     pub when: When,
@@ -186,6 +197,7 @@ pub struct Adjustment {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PricePlan"))]
 pub enum Plan {
     Free,
     /// Count usage without billing it.
@@ -219,6 +231,7 @@ pub enum Plan {
 /// How work shared by several requests is resold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Allocation {
     /// Each request pays the full cost.
     Full,

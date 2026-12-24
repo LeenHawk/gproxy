@@ -137,6 +137,10 @@ async fn open(config: &Config) -> Result<Opened> {
     let credentials = Credentials::new(store.clone(), key);
     let channels = Channels::new(credentials.clone(), config.profiles())
         .map_err(context("configure channels"))?;
+    channels
+        .load_profiles()
+        .await
+        .map_err(context("load saved channel profiles"))?;
     verify_key(&store, &credentials).await?;
     let admin_token = secrets::admin_token(&data_dir, fresh)?;
     if fresh {

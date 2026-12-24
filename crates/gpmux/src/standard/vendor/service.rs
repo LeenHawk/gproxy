@@ -44,7 +44,7 @@ fn missing() -> Error {
 
 struct Target<'a> {
     provider: &'a Provider,
-    profile: &'a Arc<Bound>,
+    profile: Arc<Bound>,
     reach: Reach,
 }
 
@@ -71,7 +71,7 @@ impl Channels {
         }
 
         let bound = Arc::new(
-            self.vendor_profile(&target.provider.id, target.profile)
+            self.vendor_profile(&target.provider.id, &target.profile)
                 .await
                 .map_err(|_| Error::Unavailable)?,
         );

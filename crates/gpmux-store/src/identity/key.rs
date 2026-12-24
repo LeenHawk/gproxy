@@ -17,6 +17,7 @@ pub const KEY_PREFIX: &str = "sk-gpmux-";
 
 /// A key without its secret. Revoked keys are kept for past usage.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromQueryResult)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Key {
     pub id: String,
     pub user_id: String,
@@ -33,6 +34,7 @@ pub struct Key {
 /// What can be changed after a key is issued.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct KeySettings {
     pub name: String,
     /// A policy that narrows what the account may do.

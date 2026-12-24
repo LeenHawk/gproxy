@@ -138,3 +138,30 @@ impl Store {
         Ok(deleted.rows_affected == 1)
     }
 }
+
+impl Store {
+    pub async fn channel_profiles_after(&self, revision: i64) -> Result<Vec<(i64, Vec<u8>)>> {
+        use crate::entity::channel_profile::{Column, Entity};
+        use sea_orm::QueryOrder;
+        Ok(Entity::find()
+            .filter(Column::Revision.gt(revision))
+            .order_by_asc(Column::Revision)
+            .all(&self.db)
+            .await
+            .map_err(database)?
+            .into_iter()
+            .map(|row| (row.revision, row.ciphertext))
+            .collect())
+    }
+
+    pub async fn append_channel_profile(&self, revision: i64, ciphertext: Vec<u8>) -> Result<()> {
+        let row = crate::entity::channel_profile::Model {
+            revision,
+            ciphertext,
+        };
+        if !crate::insert_new(&self.db, row).await? {
+            return Err(Error::Conflict);
+        }
+        Ok(())
+    }
+}

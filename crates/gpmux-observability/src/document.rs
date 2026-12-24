@@ -6,6 +6,7 @@ use std::{collections::BTreeSet, fmt};
 
 /// A keyed BLAKE3 digest. The key is derived from the [`Scope`](crate::Scope).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(type = "string"))]
 pub struct BlobId(pub [u8; 32]);
 
 impl BlobId {
@@ -117,6 +118,7 @@ pub struct Ref {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PathStep"))]
 pub enum Step {
     Index(usize),
     Key(String),
@@ -144,6 +146,7 @@ pub struct Text(pub Vec<BlobId>);
 
 /// Decoded bytes, and how the string in the JSON was written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Media {
     pub id: BlobId,
     pub size: u64,
@@ -156,6 +159,7 @@ pub struct Media {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum MediaEncoding {
     Binary,
     Base64,
@@ -221,6 +225,7 @@ impl Template {
 /// A reconstructed body. JSON is equivalent to the redacted original, but key
 /// order and whitespace are not kept.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LogBody"))]
 pub struct Body {
     pub content: Content,
     /// Every media item. Its position in the JSON is null unless the bytes
@@ -230,6 +235,7 @@ pub struct Body {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "BodyContent"))]
 pub enum Content {
     Single(Decoded),
     Events(Vec<DecodedEvent>),
@@ -238,6 +244,7 @@ pub enum Content {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Decoded {
     Json(Value),
     Text(String),
@@ -253,6 +260,7 @@ pub enum Decoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DecodedEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<u64>,
@@ -263,6 +271,7 @@ pub struct DecodedEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DecodedPart {
     pub name: String,
     pub file_name: Option<String>,
@@ -270,6 +279,7 @@ pub struct DecodedPart {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MediaAt {
     /// Index of the event or multipart part, otherwise zero.
     pub entry: usize,

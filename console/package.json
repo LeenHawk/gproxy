@@ -9,6 +9,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:app": "tsc -b && vite build --base ./ --outDir dist-app",
+    "generate:api": "node scripts/generate-api.mjs",
+    "check:api": "node scripts/generate-api.mjs --check",
     "check": "tsc -b && eslint . && node scripts/check-i18n.mjs"
   },
   "dependencies": {

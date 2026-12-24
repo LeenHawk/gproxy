@@ -101,6 +101,7 @@ pub struct LedgerQuery<'a> {
 /// groups, so those rows must not be added up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Dimension {
     User,
     Organization,
@@ -127,6 +128,7 @@ pub enum Dimension {
 
 /// Counts of units, and their totals. The time of a unit is when it was opened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "BillingStats"))]
 pub struct Stats {
     pub key: Option<String>,
     /// Without those rejected or released.
@@ -150,6 +152,7 @@ pub struct Stats {
 
 /// In billionths of the currency unit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Amounts {
     pub confirmed: i64,
     pub contract: i64,

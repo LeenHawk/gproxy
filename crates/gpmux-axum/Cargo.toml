@@ -7,6 +7,10 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# TypeScript declarations of the management API; see gpmux-axum/src/contract.rs.
+ts = ["dep:ts-rs", "gpmux/ts"]
+
 [dependencies]
 gpmux.workspace = true
 serde.workspace = true
@@ -25,3 +29,8 @@ sha2.workspace = true
 subtle.workspace = true
 url.workspace = true
 tower.workspace = true
+ts-rs = { workspace = true, optional = true }
+
+[[example]]
+name = "export-api"
+required-features = ["ts"]

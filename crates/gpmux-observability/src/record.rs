@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LogSide"))]
 pub enum Side {
     /// Between the client and the gateway.
     Downstream,
@@ -15,6 +16,7 @@ pub enum Side {
 
 /// The authenticated caller. Upstream records carry the caller they serve.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Identity {
     pub user_id: Option<String>,
     /// The ID of the API key, never the key itself.
@@ -38,6 +40,7 @@ pub enum Scope {
 
 /// One HTTP exchange, one WebSocket connection or one turn on a connection.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LogRecord"))]
 pub struct Record {
     /// Unique across both sides, chosen by the host.
     pub id: String,
@@ -170,6 +173,7 @@ impl Record {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Exchange {
     Http(HttpExchange),
     WebSocket {
@@ -184,6 +188,7 @@ pub enum Exchange {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct HttpExchange {
     pub method: String,
     pub url: Redacted,
@@ -211,6 +216,7 @@ impl HttpExchange {
 /// Which try of a request an upstream exchange belongs to. One attempt may
 /// perform several exchanges, for example a credential refresh and a retry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Attempt {
     pub id: String,
     pub ordinal: u32,
@@ -218,6 +224,7 @@ pub struct Attempt {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Outcome {
     InProgress,
     Succeeded,
@@ -226,6 +233,7 @@ pub enum Outcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ErrorInfo {
     pub kind: ErrorKind,
     #[serde(default)]
@@ -235,6 +243,7 @@ pub struct ErrorInfo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Direction {
     Request,
     Response,
@@ -242,6 +251,7 @@ pub enum Direction {
 
 /// A body as known without loading it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct BodyInfo {
     pub direction: Direction,
     /// Zero unless one record holds several turns.
@@ -253,6 +263,7 @@ pub struct BodyInfo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum BodyState {
     Complete,
     /// Interrupted, or longer than the capture limit.

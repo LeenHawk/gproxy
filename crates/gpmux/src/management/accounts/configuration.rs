@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Versioned<T> {
     pub revision: i64,
     pub value: T,
@@ -20,6 +21,7 @@ pub struct Versioned<T> {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Publish<T> {
     pub expected_revision: i64,
     pub value: T,
@@ -28,6 +30,7 @@ pub struct Publish<T> {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Rollback {
     pub expected_revision: i64,
     pub source_revision: i64,
@@ -36,6 +39,7 @@ pub struct Rollback {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ListRevisions", optional_fields = nullable))]
 pub struct History {
     pub before: Option<i64>,
     pub limit: NonZeroU32,

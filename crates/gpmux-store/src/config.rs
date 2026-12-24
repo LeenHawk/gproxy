@@ -27,6 +27,7 @@ pub struct ConfigSnapshot<T> {
 /// Who published a revision, when and why. Author and reason are empty if the
 /// publisher gave none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromQueryResult)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ConfigRevision {
     pub revision: i64,
     pub author: String,

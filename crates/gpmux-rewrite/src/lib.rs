@@ -50,6 +50,7 @@ pub enum Direction {
 /// The shape of the rule determines which directions participate.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "RewriteRule"))]
 pub enum Rule {
     Request { name: String, request: Edit },
     Response { name: String, response: Edit },
@@ -57,6 +58,11 @@ pub enum Rule {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(rename = "RewriteEdit", optional_fields)
+)]
 pub struct Edit {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<Expression>,
@@ -66,6 +72,7 @@ pub struct Edit {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "RewriteTarget"))]
 pub enum Target {
     /// Dot paths accept object keys, array indexes and single-level wildcards.
     Json {
@@ -78,6 +85,7 @@ pub enum Target {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "RewriteAction"))]
 pub enum Action {
     Set(Value),
     Replace {

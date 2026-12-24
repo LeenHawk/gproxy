@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
     deny_unknown_fields,
     bound(deserialize = "T: Deserialize<'de> + Default")
 )]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct Selector<T = String> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ids: Option<Vec<T>>,
@@ -22,6 +23,7 @@ pub struct Selector<T = String> {
     deny_unknown_fields,
     bound(deserialize = "T: Deserialize<'de> + Default")
 )]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Exclude<T = String> {
     pub ids: Vec<T>,
     pub groups: Vec<String>,
@@ -29,6 +31,7 @@ pub struct Exclude<T = String> {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UpstreamModel {
     pub provider: String,
     pub model: String,
@@ -58,6 +61,7 @@ impl<T> Selector<T> {
 /// The ownership bound to the current session, key or grant.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "AccountScope"))]
 pub enum Scope {
     #[default]
     Any,
@@ -89,6 +93,7 @@ fn allows(ids: &Option<Vec<String>>, id: Option<&str>) -> bool {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Audience {
     pub scope: Scope,
     pub users: Selector,
@@ -108,6 +113,7 @@ fn is_member(scope: &Scope, users: &Selector, caller: &Caller<'_>) -> bool {
 /// All fields must match. An operation without a model never belongs to a model group.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct Condition {
     pub scope: Scope,
     pub users: Selector,
@@ -167,6 +173,7 @@ impl Condition {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ManagementAction {
     ViewConfiguration,
     ManageConfiguration,
@@ -192,6 +199,7 @@ pub enum ManagementAction {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Resources {
     /// Owned by the caller under the same personal or organization identity.
     Own,
@@ -203,6 +211,7 @@ pub enum Resources {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct ManagementCondition {
     #[serde(default)]
     pub scope: Scope,

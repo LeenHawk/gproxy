@@ -1,0 +1,311 @@
+//! The models a vendor lists for one account, for the operator to pick from.
+use crate::{
+    channel::{
+        Failure, Target,
+        builtin::{Host, Provider},
+    },
+    client::{ClientFuture, Error as ClientError, OutboundClient},
+    config::Manager,
+    management::ManagementError,
+    protocol::{
+        Dialect, HttpOperation, Operation,
+        operation::{claude, gemini, openai},
+    },
+    standard::{Auth, Bound, Channels, wire},
+    transport::{Body, Request, Response, StreamError},
+};
+use bytes::{Bytes, BytesMut};
+use futures_util::TryStreamExt;
+use http::{HeaderMap, HeaderValue, Method};
+use serde::Serialize;
+use serde_json::Value;
+use std::{collections::HashSet, sync::Arc, time::Duration};
+
+/// Covers a credential refresh and every request a channel needs for its list.
+const TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_BODY: usize = 8 * 1024 * 1024;
+const MAX_NAME: usize = 256;
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct VendorModel {
+    /// The name that requests to this vendor use.
+    pub id: String,
+    /// The vendor's display name if it differs from the ID.
+    pub label: Option<String>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct VendorModels {
+    pub models: Vec<VendorModel>,
+    pub next_cursor: Option<String>,
+}
+
+fn invalid(field: &str, reason: impl Into<String>) -> ManagementError {
+    ManagementError::InvalidField {
+        field: field.into(),
+        reason: reason.into(),
+    }
+}
+
+fn failed(failure: Failure) -> ManagementError {
+    match failure {
+        Failure::Rejected(status) => rejected(status),
+        _ => ManagementError::Unavailable,
+    }
+}
+
+fn rejected(status: http::StatusCode) -> ManagementError {
+    invalid(
+        "models",
+        format!("the vendor answered HTTP {}", status.as_u16()),
+    )
+}
+
+impl Channels {
+    /// Asks the vendor for one page of its model list with this credential.
+    pub async fn models(
+        &self,
+        manager: &Manager,
+        name: &str,
+        id: &str,
+        cursor: Option<&str>,
+    ) -> Result<VendorModels, ManagementError> {
+        let profile = self.profile(name).await?;
+        if !profile.credential_ids.contains(id) {
+            return Err(ManagementError::Forbidden);
+        }
+        let snapshot = manager.snapshot();
+        if snapshot.accounting.credential_policy(id).disabled {
+            return Err(ManagementError::Conflict {
+                reason: "the account is disabled".into(),
+            });
+        }
+        // A profile of the host's file may leave the channel to its provider.
+        let channel = profile
+            .channel
+            .as_deref()
+            .or_else(|| {
+                let mut providers = snapshot.document.providers.iter();
+                providers
+                    .find(|provider| provider.profile.as_deref() == Some(name))
+                    .map(|provider| provider.channel.as_str())
+            })
+            .ok_or_else(|| invalid("profile", "no provider names the channel of this profile"))?;
+        tokio::time::timeout(TIMEOUT, self.list(&profile, channel, name, id, cursor))
+            .await
+            .map_err(|_| ManagementError::Unavailable)?
+    }
+
+    async fn list(
+        &self,
+        profile: &Arc<Bound>,
+        channel: &str,
+        name: &str,
+        id: &str,
+        cursor: Option<&str>,
+    ) -> Result<VendorModels, ManagementError> {
+        let (client, _) = self.clients_for(profile, channel).await?;
+        let client = Arc::new(Bounded(client));
+        let auth = Auth {
+            credentials: self.credentials.clone(),
+            profile: profile.clone(),
+        };
+        let target = |operation| Target {
+            provider: name.into(),
+            credential_id: id.into(),
+            model: None,
+            operation,
+        };
+        let (dialect, response) = if let Some(settings) = &profile.vendor {
+            let host = Host {
+                http: client,
+                socket: None,
+                cache: self.cache.clone(),
+                save: Arc::new(self.credentials.clone()),
+            };
+            let base = (!profile.base.is_empty()).then(|| profile.base.clone());
+            let provider = Provider::new(name.into(), channel, base, settings.clone(), host)
+                .map_err(|reason| invalid("channel", reason))?;
+            let operation = operation(&provider, channel)
+                .ok_or_else(|| invalid("channel", "the channel has no model list"))?;
+            let provider = Arc::new(provider);
+            let account = auth.account(&provider, id).await.map_err(failed)?;
+            let request = request(operation.dialect(), channel, cursor);
+            let response = provider
+                .send(account, &target(operation), request)
+                .await
+                .map_err(failed)?;
+            (operation.dialect(), response)
+        } else {
+            let operation = match channel {
+                "claude" => claude::ListModels::OPERATION,
+                "gemini" => gemini::ListModels::OPERATION,
+                _ => openai::ListModels::OPERATION,
+            };
+            let (secret, oauth) = auth.resolve(id).await.map_err(failed)?;
+            let mut request = request(operation.dialect(), channel, cursor);
+            wire::prepare(&target(operation), &mut request, &secret, oauth)
+                .await
+                .map_err(failed)?;
+            let response = client
+                .send(&profile.base, request)
+                .await
+                .map_err(|_| ManagementError::Unavailable)?;
+            (operation.dialect(), response)
+        };
+        if !response.status.is_success() {
+            return Err(rejected(response.status));
+        }
+        let body = read(response.body)
+            .await
+            .map_err(|_| ManagementError::Unavailable)?;
+        let document: Value = serde_json::from_slice(&body)
+            .map_err(|_| invalid("models", "the vendor's reply is not a model list"))?;
+        parse(dialect, &document, cursor)
+            .ok_or_else(|| invalid("models", "the vendor's reply is not a model list"))
+    }
+}
+
+fn operation(provider: &Provider, channel: &str) -> Option<Operation> {
+    let (openai, claude, gemini) = (
+        openai::ListModels::OPERATION,
+        claude::ListModels::OPERATION,
+        gemini::ListModels::OPERATION,
+    );
+    // AI Studio's OpenAI list has neither pages nor display names.
+    let order = match channel {
+        "aistudio" => [gemini, openai, claude],
+        _ => [openai, claude, gemini],
+    };
+    order
+        .into_iter()
+        .find(|operation| provider.supports(*operation, None, false))
+        .or_else(|| {
+            // `openai_chat` names a generation API; its servers list models
+            // the OpenAI way.
+            let chat = openai::ChatCompletion::OPERATION;
+            (channel == "custom" && provider.supports(chat, None, false)).then_some(openai)
+        })
+}
+
+fn request(dialect: Dialect, channel: &str, cursor: Option<&str>) -> Request {
+    let (path, size, after) = match dialect {
+        Dialect::Gemini => ("/v1beta/models", "pageSize", "pageToken"),
+        Dialect::Claude => ("/v1/models", "limit", "after_id"),
+        _ => ("/v1/models", "limit", "after"),
+    };
+    let mut query = form_urlencoded::Serializer::new(String::new());
+    // These APIs send only 20 or 50 models by default and allow 1000.
+    if matches!(channel, "claude" | "claudeapi" | "gemini" | "aistudio") {
+        query.append_pair(size, "1000");
+    }
+    if let Some(cursor) = cursor {
+        query.append_pair(after, cursor);
+    }
+    let mut headers = HeaderMap::new();
+    if dialect == Dialect::Claude {
+        headers.insert("anthropic-version", HeaderValue::from_static("2023-06-01"));
+    }
+    Request {
+        method: Method::GET,
+        path: path.into(),
+        query: Some(query.finish()).filter(|query| !query.is_empty()),
+        headers,
+        body: Body::Complete(Bytes::new()),
+    }
+}
+
+/// Compatible servers leave out fields that the protocol types require, so
+/// read only the names and the cursor.
+fn parse(dialect: Dialect, document: &Value, cursor: Option<&str>) -> Option<VendorModels> {
+    let text = |name: &str| document.get(name).and_then(Value::as_str);
+    let gemini = dialect == Dialect::Gemini;
+    let (items, next) = if gemini {
+        let next = text("nextPageToken").filter(|token| !token.is_empty());
+        // Google leaves out an empty list.
+        let items = match document.get("models") {
+            None if document.is_object() => &[],
+            items => items?.as_array()?.as_slice(),
+        };
+        (items, next)
+    } else {
+        let more = document.get("has_more").and_then(Value::as_bool) == Some(true);
+        let items = document.get("data").unwrap_or(document).as_array()?;
+        (items.as_slice(), text("last_id").filter(|_| more))
+    };
+    let mut seen = HashSet::new();
+    let models = items
+        .iter()
+        .filter_map(|item| {
+            let text = |name: &str| item.get(name).and_then(Value::as_str).map(str::trim);
+            let id = if gemini {
+                let name = text("name")?;
+                name.strip_prefix("models/").unwrap_or(name)
+            } else {
+                text("id")?
+            };
+            if !printable(id) || !seen.insert(id) {
+                return None;
+            }
+            let label = ["display_name", "displayName", "name"]
+                .into_iter()
+                .filter(|field| !(gemini && *field == "name"))
+                .find_map(text)
+                .filter(|label| *label != id && printable(label));
+            Some(VendorModel {
+                id: id.into(),
+                label: label.map(str::to_owned),
+            })
+        })
+        .collect();
+    Some(VendorModels {
+        models,
+        next_cursor: next.filter(|next| Some(*next) != cursor).map(str::to_owned),
+    })
+}
+
+/// Rejects control characters and those that reorder or hide text.
+fn printable(name: &str) -> bool {
+    (1..=MAX_NAME).contains(&name.len())
+        && !name.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+        })
+}
+
+/// Channels read whole replies while they build their list, so the limit
+/// applies to each reply on the wire.
+struct Bounded(Arc<dyn OutboundClient>);
+
+impl OutboundClient for Bounded {
+    fn send<'a>(&'a self, endpoint: &'a str, request: Request) -> ClientFuture<'a, Response> {
+        Box::pin(async move {
+            let mut response = self.0.send(endpoint, request).await?;
+            response.body = Body::Complete(read(response.body).await?);
+            Ok(response)
+        })
+    }
+}
+
+async fn read(body: Body) -> Result<Bytes, ClientError> {
+    let mut stream = match body {
+        Body::Complete(bytes) => return Ok(bytes),
+        Body::Stream(stream) => stream,
+    };
+    let mut bytes = BytesMut::new();
+    while let Some(part) = stream.try_next().await.map_err(transport)? {
+        if part.len() > MAX_BODY - bytes.len() {
+            return Err(transport(StreamError::Upstream(
+                "the reply is too large".into(),
+            )));
+        }
+        bytes.extend_from_slice(&part);
+    }
+    Ok(bytes.freeze())
+}
+
+fn transport(error: StreamError) -> ClientError {
+    ClientError::Transport(Box::new(error))
+}

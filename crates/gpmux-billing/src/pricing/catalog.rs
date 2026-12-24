@@ -12,6 +12,7 @@ use std::num::NonZeroU64;
 /// `until_ms`, exclusive. Later versions take effect later.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Edition<T> {
     pub id: String,
     pub version: u64,
@@ -21,6 +22,7 @@ pub struct Edition<T> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceVersion"))]
 pub struct Version {
     pub id: String,
     pub version: u64,
@@ -29,12 +31,14 @@ pub struct Version {
 /// The formula fixed at first dispatch. Keep it with the request and keep the
 /// versions it names loadable for as long as the request may be settled.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceQuote"))]
 pub struct Quote {
     pub plan: Version,
     pub card: Option<CardRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceCardRef"))]
 pub struct CardRef {
     pub book: Version,
     pub index: usize,

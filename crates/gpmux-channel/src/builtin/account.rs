@@ -9,9 +9,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub enum LoginRequest {
     AuthorizationCode {
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional = nullable))]
         redirect_uri: String,
         variant: Option<String>,
     },
@@ -37,8 +39,27 @@ pub struct Login {
     state: String,
 }
 
+/// A failed local validation must leave the pending login usable. Once a
+/// checked code is sent to the token endpoint it cannot be replayed.
+pub struct Callback(Option<String>);
+
+impl Login {
+    pub fn callback(&self, raw: Option<&str>) -> Result<Callback, &'static str> {
+        if matches!(self.flow, Flow::Device { .. }) {
+            return Ok(Callback(None));
+        }
+        let (code, state) = login::authorization_code(raw, None, None)
+            .map_err(|_| "invalid authorization callback")?;
+        if state.as_deref() != Some(self.state.as_str()) {
+            return Err("authorization state mismatch");
+        }
+        Ok(Callback(Some(code)))
+    }
+}
+
 #[derive(Serialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Challenge {
     AuthorizationCode {
         authorize_url: String,
@@ -151,17 +172,13 @@ impl Provider {
     pub async fn finish(
         &self,
         login: &mut Login,
-        callback: Option<&str>,
+        callback: Callback,
     ) -> Result<Progress, &'static str> {
         let variant = login.variant.as_deref();
         let context = self.login_context(variant);
         let credential = match &mut login.flow {
             Flow::Browser { verifier, start } => {
-                let (code, state) = login::authorization_code(callback, None, None)
-                    .map_err(|_| "invalid authorization callback")?;
-                if state.as_deref() != Some(login.state.as_str()) {
-                    return Err("authorization state mismatch");
-                }
+                let code = callback.0.ok_or("missing authorization code")?;
                 let oauth = self
                     .channel
                     .oauth_authorization_code()

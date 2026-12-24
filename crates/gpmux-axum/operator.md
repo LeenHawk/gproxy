@@ -92,14 +92,43 @@ curl "$BASE/billing/pending?side=cost&state=unknown" -H "$AUTH"
 Errors are 400, 403, 404, 409 or 503 with a JSON management error. A missing,
 wrong or expired token is 401 with an empty body.
 
+## Managed connections
+
+The console reads `GET /admin/api/operator/channels` and uses the compiled
+settings, field choices, credential forms and login modes for each channel.
+A configuration reader can read this public catalog without access to accounts.
+
+`GET /admin/api/operator/profiles` lists authorized destinations. It requires
+`manage_credentials`. It distinguishes generic connections from vendor channels
+and read-only host definitions from managed revisions. A stored secret, including
+a header map, is represented by its field name under `redacted`.
+
+`POST /admin/api/operator/profiles` requires both `manage_credentials` and
+`manage_configuration`. Supply the channel, credential IDs, connection options
+and typed settings. The optional `advanced` section accepts nested vendor options.
+Use `source` to revise a managed connection. Omitted masked settings carry over
+unless named in `clear`. Each save creates an encrypted immutable revision.
+Use the returned `name` in a provider's `profile` field, preview and publish.
+An earlier configuration continues to reference the exact earlier connection.
+A profile registered in a file stays under the host's control.
+
+After storing a credential, request its model list with
+`GET /admin/api/operator/profiles/{name}/credentials/{id}/models`.
+When `next_cursor` is present, pass it as `cursor` for the next page.
+The list is fetched on demand through that connection. Manual names are
+available for vendors without a catalog.
+
 ## Vendor accounts
 
-All routes below require the operator bearer token and `manage_credentials`.
+The account routes require an operator bearer token and `manage_credentials`.
 The account routes use a trusted host profile and one of its bound credential
 IDs. A standalone profile can be used before publishing a provider.
 
 - `GET /admin/api/operator/channels` lists compiled descriptors.
-- Credential creation and rotation accept an optional `channel` alongside the
+- For a guided credential entry use `channel`, `auth_kind` and `fields`.
+  The selected `credentialForms` entry supplies required fields and identifies
+  secrets. The gateway stores public account metadata separately within the
+  sealed envelope. The advanced import alternative accepts an optional `channel` alongside the
   existing `secret` string. Supply it when importing raw vendor credentials so
   the channel can validate and complete them. Existing credentials still need
   `expected_version` for replacement.
@@ -175,5 +204,5 @@ before the next poll. A `ready` result gives the stored credential ID and versio
 For either flow, put a vendor-specific `variant` under `flow` when needed.
 Include the current `expected_version` at the top level of the start request
 to replace an existing credential. Pending sessions live in the issuing process
-for up to 15 minutes and require the same operator token. A failed browser
-exchange consumes the session. Restart login to try again.
+for up to 15 minutes and require the same operator token. An invalid callback URL or state can be corrected within the session. Once
+the gateway sends a code for exchange, a failure requires a new login.

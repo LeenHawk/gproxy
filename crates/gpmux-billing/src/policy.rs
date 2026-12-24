@@ -23,10 +23,12 @@ use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PolicyRule"))]
 pub struct Rule<T, W = Condition> {
     pub id: String,
     /// The organization that maintains this rule, within what the platform delegated to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub managed_by: Option<String>,
     #[serde(default)]
     pub disabled: bool,
@@ -36,6 +38,7 @@ pub struct Rule<T, W = Condition> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Effect {
     Allow,
     Deny,
@@ -43,6 +46,7 @@ pub enum Effect {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Permission {
     pub effect: Effect,
     #[serde(default)]
@@ -52,6 +56,7 @@ pub struct Permission {
 /// Which usage a limit counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LimitSide"))]
 pub enum Side {
     Caller,
     Upstream,
@@ -59,6 +64,7 @@ pub enum Side {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum RuleKind {
     Permission,
     Strategy,
@@ -94,6 +100,7 @@ impl RuleKind {
 /// What an organization may configure for itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Delegation {
     pub id: String,
     pub organization: String,
@@ -108,6 +115,7 @@ pub struct Delegation {
 /// Restricted objects by ID. Unlisted objects are only subject to permission rules.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Visibility {
     pub public_models: BTreeMap<String, Audience>,
     pub providers: BTreeMap<String, Audience>,
@@ -117,6 +125,7 @@ pub struct Visibility {
 /// Limits carried by a key or grant. It only narrows what the user may do.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Ceiling {
     pub when: Condition,
     pub management: Vec<ManagementAction>,
@@ -124,6 +133,7 @@ pub struct Ceiling {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PolicyRules"))]
 pub struct Config {
     pub revision: u64,
     pub groups: GroupConfig,

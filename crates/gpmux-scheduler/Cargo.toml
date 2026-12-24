@@ -7,12 +7,17 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# TypeScript declarations of the management API; see gpmux-axum/src/contract.rs.
+ts = ["dep:ts-rs", "gpmux-expression/ts"]
+
 [dependencies]
 gpmux-expression.workspace = true
 
 getrandom.workspace = true
 serde.workspace = true
 web-time.workspace = true
+ts-rs = { workspace = true, optional = true }
 
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { workspace = true, features = ["wasm_js"] }

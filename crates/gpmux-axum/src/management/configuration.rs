@@ -1,4 +1,5 @@
-use super::{ListProviders, Page, Provider, Query, Reply, Router, Selected, get, post};
+use super::{ListProviders, Page, Provider, Query, Reply, Router, Selected};
+use crate::contract::routes;
 use axum::{Json, extract::Path};
 use gpmux::{
     config::{Document, Preview, Status, organization::OrganizationRules},
@@ -9,18 +10,20 @@ use gpmux::{
     store::ConfigRevision,
 };
 
-pub(super) fn routes() -> Router {
-    Router::new()
-        .route("/admin/api/providers", get(providers))
-        .route("/admin/api/config", get(current).put(publish))
-        .route("/admin/api/config/status", get(status))
-        .route("/admin/api/config/preview", post(preview))
-        .route("/admin/api/config/history", get(history))
-        .route("/admin/api/config/history/{revision}", get(revision))
-        .route("/admin/api/config/rollback", post(rollback))
-        .route("/admin/api/config/refresh", post(refresh))
-        .route("/admin/api/account/offers", get(offers))
-        .route("/admin/api/account/rules", get(rules).put(replace))
+routes! {
+    pub(super) fn routes() -> Router;
+    get "/admin/api/providers" => providers;
+    get "/admin/api/config" => current;
+    put "/admin/api/config" => publish;
+    get "/admin/api/config/status" => status;
+    post "/admin/api/config/preview" => preview;
+    get "/admin/api/config/history" => history;
+    get "/admin/api/config/history/{revision}" => revision;
+    post "/admin/api/config/rollback" => rollback;
+    post "/admin/api/config/refresh" => refresh;
+    get "/admin/api/account/offers" => offers;
+    get "/admin/api/account/rules" => rules;
+    put "/admin/api/account/rules" => replace;
 }
 
 async fn providers(

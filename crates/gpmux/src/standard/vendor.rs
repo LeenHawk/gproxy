@@ -1,4 +1,5 @@
 //! Vendor operations are compiled against each routed model before publication.
+pub(super) mod models;
 mod quota;
 pub(super) mod service;
 mod supply;

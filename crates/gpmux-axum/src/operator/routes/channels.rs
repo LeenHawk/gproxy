@@ -4,46 +4,47 @@ use super::*;
 use crate::operator::{MAX_SESSIONS, TokenDigest};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use gpmux::channel::builtin::{
-    self, Login, LoginRequest, Material, Progress, Redeem, Redeemed, Resets,
+    self, Challenge, Login, LoginRequest, Material, Progress, QuotaReport, Redeem, Redeemed, Resets,
 };
-use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-pub(super) fn routes() -> Router<Operator> {
-    Router::new()
-        .route("/admin/api/operator/channels", get(catalog))
-        .route(
-            "/admin/api/operator/profiles/{name}/credentials/{id}/quota",
-            post(quota),
-        )
-        .route(
-            "/admin/api/operator/profiles/{name}/credentials/{id}/resets",
-            get(resets).post(reset),
-        )
-        .route(
-            "/admin/api/operator/profiles/{name}/credentials/{id}/paid-usage",
-            put(paid_usage),
-        )
-        .route(
-            "/admin/api/operator/profiles/{name}/credentials/{id}/login",
-            post(start),
-        )
-        .route(
-            "/admin/api/operator/profiles/{name}/credentials/{id}/finish",
-            post(finish),
-        )
+routes! {
+    pub(super) fn routes() -> Router<Operator>;
+    get "/admin/api/operator/channels" => catalog;
+    post "/admin/api/operator/profiles/{name}/credentials/{id}/quota" => quota;
+    get "/admin/api/operator/profiles/{name}/credentials/{id}/resets" => resets;
+    post "/admin/api/operator/profiles/{name}/credentials/{id}/resets" => reset;
+    put "/admin/api/operator/profiles/{name}/credentials/{id}/paid-usage" => paid_usage;
+    post "/admin/api/operator/profiles/{name}/credentials/{id}/login" => start;
+    post "/admin/api/operator/profiles/{name}/credentials/{id}/finish" => finish;
 }
 
-async fn catalog(user: User) -> Reply<Vec<builtin::ChannelDescriptor>> {
-    user.authorize(Action::ManageCredentials, None)?;
-    Ok(Json(builtin::catalog().collect()))
+async fn catalog(user: User) -> Reply<Vec<builtin::ChannelInfo>> {
+    user.authorize(Action::ManageCredentials, None)
+        .or_else(|_| user.authorize(Action::ViewConfiguration, None))?;
+    Ok(Json(builtin::channel_info().collect()))
 }
 
-pub(super) fn import(channel: Option<String>, secret: String) -> Result<String, Failure> {
-    let Some(channel) = channel else {
-        return Ok(secret);
-    };
-    let material = Material::import(&channel, &secret, None).map_err(|e| invalid("secret", e))?;
+pub(super) fn import(
+    channel: Option<String>,
+    secret: Option<String>,
+    kind: Option<String>,
+    fields: Option<BTreeMap<String, String>>,
+) -> Result<String, Failure> {
+    let material = match (channel, secret, kind, fields) {
+        (None, Some(text), None, None) => return Ok(text),
+        (Some(channel), Some(text), None, None) => Material::import(&channel, &text, None),
+        (Some(channel), None, Some(kind), Some(fields)) => {
+            Material::from_fields(&channel, &kind, fields)
+        }
+        _ => {
+            return Err(invalid(
+                "secret",
+                "provide either a secret or the channel, credential kind and fields",
+            ));
+        }
+    }
+    .map_err(|reason| invalid("secret", reason))?;
     serde_json::to_string(&material).map_err(|_| Failure(ManagementError::Unavailable))
 }
 
@@ -51,7 +52,7 @@ async fn quota(
     State(op): State<Operator>,
     user: User,
     Path((name, id)): Path<(String, String)>,
-) -> Reply<Value> {
+) -> Reply<QuotaReport> {
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
     Ok(Json(channels.quota(&op.manager, &name, &id).await?))
@@ -85,6 +86,7 @@ async fn reset(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "SetPaidUsage"))]
 struct PaidUsage {
     allowed: bool,
 }
@@ -134,9 +136,18 @@ pub(in crate::operator) struct Pending {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "StartLogin", optional_fields = nullable))]
 struct Start {
     flow: LoginRequest,
     expected_version: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LoginStarted"))]
+struct Started {
+    /// Names this login when it is finished.
+    session: String,
+    challenge: Challenge,
 }
 
 fn owner(headers: &HeaderMap) -> Result<TokenDigest, Failure> {
@@ -151,7 +162,7 @@ async fn start(
     Path((name, id)): Path<(String, String)>,
     headers: HeaderMap,
     input: Body<Start>,
-) -> Reply<Value> {
+) -> Reply<Started> {
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let input = body(input)?;
     if let LoginRequest::AuthorizationCode { redirect_uri, .. } = &input.flow
@@ -206,14 +217,23 @@ async fn start(
         return Err(ManagementError::Unavailable.into());
     }
     logins.insert(session.clone(), pending);
-    Ok(Json(json!({"session":session,"challenge":challenge})))
+    Ok(Json(Started { session, challenge }))
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "FinishLogin", optional_fields = nullable))]
 struct Finish {
     session: String,
     callback_url: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LoginProgress"))]
+enum Finished {
+    Pending { interval_secs: u64 },
+    Ready { credential: Version },
 }
 
 async fn finish(
@@ -222,11 +242,11 @@ async fn finish(
     Path((name, id)): Path<(String, String)>,
     headers: HeaderMap,
     input: Body<Finish>,
-) -> Reply<Value> {
+) -> Reply<Finished> {
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let input = body(input)?;
     let token = owner(&headers)?;
-    let mut pending = {
+    let (mut pending, callback) = {
         let mut logins = op.logins.lock().map_err(|_| ManagementError::Unavailable)?;
         let login = logins
             .get(&input.session)
@@ -238,9 +258,16 @@ async fn finish(
         {
             return Err(ManagementError::NotFound.into());
         }
-        logins
-            .remove(&input.session)
-            .ok_or(ManagementError::NotFound)?
+        let callback = login
+            .login
+            .callback(input.callback_url.as_deref())
+            .map_err(|e| invalid("callback_url", e))?;
+        (
+            logins
+                .remove(&input.session)
+                .ok_or(ManagementError::NotFound)?,
+            callback,
+        )
     };
     let provider = op
         .channels
@@ -249,7 +276,7 @@ async fn finish(
         .account_provider(&name, &id)
         .await?;
     match provider
-        .finish(&mut pending.login, input.callback_url.as_deref())
+        .finish(&mut pending.login, callback)
         .await
         .map_err(|e| invalid("login", e))?
     {
@@ -258,13 +285,15 @@ async fn finish(
                 .lock()
                 .map_err(|_| ManagementError::Unavailable)?
                 .insert(input.session, pending);
-            Ok(Json(json!({"status":"pending","interval_secs":interval})))
+            Ok(Json(Finished::Pending {
+                interval_secs: interval,
+            }))
         }
         Progress::Ready(material) => {
             let secret =
                 serde_json::to_string(&material).map_err(|_| ManagementError::Unavailable)?;
-            let Json(version) = put_secret(&op, id, &secret, pending.expected).await?;
-            Ok(Json(json!({"status":"ready","credential":version})))
+            let Json(credential) = put_secret(&op, id, &secret, pending.expected).await?;
+            Ok(Json(Finished::Ready { credential }))
         }
     }
 }

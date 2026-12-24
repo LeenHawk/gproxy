@@ -2,10 +2,13 @@
 #![forbid(unsafe_code)]
 
 mod console;
+#[cfg_attr(not(feature = "ts"), doc(hidden))]
+pub mod contract;
 mod management;
 mod proxy;
 pub mod wire;
 
+pub use console::{ConsoleRequest, ConsoleResponse};
 pub use management::{Management, ORGANIZATION_HEADER};
 pub use tokio::net::TcpListener as Listener;
 

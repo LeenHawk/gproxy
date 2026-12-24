@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 /// measure, so budgets over combined or converted amounts use a custom metric.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Measure {
     /// Billionths of one unit of this currency.
     Money(String),
@@ -22,6 +23,7 @@ pub enum Measure {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LedgerPeriod"))]
 pub enum Period {
     /// A calendar or anchored period identified by its number, 0 for a total.
     /// The end is required for all but totals.
@@ -34,6 +36,7 @@ pub enum Period {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Enforcement {
     /// Only count.
     Notify,
@@ -46,6 +49,7 @@ pub enum Enforcement {
 
 /// One matched rule, applied to one unit of work.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LedgerLimit"))]
 pub struct Limit {
     pub rule_id: String,
     /// Units with an equal subject share the window. Use an encoding without

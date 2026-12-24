@@ -56,6 +56,7 @@ pub enum Error {
 
 /// Who a call belongs to and is charged to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Account {
     pub user_id: String,
     /// None for the personal account.
@@ -75,6 +76,7 @@ pub enum Operator<'a> {
 )]
 #[serde(rename_all = "snake_case")]
 #[sea_orm(rs_type = "String", db_type = "Text", rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Role {
     Owner,
     Admin,

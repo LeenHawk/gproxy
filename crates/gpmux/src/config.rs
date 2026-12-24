@@ -41,6 +41,7 @@ pub struct Snapshot {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ConfigStatus"))]
 pub struct Status {
     pub active_revision: i64,
     pub stored_revision: i64,
@@ -48,6 +49,7 @@ pub struct Status {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ConfigPreview"))]
 pub struct Preview {
     pub base_revision: i64,
     pub changed_sections: Vec<String>,

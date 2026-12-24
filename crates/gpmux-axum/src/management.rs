@@ -1,12 +1,12 @@
 //! Both hosts expose these routes over HTTP. Tauri also dispatches them in process.
 mod configuration;
-use crate::{Authenticate, authenticated};
+use crate::{Authenticate, authenticated, contract::routes};
 use axum::{
     Extension, Json, Router,
     extract::{FromRequestParts, Path, Query, Request},
     http::{StatusCode, request::Parts},
     response::{IntoResponse, Response},
-    routing::{get, post, put},
+    routing::get,
 };
 use gpmux::{
     management::{
@@ -18,7 +18,7 @@ use gpmux::{
     },
     store::identity::{Key, KeySettings, Member, Organization, Role},
 };
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 use tower::ServiceExt;
 
 /// Selects one of the signed-in user's organizations for the account routes.
@@ -37,36 +37,15 @@ impl Management {
     /// Also mount the account routes. The authenticator accepts interactive
     /// sign-ins only and rejects API keys and OAuth tokens.
     pub fn with_accounts<A: Authenticate<Session = SignIn>>(self, auth: A) -> Self {
-        let routes = Self::account_routes();
+        let routes = account_routes();
         Self(self.0.merge(authenticated(routes, auth)))
     }
 
     /// One interactive authenticator for account and configuration routes.
     /// Construct SignIn with Manager::sign_in to follow configuration changes.
     pub fn configured<A: Authenticate<Session = SignIn>>(auth: A) -> Self {
-        let routes = Self::account_routes().merge(configuration::routes());
+        let routes = account_routes().merge(configuration::routes());
         Self(authenticated(routes, auth))
-    }
-
-    fn account_routes() -> Router {
-        Router::new()
-            .route("/admin/api/account", get(account))
-            .route("/admin/api/billing/stats", post(billing))
-            .route("/admin/api/keys", get(keys).post(create_key))
-            .route("/admin/api/keys/{id}", put(update_key).delete(revoke_key))
-            .route("/admin/api/keys/{id}/rotate", post(rotate_key))
-            .route(
-                "/admin/api/organizations",
-                get(organizations).post(create_organization),
-            )
-            .route("/admin/api/organizations/{id}/name", put(rename))
-            .route("/admin/api/organizations/{id}/enabled", put(set_enabled))
-            .route("/admin/api/organizations/{id}/members", get(members))
-            .route(
-                "/admin/api/organizations/{id}/members/{user_id}",
-                put(set_member).delete(remove_member),
-            )
-            .route("/admin/api/policy/trial", post(trial))
     }
 
     /// Run the same authentication and handlers without opening a socket.
@@ -74,6 +53,25 @@ impl Management {
         let Ok(response) = self.0.clone().oneshot(request).await;
         response
     }
+}
+
+routes! {
+    fn account_routes() -> Router;
+    get "/admin/api/account" => account;
+    post "/admin/api/billing/stats" => billing;
+    get "/admin/api/keys" => keys;
+    post "/admin/api/keys" => create_key;
+    put "/admin/api/keys/{id}" => update_key;
+    delete "/admin/api/keys/{id}" => revoke_key;
+    post "/admin/api/keys/{id}/rotate" => rotate_key;
+    get "/admin/api/organizations" => organizations;
+    post "/admin/api/organizations" => create_organization;
+    put "/admin/api/organizations/{id}/name" => rename;
+    put "/admin/api/organizations/{id}/enabled" => set_enabled;
+    get "/admin/api/organizations/{id}/members" => members;
+    put "/admin/api/organizations/{id}/members/{user_id}" => set_member;
+    delete "/admin/api/organizations/{id}/members/{user_id}" => remove_member;
+    post "/admin/api/policy/trial" => trial;
 }
 
 struct Failure(ManagementError);
@@ -129,6 +127,19 @@ impl<S: Send + Sync> FromRequestParts<S> for Selected {
     }
 }
 
+#[cfg(feature = "ts")]
+impl crate::contract::Extract for Selected {
+    fn describe(endpoint: &mut crate::contract::Endpoint) {
+        endpoint.organization = true;
+    }
+}
+
+#[cfg(feature = "ts")]
+pub(crate) fn describe_all(contract: &mut crate::contract::Contract) {
+    describe(contract);
+    configuration::describe(contract);
+}
+
 async fn account(Selected(session): Selected) -> Reply<AccountView> {
     Ok(Json(session.account().await?))
 }
@@ -144,16 +155,17 @@ async fn create_key(
     Ok(Json(session.create_key(settings).await?))
 }
 
-/// Administrators name the owner of another member's key with `?user_id=`.
-type Owner = Query<HashMap<String, String>>;
-
-fn owner(query: &Owner) -> Option<&str> {
-    query.get("user_id").map(String::as_str)
+#[derive(serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "KeyOwner", optional_fields = nullable))]
+struct Owner {
+    /// Administrators name the owner of another member's key.
+    user_id: Option<String>,
 }
 
 // PUT replaces both restrictions. Only an explicit null may clear one.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ReplaceKey"))]
 struct Replacement {
     name: String,
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
@@ -165,7 +177,7 @@ struct Replacement {
 async fn update_key(
     Selected(session): Selected,
     Path(id): Path<String>,
-    query: Owner,
+    Query(owner): Query<Owner>,
     Json(value): Json<Replacement>,
 ) -> Done {
     let settings = KeySettings {
@@ -173,12 +185,18 @@ async fn update_key(
         policy_id: value.policy_id,
         expires_at_ms: value.expires_at_ms,
     };
-    session.update_key(&id, owner(&query), settings).await?;
+    session
+        .update_key(&id, owner.user_id.as_deref(), settings)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn revoke_key(Selected(session): Selected, Path(id): Path<String>, query: Owner) -> Done {
-    session.revoke_key(&id, owner(&query)).await?;
+async fn revoke_key(
+    Selected(session): Selected,
+    Path(id): Path<String>,
+    Query(owner): Query<Owner>,
+) -> Done {
+    session.revoke_key(&id, owner.user_id.as_deref()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

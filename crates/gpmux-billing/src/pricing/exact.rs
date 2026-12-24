@@ -10,6 +10,7 @@ pub(super) const NANO: Settlement = Settlement {
 /// A multiplier with up to six decimals, serialized as a string such as "0.8".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(type = "string"))]
 pub struct Factor(u64);
 
 impl Factor {

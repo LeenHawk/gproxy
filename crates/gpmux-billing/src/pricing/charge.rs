@@ -28,6 +28,7 @@ impl<'a> Evidence<'a> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChargeEstimate"))]
 pub struct Estimate {
     pub method: String,
     pub version: u64,
@@ -58,6 +59,7 @@ impl Share {
 /// A priced unit with all that is needed to compute it again: the exact line
 /// amounts are summed, rounded by `settlement` and raised to the minimum.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Charge {
     pub quote: Option<Quote>,
     pub status: Status,
@@ -80,6 +82,7 @@ pub struct Charge {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChargeStatus"))]
 pub enum Status {
     Free,
     StatisticsOnly,
@@ -92,6 +95,7 @@ pub enum Status {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChargeSource"))]
 pub enum Source {
     Contract,
     Subscription,
@@ -100,6 +104,7 @@ pub enum Source {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChargeLine"))]
 pub struct Line {
     pub item: Item,
     /// After rounding up to the price's increment.
@@ -114,6 +119,7 @@ pub struct Line {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChargeItem"))]
 pub enum Item {
     Metric {
         metric: Metric,
@@ -129,6 +135,7 @@ pub enum Item {
 /// The position of the price in the quoted card or in the plan's overrides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceOrigin"))]
 pub enum Origin {
     Card(usize),
     Plan(usize),
@@ -136,6 +143,7 @@ pub enum Origin {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChargeIssue"))]
 pub enum Issue {
     /// Measured, but the contract has no price that applies.
     Unpriced(Metric),
@@ -154,6 +162,7 @@ pub enum Issue {
 
 /// The values the conditions were matched against.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceSpecs"))]
 pub struct Specs {
     pub service_tier: Option<Fact>,
     pub size: Option<Fact>,
@@ -162,6 +171,7 @@ pub struct Specs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceFact"))]
 pub struct Fact {
     pub value: String,
     pub source: FactSource,
@@ -169,6 +179,7 @@ pub struct Fact {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceFactSource"))]
 pub enum FactSource {
     Agreed,
     Reported,

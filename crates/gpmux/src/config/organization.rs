@@ -26,6 +26,7 @@ type Result<T, E = ManagementError> = std::result::Result<T, E>;
 /// discount that the organization can give to everyone.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Offers {
     /// Insert new organization rules before these platform rules.
     /// An absent anchor puts new rules after all platform rules.
@@ -41,6 +42,7 @@ pub struct Offers {
 /// sections, and replaces the others as a whole.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct OrganizationRules {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Vec<Rule<Permission>>>,

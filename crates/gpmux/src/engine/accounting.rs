@@ -35,6 +35,7 @@ pub enum Error {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "BudgetWindow"))]
 pub enum Window {
     Calendar(quota::Period),
     FirstUse { seconds: NonZeroU32 },
@@ -62,6 +63,7 @@ impl Window {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Constraint {
     pub scope: quota::Scope,
     pub kind: Kind,
@@ -69,6 +71,7 @@ pub struct Constraint {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ConstraintKind"))]
 pub enum Kind {
     Budget {
         measure: ledger::Measure,
@@ -88,6 +91,7 @@ pub enum Kind {
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "Accounting"))]
 pub struct Config {
     pub rules: policy::Config,
     pub constraints: BTreeMap<String, Constraint>,

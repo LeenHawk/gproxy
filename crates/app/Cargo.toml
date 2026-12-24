@@ -20,7 +20,6 @@ desktop = [
     "dep:cli",
     "dep:gpmux-axum",
     "dep:open",
-    "dep:serde",
     "dep:tauri",
     "dep:tauri-build",
     "dep:tauri-plugin-dialog",
@@ -36,7 +35,6 @@ gpmux-axum = { workspace = true, optional = true }
 
 axum = { workspace = true, optional = true }
 open = { version = "5", optional = true }
-serde = { workspace = true, optional = true }
 # custom-protocol embeds the console and rules out a development server.
 tauri = { workspace = true, features = ["common-controls-v6", "compression", "custom-protocol", "dbus", "wry", "x11"], optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }

@@ -21,6 +21,7 @@ DELETE FROM gpmux_usage WHERE id IN (
 /// separate from the normalized usage used to settle the enclosing attempt.
 /// URLs, headers and bodies are deliberately absent.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct VendorExchange {
     pub method: String,
     pub dialect: Option<String>,
@@ -37,6 +38,7 @@ pub struct VendorExchange {
 /// The final usage of one upstream exchange, or of one unit on an upstream
 /// WebSocket. It does not depend on logs being enabled or kept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UsageRecord {
     /// Chosen by the host and the same when a save is retried.
     pub id: String,

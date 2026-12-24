@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct TokenizerConfig {
     pub auto_download: bool,
     /// Hugging Face Hub or a trusted compatible mirror.
@@ -13,6 +14,7 @@ pub struct TokenizerConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct VocabularySource {
     pub repo: String,
     pub revision: Option<String>,

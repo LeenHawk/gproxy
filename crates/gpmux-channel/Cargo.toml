@@ -11,6 +11,7 @@ publish.workspace = true
 gpmux-protocol.workspace = true
 
 http.workspace = true
+ts-rs = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Pin the standalone vendor implementations together with their transport contracts.
@@ -25,6 +26,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [features]
+# TypeScript declarations of the management API; see gpmux-axum/src/contract.rs.
+ts = ["dep:ts-rs", "gproxy-channel/ts"]
 default = ["channels"]
 channels = [
     "aistudio",

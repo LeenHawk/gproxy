@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// All thresholds are optional. Age is measured from completion in seconds.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Retention {
     pub bodies_secs: Option<u64>,
     pub records_secs: Option<u64>,

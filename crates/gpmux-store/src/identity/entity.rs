@@ -4,6 +4,7 @@ pub mod organization {
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, DeriveEntityModel)]
     #[sea_orm(table_name = "gpmux_organizations")]
+    #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "Organization"))]
     pub struct Model {
         #[sea_orm(primary_key, auto_increment = false)]
         pub id: String,
@@ -24,6 +25,7 @@ pub mod member {
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, DeriveEntityModel)]
     #[sea_orm(table_name = "gpmux_members")]
+    #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "Member"))]
     pub struct Model {
         #[sea_orm(primary_key, auto_increment = false)]
         pub organization_id: String,

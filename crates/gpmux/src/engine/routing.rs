@@ -64,6 +64,7 @@ pub struct Provider {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "CredentialRef"))]
 pub struct Credential {
     pub id: String,
     #[serde(default)]

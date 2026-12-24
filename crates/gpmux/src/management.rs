@@ -14,6 +14,7 @@ pub trait Management {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct ListProviders {
     pub search: Option<String>,
     pub cursor: Option<String>,
@@ -21,12 +22,14 @@ pub struct ListProviders {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Page<T> {
     pub items: Vec<T>,
     pub next_cursor: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ProviderSummary"))]
 pub struct Provider {
     pub id: String,
     pub name: String,
@@ -35,6 +38,7 @@ pub struct Provider {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ManagementError {
     Forbidden,
     NotFound,

@@ -13,6 +13,7 @@ pub enum GroupKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Group<M> {
     /// Letters, digits and underscores, so expressions can name it.
     pub id: String,
@@ -24,6 +25,7 @@ pub struct Group<M> {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ProviderMember {
     Id(String),
     /// Every current and future instance of this channel type.
@@ -32,6 +34,7 @@ pub enum ProviderMember {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ModelMember {
     Id(String),
     Prefix(String),
@@ -39,6 +42,7 @@ pub enum ModelMember {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UpstreamMember {
     pub provider: String,
     pub model: ModelMember,
@@ -46,6 +50,7 @@ pub struct UpstreamMember {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct GroupConfig {
     pub users: Vec<Group<String>>,
     pub providers: Vec<Group<ProviderMember>>,

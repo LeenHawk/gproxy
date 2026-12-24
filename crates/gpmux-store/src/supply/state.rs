@@ -36,6 +36,7 @@ impl Subject {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ReadingKind"))]
 pub enum Kind {
     /// A subscription window, credits or a balance.
     Allowance,
@@ -55,6 +56,7 @@ impl Kind {
 /// Quantities are in millionths of `unit`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Level {
     Unknown,
     /// The used share in millionths, up to [`FULL`].
@@ -72,6 +74,7 @@ pub enum Level {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LimitEnd"))]
 pub enum End {
     /// The allowance is replenished.
     Resets(i64),
@@ -81,6 +84,7 @@ pub enum End {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ReadingSource"))]
 pub enum Source {
     Headers,
     Query,
@@ -90,6 +94,7 @@ pub enum Source {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ModelScope"))]
 pub enum Models {
     #[default]
     All,
@@ -118,6 +123,7 @@ impl Models {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LimitScope"))]
 pub struct Scope {
     pub models: Models,
     /// None covers every operation.
@@ -137,6 +143,7 @@ impl Scope {
 /// One limit as reported by the provider. Limits with separate allowances,
 /// such as the weekly windows of two model families, need separate dimensions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Reading {
     pub kind: Kind,
     pub dimension: String,
@@ -379,6 +386,7 @@ impl Failure {
 /// What the operator decides for one credential.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CredentialPolicy {
     pub disabled: bool,
     /// Continue past exhausted limits that the channel reports as extendable.

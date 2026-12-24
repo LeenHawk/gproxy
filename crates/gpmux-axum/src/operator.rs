@@ -2,13 +2,11 @@
 //! See `operator.md` for the routes and the security boundary.
 mod routes;
 
-use crate::{AccessError, Authenticate, Management};
+use crate::{AccessError, Authenticate, Management, contract::routes};
 use axum::{
     Json, Router,
     extract::State,
     http::{HeaderMap, StatusCode, header},
-    response::{IntoResponse, Response},
-    routing::post,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use gpmux::{
@@ -113,9 +111,7 @@ impl Operator {
     pub fn management(&self) -> Management {
         let configured = Management::configured(self.clone());
         let operations = crate::authenticated(routes::routes(self.clone()), Scoped(self.clone()));
-        let login = Router::new()
-            .route("/admin/api/operator/login", post(login))
-            .with_state(self.clone());
+        let login = login_routes().with_state(self.clone());
         Management(configured.0.merge(operations).merge(login))
     }
 
@@ -184,7 +180,19 @@ fn status(error: AccessError) -> StatusCode {
     }
 }
 
+routes! {
+    fn login_routes() -> Router<Operator>;
+    post "/admin/api/operator/login" => login;
+}
+
+#[cfg(feature = "ts")]
+pub(crate) fn describe_all(contract: &mut crate::contract::Contract) {
+    describe(contract);
+    routes::describe_all(contract);
+}
+
 #[derive(serde::Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "Session"))]
 struct Login {
     token: String,
     expires_at_ms: u64,
@@ -194,7 +202,7 @@ struct Login {
 async fn login(
     State(operator): State<Operator>,
     headers: HeaderMap,
-) -> Result<Response, StatusCode> {
+) -> Result<([(header::HeaderName, &'static str); 1], Json<Login>), StatusCode> {
     let presented = digest(bearer(&headers).map_err(status)?);
     if !operator.is_bootstrap(&presented) {
         return Err(StatusCode::UNAUTHORIZED);
@@ -224,5 +232,5 @@ async fn login(
         token,
         expires_at_ms,
     });
-    Ok(([(header::CACHE_CONTROL, "no-store")], body).into_response())
+    Ok(([(header::CACHE_CONTROL, "no-store")], body))
 }
