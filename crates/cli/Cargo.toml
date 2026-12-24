@@ -11,6 +11,9 @@ publish.workspace = true
 name = "gpmux"
 path = "src/main.rs"
 
+[features]
+console = []
+
 [dependencies]
 gpmux-axum.workspace = true
 gpmux = { workspace = true, features = ["redis"] }

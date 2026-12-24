@@ -1,6 +1,7 @@
 //! HTTP adapters shared by the CLI and Tauri hosts.
 #![forbid(unsafe_code)]
 
+mod console;
 mod management;
 mod proxy;
 pub mod wire;

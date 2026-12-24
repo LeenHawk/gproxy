@@ -1,19 +1,8 @@
 //! The `gpmux` executable.
 #![forbid(unsafe_code)]
 
-mod bootstrap;
-mod config;
-mod host;
-mod migrate;
-mod secrets;
-
-use std::{env, error::Error, fmt::Display, path::PathBuf, process::ExitCode};
-
-type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
-
-fn context<E: Display>(what: &'static str) -> impl FnOnce(E) -> Box<dyn Error + Send + Sync> {
-    move |error| format!("{what}: {error}").into()
-}
+use cli::{Result, config, host, migrate};
+use std::{env, path::PathBuf, process::ExitCode};
 
 const HELP: &str = "\
 Usage: gpmux [COMMAND] [-c FILE]

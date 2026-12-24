@@ -466,6 +466,25 @@ async fn recheck(manager: &Manager, channels: &Channels) {
 }
 
 pub async fn serve(config: Config) -> Result<()> {
+    let instance = start(config).await?;
+    let signal = stop_signal().map_err(context("listen for stop signals"))?;
+    instance.serve(signal).await
+}
+
+/// Both hosts own the same gateway, refresh jobs and shutdown sequence.
+/// The authorization header is kept in the native host for desktop IPC.
+pub struct Instance {
+    server: gpmux_axum::Server,
+    management: gpmux_axum::Management,
+    address: SocketAddr,
+    authorization: String,
+    channels: Arc<Channels>,
+    manager: Manager,
+    memory: Option<MemoryCache>,
+    log_writer: JoinHandle<()>,
+}
+
+pub async fn start(config: Config) -> Result<Instance> {
     let listener = Listener::bind(config.listen)
         .await
         .map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
@@ -481,6 +500,7 @@ pub async fn serve(config: Config) -> Result<()> {
         log_writer,
     } = open(&config).await?;
 
+    let authorization = format!("Bearer {admin_token}");
     let operator = Operator::new(
         manager.clone(),
         credentials,
@@ -494,7 +514,8 @@ pub async fn serve(config: Config) -> Result<()> {
         api = oauth.install(api);
     }
     let store = manager.store().clone();
-    let server = cli::server(listener, api, operator.management()).with_health(move || {
+    let management = operator.management();
+    let server = crate::server(listener, api, management.clone()).with_health(move || {
         let store = store.clone();
         async move {
             matches!(
@@ -503,40 +524,72 @@ pub async fn serve(config: Config) -> Result<()> {
             )
         }
     });
-    drop(operator);
-
-    let signalled = stop_signal().map_err(context("listen for stop signals"))?;
-    let (stop, stopped) = oneshot::channel::<()>();
-    let serving = server.serve(async move {
-        let _ = stopped.await;
-    });
-    let shutdown = async {
-        signalled.await;
-        let _ = stop.send(());
-        time::sleep(DRAIN).await;
-    };
     announce(&config);
-    tracing::info!(%address, "gpmux is serving");
-    let (halt, halted) = oneshot::channel();
-    let mut refresher = tokio::spawn(refresh(manager.clone(), channels.clone(), halted));
-    let result = tokio::select! {
-        result = serving => result.map_err(context("serve")),
-        () = shutdown => {
-            tracing::warn!("closing connections still open after the drain period");
-            Ok(())
-        }
-        () = upkeep(manager.store().clone(), memory) => Ok(()),
-        () = recheck(&manager,&channels) => Ok(()),
-    };
-    let _ = halt.send(());
-    // A token request gives up after 10 seconds.
-    if time::timeout(Duration::from_secs(15), &mut refresher)
-        .await
-        .is_err()
-    {
-        refresher.abort();
-        tracing::warn!("a token refresh did not finish before exit");
+    Ok(Instance {
+        server,
+        management,
+        address,
+        authorization,
+        channels,
+        manager,
+        memory,
+        log_writer,
+    })
+}
+
+impl Instance {
+    pub fn authorization(&self) -> &str {
+        &self.authorization
     }
-    close(manager, log_writer).await;
-    result
+    pub fn management(&self) -> gpmux_axum::Management {
+        self.management.clone()
+    }
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+    pub async fn serve(self, signalled: impl Future<Output = ()>) -> Result<()> {
+        let Self {
+            server,
+            management,
+            address,
+            authorization,
+            channels,
+            manager,
+            memory,
+            log_writer,
+        } = self;
+        drop((management, authorization));
+        let (stop, stopped) = oneshot::channel::<()>();
+        let serving = server.serve(async move {
+            let _ = stopped.await;
+        });
+        let shutdown = async {
+            signalled.await;
+            let _ = stop.send(());
+            time::sleep(DRAIN).await;
+        };
+        tracing::info!(%address, "gpmux is serving");
+        let (halt, halted) = oneshot::channel();
+        let mut refresher = tokio::spawn(refresh(manager.clone(), channels.clone(), halted));
+        let result = tokio::select! {
+            result = serving => result.map_err(context("serve")),
+            () = shutdown => {
+                tracing::warn!("closing connections still open after the drain period");
+                Ok(())
+            }
+            () = upkeep(manager.store().clone(), memory) => Ok(()),
+            () = recheck(&manager, &channels) => Ok(()),
+        };
+        let _ = halt.send(());
+        // A token request gives up after 10 seconds.
+        if time::timeout(Duration::from_secs(15), &mut refresher)
+            .await
+            .is_err()
+        {
+            refresher.abort();
+            tracing::warn!("a token refresh did not finish before exit");
+        }
+        close(manager, log_writer).await;
+        result
+    }
 }

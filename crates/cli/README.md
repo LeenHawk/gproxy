@@ -18,6 +18,32 @@ This listens on `127.0.0.1:8787` with no providers. The first start creates
 
 `logs/`, `files/` and `tokenizers/` hold private objects. Secrets are not printed.
 
+## Web console
+
+The default CLI is headless. To embed the web console in the executable, use
+the package manager and Node version from `console/package.json`. From the
+repository root run
+
+```sh
+pnpm --dir console install --frozen-lockfile
+pnpm --dir console build
+cargo build --locked --release -p cli --features console --bin gpmux
+./target/release/gpmux serve
+```
+
+Open [the console](http://127.0.0.1:8787/console/) and sign in with the
+operator token. The server serves only the embedded public assets at
+`/console/`. It never reads the UI from the runtime working directory.
+The API still requires authentication. See [operator routes](../gpmux-axum/operator.md)
+for session and account behavior.
+
+## Migration
+
+Use [the migration guide](migration.md) for an existing v4 SQLite database.
+Run `gpmux migrate --from v4.db --to new-dir --dry-run` against an offline
+copy first. Review skipped records, pricing changes and disabled providers
+before switching clients.
+
 ## Providers
 
 Create `gpmux.toml` before the first start. Use `gpmux channels` to list the

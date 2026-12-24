@@ -86,9 +86,29 @@ impl Config {
                 default.exists().then_some(default)
             }),
         };
+        Self::resolve(path, Self::default())
+    }
+
+    /// Launching from a file manager must never pick up a gpmux.toml from
+    /// its working directory. An explicit user configuration still wins.
+    pub fn desktop(dir: &Path) -> Result<Self> {
+        let file = dir.join("gpmux.toml");
+        let path = var("GPMUX_CONFIG")?
+            .map(PathBuf::from)
+            .or_else(|| file.exists().then_some(file));
+        Self::resolve(
+            path,
+            Self {
+                data_dir: dir.join("gpmux-data"),
+                ..Default::default()
+            },
+        )
+    }
+
+    fn resolve(path: Option<PathBuf>, defaults: Self) -> Result<Self> {
         let mut config = match &path {
             Some(path) => Self::read(path)?,
-            None => Self::default(),
+            None => defaults,
         };
         if let Some(value) = var("GPMUX_LISTEN")? {
             config.listen = value.parse().map_err(|_| "GPMUX_LISTEN must be IP:port")?;
