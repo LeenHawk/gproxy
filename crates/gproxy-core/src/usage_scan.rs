@@ -90,13 +90,16 @@ async fn scan_inner<C: BatchConnectionTrait>(
 /// Rows strictly after `(started_at_ms, request_id)` in `order`.
 fn past(order: ScanOrder, started_at_ms: i64, request_id: &str) -> Condition {
     use usage_record::Column as Col;
-    let later = match order {
-        ScanOrder::Oldest => Col::StartedAtMs.gt(started_at_ms),
-        ScanOrder::Newest => Col::StartedAtMs.lt(started_at_ms),
+    // Give SQLite a range it can seek on the by_user index. With the
+    // timestamp behind an OR and separate bind parameters it may instead
+    // revisit every earlier page. Ties advance by request ID in both orders.
+    let range = match order {
+        ScanOrder::Oldest => Col::StartedAtMs.gte(started_at_ms),
+        ScanOrder::Newest => Col::StartedAtMs.lte(started_at_ms),
     };
-    Condition::any().add(later).add(
-        Condition::all()
-            .add(Col::StartedAtMs.eq(started_at_ms))
+    Condition::all().add(range).add(
+        Condition::any()
+            .add(Col::StartedAtMs.ne(started_at_ms))
             .add(Col::RequestId.gt(request_id)),
     )
 }
