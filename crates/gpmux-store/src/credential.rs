@@ -45,6 +45,20 @@ impl Store {
         Ok(versions)
     }
 
+    /// The ID and version of every live credential. Never loads ciphertext.
+    pub async fn all_credential_versions(&self) -> Result<std::collections::BTreeMap<String, i64>> {
+        use credential::Column::{Ciphertext, Id, Version};
+        let rows = credential::Entity::find()
+            .select_only()
+            .columns([Id, Version])
+            .filter(Ciphertext.is_not_null())
+            .into_tuple::<(String, i64)>()
+            .all(&self.db)
+            .await
+            .map_err(database)?;
+        Ok(rows.into_iter().collect())
+    }
+
     pub async fn credentials(&self) -> Result<Vec<Credential>> {
         let rows = credential::Entity::find()
             .filter(credential::Column::Ciphertext.is_not_null())

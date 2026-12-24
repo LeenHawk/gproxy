@@ -18,5 +18,10 @@ tracing.workspace = true
 
 tokio = { workspace = true, features = ["net", "time"] }
 futures-util.workspace = true
-axum.workspace = true
+axum = { workspace = true, features = ["form"] }
+base64.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+url.workspace = true
 tower.workspace = true

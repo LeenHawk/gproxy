@@ -1,0 +1,541 @@
+//! Assembles the shared resources, serves them and runs periodic upkeep.
+use crate::{Result, bootstrap, config::Config, context, secrets};
+use gpmux::{
+    cache::{Cache, MemoryCache, RedisCache, RedisOptions},
+    config::{Document, Host, Logs, Manager},
+    engine::{
+        LogWriter,
+        settlement::{self, Resolution},
+    },
+    file,
+    metering::Metric,
+    observability::Redactor,
+    standard::{Channels, Credentials, Profile},
+    store::{
+        LogStore, Store, UsageQuery,
+        ledger::{Side, Unit},
+    },
+};
+use gpmux_axum::{Api, Listener, oauth::OAuth, operator::Operator};
+use std::{
+    collections::BTreeMap,
+    fs,
+    net::SocketAddr,
+    num::{NonZeroU64, NonZeroUsize},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    sync::oneshot,
+    task::{JoinHandle, JoinSet},
+    time,
+};
+
+/// In-flight requests get this long to finish after a stop signal.
+const DRAIN: Duration = Duration::from_secs(30);
+
+struct Opened {
+    manager: Manager,
+    credentials: Credentials,
+    admin_token: String,
+    logs: LogStore,
+    memory: Option<MemoryCache>,
+    log_writer: JoinHandle<()>,
+}
+
+fn private_dir(path: &Path) -> Result<PathBuf> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+        .create(path)
+        .and_then(|()| fs::canonicalize(path))
+        .map_err(|e| format!("cannot create {}: {e}", path.display()).into())
+}
+
+fn utf8(path: &Path) -> Result<&str> {
+    path.to_str()
+        .ok_or_else(|| "data_dir must be valid UTF-8".into())
+}
+
+fn sqlite_url(data_dir: &Path) -> Result<String> {
+    let path = data_dir.join("gpmux.db");
+    let text = utf8(&path)?;
+    if text.contains(['?', '#', '%']) {
+        return Err("data_dir must not contain '?', '#' or '%' when using SQLite".into());
+    }
+    // SQLite gives its journal files the mode of the database.
+    match secrets::create(&path) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(format!("cannot create {text}: {e}").into()),
+    }
+    Ok(format!("sqlite://{text}"))
+}
+
+async fn open(config: &Config) -> Result<Opened> {
+    let data_dir = private_dir(&config.data_dir)?;
+    let database = match &config.database_url {
+        Some(url) => url.clone(),
+        None => sqlite_url(&data_dir)?,
+    };
+    // Errors of a configured database may quote its URL.
+    let store = Store::connect(&database).await.map_err(|error| {
+        if config.database_url.is_some() {
+            "cannot open the configured database, check database_url".into()
+        } else {
+            context("open database")(error)
+        }
+    })?;
+    let _pg_guard = store
+        .bootstrap_lock()
+        .await
+        .map_err(context("bootstrap lock"))?;
+    let _sqlite_lock = {
+        if let Some(sqlite_path) = database.strip_prefix("sqlite:") {
+            let raw = sqlite_path.strip_prefix("//").unwrap_or(sqlite_path);
+            let path_part = raw.split_once('?').map(|(p, _)| p).unwrap_or(raw);
+            if !path_part.is_empty() && path_part != ":memory:" && !path_part.contains(":memory:") {
+                let lock_path = format!("{}.init.lock", path_part);
+                let f = std::fs::OpenOptions::new()
+                    .create(true)
+                    .write(true)
+                    .truncate(false)
+                    .open(&lock_path)
+                    .map_err(|_| -> Box<dyn std::error::Error + Send + Sync> {
+                        "cannot open init lock file".into()
+                    })?;
+                f.try_lock()
+                    .map_err(|_| -> Box<dyn std::error::Error + Send + Sync> {
+                        "another process is initialising the database".into()
+                    })?;
+                Some(f)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    };
+
+    store
+        .sync_schema()
+        .await
+        .map_err(context("create schema"))?;
+
+    // A published database belongs to its administrators. Joining it must not
+    // import credentials, create users or issue keys.
+    let fresh = store
+        .config_revision()
+        .await
+        .map_err(context("read configuration"))?
+        == 0;
+    let key = secrets::master_key(&data_dir, fresh)?;
+    let credentials = Credentials::new(store.clone(), key);
+    verify_key(&store, &credentials).await?;
+    let admin_token = secrets::admin_token(&data_dir, fresh)?;
+    if fresh {
+        bootstrap::credentials(config, &store, &credentials).await?;
+        bootstrap::administrator(&store, &data_dir).await?;
+    }
+
+    let (cache, memory): (Arc<dyn Cache>, _) = match &config.redis_url {
+        Some(url) => {
+            let cache = RedisCache::connect(url, RedisOptions::new("gpmux"))
+                .await
+                .map_err(|_| "cannot connect to Redis, check redis_url")?;
+            (Arc::new(cache), None)
+        }
+        None => {
+            let cache = MemoryCache::default();
+            (Arc::new(cache.clone()), Some(cache))
+        }
+    };
+
+    let storage = |name: &str| -> Result<file::Operator> {
+        let dir = private_dir(&data_dir.join(name))?;
+        file::filesystem(utf8(&dir)?).map_err(context("open file storage"))
+    };
+    let logs = LogStore::new(store.clone(), storage("logs")?);
+    let (writer, log_writer) = LogWriter::spawn(
+        logs.clone(),
+        NonZeroUsize::new(1024).unwrap(),
+        64 << 20,
+        8 << 20,
+    );
+    let channels = Channels::new(credentials.clone(), config.profiles())
+        .map_err(context("configure channels"))?;
+
+    let mut host = Host::new(store, cache, Arc::new(channels));
+    host.logs = Some(Logs {
+        store: logs.clone(),
+        writer,
+        redactor: Redactor::new([admin_token.clone()]),
+        maintenance_interval_secs: NonZeroU64::new(300).unwrap(),
+    });
+    host.file_storage = Some(storage("files")?);
+    host.tokenizer_storage = Some(storage("tokenizers")?);
+    let manager = Manager::open(host, bootstrap::document(config))
+        .await
+        .map_err(context("load configuration"))?;
+    Ok(Opened {
+        manager,
+        credentials,
+        admin_token,
+        logs,
+        memory,
+        log_writer,
+    })
+}
+
+/// Refuse a master key that cannot read what is stored, before it is used to
+/// write anything.
+async fn verify_key(store: &Store, credentials: &Credentials) -> Result<()> {
+    let stored = store
+        .all_credential_versions()
+        .await
+        .map_err(context("list credentials"))?;
+    for id in stored.keys() {
+        if let Err(error) = credentials.verify(id).await {
+            return Err(format!(
+                "the master key does not decrypt stored credential {id:?}: \
+                 restore the original master.key or GPMUX_MASTER_KEY ({error})"
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
+fn oauth(
+    config: &Config,
+    manager: &Manager,
+    operator: &Operator,
+    base: &str,
+) -> Result<Option<OAuth>> {
+    if config.oauth_clients.is_empty() {
+        return Ok(None);
+    }
+    OAuth::new(
+        manager.clone(),
+        operator.clone(),
+        format!("{base}/v1"),
+        config.oauth_clients.clone(),
+    )
+    .map(Some)
+    .map_err(context("configure OAuth"))
+}
+
+fn base_url(config: &Config, address: SocketAddr) -> String {
+    match &config.public_url {
+        Some(url) => url.clone(),
+        None => format!("http://{address}"),
+    }
+}
+
+async fn close(manager: Manager, log_writer: JoinHandle<()>) {
+    drop(manager);
+    if time::timeout(Duration::from_secs(10), log_writer)
+        .await
+        .is_err()
+    {
+        tracing::warn!("some exchange logs were not written before exit");
+    }
+}
+
+fn announce(config: &Config) {
+    let dir = config.data_dir.display();
+    eprintln!("data directory: {dir}");
+    if config.data_dir.join("api.key").exists() {
+        eprintln!("gateway API key: {dir}/api.key");
+    }
+    eprintln!("admin token: {dir}/admin.token (unless GPMUX_ADMIN_TOKEN is set)");
+}
+
+pub async fn init(config: Config) -> Result<()> {
+    let opened = open(&config).await?;
+    close(opened.manager, opened.log_writer).await;
+    announce(&config);
+    Ok(())
+}
+
+/// Validate without touching the data directory or the configured services.
+pub async fn check(config: Config) -> Result<()> {
+    let store = Store::connect("sqlite::memory:")
+        .await
+        .map_err(context("open scratch database"))?;
+    store
+        .sync_schema()
+        .await
+        .map_err(context("create scratch schema"))?;
+    let credentials = Credentials::new(store.clone(), [0; 32]);
+    let channels = Channels::new(credentials.clone(), config.profiles())
+        .map_err(context("configure channels"))?;
+    let host = Host::new(store, Arc::new(MemoryCache::default()), Arc::new(channels));
+    let manager = Manager::open(host, Default::default())
+        .await
+        .map_err(context("open scratch configuration"))?;
+    let operator = Operator::new(
+        manager.clone(),
+        credentials,
+        bootstrap::ADMIN.into(),
+        "0".repeat(64),
+    );
+    oauth(
+        &config,
+        &manager,
+        &operator,
+        &base_url(&config, config.listen),
+    )?;
+    bootstrap::document(&config)
+        .compile(1, None)
+        .map_err(context("configuration"))?;
+    for provider in &config.providers {
+        if std::env::var_os(&provider.api_key_env).is_none_or(|value| value.is_empty()) {
+            eprintln!(
+                "note: {} is unset, needed unless provider {} already has a stored key",
+                provider.api_key_env, provider.id
+            );
+        }
+    }
+    eprintln!("configuration is valid");
+    Ok(())
+}
+
+/// Handlers are installed on return, so a failure stops the start.
+#[cfg(unix)]
+fn stop_signal() -> std::io::Result<impl Future<Output = ()>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+        }
+    })
+}
+
+#[cfg(not(unix))]
+fn stop_signal() -> std::io::Result<impl Future<Output = ()>> {
+    Ok(async {
+        if let Err(error) = tokio::signal::ctrl_c().await {
+            tracing::error!(%error, "cannot listen for stop signals");
+        }
+    })
+}
+
+/// An accepted video job stops its heartbeat until a caller polls it.
+async fn queued_video(store: &Store, unit: &Unit) -> gpmux::store::Result<bool> {
+    if unit.operation != "create_video" {
+        return Ok(false);
+    }
+    let mut query = UsageQuery {
+        limit: 100,
+        ..Default::default()
+    };
+    match unit.side {
+        Side::Cost => query.upstream_id = Some(&unit.id),
+        Side::Sale => query.downstream_id = Some(&unit.id),
+    }
+    Ok(store.usage(query).await?.iter().any(|record| {
+        record.usage.video_job_id.is_some()
+            && !record.usage.quantities.contains_key(&Metric::Videos)
+    }))
+}
+
+/// Work whose instance died keeps its reservation. Without provider evidence
+/// it is marked unknown: never released, repriced or sent again. Queued video
+/// jobs stay pending. Retention is already run by the Manager.
+async fn upkeep(store: Store, memory: Option<MemoryCache>) {
+    let mut ticks = time::interval(Duration::from_secs(60));
+    ticks.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        let now = bootstrap::now_ms();
+        let reconciled = settlement::reconcile(&store, now - 300_000, 500, async |unit| {
+            Ok(if queued_video(&store, unit).await? {
+                Resolution::Pending
+            } else {
+                Resolution::Unknown("the executing instance stopped before settlement".into())
+            })
+        })
+        .await;
+        if let Err(error) = reconciled {
+            tracing::warn!(%error, "stale work reconciliation failed");
+        }
+        if let Err(error) = store.prune_oauth(now).await {
+            tracing::warn!(%error, "OAuth cleanup failed");
+        }
+        if let Err(error) = store.prune_grant_bindings().await {
+            tracing::warn!(%error, "grant cleanup failed");
+        }
+        if let Some(cache) = &memory
+            && let Err(error) = cache.purge_expired()
+        {
+            tracing::warn!(%error, "cache cleanup failed");
+        }
+    }
+}
+
+/// Each token URL of the static profiles only ever receives the credentials of
+/// its own profile, and only while an enabled provider uses them.
+fn refreshable<'a>(
+    document: &'a Document,
+    profiles: &'a BTreeMap<String, Profile>,
+) -> BTreeMap<&'a str, &'a str> {
+    let mut due = BTreeMap::new();
+    for provider in document.providers.iter().filter(|p| p.enabled) {
+        let Some((name, profile)) = provider
+            .profile
+            .as_ref()
+            .and_then(|name| profiles.get_key_value(name))
+        else {
+            continue;
+        };
+        let Some(url) = &profile.token_url else {
+            continue;
+        };
+        for credential in &provider.credentials {
+            let owned = if profile.credential_ids.is_empty() {
+                credential.id == *name
+            } else {
+                profile.credential_ids.contains(&credential.id)
+            };
+            if owned {
+                due.insert(credential.id.as_str(), url.as_str());
+            }
+        }
+    }
+    due
+}
+
+/// Refresh expiring tokens ahead of requests. A stop waits for the refreshes in
+/// flight, so a rotated refresh token is not lost.
+async fn refresh(
+    manager: Manager,
+    credentials: Credentials,
+    profiles: BTreeMap<String, Profile>,
+    mut stop: oneshot::Receiver<()>,
+) {
+    // Shorter than the minute before expiry in which a token is due.
+    let mut ticks = time::interval(Duration::from_secs(30));
+    ticks.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            biased;
+            _ = &mut stop => return,
+            _ = ticks.tick() => {}
+        }
+        let snapshot = manager.snapshot();
+        let due = refreshable(&snapshot.document, &profiles);
+        let ids: Vec<&str> = due.keys().copied().collect();
+        // Deleted credentials are not listed.
+        let live = match manager.store().credential_versions(&ids).await {
+            Ok(live) => live,
+            Err(error) => {
+                tracing::warn!(%error, "cannot list credentials to refresh");
+                continue;
+            }
+        };
+        let mut running = JoinSet::new();
+        for (id, url) in due {
+            if !live.contains_key(id) {
+                continue;
+            }
+            if snapshot.accounting.credential_policy(id).disabled {
+                continue;
+            }
+            if running.len() >= 8 {
+                running.join_next().await;
+            }
+            let (credentials, id, url) = (credentials.clone(), id.to_owned(), url.to_owned());
+            running.spawn(async move {
+                if let Err(error) = credentials.refresh_due(&id, &url).await {
+                    tracing::warn!(credential = %id, %error, "token refresh failed");
+                }
+            });
+        }
+        while running.join_next().await.is_some() {}
+    }
+}
+
+pub async fn serve(config: Config) -> Result<()> {
+    let listener = Listener::bind(config.listen)
+        .await
+        .map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
+    let address = listener.local_addr().map_err(context("read address"))?;
+    let base = base_url(&config, address);
+    let Opened {
+        manager,
+        credentials,
+        admin_token,
+        logs,
+        memory,
+        log_writer,
+    } = open(&config).await?;
+
+    let operator = Operator::new(
+        manager.clone(),
+        credentials.clone(),
+        bootstrap::ADMIN.into(),
+        admin_token,
+    )
+    .with_logs(logs);
+    let mut api = Api::configured(manager.clone());
+    if let Some(oauth) = oauth(&config, &manager, &operator, &base)? {
+        api = oauth.install(api);
+    }
+    let store = manager.store().clone();
+    let server = cli::server(listener, api, operator.management()).with_health(move || {
+        let store = store.clone();
+        async move {
+            matches!(
+                time::timeout(Duration::from_secs(2), store.config_revision()).await,
+                Ok(Ok(_))
+            )
+        }
+    });
+    drop(operator);
+
+    let signalled = stop_signal().map_err(context("listen for stop signals"))?;
+    let (stop, stopped) = oneshot::channel::<()>();
+    let serving = server.serve(async move {
+        let _ = stopped.await;
+    });
+    let shutdown = async {
+        signalled.await;
+        let _ = stop.send(());
+        time::sleep(DRAIN).await;
+    };
+    announce(&config);
+    tracing::info!(%address, "gpmux is serving");
+    let (halt, halted) = oneshot::channel();
+    let mut refresher = tokio::spawn(refresh(
+        manager.clone(),
+        credentials,
+        config.profiles(),
+        halted,
+    ));
+    let result = tokio::select! {
+        result = serving => result.map_err(context("serve")),
+        () = shutdown => {
+            tracing::warn!("closing connections still open after the drain period");
+            Ok(())
+        }
+        () = upkeep(manager.store().clone(), memory) => Ok(()),
+    };
+    let _ = halt.send(());
+    // A token request gives up after 10 seconds.
+    if time::timeout(Duration::from_secs(15), &mut refresher)
+        .await
+        .is_err()
+    {
+        refresher.abort();
+        tracing::warn!("a token refresh did not finish before exit");
+    }
+    close(manager, log_writer).await;
+    result
+}

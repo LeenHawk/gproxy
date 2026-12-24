@@ -220,6 +220,19 @@ pub struct BillingReport {
 }
 
 impl Session {
+    /// Check a platform operation without side effects. Organization accounts
+    /// are refused whatever their rules say.
+    pub fn authorize(&self, action: Action, id: Option<&str>) -> Result<()> {
+        if self.organization_id().is_some() {
+            return Err(ManagementError::Forbidden);
+        }
+        let resource = Resource {
+            id,
+            ..Default::default()
+        };
+        allow(&self.policy_caller()?, action, resource)
+    }
+
     /// Receivables only. The authenticated account defines the scope even
     /// when an operator has access to several organizations.
     pub async fn billing(&self, report: BillingReport) -> Result<Vec<ledger::Stats>> {

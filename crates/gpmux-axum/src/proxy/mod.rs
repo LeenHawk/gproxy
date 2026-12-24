@@ -3,7 +3,7 @@ mod errors;
 mod request;
 mod routes;
 
-use crate::{Api, Authenticate, wire};
+use crate::{Api, Authenticate, oauth::OAuth, wire};
 use axum::{
     extract::{FromRequestParts, Request, State, ws::WebSocketUpgrade},
     http::{HeaderMap, Method, StatusCode, header},
@@ -49,7 +49,12 @@ async fn key_session(
 ) -> Result<Response, StatusCode> {
     let key =
         credential(request.headers(), request.uri().query()).ok_or(StatusCode::UNAUTHORIZED)?;
-    let session = manager.session(Entrance::Key(key));
+    let bearer = request.headers().contains_key(header::AUTHORIZATION);
+    let entrance = match request.extensions().get::<OAuth>().cloned() {
+        Some(oauth) if bearer => oauth.entrance(key).await?,
+        _ => Entrance::Key(key),
+    };
+    let session = manager.session(entrance);
     request.extensions_mut().insert(Arc::new(session));
     Ok(next.run(request).await)
 }

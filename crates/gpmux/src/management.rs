@@ -42,3 +42,19 @@ pub enum ManagementError {
     InvalidField { field: String, reason: String },
     Unavailable,
 }
+
+impl std::fmt::Display for ManagementError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Forbidden => write!(f, "access denied"),
+            Self::NotFound => write!(f, "resource not found"),
+            Self::Conflict { reason } => write!(f, "conflict: {}", reason),
+            Self::InvalidField { field, reason } => {
+                write!(f, "invalid field '{}': {}", field, reason)
+            }
+            Self::Unavailable => write!(f, "service unavailable"),
+        }
+    }
+}
+
+impl std::error::Error for ManagementError {}

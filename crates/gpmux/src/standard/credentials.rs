@@ -1,0 +1,301 @@
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
+
+use crate::store::{Error, Store};
+
+const FORMAT: u8 = 1;
+const NONCE: usize = 12;
+const TAG: usize = 16;
+const LIMIT: usize = 64 * 1024;
+const SKEW_MS: u64 = 60_000;
+const STRIPES: usize = 64;
+
+#[derive(Debug, thiserror::Error)]
+pub enum CredentialError {
+    #[error("credential not found")]
+    NotFound,
+    #[error("credential is invalid")]
+    Invalid,
+    #[error("credential encryption or authentication failed")]
+    Crypto,
+    #[error("credential was changed concurrently")]
+    Conflict,
+    #[error("credential storage failed")]
+    Storage,
+    #[error("credential token URL is not allowed")]
+    Url,
+    #[error("credential cannot be refreshed")]
+    Unrefreshable,
+    #[error("credential refresh failed")]
+    Refresh,
+}
+
+impl From<Error> for CredentialError {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Conflict => Self::Conflict,
+            _ => Self::Storage,
+        }
+    }
+}
+
+type Result<T> = std::result::Result<T, CredentialError>;
+
+#[derive(Serialize, Deserialize)]
+struct OAuth {
+    access_token: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expires_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refresh_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_secret: Option<String>,
+}
+
+impl OAuth {
+    fn expires_within(&self, margin_ms: u64) -> bool {
+        self.expires_at_ms
+            .is_some_and(|at| at <= now_ms().saturating_add(margin_ms))
+    }
+}
+
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    expires_in: Option<u64>,
+    refresh_token: Option<String>,
+}
+
+enum Secret {
+    Key(String),
+    OAuth(OAuth),
+}
+
+impl Secret {
+    fn parse(text: String) -> Result<Self> {
+        if text.is_empty() || text.len() > LIMIT {
+            return Err(CredentialError::Invalid);
+        }
+        if !text.starts_with('{') {
+            return Ok(Self::Key(text));
+        }
+        let oauth: OAuth = serde_json::from_str(&text).map_err(|_| CredentialError::Invalid)?;
+        if oauth.access_token.is_empty() {
+            return Err(CredentialError::Invalid);
+        }
+        Ok(Self::OAuth(oauth))
+    }
+}
+
+struct Inner {
+    store: Store,
+    cipher: Aes256Gcm,
+    refreshes: [Mutex<()>; STRIPES],
+}
+
+#[derive(Clone)]
+pub struct Credentials(Arc<Inner>);
+
+impl Credentials {
+    pub fn new(store: Store, key: [u8; 32]) -> Self {
+        Self(Arc::new(Inner {
+            store,
+            cipher: Aes256Gcm::new(&key.into()),
+            refreshes: std::array::from_fn(|_| Mutex::new(())),
+        }))
+    }
+
+    pub async fn verify(&self, id: &str) -> Result<()> {
+        self.load(id).await.map(drop)
+    }
+
+    pub async fn put(&self, id: &str, secret: &str, expected: Option<i64>) -> Result<i64> {
+        if id.is_empty() {
+            return Err(CredentialError::Invalid);
+        }
+        Secret::parse(secret.to_owned())?;
+        let sealed = self.seal(id, secret.as_bytes())?;
+        Ok(match expected {
+            Some(version) => self.0.store.update_credential(id, version, sealed).await?,
+            None => self.0.store.insert_credential(id, sealed).await?,
+        })
+    }
+
+    pub(super) async fn resolve(
+        &self,
+        id: &str,
+        token_url: Option<&str>,
+    ) -> Result<(String, bool)> {
+        let oauth = match self.load(id).await?.0 {
+            Secret::Key(key) => return Ok((key, false)),
+            Secret::OAuth(oauth) => oauth,
+        };
+        if !oauth.expires_within(SKEW_MS) {
+            return Ok((oauth.access_token, true));
+        }
+        let refreshed = match token_url {
+            Some(url) => self.refresh_due(id, url).await,
+            None => Err(CredentialError::Unrefreshable),
+        };
+        match self.load(id).await?.0 {
+            Secret::Key(key) => Ok((key, false)),
+            Secret::OAuth(latest) if !latest.expires_within(0) => Ok((latest.access_token, true)),
+            Secret::OAuth(_) => Err(refreshed.err().unwrap_or(CredentialError::Refresh)),
+        }
+    }
+
+    pub async fn refresh_due(&self, id: &str, token_url: &str) -> Result<()> {
+        let this = self.clone();
+        let (id, url) = (id.to_owned(), token_url.to_owned());
+        // A dropped request must not lose a rotated refresh token before it is stored.
+        tokio::spawn(async move { this.refresh_locked(&id, &url).await })
+            .await
+            .map_err(|_| CredentialError::Refresh)?
+    }
+
+    async fn refresh_locked(&self, id: &str, token_url: &str) -> Result<()> {
+        let stripe = usize::from(blake3::hash(id.as_bytes()).as_bytes()[0]) % STRIPES;
+        let _guard = self.0.refreshes[stripe].lock().await;
+        let (secret, version) = self.load(id).await?;
+        let Secret::OAuth(mut oauth) = secret else {
+            return Ok(());
+        };
+        if !oauth.expires_within(SKEW_MS) {
+            return Ok(());
+        }
+        let response = request_token(token_url, &oauth).await?;
+        let lifetime = response.expires_in.unwrap_or(3600);
+        if response.access_token.is_empty() || lifetime == 0 {
+            return Err(CredentialError::Refresh);
+        }
+        oauth.access_token = response.access_token;
+        oauth.expires_at_ms = Some(now_ms().saturating_add(lifetime.saturating_mul(1000)));
+        if let Some(rt) = response.refresh_token.filter(|rt| !rt.is_empty()) {
+            oauth.refresh_token = Some(rt);
+        }
+        let text = serde_json::to_string(&oauth).map_err(|_| CredentialError::Invalid)?;
+        let sealed = self.seal(id, text.as_bytes())?;
+        self.0.store.update_credential(id, version, sealed).await?;
+        Ok(())
+    }
+
+    fn seal(&self, id: &str, plain: &[u8]) -> Result<Vec<u8>> {
+        let mut nonce = [0u8; NONCE];
+        getrandom::fill(&mut nonce).map_err(|_| CredentialError::Crypto)?;
+        let scope = make_scope(id);
+        let mut out = Vec::with_capacity(NONCE + 1 + plain.len() + TAG);
+        out.extend_from_slice(&nonce);
+        out.push(FORMAT);
+        out.extend_from_slice(plain);
+        let data = (&mut out[NONCE..]).into();
+        let tag = self
+            .0
+            .cipher
+            .encrypt_inout_detached(&nonce.into(), &scope, data)
+            .map_err(|_| CredentialError::Crypto)?;
+        out.extend_from_slice(&tag);
+        Ok(out)
+    }
+
+    fn open_bytes(&self, id: &str, sealed: &[u8]) -> Result<Vec<u8>> {
+        let (nonce, rest) = sealed
+            .split_first_chunk::<NONCE>()
+            .ok_or(CredentialError::Crypto)?;
+        let (body, tag) = rest
+            .split_last_chunk::<TAG>()
+            .ok_or(CredentialError::Crypto)?;
+        let scope = make_scope(id);
+        let mut plain = body.to_vec();
+        self.0
+            .cipher
+            .decrypt_inout_detached(
+                nonce.into(),
+                &scope,
+                plain.as_mut_slice().into(),
+                tag.into(),
+            )
+            .map_err(|_| CredentialError::Crypto)?;
+        if plain.first().copied() != Some(FORMAT) {
+            return Err(CredentialError::Crypto);
+        }
+        Ok(plain[1..].to_vec())
+    }
+
+    async fn load(&self, id: &str) -> Result<(Secret, i64)> {
+        let cred = self
+            .0
+            .store
+            .credential(id)
+            .await
+            .map_err(|_| CredentialError::Storage)?
+            .ok_or(CredentialError::NotFound)?;
+        let sealed = &cred.ciphertext;
+        let plain = self.open_bytes(id, sealed)?;
+        let text = String::from_utf8(plain).map_err(|_| CredentialError::Invalid)?;
+        Ok((Secret::parse(text)?, cred.version))
+    }
+}
+
+fn make_scope(id: &str) -> Vec<u8> {
+    let mut s = Vec::with_capacity(1 + 4 + id.len());
+    s.push(FORMAT);
+    s.extend_from_slice(&(id.len() as u32).to_le_bytes());
+    s.extend_from_slice(id.as_bytes());
+    s
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or(Duration::ZERO)
+        .as_millis() as u64
+}
+
+async fn request_token(token_url: &str, oauth: &OAuth) -> Result<TokenResponse> {
+    super::trusted(token_url).map_err(|_| CredentialError::Url)?;
+    let rt = oauth.refresh_token.as_deref().unwrap_or("");
+    if rt.is_empty() {
+        return Err(CredentialError::Unrefreshable);
+    }
+    let body = {
+        let mut enc = form_urlencoded::Serializer::new(String::new());
+        enc.append_pair("grant_type", "refresh_token");
+        enc.append_pair("refresh_token", rt);
+        if let Some(cid) = &oauth.client_id {
+            enc.append_pair("client_id", cid);
+        }
+        if let Some(cs) = &oauth.client_secret {
+            enc.append_pair("client_secret", cs);
+        }
+        enc.finish()
+    };
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|_| CredentialError::Refresh)?;
+    let mut resp = client
+        .post(token_url)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(body)
+        .send()
+        .await
+        .map_err(|_| CredentialError::Refresh)?;
+    if !resp.status().is_success() {
+        return Err(CredentialError::Refresh);
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|_| CredentialError::Refresh)? {
+        if chunk.len() > LIMIT - buf.len() {
+            return Err(CredentialError::Refresh);
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice::<TokenResponse>(&buf).map_err(|_| CredentialError::Refresh)
+}

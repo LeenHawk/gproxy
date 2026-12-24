@@ -39,3 +39,8 @@ probe-out/
 
 /tmp
 # Local Alpine release signing material
+
+# local gpmux state and settings
+gpmux-data/
+gpmux.toml
+gpmux.json

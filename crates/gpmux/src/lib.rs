@@ -22,6 +22,8 @@ pub use gpmux_metering as metering;
 pub use gpmux_oauth as oauth;
 pub use gpmux_observability as observability;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod standard;
+#[cfg(not(target_arch = "wasm32"))]
 pub use gpmux_store as store;
 pub use gpmux_tokenizer as tokenizer;
 #[cfg(not(target_arch = "wasm32"))]

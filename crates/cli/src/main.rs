@@ -1,0 +1,100 @@
+//! The `gpmux` executable.
+#![forbid(unsafe_code)]
+
+mod bootstrap;
+mod config;
+mod host;
+mod secrets;
+
+use std::{env, error::Error, fmt::Display, path::PathBuf, process::ExitCode};
+
+type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+
+fn context<E: Display>(what: &'static str) -> impl FnOnce(E) -> Box<dyn Error + Send + Sync> {
+    move |error| format!("{what}: {error}").into()
+}
+
+const HELP: &str = "\
+Usage: gpmux [COMMAND] [-c FILE]
+
+Commands:
+  serve   Initialize if needed, then serve (default)
+  init    Create the data directory, keys and initial configuration
+  check   Validate the configuration without writing anything
+
+Options:
+  -c, --config FILE   TOML or JSON file (default: GPMUX_CONFIG, then ./gpmux.toml)
+  -h, --help          Print help
+  -V, --version       Print version
+
+Environment: GPMUX_LISTEN, GPMUX_DATA_DIR, GPMUX_PUBLIC_URL, GPMUX_DATABASE_URL,
+GPMUX_REDIS_URL, GPMUX_MASTER_KEY, GPMUX_ADMIN_TOKEN, GPMUX_LOG
+";
+
+#[derive(Clone, Copy)]
+enum Command {
+    Serve,
+    Init,
+    Check,
+}
+
+fn run() -> Result<()> {
+    let mut command = None;
+    let mut path = None;
+    let mut args = env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        let next = match arg.to_str() {
+            Some("-h" | "--help") => {
+                print!("{HELP}");
+                return Ok(());
+            }
+            Some("-V" | "--version") => {
+                println!("gpmux {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            Some("-c" | "--config") => {
+                let file = args.next().ok_or("--config needs a file")?;
+                path = Some(PathBuf::from(file));
+                continue;
+            }
+            Some("serve") => Command::Serve,
+            Some("init") => Command::Init,
+            Some("check") => Command::Check,
+            _ => return Err("unknown argument, see --help".into()),
+        };
+        if command.replace(next).is_some() {
+            return Err("only one command is allowed".into());
+        }
+    }
+    let level = match env::var("GPMUX_LOG") {
+        Ok(level) => level
+            .parse()
+            .map_err(|_| "GPMUX_LOG must be error, warn, info, debug or trace")?,
+        Err(_) => tracing::Level::INFO,
+    };
+    tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_writer(std::io::stderr)
+        .init();
+    let config = config::Config::load(path)?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        match command.unwrap_or(Command::Serve) {
+            Command::Serve => host::serve(config).await,
+            Command::Init => host::init(config).await,
+            Command::Check => host::check(config).await,
+        }
+    })
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("gpmux: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

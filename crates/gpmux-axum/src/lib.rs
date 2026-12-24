@@ -14,6 +14,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     middleware::{self, Next},
     response::Response,
+    routing::get,
 };
 use gpmux::api::Gateway;
 use std::{future::Future, io, net::SocketAddr, sync::Arc};
@@ -82,6 +83,29 @@ impl Server {
         }
     }
 
+    /// Adds `/healthz` and `/readyz`. They need no credential and say nothing
+    /// beyond the status code.
+    pub fn with_health<F>(mut self, ready: impl Fn() -> F + Clone + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = bool> + Send + 'static,
+    {
+        let ready = move || {
+            let check = ready();
+            async move {
+                if check.await {
+                    StatusCode::OK
+                } else {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
+            }
+        };
+        self.router = self
+            .router
+            .route("/healthz", get(|| async { StatusCode::OK }))
+            .route("/readyz", get(ready));
+        self
+    }
+
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
     }
@@ -95,3 +119,6 @@ impl Server {
             .await
     }
 }
+
+pub mod oauth;
+pub mod operator;

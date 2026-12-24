@@ -62,6 +62,30 @@ pub struct Store {
 }
 
 impl Store {
+    pub async fn bootstrap_lock(&self) -> Result<Option<DatabaseTransaction>> {
+        use sea_orm::{DbBackend, Statement};
+
+        let backend = self.db.get_database_backend();
+        if backend != DbBackend::Postgres {
+            return Ok(None);
+        }
+        let txn = self.begin().await?;
+        let stmt = Statement::from_string(
+            DbBackend::Postgres,
+            "SELECT pg_try_advisory_xact_lock(7592174539432871) AS held".to_owned(),
+        );
+        let row = txn
+            .query_one_raw(stmt)
+            .await
+            .map_err(database)?
+            .ok_or(Error::Conflict)?;
+        let held: bool = row.try_get("", "held").map_err(database)?;
+        if !held {
+            return Err(Error::Conflict);
+        }
+        Ok(Some(txn))
+    }
+
     /// Open the database without changing its schema. See [`Store::sync_schema`].
     pub async fn connect(url: &str) -> Result<Self> {
         // The driver repeats unparseable URLs, including passwords, in its errors.

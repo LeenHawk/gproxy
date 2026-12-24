@@ -1,5 +1,9 @@
 # Gateway HTTP and WebSocket API
 
+Start a local instance with the [CLI](../cli/README.md). See the
+[operator API](operator.md) for credentials and logs, and the [OAuth guide](oauth.md)
+for delegated access.
+
 The [route table](src/proxy/routes.rs) maps each public method and path to a
 [native operation](../gpmux-protocol/src/operation.rs). Each operation names
 its request, response and, where applicable, stream or socket event types.
