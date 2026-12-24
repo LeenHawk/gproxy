@@ -51,13 +51,19 @@ impl Entrance {
                 resource,
                 ceiling,
             } => {
-                let verified = issuer
+                match issuer
                     .authenticate(token, resource.as_deref(), now)
                     .await
                     .map_err(|_| Error::Unavailable)?
-                    .ok_or(Error::Forbidden)?;
-                grant = Some(ceiling(&verified).ok_or(Error::Forbidden)?);
-                store.authenticate_grant(&verified, now).await
+                {
+                    Some(verified) => {
+                        grant = Some(ceiling(&verified).ok_or(Error::Forbidden)?);
+                        store.authenticate_grant(&verified, now).await
+                    }
+                    // A migrated v4 key may have no prefix at all. An OAuth
+                    // grant that fails its policy above never takes this path.
+                    None => store.authenticate_key(token, now).await,
+                }
             }
         }
         .map_err(|_| Error::Unavailable)?

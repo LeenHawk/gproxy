@@ -1,4 +1,4 @@
-use super::{Account, KEY_PREFIX, Role, digest};
+use super::{Account, Role, digest};
 use crate::{Result, Store, database};
 use gpmux_billing::{Access, Identity};
 use gpmux_oauth::Grant;
@@ -74,7 +74,8 @@ impl Store {
     }
 
     pub async fn authenticate_key(&self, secret: &str, now_ms: i64) -> Result<Option<Caller>> {
-        if !secret.starts_with(KEY_PREFIX) {
+        // Imported keys retain their original presentation and digest.
+        if secret.is_empty() {
             return Ok(None);
         }
         let digest = digest(secret).to_vec();

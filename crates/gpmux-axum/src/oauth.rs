@@ -110,8 +110,8 @@ impl OAuth {
             .map(|_| ())
     }
 
-    /// Gateway keys carry a fixed prefix; any other bearer is an access token.
-    /// The engine verifies either one, so it is not authenticated here.
+    /// Newly issued gateway keys carry a fixed prefix. The engine checks
+    /// other bearer tokens against OAuth first, then imported key digests.
     pub(crate) async fn entrance(&self, bearer: String) -> Result<Entrance, StatusCode> {
         if bearer.starts_with(KEY_PREFIX) {
             return Ok(Entrance::Key(bearer));
