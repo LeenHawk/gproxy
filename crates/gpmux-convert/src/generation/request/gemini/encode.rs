@@ -9,7 +9,7 @@ use crate::generation::{
         Result,
         controls::{
             CACHE_OFF, Thinking, budget_of, effort_of, ignore, is_set, is_true, lose, open_json,
-            output_limit, reject_continuation, service_tier, single_candidate, unseal,
+            output_limit, reject_continuation, service_tier, unseal,
         },
         fields::{put, value},
         history::{Entry, History, Reply, arguments_object, output_parts},
@@ -118,7 +118,7 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     put(&mut body, "toolConfig", calling);
 
     let mut config = Map::new();
-    encode_sampling(sampling, limit, &model, &mut config, report)?;
+    encode_sampling(sampling, limit, &model, &mut config, report);
     if let Some(thinking) = encode_thinking(thinking, limit, &model, report) {
         config.insert("thinkingConfig".into(), thinking);
     }
@@ -145,7 +145,7 @@ fn encode_sampling(
     model: &Model,
     config: &mut Map<String, Value>,
     report: &mut Report,
-) -> Result<()> {
+) {
     let Sampling {
         candidates,
         max_output_tokens: _,
@@ -163,8 +163,6 @@ fn encode_sampling(
     } = sampling;
     if model.candidates {
         put(config, "candidateCount", value(candidates));
-    } else {
-        single_candidate(candidates)?;
     }
     put(config, "maxOutputTokens", limit);
     if model.sampling {
@@ -201,7 +199,6 @@ fn encode_sampling(
         "target has no token bias",
         report,
     );
-    Ok(())
 }
 
 /// Sends either a budget or a level. How models treat both together is undocumented.

@@ -99,17 +99,6 @@ pub(super) fn reject_continuation(continuation: Field<Continuation>) -> Result<(
     ))
 }
 
-/// A single answer cannot stand in for the several the client asked for.
-pub(super) fn single_candidate(candidates: Field<u32>) -> Result<()> {
-    match candidates {
-        Field::Value(count) if count > 1 => Err(error(
-            "candidates",
-            "target generates one candidate per request",
-        )),
-        _ => Ok(()),
-    }
-}
-
 /// Text output is always available. A request for only other media has no substitute.
 pub(super) fn text_output(modalities: Field<Vec<Modality>>, report: &mut Report) -> Result<()> {
     let Some(modalities) = value(modalities).filter(|list| !list.is_empty()) else {

@@ -28,7 +28,7 @@ pub enum Entrance {
     },
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Verified {
     pub caller: Caller,
     pub grant: Option<Ceiling>,

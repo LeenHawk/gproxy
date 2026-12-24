@@ -5,6 +5,7 @@
 //! `fold` turns the events into a complete response, and `track::finish` expands one.
 mod decode;
 mod encode;
+pub(super) mod fanout;
 mod fold;
 mod framing;
 mod native;
@@ -94,45 +95,24 @@ pub(super) async fn translate(
             }
         }
         Source::Records(records) => {
-            let upstream = Upstream {
-                records,
-                decoder: decode::new(upstream)?,
-                end: None,
-                wrapped: Vec::new(),
-            };
+            let upstream = Upstream::new(records, upstream)?;
             match stream {
                 true => Body::Stream(deliver(Delivery {
-                    upstream,
+                    upstream: Reader::Single(upstream),
                     encoder: encode::new(client)?,
                     cx,
                     events: Vec::new(),
                     ended: false,
                 })),
                 false => {
-                    let output = collect(upstream, &mut cx).await?;
+                    let output = collect(Reader::Single(upstream), &mut cx).await?;
                     complete(output, &mut cx)?
                 }
             }
         }
     };
 
-    for name in [
-        CONTENT_LENGTH,
-        CONTENT_ENCODING,
-        TRANSFER_ENCODING,
-        ETAG,
-        ACCEPT_RANGES,
-    ] {
-        headers.remove(name);
-    }
-    let content_type = match stream {
-        true if !array => "text/event-stream; charset=utf-8",
-        _ => "application/json",
-    };
-    headers.insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
-    if stream {
-        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    }
+    headers_for(&mut headers, stream, array);
     Ok(Response {
         status,
         headers,
@@ -160,7 +140,7 @@ fn expand(mut output: Output, cx: &mut Context) -> Result<Bytes, ConversionError
 }
 
 /// Read a stream to its end and return the complete response.
-async fn collect(mut upstream: Upstream, cx: &mut Context) -> Result<Output, ConversionError> {
+async fn collect(mut upstream: Reader, cx: &mut Context) -> Result<Output, ConversionError> {
     let mut fold = Fold::default();
     let mut events = Vec::new();
     let mut output = None;
@@ -191,6 +171,14 @@ enum End {
 }
 
 impl Upstream {
+    fn new(records: Records, upstream: Dialect) -> Result<Self, ConversionError> {
+        Ok(Self {
+            records,
+            decoder: decode::new(upstream)?,
+            end: None,
+            wrapped: Vec::new(),
+        })
+    }
     /// Only free-text tools wrapped as functions need their arguments buffered.
     fn restore_tools(
         &mut self,
@@ -303,8 +291,25 @@ impl Upstream {
     }
 }
 
+enum Reader {
+    Single(Upstream),
+    Group(Box<fanout::Group>),
+}
+impl Reader {
+    async fn read(
+        &mut self,
+        events: &mut Vec<EventBody>,
+        cx: &mut Context,
+    ) -> Result<bool, StreamError> {
+        match self {
+            Self::Single(one) => one.read(events, cx).await,
+            Self::Group(many) => many.read(events, cx).await,
+        }
+    }
+}
+
 struct Delivery {
-    upstream: Upstream,
+    upstream: Reader,
     encoder: Box<dyn Encode>,
     cx: Context,
     /// Reused between records.
@@ -399,5 +404,25 @@ fn unreadable(failure: StreamError) -> ConversionError {
         },
         StreamError::Upstream(reason) | StreamError::Client(reason) => error("stream", reason),
         StreamError::Cancelled => error("stream", "cancelled"),
+    }
+}
+
+fn headers_for(headers: &mut http::HeaderMap, stream: bool, array: bool) {
+    for name in [
+        CONTENT_LENGTH,
+        CONTENT_ENCODING,
+        TRANSFER_ENCODING,
+        ETAG,
+        ACCEPT_RANGES,
+    ] {
+        headers.remove(name);
+    }
+    let content_type = match stream {
+        true if !array => "text/event-stream; charset=utf-8",
+        _ => "application/json",
+    };
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
+    if stream {
+        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     }
 }

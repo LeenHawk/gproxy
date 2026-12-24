@@ -207,6 +207,38 @@ impl Attempt {
     }
 }
 
+/// Costs are settled independently. A client buys one response containing
+/// all candidates. Missing observations must never become measured zeros.
+fn add_candidate(sum: &mut Usage, next: Usage) {
+    if next.actual_service_tier != sum.actual_service_tier {
+        sum.actual_service_tier = None;
+    }
+    if next.response_model != sum.response_model {
+        sum.response_model = None;
+    }
+    if next.completeness != Completeness::Complete || sum.completeness != Completeness::Complete {
+        sum.completeness = Completeness::Partial;
+    }
+    sum.quantities.retain(|metric, n| {
+        if matches!(metric, crate::metering::Metric::Requests) {
+            return true;
+        }
+        let Some(m) = next.quantities.get(metric) else {
+            return false;
+        };
+        match n.checked_add(*m) {
+            Some(total) => {
+                *n = total;
+                true
+            }
+            None => {
+                sum.completeness = Completeness::Partial;
+                false
+            }
+        }
+    });
+}
+
 pub(super) struct Sale {
     pub store: Store,
     pub accounting: Arc<Accounting>,
@@ -234,7 +266,12 @@ impl Sale {
         let wait = async {
             while let Some(part) = settled.recv().await {
                 costs.extend(part.cost);
-                usage = part.usage.or(usage.take());
+                if let Some(measured) = part.usage {
+                    match &mut usage {
+                        None => usage = Some(measured),
+                        Some(total) => add_candidate(total, measured),
+                    }
+                }
             }
             outcome.await.unwrap_or(Outcome::Cancelled)
         };

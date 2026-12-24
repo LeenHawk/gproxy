@@ -37,6 +37,7 @@ pub struct Reply {
     client: Dialect,
     upstream: Dialect,
     options: Options,
+    calls: u32,
 }
 
 pub(crate) fn prepare(
@@ -79,6 +80,15 @@ pub(crate) fn prepare(
             .query
             .as_deref()
             .is_some_and(|q| q.split('&').any(|kv| kv == "alt=sse"));
+    let calls = match input.sampling.candidates {
+        Field::Value(0) => return Err(error("candidates", "expected a positive candidate count")),
+        Field::Value(n) if n > 1 && !request::accepts_count(upstream, native) => {
+            input.sampling.candidates = Field::Absent;
+            report.split("sampling.candidates", "one generation per candidate");
+            n
+        }
+        _ => 1,
+    };
     input.stream = Field::Value(streaming);
     if upstream == OpenAiChat && streaming {
         input.stream_options = Field::Value(StreamOptions {
@@ -165,14 +175,41 @@ pub(crate) fn prepare(
             client,
             upstream,
             options,
+            calls,
         },
     ))
 }
 
 impl Reply {
+    /// Native multi-choice operations use a single call.
+    pub fn calls(&self) -> u32 {
+        self.calls
+    }
+
+    /// Pull the next exchange only after the previous body finished. The
+    /// executor keeps the same target, deadline and accounting scope.
+    pub async fn translate_many(
+        self,
+        first: Response,
+        rest: gpmux_protocol::transport::Incoming<Response>,
+    ) -> Result<Response, ConversionError> {
+        stream::fanout::translate(
+            self.upstream,
+            self.client,
+            self.options,
+            self.calls,
+            first,
+            rest,
+        )
+        .await
+    }
+
     pub async fn translate(self, response: Response) -> Result<Response, ConversionError> {
         if !response.status.is_success() {
             return Ok(failure(self.client, response));
+        }
+        if self.calls > 1 {
+            return Err(error("candidates", "missing additional generation calls"));
         }
         stream::translate(self.upstream, self.client, response, self.options).await
     }

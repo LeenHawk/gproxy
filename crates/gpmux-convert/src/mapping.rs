@@ -84,6 +84,9 @@ impl Applied {
         }
     }
 
+    pub(crate) fn split(&self, field: &'static str, reason: &'static str) {
+        self.record(field.into(), Action::Custom(reason));
+    }
     pub(crate) fn loss(&self, field: &'static str, reason: &'static str) {
         self.record(field.into(), Action::Lossy(reason));
     }

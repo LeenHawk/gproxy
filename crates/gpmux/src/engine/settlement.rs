@@ -49,6 +49,10 @@ struct Open {
     call: Arc<ledger::Call>,
     lost: Arc<AtomicBool>,
     settled: mpsc::UnboundedSender<Settled>,
+    finish: Option<Finish>,
+}
+
+struct Finish {
     report: oneshot::Sender<Outcome>,
     task: JoinHandle<Result<(), Error>>,
 }
@@ -94,8 +98,10 @@ impl Logical {
                 call,
                 lost,
                 settled,
-                report,
-                task: tokio::spawn(sale.run(outcome, costs)),
+                finish: Some(Finish {
+                    report,
+                    task: tokio::spawn(sale.run(outcome, costs)),
+                }),
             });
         }
         self.attempts += 1;
@@ -122,6 +128,30 @@ impl Logical {
             report,
             task: tokio::spawn(attempt.run(end, measured)),
         }
+    }
+
+    /// Later candidates can dispatch against the open sale, but only delivery
+    /// of the aggregate response can close it. The stream owns this handle.
+    pub(crate) fn children(&self) -> Self {
+        Self {
+            store: self.store.clone(),
+            accounting: self.accounting.clone(),
+            attempts: self.attempts,
+            open: self.open.as_ref().map(|open| Open {
+                call: open.call.clone(),
+                lost: open.lost.clone(),
+                settled: open.settled.clone(),
+                finish: None,
+            }),
+        }
+    }
+
+    pub(crate) async fn deliver_group(
+        self,
+        response: Response,
+        idle: Duration,
+    ) -> Result<Response, Error> {
+        delivery::deliver(None, self, response, idle).await
     }
 
     /// End a call that delivered nothing. Waits for its dispatches, so settle
@@ -152,8 +182,9 @@ impl Logical {
 
     fn end(self, outcome: Outcome) -> Option<JoinHandle<Result<(), Error>>> {
         let open = self.open?;
-        let _ = open.report.send(outcome);
-        Some(open.task)
+        let finish = open.finish?;
+        let _ = finish.report.send(outcome);
+        Some(finish.task)
     }
 }
 
@@ -181,6 +212,14 @@ impl Physical {
     /// Settle a failed dispatch and release its lease before a retry.
     pub async fn fail(self, evidence: CostEvidence) -> Result<(), Error> {
         let end = End::new(Outcome::Failed, evidence);
+        join(self.end(end)).await.map(drop)
+    }
+
+    /// A candidate was consumed by the shared response. Account for its
+    /// native cost now and include its observed usage in the one caller sale.
+    pub(crate) async fn candidate(self) -> Result<(), Error> {
+        let mut end = End::new(Outcome::Succeeded, CostEvidence::Metered);
+        end.deliver = true;
         join(self.end(end)).await.map(drop)
     }
 

@@ -3,6 +3,10 @@
 mod decode;
 mod encode;
 mod model;
+
+pub(super) fn accepts_count(name: &str) -> bool {
+    model::Model::new(Some(name)).candidates
+}
 mod parts;
 mod tools;
 

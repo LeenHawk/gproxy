@@ -6,7 +6,7 @@ use crate::generation::{
         chat::cache_options,
         controls::{
             self, Thinking, breakpoint, is_set, lose, output_limit, reject_continuation,
-            service_tier, single_candidate, unseal,
+            service_tier, unseal,
         },
         fields::{put, value},
         history::{Entry, History, arguments_text, output_parts},
@@ -86,7 +86,7 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     }
     body.insert("input".into(), items.into());
 
-    let mut include = encode_sampling(sampling, limit, &mut body, report)?;
+    let mut include = encode_sampling(sampling, limit, &mut body, report);
     if thinking.encrypted {
         include.push("reasoning.encrypted_content".into());
     }
@@ -162,9 +162,9 @@ fn encode_sampling(
     limit: Option<u64>,
     body: &mut Map<String, Value>,
     report: &mut Report,
-) -> Result<Vec<String>> {
+) -> Vec<String> {
     let Sampling {
-        candidates,
+        candidates: _,
         max_output_tokens: _,
         max_completion_tokens: _,
         temperature,
@@ -178,7 +178,6 @@ fn encode_sampling(
         logprobs,
         top_logprobs,
     } = sampling;
-    single_candidate(candidates)?;
     put(body, "max_output_tokens", limit);
     put(body, "temperature", value(temperature));
     put(body, "top_p", value(top_p));
@@ -198,11 +197,11 @@ fn encode_sampling(
             report,
         );
     }
-    Ok(if controls::is_true(&logprobs) {
+    if controls::is_true(&logprobs) {
         vec!["message.output_text.logprobs".into()]
     } else {
         Vec::new()
-    })
+    }
 }
 
 fn encode_output(

@@ -17,6 +17,12 @@ The [request mappings](src/generation/request), [complete replies](src/generatio
 
 A field without an equivalent is mapped, merged or dropped by the code of that conversion. There is no setting for it. [Applied](src/mapping.rs) records what was done, and the engine writes it to the request trace. A `ConversionError` ends the request. It never leads to another target.
 
+## Multiple candidates
+
+Chat `n` and Gemini `generationConfig.candidateCount` remain native when the target supports them. For a single-answer target the converter prepares one request and the engine sends it once per candidate on the selected credential. The entire count must fit the remaining `max_exchanges` budget. Native passthrough never enters this logic.
+
+[The aggregate](src/generation/stream/fanout.rs) keeps one response ID, consecutive candidate indices, distinct tool IDs and one final usage report. Input tokens are incurred on each dispatch. Each dispatch settles its own cost and releases its permit before the next starts. The client sale counts one request. Cancelling the stream stops subsequent dispatches. A failed child terminates the group with no replay of earlier work.
+
 ## Continuation
 
 The converter receives self-contained requests. The engine resolves `previous_response_id` beforehand and commits the finished turn before the client sees the final event. `state::response_id` creates the IDs that mark a response as kept by the gateway.

@@ -324,6 +324,7 @@ impl Router {
     }
 }
 
+#[derive(Clone)]
 pub struct Choice {
     /// Names the native operation, which a conversion changes.
     pub target: Target,

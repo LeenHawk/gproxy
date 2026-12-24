@@ -133,6 +133,7 @@ pub struct OutputConfig {
     pub include: Field<Vec<String>>,
 }
 
+#[derive(PartialEq, Eq)]
 pub enum Modality {
     Text,
     Image,

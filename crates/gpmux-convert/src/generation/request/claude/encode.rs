@@ -9,7 +9,7 @@ use crate::generation::{
         Result,
         controls::{
             self, CACHE_EXPLICIT, CACHE_OFF, Thinking, claude_cache, ignore, is_set, is_true, lose,
-            output_limit, reject_continuation, service_tier, single_candidate, unseal,
+            output_limit, reject_continuation, service_tier, unseal,
         },
         fields::{put, value},
         history::{Entry, History, arguments_object, output_parts, take_mark},
@@ -113,7 +113,7 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     thinking::reconcile(&family, &messages, &mut body, report);
     body.insert("messages".into(), messages.into());
 
-    encode_sampling(sampling, &mut body, report)?;
+    encode_sampling(sampling, &mut body, report);
     encode_context(context, &mut body, report);
     put(&mut body, "stream", value(stream));
     put(
@@ -127,13 +127,9 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     Ok(Value::Object(body))
 }
 
-fn encode_sampling(
-    sampling: Sampling,
-    body: &mut Map<String, Value>,
-    report: &mut Report,
-) -> Result<()> {
+fn encode_sampling(sampling: Sampling, body: &mut Map<String, Value>, report: &mut Report) {
     let Sampling {
-        candidates,
+        candidates: _,
         max_output_tokens: _,
         max_completion_tokens: _,
         temperature,
@@ -147,7 +143,6 @@ fn encode_sampling(
         logprobs,
         top_logprobs,
     } = sampling;
-    single_candidate(candidates)?;
     if let Some(stop) = value(stop).filter(|stop| !stop.is_empty()) {
         body.insert("stop_sequences".into(), stop.into());
     }
@@ -170,7 +165,6 @@ fn encode_sampling(
             report,
         );
     }
-    Ok(())
 }
 
 fn encode_output(

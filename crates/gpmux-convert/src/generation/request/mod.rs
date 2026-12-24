@@ -20,6 +20,14 @@ use serde_json::Value;
 
 type Result<T> = std::result::Result<T, ConversionError>;
 
+pub(super) fn accepts_count(d: Dialect, model: &str) -> bool {
+    match d {
+        Dialect::OpenAiChat => true,
+        Dialect::Gemini => gemini::accepts_count(model),
+        _ => false,
+    }
+}
+
 pub(super) fn decode(dialect: Dialect, body: Value, report: &mut super::Report) -> Result<Input> {
     match dialect {
         Dialect::OpenAiChat => chat::decode(body, report),

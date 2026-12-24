@@ -43,21 +43,34 @@ use std::{
 };
 use tokio::time::sleep_until;
 
-struct Run<'a> {
+mod candidates;
+
+/// State needed to send on the selected target. It carries no scheduler.
+struct DispatchScope<'a> {
     session: &'a Session,
     verified: &'a Verified,
     route: &'a Route,
     access: &'a Access<'a>,
     rules: Applicable<'a, 'a>,
-    /// Only for operations that can continue a Responses conversation.
-    thread: Option<&'a Thread>,
-    policy: &'a Policy,
-    plan: routing::Plan<'a>,
     streaming: bool,
     id: String,
     started: i64,
-    deadline: Instant,
     capture: Option<Capture>,
+}
+
+struct Run<'a> {
+    scope: DispatchScope<'a>,
+    thread: Option<&'a Thread>,
+    policy: &'a Policy,
+    plan: routing::Plan<'a>,
+    deadline: Instant,
+}
+
+impl<'a> std::ops::Deref for Run<'a> {
+    type Target = DispatchScope<'a>;
+    fn deref(&self) -> &Self::Target {
+        &self.scope
+    }
 }
 
 impl Session {
@@ -105,19 +118,21 @@ impl Session {
             .await?;
         let capture = rt.capture(&verified.caller.identity, route, &id, None);
         Ok(Run {
-            session: self,
-            verified,
-            route,
-            access,
-            rules: access.rules(),
+            scope: DispatchScope {
+                session: self,
+                verified,
+                route,
+                access,
+                rules: access.rules(),
+                streaming,
+                id,
+                started,
+                capture,
+            },
             thread,
             policy,
             plan,
-            streaming,
-            id,
-            started,
             deadline,
-            capture,
         })
     }
 
@@ -227,13 +242,17 @@ impl Session {
                 .await
                 .unwrap_or(Err(Error::Limit))
             {
-                Ok((target, physical, response)) => physical
+                Ok((target, None, response)) => logical
+                    .deliver_group(response, rt.config.stream_idle)
+                    .await
+                    .map(|response| Reply { target, response }),
+                Ok((target, Some(physical), response)) => physical
                     .respond(logical, response, rt.config.stream_idle)
                     .await
                     .map(|response| Reply { target, response }),
                 Err(e) => logical.fail().await.and(Err(e)),
             };
-        if let Some(log) = run.capture.take() {
+        if let Some(log) = run.scope.capture.take() {
             match result {
                 Ok(mut reply) => {
                     log.response(&mut reply.response);
@@ -283,13 +302,13 @@ impl Session {
         let mut connection = match run.connect(handshake).await {
             Ok(connection) => connection,
             Err(e) => {
-                if let Some(log) = run.capture.take() {
+                if let Some(log) = run.scope.capture.take() {
                     record_failure(log, &e);
                 }
                 return Err(e);
             }
         };
-        if let Some(log) = run.capture.take() {
+        if let Some(log) = run.scope.capture.take() {
             log.response_head(&Response {
                 status: StatusCode::SWITCHING_PROTOCOLS,
                 headers: Default::default(),
@@ -404,7 +423,7 @@ struct Decisions {
     last: Option<Error>,
 }
 
-impl Run<'_> {
+impl DispatchScope<'_> {
     fn current(&self) -> Result<(), Error> {
         if self
             .runtime()
@@ -418,7 +437,8 @@ impl Run<'_> {
     fn runtime(&self) -> &Runtime {
         &self.session.runtime
     }
-
+}
+impl Run<'_> {
     fn decisions(&self) -> Decisions {
         Decisions {
             remaining: self.runtime().config.attempts.get(),
@@ -533,14 +553,16 @@ impl Run<'_> {
             }
         }
     }
-
+}
+impl DispatchScope<'_> {
     async fn recheck(&self) -> Result<(), Error> {
         if self.session.entrance.verify(&self.runtime().store).await? != *self.verified {
             return Err(Error::Forbidden);
         }
         Ok(())
     }
-
+}
+impl Run<'_> {
     async fn remember(&self, id: CandidateId) {
         if let Err(error) = self.plan.remember(id, self.runtime().cache.as_ref()).await {
             tracing::warn!(%error,"could not update session preference");
@@ -554,7 +576,8 @@ impl Run<'_> {
             });
         }
     }
-
+}
+impl DispatchScope<'_> {
     fn log(&self, id: &str, ordinal: u32) -> Option<Capture> {
         self.runtime().capture(
             &self.verified.caller.identity,
@@ -568,7 +591,7 @@ impl Run<'_> {
 /// One conversion attempt. Siblings share the target, remaining exchange
 /// count, caller reservation, and only previously committed rewrite values.
 struct Steps<'a, 'r> {
-    run: &'a Run<'r>,
+    run: &'a DispatchScope<'r>,
     choice: &'a Choice,
     supply: &'a Supply,
     ordinal: &'a mut u32,
@@ -963,7 +986,7 @@ impl Run<'_> {
         &self,
         request: Request,
         logical: &mut Logical,
-    ) -> Result<(Target, Physical, Response), Error> {
+    ) -> Result<(Target, Option<Physical>, Response), Error> {
         let mut state = self.decisions();
         let fallback = &self.strategy().on_failure;
         let mut ordinal = 0;
@@ -1013,6 +1036,15 @@ impl Run<'_> {
                     ));
                     (request, Some(reply))
                 }
+            };
+            let copies = translate.as_ref().map_or(1, convert::Reply::calls);
+            let repeated = if copies > 1 {
+                if copies > self.runtime().config.max_exchanges.get() - *steps.ordinal {
+                    return Err(Error::Limit);
+                }
+                Some(copy_request(&request).ok_or(Error::Unavailable)?)
+            } else {
+                None
             };
             let start = Instant::now();
             let flight = self.plan.begin(id).ok_or(Error::NoTarget)?;
@@ -1070,6 +1102,21 @@ impl Run<'_> {
                 self.retry(&mut state, id, Failure::Rejected(status));
                 continue;
             }
+            if status.is_success()
+                && let Some(request) = repeated
+            {
+                let mapping = translate.expect("only converted requests can split");
+                let rest =
+                    candidates::Series::new(&steps, request, copies - 1, physical, self.deadline)
+                        .responses();
+                let mut reply = mapping
+                    .translate_many(reply, rest)
+                    .await
+                    .map_err(Error::Reply)?;
+                self.remember(id).await;
+                exchange::track(&mut reply, flight, start);
+                return Ok((target, None, reply));
+            }
             let delivered = async {
                 if let Some(translate) = translate {
                     if !status.is_success() {
@@ -1099,7 +1146,7 @@ impl Run<'_> {
                 self.remember(id).await;
             }
             exchange::track(&mut reply, flight, start);
-            return Ok((target, physical, reply));
+            return Ok((target, Some(physical), reply));
         }
     }
 
@@ -1235,7 +1282,7 @@ fn needs_binding(kind: OperationKind) -> bool {
     )
 }
 
-impl Run<'_> {
+impl DispatchScope<'_> {
     async fn bind(
         &self,
         target: &Target,
