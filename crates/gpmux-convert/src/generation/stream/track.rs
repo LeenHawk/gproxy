@@ -4,6 +4,14 @@
 //! overlap, and it ends once. Snapshots carry only what the deltas could not, such as
 //! signatures. An item without incremental content arrives as a lone `ItemDone` whose
 //! snapshot is the whole item.
+use crate::generation::{
+    hosted::{self, Pending},
+    response::{
+        cite::spread,
+        items::{character_range, characters},
+    },
+    stream::native::{Context, Result},
+};
 use bytes::Bytes;
 use gpmux_ir::generation::*;
 
@@ -15,12 +23,29 @@ pub struct Track {
     pub tools: bool,
     /// Attached to the next text delta when the source reports them separately.
     pub logprobs: Vec<Logprob>,
-    /// Text of the current part, for decoders that resolve positions afterwards.
-    pub text: Option<String>,
+    /// Visible text parts so far, which citations can refer to after they have ended.
+    pub passages: Vec<Passage>,
+    /// Keep the text of the passages, for decoders that need it to resolve positions.
+    pub quotes: bool,
+    /// Native parts and items so far, as far as they are told apart.
+    places: usize,
+    /// Signature of the open text part, which ends with it.
+    pub signature: Option<Sealed>,
+    /// Sources that arrived before any text.
+    grounding: Vec<Citation>,
     /// Open calls without any arguments yet. They end up with an empty object.
     silent: Vec<usize>,
     /// Signature of the open reasoning item.
     pub seal: Option<Box<Item>>,
+    hosted: Pending,
+}
+
+pub struct Passage {
+    pub at: PartIndex,
+    /// The place among all native parts.
+    pub place: usize,
+    pub characters: u64,
+    pub text: String,
 }
 
 struct Open {
@@ -59,9 +84,14 @@ impl Track {
             open: None,
             tools: false,
             logprobs: Vec::new(),
-            text: None,
+            passages: Vec::new(),
+            quotes: false,
+            places: 0,
+            signature: None,
+            grounding: Vec::new(),
             silent: Vec::new(),
             seal: None,
+            hosted: Pending::default(),
         }
     }
 
@@ -73,6 +103,7 @@ impl Track {
     }
 
     fn allocate(&mut self) -> usize {
+        self.places += 1;
         self.next += 1;
         self.next - 1
     }
@@ -89,6 +120,8 @@ impl Track {
     fn message(&mut self, item: Item, out: &mut Vec<EventBody>) {
         self.close(out);
         let item = self.start(item, out);
+        // Only its parts count.
+        self.places -= 1;
         self.open = Some(Open {
             item,
             part: 0,
@@ -118,6 +151,15 @@ impl Track {
                     PartKind::Refusal => Content::Refusal(String::new()),
                 })),
             });
+            if kind == PartKind::Text {
+                self.passages.push(Passage {
+                    at: self.at(),
+                    place: self.places,
+                    characters: 0,
+                    text: String::new(),
+                });
+            }
+            self.places += 1;
         }
         self.at()
     }
@@ -134,9 +176,16 @@ impl Track {
         if text.is_empty() && logprobs.is_empty() {
             return;
         }
+        // A signature covers the text before it.
+        if self.signature.is_some() && !text.is_empty() {
+            self.close_part(None, out);
+        }
         let at = self.part(PartKind::Text, out);
-        if let Some(all) = &mut self.text {
-            all.push_str(&text);
+        if let Some(passage) = self.passages.last_mut() {
+            passage.characters += characters(&text);
+            if self.quotes {
+                passage.text.push_str(&text);
+            }
         }
         if logprobs.is_empty() {
             logprobs = std::mem::take(&mut self.logprobs);
@@ -163,25 +212,51 @@ impl Track {
         )
     }
 
-    /// Positions become character offsets, which every client codec can convert again.
-    pub fn citation(&mut self, mut citation: Citation, out: &mut Vec<EventBody>) {
-        if let Some(target) = &mut citation.target
-            && matches!(target.unit, Unit::Utf8Byte)
-            && let Some(text) = &self.text
-        {
-            let characters = |end: u64| Some(text.get(..end as usize)?.chars().count() as u64);
-            citation.target =
-                characters(target.start)
-                    .zip(characters(target.end))
-                    .map(|(start, end)| Span {
-                        start,
-                        end,
-                        unit: Unit::Character,
-                    });
-        }
-        let at = self.part(PartKind::Text, out);
+    /// Deliver a citation of any earlier text. Its position counts characters of the part.
+    pub fn cite(&mut self, at: PartIndex, citation: Citation, out: &mut Vec<EventBody>) {
         let delta = Delta::Citation(citation);
         out.push(EventBody::Delta { at, delta });
+    }
+
+    /// A source without a position goes with the last text.
+    pub fn ground(&mut self, mut citation: Citation, out: &mut Vec<EventBody>) {
+        citation.target = None;
+        match self.passages.last().map(|passage| at(&passage.at)) {
+            Some(at) => self.cite(at, citation, out),
+            None => self.grounding.push(citation),
+        }
+    }
+
+    /// Deliver a citation whose position counts characters from the start of `passages`,
+    /// once for each part it covers. Return it when that text has not arrived.
+    pub fn spread(
+        &mut self,
+        first: usize,
+        citation: Citation,
+        out: &mut Vec<EventBody>,
+    ) -> Option<Citation> {
+        let passages = self.passages.get(first..).unwrap_or_default();
+        let lengths = passages.iter().map(|passage| passage.characters);
+        let found = citation
+            .target
+            .and_then(|target| spread(lengths, target.start, target.end));
+        let Some(found) = found else {
+            return Some(citation);
+        };
+        for (n, start, end) in found {
+            let part = at(&self.passages[first + n].at);
+            let target = Some(Span {
+                start,
+                end,
+                unit: Unit::Character,
+            });
+            let citation = Citation {
+                target,
+                ..citation.clone()
+            };
+            self.cite(part, citation, out);
+        }
+        None
     }
 
     pub fn think(&mut self, out: &mut Vec<EventBody>) -> PartIndex {
@@ -211,7 +286,7 @@ impl Track {
         }
     }
 
-    fn summary(&mut self, index: usize, text: String, out: &mut Vec<EventBody>) {
+    pub fn summary(&mut self, index: usize, text: String, out: &mut Vec<EventBody>) {
         if !text.is_empty() {
             let at = self.think(out);
             let delta = Delta::Summary { index, text };
@@ -229,6 +304,11 @@ impl Track {
         ) {
             return;
         }
+        let snapshot = snapshot.or_else(|| {
+            let mut signed = part(Content::Text(String::new()));
+            signed.signature = Some(self.signature.take()?);
+            Some(signed)
+        });
         out.push(EventBody::PartDone {
             at: self.at(),
             snapshot: snapshot.map(Box::new),
@@ -236,9 +316,6 @@ impl Track {
         if let Some(open) = &mut self.open {
             open.kind = Kind::Message(None);
             open.part += 1;
-        }
-        if let Some(text) = &mut self.text {
-            text.clear();
         }
     }
 
@@ -302,8 +379,48 @@ impl Track {
         self.done(number, Some(Box::new(item)), out);
     }
 
+    /// Expand one native piece of a stream. The result of code can come in a later one,
+    /// and `id` is what the provider calls the two.
+    pub fn piece(
+        &mut self,
+        id: Option<String>,
+        item: Item,
+        out: &mut Vec<EventBody>,
+        cx: &mut Context,
+    ) -> Result<()> {
+        let size = hosted::size(&item);
+        match self.hosted.piece(id, item) {
+            Some(item) => self.expand(item, out),
+            None => {
+                self.wait(out);
+                cx.hold(size)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Expand a complete item. A trailing text part stays open for late citations.
     pub fn item(&mut self, item: Item, out: &mut Vec<EventBody>) {
+        match self.hosted.pass(item) {
+            Some(item) => self.expand(item, out),
+            None => self.wait(out),
+        }
+    }
+
+    /// A call that waits still ends the text before it and counts as a native part.
+    fn wait(&mut self, out: &mut Vec<EventBody>) {
+        self.close(out);
+        self.places += 1;
+    }
+
+    /// Show what still waits, as no result can follow.
+    pub fn release(&mut self, out: &mut Vec<EventBody>) {
+        for item in self.hosted.rest() {
+            self.whole(item, out);
+        }
+    }
+
+    fn expand(&mut self, item: Item, out: &mut Vec<EventBody>) {
         let Item { id, status, body } = item;
         match body {
             ItemBody::Message(m) if matches!(m.role, Role::Assistant) => {
@@ -378,19 +495,41 @@ impl Track {
             body,
         };
         match &mut part.body {
+            Content::Text(text) if text.is_empty() && part.signature.is_some() => {
+                self.whole(message(None, None, vec![part]), out);
+            }
             Content::Text(text) | Content::Refusal(text) => {
                 let text = std::mem::take(text);
                 if let Some((id, phase)) = head.take() {
                     self.message(message(id, phase, Vec::new()), out);
                 }
                 self.close_part(None, out);
+                let mut citations = std::mem::take(&mut part.citations);
+                for target in citations.iter_mut().filter_map(|c| c.target.as_mut()) {
+                    if target.unit == Unit::Utf8Byte
+                        && let Some((start, end)) = character_range(target, &text)
+                    {
+                        *target = Span {
+                            start,
+                            end,
+                            unit: Unit::Character,
+                        };
+                    }
+                }
+                let shown = !text.is_empty();
                 if matches!(part.body, Content::Refusal(_)) {
                     self.refusal(text, out);
                 } else {
                     self.text(text, Vec::new(), out);
                 }
-                for citation in std::mem::take(&mut part.citations) {
-                    self.citation(citation, out);
+                for citation in citations {
+                    match self.passages.last() {
+                        Some(passage) if shown => {
+                            let at = at(&passage.at);
+                            self.cite(at, citation, out);
+                        }
+                        _ => self.ground(citation, out),
+                    }
                 }
                 if part.signature.is_some() {
                     self.close_part(Some(part), out);
@@ -427,18 +566,17 @@ pub fn finish(mut output: Output, tracks: &mut Vec<Track>, out: &mut Vec<EventBo
     }
     for candidate in &mut output.candidates {
         let track = of(tracks, candidate.index);
-        // Citations of whole answers count bytes, and clients of a stream need characters.
-        track.text.get_or_insert_default();
         track.logprobs.append(&mut candidate.logprobs);
         for item in std::mem::take(&mut candidate.items) {
             track.item(item, out);
         }
         candidate.logprobs = std::mem::take(&mut track.logprobs);
-        if track.in_text() {
-            for citation in std::mem::take(&mut candidate.grounding) {
-                track.citation(citation, out);
-            }
+        for citation in std::mem::take(&mut candidate.grounding) {
+            track.ground(citation, out);
         }
+        track.release(out);
+        // Without any text the client may still show them next to the answer.
+        candidate.grounding.append(&mut track.grounding);
         track.close(out);
         if let Some(finish) = candidate.finish.take() {
             out.push(EventBody::CandidateDone {
@@ -460,6 +598,13 @@ pub fn finish(mut output: Output, tracks: &mut Vec<Track>, out: &mut Vec<EventBo
     out.push(EventBody::Completed {
         snapshot: Some(Box::new(output)),
     });
+}
+
+pub fn at(at: &PartIndex) -> PartIndex {
+    PartIndex {
+        item: ItemIndex { ..at.item },
+        part: at.part,
+    }
 }
 
 fn is_hosted_call(part: &Part) -> bool {
@@ -553,10 +698,22 @@ fn seal(encrypted: Option<Sealed>, redacted: Option<Sealed>) -> Option<Box<Item>
     Some(Box::new(item))
 }
 
+/// The citations of decoded items, in order.
+pub fn citations(items: Vec<Item>) -> impl Iterator<Item = Citation> {
+    let parts = items.into_iter().flat_map(|item| match item.body {
+        ItemBody::Message(message) => message.content,
+        _ => Vec::new(),
+    });
+    parts.flat_map(|part| part.citations)
+}
+
 /// Keep the signature of a decoded reasoning item whose text was already streamed.
 pub fn signature(items: Vec<Item>) -> Option<Box<Item>> {
     items.into_iter().find_map(|item| match item.body {
-        ItemBody::Reasoning(t) => seal(t.encrypted, t.redacted),
+        ItemBody::Reasoning(t) => seal(t.encrypted, t.redacted).map(|mut seal| {
+            seal.id = item.id;
+            seal
+        }),
         ItemBody::Message(m) => m.content.into_iter().find_map(|p| match p.body {
             Content::Reasoning(t) => seal(t.encrypted.or(p.signature), t.redacted),
             _ => None,

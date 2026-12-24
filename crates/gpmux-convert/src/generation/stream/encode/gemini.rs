@@ -1,8 +1,11 @@
 //! Gemini function calls are whole parts. Items of one candidate are written in order.
 use super::{Builder, Class, Encode, Order, Tail, Visible, classify, sse, track};
-use crate::generation::stream::{
-    error,
-    native::{Context, Result},
+use crate::generation::{
+    response::Grounding,
+    stream::{
+        error,
+        native::{Context, Result},
+    },
 };
 use gpmux_ir::generation::*;
 use serde_json::{Value, json};
@@ -14,11 +17,72 @@ pub struct Encoder {
     ready: Vec<EventBody>,
     /// Candidates progress independently.
     items: Vec<(usize, Current)>,
+    answers: Vec<Answer>,
     tail: Tail,
 }
 
+/// What the citations of a candidate refer to. Clients join neighboring pieces of one
+/// kind, and count the bytes of the joined part.
+#[derive(Default)]
+struct Answer {
+    index: usize,
+    parts: usize,
+    run: Run,
+    passages: Vec<Passage>,
+    grounding: Grounding,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum Run {
+    #[default]
+    None,
+    /// The bytes written so far.
+    Text(usize),
+    Thought,
+}
+
+/// A text part of the IR within the native part at `place`.
+struct Passage {
+    item: usize,
+    part: usize,
+    place: usize,
+    before: usize,
+    text: String,
+}
+
+impl Answer {
+    fn text(&mut self, at: &PartIndex, text: &str) {
+        if !matches!(self.run, Run::Text(_)) {
+            self.run = Run::Text(0);
+            self.parts += 1;
+        }
+        let Run::Text(written) = &mut self.run else {
+            return;
+        };
+        let known = self.passages.last_mut();
+        match known.filter(|p| (p.item, p.part) == (at.item.item, at.part)) {
+            Some(passage) => passage.text.push_str(text),
+            None => self.passages.push(Passage {
+                item: at.item.item,
+                part: at.part,
+                place: self.parts - 1,
+                before: *written,
+                text: text.to_owned(),
+            }),
+        }
+        *written += text.len();
+    }
+
+    fn thought(&mut self) {
+        if self.run != Run::Thought {
+            self.run = Run::Thought;
+            self.parts += 1;
+        }
+    }
+}
+
 enum Current {
-    Message { text: String },
+    Message,
     Reasoning(Visible),
     Whole(Box<Builder>),
 }
@@ -29,6 +93,18 @@ impl Encoder {
             .iter_mut()
             .find(|(c, _)| *c == candidate)
             .map(|(_, item)| item)
+    }
+
+    fn answer(&mut self, candidate: usize) -> &mut Answer {
+        let at = self.answers.iter().position(|a| a.index == candidate);
+        let at = at.unwrap_or_else(|| {
+            self.answers.push(Answer {
+                index: candidate,
+                ..Answer::default()
+            });
+            self.answers.len() - 1
+        });
+        &mut self.answers[at]
     }
 
     fn record(&mut self, cx: &Context, body: &Value, last: bool, out: &mut Vec<u8>) {
@@ -69,9 +145,7 @@ impl Encoder {
     ) -> Result<()> {
         cx.hold(text.len())?;
         let index = at.item.candidate;
-        if let Some(Current::Message { text: all }) = self.current(index) {
-            all.push_str(&text);
-        }
+        self.answer(index).text(at, &text);
         let mut candidate = json!({"content": {"role": "model", "parts": [{"text": text}]}});
         if !logprobs.is_empty() {
             let mut body = cx.encode(Output {
@@ -95,45 +169,23 @@ impl Encoder {
         Ok(())
     }
 
-    /// Citations are candidate metadata. Encoding them needs the text they refer to.
-    fn cite(
-        &mut self,
-        index: usize,
-        citations: Vec<Citation>,
-        cx: &mut Context,
-        out: &mut Vec<u8>,
-    ) -> Result<()> {
-        if citations.is_empty() {
-            return Ok(());
+    fn cite(&mut self, at: &PartIndex, citations: Vec<Citation>, cx: &mut Context) {
+        let answer = self.answer(at.item.candidate);
+        let mut passages = answer.passages.iter();
+        let passage = passages.rfind(|p| (p.item, p.part) == (at.item.item, at.part));
+        let (place, before, text) =
+            passage.map_or((0, 0, ""), |p| (p.place, p.before, p.text.as_str()));
+        for citation in citations {
+            let report = &mut cx.report;
+            answer.grounding.cite(citation, place, before, text, report);
         }
-        let text = match self.current(index) {
-            Some(Current::Message { text }) => text.clone(),
-            _ => return Ok(()),
-        };
-        let mut part = track::part(Content::Text(text));
-        part.citations = citations;
-        let native = cx.encode_items(vec![track::message(None, None, vec![part])])?;
-        let mut candidate = json!({"content": {"role": "model", "parts": [{"text": ""}]}});
-        let mut found = false;
-        for field in ["groundingMetadata", "citationMetadata"] {
-            if let Some(value) = native.get(field).filter(|v| !v.is_null()) {
-                candidate[field] = value.clone();
-                found = true;
-            }
-        }
-        if found {
-            self.send(index, candidate, cx, out);
-        }
-        Ok(())
     }
 
     fn write(&mut self, event: EventBody, cx: &mut Context, out: &mut Vec<u8>) -> Result<()> {
         match event {
             EventBody::ItemStarted { at, item } => {
                 let item = match &item.body {
-                    ItemBody::Message(_) => Current::Message {
-                        text: String::new(),
-                    },
+                    ItemBody::Message(_) => Current::Message,
                     ItemBody::Reasoning(_) => Current::Reasoning(Visible::default()),
                     _ => Current::Whole(Box::new(Builder::new(*item))),
                 };
@@ -142,9 +194,13 @@ impl Encoder {
             EventBody::Delta { at, delta } => {
                 let index = at.item.candidate;
                 match (self.current(index), delta) {
+                    // They can also belong to an item that has ended. The metadata of the
+                    // last record lists the sources of all text.
+                    (_, Delta::Citation(citation)) => self.cite(&at, vec![citation], cx),
                     (Some(Current::Whole(builder)), delta) => builder.delta(at.part, delta, cx)?,
                     (Some(Current::Reasoning(visible)), delta) => {
                         if let Some(text) = visible.text(delta, cx) {
+                            self.answer(index).thought();
                             self.parts(index, json!([{"text": text, "thought": true}]), cx, out);
                         }
                     }
@@ -152,7 +208,6 @@ impl Encoder {
                         self.text(&at, text, logprobs, cx, out)?;
                     }
                     (_, Delta::Refusal(text)) => self.text(&at, text, Vec::new(), cx, out)?,
-                    (_, Delta::Citation(citation)) => self.cite(index, vec![citation], cx, out)?,
                     _ => cx
                         .report
                         .loss("delta", "content without a Gemini equivalent"),
@@ -163,12 +218,21 @@ impl Encoder {
                 _ => return Err(error("stream", "tool input outside a call")),
             },
             EventBody::PartDone { at, snapshot } => {
-                let index = at.item.candidate;
                 if let Some(part) = snapshot {
-                    self.cite(index, part.citations, cx, out)?;
-                }
-                if let Some(Current::Message { text }) = self.current(index) {
-                    text.clear();
+                    self.cite(&at, part.citations, cx);
+                    if part.signature.is_some() {
+                        // The text was streamed before its signature was known.
+                        let mut empty = track::part(Content::Text(String::new()));
+                        empty.signature = part.signature;
+                        let item = track::message(None, None, vec![empty]);
+                        let parts = cx.encode_pieces(item)?;
+                        if !parts.is_empty() {
+                            let index = at.item.candidate;
+                            self.parts(index, parts.into(), cx, out);
+                            // It ends the part, so later text is another one.
+                            self.answer(index).run = Run::None;
+                        }
+                    }
                 }
             }
             EventBody::ItemDone { at, snapshot } => {
@@ -180,19 +244,42 @@ impl Encoder {
                     _ => snapshot.map(|item| *item),
                 };
                 if let Some(item) = item {
-                    let parts = cx.encode_pieces(item)?;
-                    if !parts.is_empty() {
-                        self.parts(index, parts.into(), cx, out);
+                    let mut native = cx.encode_items(vec![item])?;
+                    let parts = native["content"]["parts"].take();
+                    let answer = self.answer(index);
+                    let queries = native["groundingMetadata"]["webSearchQueries"].take();
+                    if let Value::Array(queries) = queries {
+                        let queries = queries.iter().filter_map(Value::as_str);
+                        let queries = queries.map(str::to_owned);
+                        answer.grounding.queries.extend(queries);
+                    }
+                    if let Some(count) = parts.as_array().map(Vec::len).filter(|n| *n > 0) {
+                        // A lone signature belongs to the thought before it.
+                        let seal = parts[0]["thought"] == true && answer.run == Run::Thought;
+                        answer.parts += count - usize::from(seal);
+                        answer.run = Run::None;
+                        self.parts(index, parts, cx, out);
                     }
                 }
             }
             EventBody::CandidateDone { candidate, finish } => self.tail.finish(candidate, finish),
             EventBody::Usage { counts, .. } => self.tail.usage(*counts),
             EventBody::Completed { snapshot } => {
-                let output = self.tail.complete(snapshot);
+                let mut output = self.tail.complete(snapshot);
+                for candidate in &mut output.candidates {
+                    let grounding = &mut self.answer(candidate.index).grounding;
+                    for citation in std::mem::take(&mut candidate.grounding) {
+                        grounding.cite(citation, 0, 0, "", &mut cx.report);
+                    }
+                }
                 let mut body = cx.encode(output)?;
                 if let Some(candidates) = body["candidates"].as_array_mut() {
                     for candidate in candidates {
+                        let index = candidate["index"].as_u64().unwrap_or_default() as usize;
+                        let grounding = std::mem::take(&mut self.answer(index).grounding);
+                        if let Some(grounding) = grounding.finish() {
+                            candidate["groundingMetadata"] = grounding;
+                        }
                         // Clients read the content of every candidate they receive.
                         let parts = &candidate["content"]["parts"];
                         if parts.as_array().is_none_or(Vec::is_empty) {
@@ -231,7 +318,7 @@ impl Encode for Encoder {
         let (code, status) = match classify(failure) {
             Class::RateLimit => (429, "RESOURCE_EXHAUSTED"),
             Class::Overloaded => (503, "UNAVAILABLE"),
-            Class::Invalid => (400, "INVALID_ARGUMENT"),
+            Class::Overflow | Class::Invalid => (400, "INVALID_ARGUMENT"),
             Class::Other => (500, "INTERNAL"),
         };
         let error = json!({"code": code, "message": failure.message, "status": status});

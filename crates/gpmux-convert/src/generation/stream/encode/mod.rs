@@ -5,6 +5,7 @@ mod gemini;
 mod responses;
 
 use super::{
+    super::overflow,
     fold::{Builder, Tail},
     native::{Context, Result},
     order::Order,
@@ -92,12 +93,17 @@ fn text_input(body: &ItemBody) -> bool {
 pub(crate) enum Class {
     RateLimit,
     Overloaded,
+    Overflow,
     Invalid,
     Other,
 }
 
 pub(crate) fn classify(failure: &GenerationError) -> Class {
-    match failure.code.as_deref().unwrap_or_default() {
+    let code = failure.code.as_deref().unwrap_or_default();
+    if overflow::exceeded(code, &failure.message) {
+        return Class::Overflow;
+    }
+    match code {
         "429"
         | "rate_limit_error"
         | "rate_limit_exceeded"
@@ -110,7 +116,6 @@ pub(crate) fn classify(failure: &GenerationError) -> Class {
         | "invalid_request_error"
         | "invalid_prompt"
         | "INVALID_ARGUMENT"
-        | "context_length_exceeded"
         | "request_too_large" => Class::Invalid,
         _ => Class::Other,
     }

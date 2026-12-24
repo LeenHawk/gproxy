@@ -1,6 +1,11 @@
 //! Chat keeps text, reasoning and tool calls in separate fields of one message.
-use super::{Builder, Class, Encode, Tail, Visible, classify, seconds, sse, text_input, track};
-use crate::generation::stream::native::{Context, Result};
+use super::{
+    Builder, Class, Encode, Tail, Visible, classify, overflow, seconds, sse, text_input, track,
+};
+use crate::generation::{
+    response::{chat_annotation, cite::within, items::characters},
+    stream::native::{Context, Result},
+};
 use gpmux_ir::generation::*;
 use serde_json::{Map, Value, json};
 
@@ -17,6 +22,17 @@ struct Candidate {
     tools: usize,
     details: usize,
     items: Vec<(usize, Open)>,
+    /// Characters of content so far. Citations count from its start.
+    written: u64,
+    passages: Vec<Passage>,
+}
+
+/// The characters of a text part within the content.
+struct Passage {
+    item: usize,
+    part: usize,
+    start: u64,
+    length: u64,
 }
 
 /// A text delta and its eventual signature belong to one reasoning detail.
@@ -28,11 +44,29 @@ struct Detail {
 }
 
 impl Candidate {
+    fn passage(&mut self, at: &PartIndex) -> Option<&mut Passage> {
+        let mut passages = self.passages.iter_mut();
+        passages.rfind(|p| (p.item, p.part) == (at.item.item, at.part))
+    }
+
+    fn write(&mut self, at: &PartIndex, text: &str) {
+        let length = characters(text);
+        self.written += length;
+        if let Some(passage) = self.passage(at) {
+            passage.length += length;
+        }
+    }
+
     fn number_details(&mut self, mut values: Value, identity: Option<&Detail>) -> Value {
         if let Some(list) = values.as_array_mut() {
             for detail in list {
                 if let Some(info) = identity {
                     detail["id"] = info.id.as_str().into();
+                }
+                // Ciphertext is a detail of its own next to the readable one.
+                if let Some(info) = identity
+                    && detail["type"] == "reasoning.text"
+                {
                     detail["index"] = info.index.into();
                 } else {
                     detail["index"] = self.details.into();
@@ -47,7 +81,12 @@ impl Candidate {
 enum Open {
     Message,
     Reasoning(Visible, Option<Detail>),
-    Tool { index: usize, custom: bool },
+    /// `signed` is true once the signature was sent.
+    Tool {
+        index: usize,
+        custom: bool,
+        signed: bool,
+    },
     Whole(Box<Builder>),
 }
 
@@ -69,6 +108,8 @@ impl Encoder {
                 tools: 0,
                 details: 0,
                 items: Vec::new(),
+                written: 0,
+                passages: Vec::new(),
             });
             self.candidates.len() - 1
         });
@@ -130,6 +171,11 @@ impl Encoder {
                     state.tools += 1;
                 }
             }
+            if name == "content"
+                && let Some(text) = value.as_str()
+            {
+                self.candidate(candidate).written += characters(text);
+            }
             if name == "reasoning_details" {
                 value = self.candidate(candidate).number_details(value, None);
             }
@@ -140,24 +186,32 @@ impl Encoder {
         }
     }
 
-    fn citations(
+    fn cite(
         &mut self,
-        candidate: usize,
+        at: &PartIndex,
         citations: Vec<Citation>,
         cx: &mut Context,
         out: &mut Vec<u8>,
-    ) -> Result<()> {
-        if citations.is_empty() {
-            return Ok(());
+    ) {
+        let candidate = self.candidate(at.item.candidate);
+        let written = candidate.written;
+        let passage = candidate.passage(at).map(|p| (p.start, p.length));
+        let (before, length) = passage.unwrap_or((written, 0));
+        let mut annotations = Vec::new();
+        for citation in citations {
+            let Some(mut native) = chat_annotation(&citation, &mut cx.report) else {
+                continue;
+            };
+            let range = citation.target.map(|target| (target.start, target.end));
+            let (start, end) = within(range, length, &mut cx.report);
+            native["url_citation"]["start_index"] = (before + start).into();
+            native["url_citation"]["end_index"] = (before + end).into();
+            annotations.push(native);
         }
-        let mut part = track::part(Content::Text(String::new()));
-        part.citations = citations;
-        let mut message = cx.encode_items(vec![track::message(None, None, vec![part])])?;
-        let annotations = message["annotations"].take();
-        if !is_empty(&annotations) {
-            self.delta(candidate, json!({"annotations": annotations}), cx, out);
+        if !annotations.is_empty() {
+            let delta = json!({"annotations": annotations});
+            self.delta(at.item.candidate, delta, cx, out);
         }
-        Ok(())
     }
 
     fn start(
@@ -173,6 +227,7 @@ impl Encoder {
                 let format = match cx.upstream {
                     gpmux_protocol::Dialect::Claude => Some("anthropic-claude-v1"),
                     gpmux_protocol::Dialect::Gemini => Some("google-gemini-v1"),
+                    gpmux_protocol::Dialect::OpenAiResponses => Some("openai-responses-v1"),
                     _ => None,
                 };
                 let detail = format.map(|format| {
@@ -205,11 +260,16 @@ impl Encoder {
                         false => call["function"]["arguments"] = "".into(),
                     }
                     let mut delta = json!({"tool_calls":[call]});
+                    let signed = message.get("reasoning_details").is_some();
                     if let Some(details) = message.get_mut("reasoning_details") {
                         delta["reasoning_details"] = state.number_details(details.take(), None);
                     }
                     self.delta(at.candidate, delta, cx, out);
-                    Open::Tool { index, custom }
+                    Open::Tool {
+                        index,
+                        custom,
+                        signed,
+                    }
                 }
             }
             _ => Open::Whole(Box::new(Builder::new(item))),
@@ -237,6 +297,19 @@ impl Encoder {
                         .candidate(at.candidate)
                         .number_details(message["reasoning_details"].take(), identity.as_ref());
                     if !is_empty(&details) {
+                        let delta = json!({"reasoning_details": details});
+                        self.delta(at.candidate, delta, cx, out);
+                    }
+                }
+                return Ok(());
+            }
+            Some(Open::Tool { signed: false, .. }) => {
+                // The signature came after the call. Its detail names the call.
+                if let Some(call) = snapshot {
+                    let mut message = cx.encode_items(vec![*call])?;
+                    let details = message["reasoning_details"].take();
+                    if !is_empty(&details) {
+                        let details = self.candidate(at.candidate).number_details(details, None);
                         let delta = json!({"reasoning_details": details});
                         self.delta(at.candidate, delta, cx, out);
                     }
@@ -292,11 +365,26 @@ impl Encoder {
 impl Encode for Encoder {
     fn event(&mut self, event: EventBody, cx: &mut Context, out: &mut Vec<u8>) -> Result<()> {
         match event {
-            EventBody::Started { .. } | EventBody::PartStarted { .. } => {}
+            EventBody::Started { .. } => {}
+            EventBody::PartStarted { at, part } => {
+                if matches!(part.body, Content::Text(_)) {
+                    let candidate = self.candidate(at.item.candidate);
+                    let start = candidate.written;
+                    candidate.passages.push(Passage {
+                        item: at.item.item,
+                        part: at.part,
+                        start,
+                        length: 0,
+                    });
+                }
+            }
             EventBody::Status(_) => out.extend_from_slice(b": keepalive\n\n"),
             EventBody::ItemStarted { at, item } => self.start(at, *item, cx, out)?,
             EventBody::Delta { at, delta } => {
                 let candidate = at.item.candidate;
+                if let Delta::Text { text, .. } = &delta {
+                    self.candidate(candidate).write(&at, text);
+                }
                 let delta = match (self.open(&at.item), delta) {
                     (Some(Open::Reasoning(visible, identity)), delta) => {
                         let Some(text) = visible.text(delta, cx) else {
@@ -306,6 +394,11 @@ impl Encode for Encoder {
                             Some(info) if visible.raw => {
                                 json!({"reasoning_content":text,"reasoning_details":[{
                                     "type":"reasoning.text","format":info.format,"id":info.id,"index":info.index,"text":text
+                                }]})
+                            }
+                            Some(info) => {
+                                json!({"reasoning_content":text,"reasoning_details":[{
+                                    "type":"reasoning.summary","format":info.format,"id":info.id,"index":info.index,"summary":text
                                 }]})
                             }
                             _ => json!({"reasoning_content":text}),
@@ -325,7 +418,8 @@ impl Encode for Encoder {
                     }
                     (_, Delta::Refusal(text)) => json!({"refusal": text}),
                     (_, Delta::Citation(citation)) => {
-                        return self.citations(candidate, vec![citation], cx, out);
+                        self.cite(&at, vec![citation], cx, out);
+                        return Ok(());
                     }
                     _ => {
                         cx.report.loss("delta", "content without a Chat equivalent");
@@ -341,6 +435,7 @@ impl Encode for Encoder {
                         Some(Open::Tool {
                             index,
                             custom: true,
+                            ..
                         }),
                         ToolDelta::Text(text),
                     ) => {
@@ -356,7 +451,11 @@ impl Encode for Encoder {
             }
             EventBody::PartDone { at, snapshot } => {
                 if let Some(part) = snapshot {
-                    self.citations(at.item.candidate, part.citations, cx, out)?;
+                    if part.signature.is_some() {
+                        let reason = "the client cannot carry signatures on text";
+                        cx.report.loss("signature", reason);
+                    }
+                    self.cite(&at, part.citations, cx, out);
                 }
             }
             EventBody::ItemDone { at, snapshot } => self.done(at, snapshot, cx, out)?,
@@ -371,12 +470,16 @@ impl Encode for Encoder {
     fn fail(&mut self, failure: &GenerationError, _: &mut Context, out: &mut Vec<u8>) {
         let kind = match classify(failure) {
             Class::RateLimit => "rate_limit_error",
-            Class::Invalid => "invalid_request_error",
+            Class::Overflow | Class::Invalid => "invalid_request_error",
             Class::Overloaded | Class::Other => "server_error",
+        };
+        let code = match classify(failure) {
+            Class::Overflow => Some(overflow::CODE),
+            _ => failure.code.as_deref(),
         };
         let error = json!({
             "message": failure.message, "type": kind,
-            "code": failure.code, "param": failure.parameter,
+            "code": code, "param": failure.parameter,
         });
         sse(None, &json!({"error": error}), out);
     }

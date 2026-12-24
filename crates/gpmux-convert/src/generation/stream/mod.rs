@@ -12,7 +12,10 @@ pub(crate) mod native;
 pub(crate) mod order;
 pub(crate) mod track;
 
-use super::{Report, error, response};
+use super::{
+    Report, error, overflow, response,
+    signatures::{Guard, protect},
+};
 use crate::ConversionError;
 use bytes::Bytes;
 use decode::Decode;
@@ -43,6 +46,8 @@ pub(crate) struct Options {
     pub stream: bool,
     /// A Chat client asked for a final usage chunk.
     pub include_usage: bool,
+    /// A Responses client asked for the ciphertext of reasoning.
+    pub encrypted: bool,
     /// The response ID shown to the client.
     pub response_id: String,
     /// The largest upstream record, in bytes.
@@ -52,8 +57,13 @@ pub(crate) struct Options {
     pub report: Report,
     pub replay: crate::state::Replay,
     pub tools: super::tools::Aliases,
+    pub searchable: super::hosted::Searchable,
     pub array: bool,
+    /// The client parses the answer as JSON.
+    pub structured: bool,
     pub wires: super::Wires,
+    /// Shown in whole Responses documents. The last one takes them.
+    pub settings: super::settings::Settings,
 }
 
 /// Convert a successful response. Failures before the first record return an error,
@@ -90,7 +100,8 @@ pub(crate) async fn translate(
     let body = match source {
         Source::Document(bytes) => {
             let mut output = cx.decode(native::parse(&bytes, "response")?)?;
-            cx.options.tools.restore_output(&mut output)?;
+            let tools = cx.options.tools.clone();
+            tools.restore_output(&mut output, &mut cx.report);
             match stream {
                 true => Body::Complete(expand(output, &mut cx)?),
                 false => complete(output, &mut cx)?,
@@ -100,14 +111,16 @@ pub(crate) async fn translate(
             let upstream = Upstream::new(records, cx.decoder()?);
             match stream {
                 true => Body::Stream(deliver(Delivery {
-                    upstream: Reader::Single(upstream),
+                    upstream: Reader::Single(Box::new(upstream)),
                     encoder: cx.encoder()?,
+                    guard: Guard::new(&cx),
+                    sealed: Vec::new(),
                     cx,
                     events: Vec::new(),
                     ended: false,
                 })),
                 false => {
-                    let output = collect(Reader::Single(upstream), &mut cx).await?;
+                    let output = collect(Reader::Single(Box::new(upstream)), &mut cx).await?;
                     complete(output, &mut cx)?
                 }
             }
@@ -122,8 +135,46 @@ pub(crate) async fn translate(
     })
 }
 
-fn complete(output: Output, cx: &mut Context) -> Result<Body, ConversionError> {
-    Ok(Body::Complete(cx.encode(output)?.to_string().into()))
+/// A streaming Responses client reads the reason only from `response.failed`,
+/// so a prompt refused for its length answers as a stream that failed at once.
+pub(super) fn refuse(client: Dialect, response: Response, options: Options) -> Response {
+    if client != Dialect::OpenAiResponses || !options.stream {
+        return response;
+    }
+    let Body::Complete(bytes) = &response.body else {
+        return response;
+    };
+    let failure = match serde_json::from_slice::<serde_json::Value>(bytes) {
+        Ok(mut body) if body["error"]["code"] == overflow::CODE => GenerationError {
+            code: Some(overflow::CODE.into()),
+            message: match body["error"]["message"].take() {
+                serde_json::Value::String(message) => message,
+                _ => return response,
+            },
+            parameter: None,
+        },
+        _ => return response,
+    };
+    let mut cx = Context::new(client, client, options);
+    let Ok(mut encoder) = cx.encoder() else {
+        return response;
+    };
+    let mut out = Vec::new();
+    encoder.fail(&failure, &mut cx, &mut out);
+    let mut headers = http::HeaderMap::new();
+    headers_for(&mut headers, true, false);
+    Response {
+        status: http::StatusCode::OK,
+        headers,
+        body: Body::Complete(out.into()),
+    }
+}
+
+fn complete(mut output: Output, cx: &mut Context) -> Result<Body, ConversionError> {
+    protect(&mut output, cx.client, cx.upstream, &cx.options, &cx.report);
+    let mut body = cx.encode(output)?;
+    std::mem::take(&mut cx.options.settings).apply(&mut body);
+    Ok(Body::Complete(body.to_string().into()))
 }
 
 /// Write a complete response as a stream.
@@ -134,9 +185,14 @@ fn expand(mut output: Output, cx: &mut Context) -> Result<Bytes, ConversionError
         model: output.model.take(),
     }];
     track::finish(output, &mut Vec::new(), &mut events);
+    let mut guard = Guard::new(cx);
+    let mut sealed = Vec::new();
     let mut out = Vec::new();
     for event in events {
-        encoder.event(event, cx, &mut out)?;
+        guard.event(event, cx, &mut sealed)?;
+        for event in sealed.drain(..) {
+            encoder.event(event, cx, &mut out)?;
+        }
     }
     Ok(out.into())
 }
@@ -163,7 +219,7 @@ struct Upstream {
     records: Records,
     decoder: Box<dyn Decode>,
     end: Option<End>,
-    wrapped: Vec<(gpmux_ir::generation::ItemIndex, Vec<u8>)>,
+    tools: super::tools::Restore,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -178,68 +234,9 @@ impl Upstream {
             records,
             decoder,
             end: None,
-            wrapped: Vec::new(),
+            tools: Default::default(),
         }
     }
-    /// Only free-text tools wrapped as functions need their arguments buffered.
-    fn restore_tools(
-        &mut self,
-        events: &mut Vec<EventBody>,
-        cx: &mut Context,
-    ) -> Result<(), ConversionError> {
-        use gpmux_ir::generation::{ItemBody, ItemIndex, ToolDelta, ToolInput};
-        let mut n = 0;
-        while n < events.len() {
-            match &mut events[n] {
-                EventBody::ItemStarted { at, item } => {
-                    if let ItemBody::ToolCall(call) = &mut item.body
-                        && cx.options.tools.restore(call)
-                    {
-                        call.input = ToolInput::Text(String::new());
-                        self.wrapped.push((
-                            ItemIndex {
-                                candidate: at.candidate,
-                                item: at.item,
-                            },
-                            Vec::new(),
-                        ));
-                    }
-                }
-                EventBody::ToolDelta {
-                    at,
-                    delta: ToolDelta::Arguments(bytes),
-                    ..
-                } => {
-                    if let Some((_, buf)) = self.wrapped.iter_mut().find(|(i, _)| fold::same(i, at))
-                    {
-                        cx.hold(bytes.len())?;
-                        buf.extend_from_slice(bytes);
-                        events.remove(n);
-                        continue;
-                    }
-                }
-                EventBody::ItemDone { at, .. } => {
-                    if let Some(index) = self.wrapped.iter().position(|(i, _)| fold::same(i, at)) {
-                        let (at, bytes) = self.wrapped.swap_remove(index);
-                        let text = super::tools::unwrap_input(&bytes)?;
-                        events.insert(
-                            n,
-                            EventBody::ToolDelta {
-                                at,
-                                part: None,
-                                delta: ToolDelta::Text(text),
-                            },
-                        );
-                        n += 1;
-                    }
-                }
-                _ => {}
-            }
-            n += 1;
-        }
-        Ok(())
-    }
-
     /// Decode one record. Reading continues past the terminal event so that the
     /// upstream call finishes normally. Return false at the end of the body.
     async fn read(
@@ -275,11 +272,11 @@ impl Upstream {
             }
             (None, _) => self.decoder.end(events, cx),
         };
-        result.map_err(|e| StreamError::Processing(Box::new(e)))?;
-        if !cx.options.tools.is_empty() {
-            self.restore_tools(events, cx)
-                .map_err(|e| StreamError::Processing(Box::new(e)))?;
-        }
+        // Events before a failure still reach the client.
+        let restored = self.tools.events(events, cx);
+        result
+            .and(restored)
+            .map_err(|e| StreamError::Processing(Box::new(e)))?;
         self.end = self.end.or(match events.last() {
             Some(EventBody::Completed { .. }) => Some(End::Completed),
             Some(EventBody::Failed(_)) => Some(End::Failed),
@@ -294,7 +291,7 @@ impl Upstream {
 }
 
 enum Reader {
-    Single(Upstream),
+    Single(Box<Upstream>),
     Group(Box<fanout::Group>),
 }
 impl Reader {
@@ -313,9 +310,11 @@ impl Reader {
 struct Delivery {
     upstream: Reader,
     encoder: Box<dyn Encode>,
+    guard: Guard,
     cx: Context,
     /// Reused between records.
     events: Vec<EventBody>,
+    sealed: Vec<EventBody>,
     /// The client has received a terminal record.
     ended: bool,
 }
@@ -325,11 +324,16 @@ impl Delivery {
     async fn step(&mut self, out: &mut Vec<u8>) -> Result<bool, StreamError> {
         let read = self.upstream.read(&mut self.events, &mut self.cx).await;
         for event in self.events.drain(..) {
-            let last = matches!(event, EventBody::Completed { .. } | EventBody::Failed(_));
-            self.encoder
-                .event(event, &mut self.cx, out)
+            self.guard
+                .event(event, &mut self.cx, &mut self.sealed)
                 .map_err(|e| StreamError::Processing(Box::new(e)))?;
-            self.ended |= last;
+            for event in self.sealed.drain(..) {
+                let last = matches!(event, EventBody::Completed { .. } | EventBody::Failed(_));
+                self.encoder
+                    .event(event, &mut self.cx, out)
+                    .map_err(|e| StreamError::Processing(Box::new(e)))?;
+                self.ended |= last;
+            }
         }
         read
     }

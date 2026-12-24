@@ -18,24 +18,29 @@ pub async fn bind(
     ttl: Duration,
 ) -> Result<(), Error> {
     let key = native_key(identity, resource)?;
-    let value = Replacement {
-        value: credential_id.into(),
-        ttl,
+    let exchange = |expected| {
+        let value = Replacement {
+            value: credential_id.into(),
+            ttl,
+        };
+        cache.compare_exchange(&key, expected, Some(value))
     };
-    if matches!(
-        cache
-            .compare_exchange(&key, None, Some(value))
-            .await
-            .map_err(unavailable)?,
-        CasOutcome::Applied(_)
-    ) {
+    if let CasOutcome::Applied(_) = exchange(None).await.map_err(unavailable)? {
         return Ok(());
     }
+    let conflict = || Error::State(StateError::Conflict);
     let current = cache.get(&key).await.map_err(unavailable)?;
-    if current.is_some_and(|entry| entry.value == credential_id.as_bytes()) {
-        Ok(())
-    } else {
-        Err(Error::State(StateError::Conflict))
+    let current = current
+        .filter(|entry| entry.value == credential_id.as_bytes())
+        .ok_or_else(conflict)?;
+    if !matches!(resource, Resource::Response(_)) {
+        return Ok(());
+    }
+    // A reissued response ID needs a new version, or the claim of an earlier
+    // response could still release this binding.
+    match exchange(Some(current.version)).await.map_err(unavailable)? {
+        CasOutcome::Applied(_) => Ok(()),
+        CasOutcome::Conflict => Err(conflict()),
     }
 }
 

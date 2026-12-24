@@ -9,6 +9,7 @@ pub mod ledger;
 mod logs;
 mod oauth;
 mod schema;
+mod sealing;
 pub mod supply;
 mod usage;
 pub use usage::{UsageQuery, UsageRecord, UsageScope};
@@ -44,6 +45,8 @@ pub enum Error {
     Log(#[from] gpmux_observability::Error),
     #[error("cannot allocate an object name")]
     ObjectName,
+    #[error("cannot create or read the sealing key")]
+    SealingKey,
     #[error("object storage error")]
     Object(#[source] Box<gpmux_file::Error>),
 }

@@ -13,7 +13,7 @@ use crate::generation::{
         },
         fields::{put, value},
         history::{Entry, History, arguments_object, output_parts, take_mark},
-        tools,
+        hosted, mcp, tools,
     },
 };
 use gpmux_ir::generation::{
@@ -93,15 +93,19 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     if !system.is_empty() {
         body.insert("system".into(), system.into());
     }
-    let messages = encode_messages(std::mem::take(&mut history.entries), &family, report)?;
-
-    let (mut list, declared) = declarations::encode(history.tools(tools, report), report)?;
+    let (mut list, declared) = declarations::encode(value(tools).unwrap_or_default(), report)?;
     let choice = tools::choice(tool_choice, CLAUDE, &declared, report);
     let choice = declarations::encode_choice(choice, value(parallel_tool_calls), &mut list, report);
+    let servers = mcp::servers(&mut list);
+    if !servers.is_empty() {
+        body.insert("mcp_servers".into(), servers.into());
+    }
+    put(&mut body, "tool_choice", choice);
+    let entries = std::mem::take(&mut history.entries);
+    let messages = encode_messages(entries, &family, &list, report)?;
     if !list.is_empty() {
         body.insert("tools".into(), list.into());
     }
-    put(&mut body, "tool_choice", choice);
 
     let mut config = Map::new();
     let effort = thinking::encode(thinking, limit, &family, &mut body, report);
@@ -199,7 +203,7 @@ fn encode_output(
             strict,
         }) => {
             lose(
-                matches!(strict, Field::Value(false)),
+                !controls::is_true(&strict),
                 "output.format.strict",
                 "target always enforces the schema",
                 report,
@@ -343,8 +347,14 @@ fn is(block: &Value, kind: &str) -> bool {
     block["type"] == kind
 }
 
-fn encode_messages(entries: Vec<Entry>, model: &Model, report: &mut Report) -> Result<Vec<Value>> {
+fn encode_messages(
+    mut entries: Vec<Entry>,
+    model: &Model,
+    tools: &[Value],
+    report: &mut Report,
+) -> Result<Vec<Value>> {
     let mut messages = Messages::default();
+    let mut results = hosted::results(&mut entries);
     let answers = before_answer(&entries, model);
     for (index, entry) in entries.into_iter().enumerate() {
         match entry {
@@ -399,10 +409,9 @@ fn encode_messages(entries: Vec<Entry>, model: &Model, report: &mut Report) -> R
                 messages.extend("assistant", encode_thought(thought, report))
             }
             Entry::Call(call) if call.server => {
-                report.loss(
-                    "items.server_tool",
-                    "earlier hosted tool use cannot be replayed",
-                );
+                let reply = results.remove(&call.id);
+                let blocks = hosted::to_claude(call, reply, tools, report)?;
+                messages.text(blocks, report);
             }
             Entry::Call(call) => {
                 lose(
@@ -419,7 +428,6 @@ fn encode_messages(entries: Vec<Entry>, model: &Model, report: &mut Report) -> R
                     "input": input
                 }));
             }
-            Entry::Result(reply) if reply.server => {}
             Entry::Result(reply) => {
                 let mut parts = output_parts(reply.output, CLAUDE, report)?;
                 // Nested content cannot be cached, only the whole result.

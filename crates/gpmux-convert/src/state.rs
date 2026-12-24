@@ -26,6 +26,19 @@ pub struct Turn {
 pub struct Replay {
     saved: Arc<[Block]>,
     kept: Arc<Mutex<Vec<Block>>>,
+    /// Nothing outlives this exchange, so a kept block would be lost.
+    unsaved: bool,
+    vault: Option<Arc<dyn Vault>>,
+}
+
+/// Protects credentials that a client holds until its next turn. Sealed data only opens
+/// for the caller, credential, model and operation it was sealed for.
+pub trait Vault: Send + Sync {
+    /// None if nothing could be sealed. The credential is lost then.
+    fn seal(&self, plain: &[u8]) -> Option<Vec<u8>>;
+    /// None if the data was altered or sealed for something else.
+    fn open(&self, sealed: &[u8]) -> Option<Vec<u8>>;
+    fn digest(&self, data: &[u8]) -> [u8; 32];
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -41,8 +54,22 @@ impl Replay {
     pub fn new(saved: impl IntoIterator<Item = Block>) -> Self {
         Self {
             saved: saved.into_iter().collect(),
-            kept: Default::default(),
+            ..Self::default()
         }
+    }
+
+    pub fn unsaved(mut self) -> Self {
+        self.unsaved = true;
+        self
+    }
+
+    pub fn with_vault(mut self, vault: Arc<dyn Vault>) -> Self {
+        self.vault = Some(vault);
+        self
+    }
+
+    pub(crate) fn vault(&self) -> Option<&Arc<dyn Vault>> {
+        self.vault.as_ref()
     }
 
     pub fn find(&self, item: &str) -> Option<&str> {
@@ -50,7 +77,11 @@ impl Replay {
         Some(&block.content)
     }
 
-    pub fn keep(&self, item: &str, content: String) {
+    /// Return whether a later turn can find the block.
+    pub fn keep(&self, item: &str, content: String) -> bool {
+        if self.unsaved {
+            return false;
+        }
         self.kept
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -58,6 +89,7 @@ impl Replay {
                 item: item.to_owned(),
                 content,
             });
+        true
     }
 
     /// The blocks of this turn's own output.

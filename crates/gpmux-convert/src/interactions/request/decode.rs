@@ -51,7 +51,7 @@ pub(crate) fn decode(body: Value, report: &mut Report) -> Result<Input> {
         Some(system) => Field::Value(vec![message(Role::System, vec![text(system)])]),
         None => Field::Absent,
     };
-    let declared = tools::decode(body.array("tools")?, &root.key("tools"), report)?;
+    let mut declared = tools::decode(body.array("tools")?, &root.key("tools"), report)?;
     let safety = decode_safety(body.array("safety_settings")?, &root, report)?;
     let cache_control = match body.take("cache_control") {
         Some(control) if control == "off" || control["mode"] == "off" => {
@@ -83,7 +83,7 @@ pub(crate) fn decode(body: Value, report: &mut Report) -> Result<Input> {
     };
     let tool_choice = config
         .take("tool_choice")
-        .map(|choice| tools::decode_choice(choice, &at.key("tool_choice"), report))
+        .map(|choice| tools::decode_choice(choice, &mut declared, &at.key("tool_choice"), report))
         .transpose()?;
     config.ignored(
         &["generation_config.stream_function_call_arguments"],
@@ -260,7 +260,8 @@ fn decode_formats(
                         name: None,
                         description: None,
                         schema: json_bytes(&schema),
-                        strict: Field::Absent,
+                        // Gemini always enforces the schema.
+                        strict: Field::Value(true),
                     }),
                     (Some("application/json"), None) => Field::Value(Format::JsonObject),
                     (Some(_), None) => Field::Value(Format::Text),

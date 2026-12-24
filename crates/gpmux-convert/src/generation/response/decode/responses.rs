@@ -11,9 +11,10 @@ use super::{
     },
     media, usage,
 };
+use crate::generation::hosted as hosted_tools;
 use gpmux_ir::generation::{
-    Citation, CitationSource, Content, Finish, Item, ItemBody, Logprob, Output, Part, Span, Status,
-    Thought, ToolInput, ToolName, ToolOutput, ToolResult, Unit,
+    Builtin, Citation, CitationSource, Content, Execution, Finish, Item, ItemBody, Logprob, Output,
+    Part, Span, Status, Thought, ToolInput, ToolName, ToolOutput, ToolResult, Unit,
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Value, json};
@@ -24,6 +25,7 @@ pub(in crate::generation::response) fn decode(body: Value, report: &mut Report) 
     let mut logprobs = Vec::new();
     for item in body.list("output")? {
         items.extend(decode_item(item, &mut logprobs, report)?);
+        hosted_tools::answer(&mut items);
     }
     let reason = match body.object("incomplete_details", "incomplete_details")? {
         Some(mut details) => details.string("reason")?,
@@ -177,6 +179,7 @@ fn decode_item(
                     title: file.text("filename")?,
                     source: file.text("file_id")?,
                     content: vec![text(file.text("text")?)],
+                    encrypted: None,
                 }));
             }
             let output = Some(ToolOutput::Parts(found));
@@ -192,11 +195,7 @@ fn decode_item(
             let output = match (fields.string("output")?, &failure) {
                 (_, Some(failure)) => ToolOutput::Error {
                     code: None,
-                    message: failure
-                        .as_str()
-                        .or_else(|| failure.get("message")?.as_str())
-                        .unwrap_or("the MCP tool failed")
-                        .to_owned(),
+                    message: hosted_tools::mcp_error_text(failure),
                 },
                 (output, None) => ToolOutput::Text(output.unwrap_or_default()),
             };
@@ -228,43 +227,44 @@ fn decode_item(
         },
         "tool_search_call" if fields.string("execution")?.as_deref() == Some("client") => {
             let arguments = fields.take("arguments").unwrap_or_else(|| json!({}));
+            builtin(fields.string("call_id")?, Builtin::ToolSearch, &arguments)
+        }
+        "tool_search_call" => {
+            let arguments = fields.take("arguments").unwrap_or_else(|| json!({}));
             let input = ToolInput::Object(json_bytes(&arguments));
-            ItemBody::ToolCall(call(fields.string("call_id")?, name("tool_search"), input))
+            let call_id = fields.string("call_id")?.or_else(|| id.clone());
+            ItemBody::ToolCall(hosted(call_id, name(hosted_tools::SEARCH), input))
+        }
+        "tool_search_output" if fields.string("execution")?.as_deref() != Some("client") => {
+            ItemBody::ToolResult(result(
+                fields.string("call_id")?,
+                name(hosted_tools::SEARCH),
+                hosted_tools::found(&fields.list("tools")?),
+            ))
         }
         "local_shell_call" => {
             let action = fields.take("action").unwrap_or_default();
-            let mut action = Fields::new(action, "local_shell_call.action")?;
-            let mut input = json!({"command": action.strings("command")?});
-            for key in ["env", "timeout_ms", "user", "working_directory"] {
-                if let Some(value) = action.take(key) {
-                    input[key] = value;
-                }
-            }
-            let input = ToolInput::Object(json_bytes(&input));
-            let call_id = Some(fields.need("call_id")?);
-            ItemBody::ToolCall(call(call_id, name("local_shell"), input))
+            builtin(Some(fields.need("call_id")?), Builtin::LocalShell, &action)
         }
         "shell_call" => {
             let environment = fields.take("environment");
             let action = fields.take("action").unwrap_or_default();
-            let mut action = Fields::new(action, "shell_call.action")?;
-            let input = ToolInput::Shell {
-                commands: action.strings("commands")?,
-                environment: Default::default(),
-            };
-            let call_id = Some(fields.need("call_id")?);
+            let mut shell = builtin(Some(fields.need("call_id")?), Builtin::Shell, &action);
             // In a container of the upstream the command has already run.
-            let container = environment.is_some_and(|environment| environment["type"] != "local");
-            ItemBody::ToolCall(match container {
-                true => hosted(call_id, name("shell"), input),
-                false => call(call_id, name("shell"), input),
-            })
+            if environment.is_some_and(|environment| environment["type"] != "local")
+                && let ItemBody::ToolCall(call) = &mut shell
+            {
+                call.execution = Execution::Server;
+            }
+            shell
         }
         "apply_patch_call" => {
-            let operation = fields.take("operation").unwrap_or_else(|| json!({}));
-            let input = ToolInput::Object(json_bytes(&operation));
-            let call_id = Some(fields.need("call_id")?);
-            ItemBody::ToolCall(call(call_id, name("apply_patch"), input))
+            let operation = fields.take("operation").unwrap_or_default();
+            builtin(
+                Some(fields.need("call_id")?),
+                Builtin::ApplyPatch,
+                &operation,
+            )
         }
         "computer_call" => {
             fields.lost(
@@ -295,7 +295,6 @@ fn decode_item(
         | "computer_call_output"
         | "local_shell_call_output"
         | "apply_patch_call_output"
-        | "tool_search_call"
         | "tool_search_output"
         | "additional_tools"
         | "configuration_update"
@@ -323,6 +322,15 @@ fn decode_item(
     fields.skip(&["caller", "max_output_length"]);
     fields.finish(report);
     Ok(Some(Item { id, status, body }))
+}
+
+/// Tools that the client runs under a type of their own.
+fn builtin(call_id: Option<String>, tool: Builtin, input: &Value) -> ItemBody {
+    let input = ToolInput::Builtin {
+        tool,
+        input: json_bytes(input),
+    };
+    ItemBody::ToolCall(call(call_id, name(tool.name()), input))
 }
 
 fn texts(parts: Vec<Value>) -> Result<Vec<String>> {
@@ -356,8 +364,10 @@ fn decode_annotation(value: Value, report: &mut Report) -> Result<Option<Citatio
     let mut fields = Fields::new(value, "annotations")?;
     let kind = fields.need("type")?;
     let range = fields.count("start_index")?.zip(fields.count("end_index")?);
-    // File citations only mark an insertion point.
-    let point = fields.count("index")?.map(|index| (index, index));
+    let range = range.filter(|(start, end)| start < end);
+    // File citations only mark an insertion point. The index of a path counts files.
+    let index = fields.count("index")?.filter(|_| kind == "file_citation");
+    let point = index.map(|index| (index, index));
     let target = range.or(point).map(|(start, end)| Span {
         start,
         end,
@@ -372,6 +382,7 @@ fn decode_annotation(value: Value, report: &mut Report) -> Result<Option<Citatio
             id: fields.need("file_id")?,
             filename: fields.string("filename")?,
             container: fields.string("container_id")?,
+            page: None,
         },
         _ => {
             report.loss("annotations", "unknown citation type");
@@ -383,6 +394,7 @@ fn decode_annotation(value: Value, report: &mut Report) -> Result<Option<Citatio
         target,
         source,
         quoted_text: None,
+        replay: None,
     }))
 }
 
@@ -422,6 +434,7 @@ fn decode_search(fields: &mut Fields, id: Option<String>) -> Result<ItemBody> {
                 title: source.text("title")?,
                 source: url,
                 content: Vec::new(),
+                encrypted: None,
             }));
         }
         Ok(())
@@ -455,12 +468,13 @@ fn decode_search(fields: &mut Fields, id: Option<String>) -> Result<ItemBody> {
 fn decode_code(fields: &mut Fields, failed: bool, report: &mut Report) -> Result<ItemBody> {
     fields.skip(&["container_id"]);
     let code = fields.text("code")?;
-    let mut logs = String::new();
+    // Empty logs are an output too, unlike no logs at all.
+    let mut logs: Option<String> = None;
     let mut images = Vec::new();
     for output in fields.list("outputs")? {
         let mut output = Fields::new(output, "code_interpreter_call.outputs")?;
         if let Some(text) = output.string("logs")? {
-            logs.push_str(&text);
+            logs.get_or_insert_default().push_str(&text);
         } else if let Some(url) = output.string("url")? {
             let mut image = media::url(url, "code_interpreter_call.outputs.url")?;
             image.content_type.get_or_insert("image/*".into());
@@ -469,16 +483,22 @@ fn decode_code(fields: &mut Fields, failed: bool, report: &mut Report) -> Result
             report.loss("code_interpreter_call.outputs", "unknown output type");
         }
     }
-    let mut content = vec![
-        part(Content::ExecutableCode {
-            language: "python".into(),
-            code,
-        }),
-        part(Content::CodeResult {
+    let mut content = vec![part(Content::ExecutableCode {
+        language: "python".into(),
+        code,
+    })];
+    // An image also shows that the code ran.
+    if logs.is_some() || !images.is_empty() {
+        content.push(part(Content::CodeResult {
             outcome: if failed { "failed" } else { "ok" }.into(),
-            output: logs,
-        }),
-    ];
+            output: logs.unwrap_or_default(),
+        }));
+    } else {
+        report.loss(
+            "code_interpreter_call.outputs",
+            "code without a usable output has no result",
+        );
+    }
     content.append(&mut images);
     Ok(ItemBody::Message(message(content)))
 }

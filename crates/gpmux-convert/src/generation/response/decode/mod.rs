@@ -4,7 +4,7 @@ pub(super) mod claude;
 pub(super) mod gemini;
 pub(super) mod responses;
 
-use super::{Report, Result, error, fields, items, media, usage};
+use super::{Report, Result, cite, error, fields, items, media, usage};
 use gpmux_ir::generation::GenerationError;
 use serde_json::Value;
 

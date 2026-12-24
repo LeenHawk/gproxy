@@ -13,8 +13,8 @@ use gpmux_protocol::openai::chat::{
     reasoning::{ReasoningDetail, ReasoningDetailKind, visible_reasoning},
     response::FinishReason,
     stream::{
-        ChatCompletionChunk, ChunkTokenLogprob, ChunkUsage, DeltaFunctionCall, StreamChoice,
-        StreamError,
+        ChatCompletionChunk, ChunkTokenLogprob, ChunkUsage, DeltaCustomCall, DeltaFunctionCall,
+        DeltaToolCallType, StreamChoice, StreamError,
     },
 };
 use serde_json::{Value, json};
@@ -33,7 +33,14 @@ struct Choice {
     finish: Option<FinishReason>,
     calls: Vec<Call>,
     signed_calls: Vec<(String, String)>,
+    /// The reasoning detail being streamed.
+    detail: Option<Identity>,
+    /// Citations without a position, or of text that has not arrived.
+    citations: Vec<Citation>,
 }
+
+/// Fragments of one detail share their index and ID.
+type Identity = (Option<i64>, Option<String>);
 
 struct Call {
     /// The legacy `function_call` field has no index.
@@ -42,7 +49,31 @@ struct Call {
     item: Option<usize>,
     id: Option<String>,
     name: String,
-    arguments: String,
+    /// Free text, which arrives in `custom.input`.
+    custom: bool,
+    /// Input that came before the name.
+    input: String,
+}
+
+/// What one chunk adds to a call, whichever type it has.
+struct Piece {
+    index: Option<i64>,
+    id: Option<String>,
+    custom: bool,
+    name: Option<String>,
+    input: String,
+}
+
+impl Piece {
+    fn function(index: Option<i64>, id: Option<String>, function: DeltaFunctionCall) -> Self {
+        Self {
+            index,
+            id,
+            custom: false,
+            name: function.name.flatten(),
+            input: function.arguments.flatten().unwrap_or_default(),
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -103,20 +134,38 @@ impl Decode for Decoder {
             return Ok(());
         }
         let mut choices = Vec::new();
-        for choice in &self.choices {
-            if !choice.signed_calls.is_empty() {
-                cx.report.loss(
-                    "reasoning_details",
-                    "Gemini signature without a matching tool call",
-                );
-            }
+        for choice in &mut self.choices {
             let track = track::of(&mut self.tracks, choice.index);
+            for citation in std::mem::take(&mut choice.citations) {
+                if let Some(citation) = track.spread(0, citation, out) {
+                    if citation.target.is_some() {
+                        let reason = "the cited text is not in the answer";
+                        cx.report.loss("citations.position", reason);
+                    }
+                    track.ground(citation, out);
+                }
+            }
             track.close(out);
             for call in &choice.calls {
                 let Some(item) = call.item else {
                     return Err(error("tool_calls.function.name", "tool call has no name"));
                 };
-                track.done(item, None, out);
+                // The signature can come after the call has started.
+                let signed = &mut choice.signed_calls;
+                let late = signed
+                    .iter()
+                    .position(|(id, _)| Some(id) == call.id.as_ref());
+                let snapshot = match late {
+                    Some(at) => Some(Box::new(call.signed(signed.swap_remove(at), cx)?)),
+                    None => None,
+                };
+                track.done(item, snapshot, out);
+            }
+            if !choice.signed_calls.is_empty() {
+                cx.report.loss(
+                    "reasoning_details",
+                    "Gemini signature without a matching tool call",
+                );
             }
             choices.push(json!({
                 "index": choice.index,
@@ -158,6 +207,8 @@ impl Decoder {
                     finish: None,
                     calls: Vec::new(),
                     signed_calls: Vec::new(),
+                    detail: None,
+                    citations: Vec::new(),
                 });
                 self.choices.last_mut().expect("just pushed")
             }
@@ -166,7 +217,20 @@ impl Decoder {
         let mut delta = choice.delta;
 
         let details = &delta.reasoning_details;
-        if let Some(text) = visible_reasoning(&delta.reasoning_content, &delta.reasoning, details) {
+        let texts = details.iter().flatten().flatten().any(|detail| {
+            let text = detail.text.iter().flatten().chain(&detail.summary);
+            text.into_iter().any(|text| !text.is_empty())
+        });
+        // Text next to details that lack it belongs to the block they complete.
+        if !texts
+            && let Some(text) =
+                visible_reasoning(&delta.reasoning_content, &delta.reasoning, details)
+                    .filter(|text| !text.is_empty())
+        {
+            if track.seal.is_some() {
+                track.close(out);
+            }
+            state.detail = None;
             track.reasoning(text, out);
         }
         for mut detail in delta.reasoning_details.flatten().into_iter().flatten() {
@@ -177,6 +241,22 @@ impl Decoder {
                 cx.hold(id.len() + data.len())?;
                 state.signed_calls.push((id, data));
             } else {
+                let identity = (detail.index, detail.id.clone().flatten());
+                // A signed block ends where the next detail begins.
+                let same = match identity {
+                    (None, None) => detail.text.is_none() && detail.summary.is_none(),
+                    _ => state.detail.as_ref() == Some(&identity),
+                };
+                if track.seal.is_some() && !same {
+                    track.close(out);
+                }
+                state.detail = Some(identity);
+                if let Some(Some(text)) = detail.text.take() {
+                    track.reasoning(text, out);
+                }
+                if let Some(text) = detail.summary.take() {
+                    track.summary(0, text, out);
+                }
                 seal(track, detail, out, cx)?;
             }
         }
@@ -199,28 +279,45 @@ impl Decoder {
         );
         track.refusal(delta.refusal.flatten().unwrap_or_default(), out);
 
-        // Search models attach URL citations to the text they have just finished.
+        // Positions count from the start of the whole content.
         if let Some(annotations) = delta.rest.remove("annotations").filter(|a| !a.is_null()) {
+            let size = annotations.to_string().len();
             let items = cx.decode_piece(json!({
                 "role": "assistant", "content": "", "refusal": null, "annotations": annotations,
             }))?;
-            for item in items {
-                if let ItemBody::Message(message) = item.body {
-                    for citation in message.content.into_iter().flat_map(|p| p.citations) {
-                        track.citation(citation, out);
-                    }
-                }
+            let waiting = state.citations.len();
+            for citation in track::citations(items) {
+                state.citations.extend(track.spread(0, citation, out));
+            }
+            if state.citations.len() > waiting {
+                cx.hold(size)?;
             }
         }
         cx.unknown("choices.delta", &delta.rest);
 
         if let Some(function) = delta.function_call.flatten() {
-            state.call(track, None, None, function, out, cx)?;
+            state.call(track, Piece::function(None, None, function), out, cx)?;
         }
         for call in delta.tool_calls.flatten().into_iter().flatten() {
-            let function = call.function.flatten().unwrap_or(DeltaFunctionCall { .. });
+            let index = Some(call.index);
             let id = call.id.flatten().filter(|id| !id.is_empty());
-            state.call(track, Some(call.index), id, function, out, cx)?;
+            let custom = call.custom.flatten();
+            let typed = matches!(call.type_.flatten(), Some(DeltaToolCallType::Custom));
+            let piece = if custom.is_some() || typed {
+                let custom = custom.unwrap_or(DeltaCustomCall { .. });
+                cx.unknown("choices.delta.tool_calls.custom", &custom.rest);
+                Piece {
+                    index,
+                    id,
+                    custom: true,
+                    name: custom.name.flatten(),
+                    input: custom.input.flatten().unwrap_or_default(),
+                }
+            } else {
+                let function = call.function.flatten();
+                Piece::function(index, id, function.unwrap_or(DeltaFunctionCall { .. }))
+            };
+            state.call(track, piece, out, cx)?;
         }
         if let Some(finish) = choice.finish_reason.flatten() {
             state.finish = Some(finish);
@@ -229,17 +326,40 @@ impl Decoder {
     }
 }
 
+impl Call {
+    /// The call as the encoders look up its signature.
+    fn signed(&self, (id, data): (String, String), cx: &mut Context) -> Result<Item> {
+        let call = native_call(&id, &self.name, self.custom);
+        let items = cx.decode_piece(json!({
+            "role": "assistant", "content": null, "refusal": null,
+            "reasoning_details": [{
+                "id": id, "type": "reasoning.encrypted", "data": data,
+                "format": "google-gemini-v1",
+            }],
+            "tool_calls": [call],
+        }))?;
+        let mut items = items.into_iter();
+        let item = items.find(|item| matches!(item.body, ItemBody::ToolCall(_)));
+        item.ok_or_else(|| error("tool_calls", "tool call was not decoded"))
+    }
+}
+
 impl Choice {
     fn call(
         &mut self,
         track: &mut Track,
-        index: Option<i64>,
-        id: Option<String>,
-        function: DeltaFunctionCall,
+        piece: Piece,
         out: &mut Vec<EventBody>,
         cx: &mut Context,
     ) -> Result<()> {
-        let name = function.name.flatten().filter(|n| !n.is_empty());
+        let Piece {
+            index,
+            id,
+            custom,
+            name,
+            input,
+        } = piece;
+        let name = name.filter(|name| !name.is_empty());
         // Some providers reuse one index for every call, so a new ID with a name also
         // starts a call.
         let known = self.calls.iter().rposition(|c| {
@@ -253,7 +373,8 @@ impl Choice {
                     item: None,
                     id: None,
                     name: String::new(),
-                    arguments: String::new(),
+                    custom: false,
+                    input: String::new(),
                 });
                 self.calls.last_mut().expect("just pushed")
             }
@@ -261,17 +382,25 @@ impl Choice {
         if call.id.is_none() {
             call.id = id;
         }
-        let arguments = function.arguments.flatten().unwrap_or_default();
+        let delta = |custom: bool, input: String| match custom {
+            true => ToolDelta::Text(input),
+            false => ToolDelta::Arguments(Bytes::from(input)),
+        };
         if let Some(item) = call.item {
-            track.tool_delta(item, ToolDelta::Arguments(Bytes::from(arguments)), out);
+            if !input.is_empty() {
+                track.tool_delta(item, delta(call.custom, input), out);
+            }
             return Ok(());
         }
-        cx.hold(arguments.len())?;
-        call.arguments.push_str(&arguments);
+        // The type can come in a chunk of its own, but not after the name.
+        call.custom |= custom;
+        cx.hold(input.len())?;
+        call.input.push_str(&input);
         let Some(name) = name else {
             return Ok(());
         };
         call.name = name;
+        let name = &call.name;
         let id = call
             .id
             .get_or_insert_with(|| crate::generation::id("call_"));
@@ -279,13 +408,10 @@ impl Choice {
             let (key, data)=self.signed_calls.swap_remove(n);
             [json!({"id":key,"type":"reasoning.encrypted","data":data,"format":"google-gemini-v1"})]
         });
+        let native = native_call(id, name, call.custom);
         let items = cx.decode_piece(json!({
             "role": "assistant", "content": null, "refusal": null,
-            "reasoning_details": details,
-            "tool_calls": [{
-                "id": id, "type": "function",
-                "function": {"name": call.name, "arguments": "{}"},
-            }],
+            "reasoning_details": details, "tool_calls": [native],
         }))?;
         let item = items
             .into_iter()
@@ -293,9 +419,21 @@ impl Choice {
         let item = item.ok_or_else(|| error("tool_calls", "tool call was not decoded"))?;
         let item = track.tool(item, out);
         call.item = Some(item);
-        let arguments = std::mem::take(&mut call.arguments);
-        track.tool_delta(item, ToolDelta::Arguments(Bytes::from(arguments)), out);
+        let input = std::mem::take(&mut call.input);
+        if !input.is_empty() {
+            track.tool_delta(item, delta(call.custom, input), out);
+        }
         Ok(())
+    }
+}
+
+/// A call whose input is still to come.
+fn native_call(id: &str, name: &str, custom: bool) -> Value {
+    match custom {
+        true => json!({"id": id, "type": "custom", "custom": {"name": name, "input": ""}}),
+        false => json!({
+            "id": id, "type": "function", "function": {"name": name, "arguments": "{}"},
+        }),
     }
 }
 

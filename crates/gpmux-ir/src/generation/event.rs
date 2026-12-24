@@ -74,6 +74,8 @@ pub enum Delta {
         text: String,
     },
     Signature(Bytes),
+    /// Grounding is often reported after the answer, so the part, and even its item, can
+    /// have ended before.
     Citation(Citation),
     Audio(Bytes),
     Transcript(String),

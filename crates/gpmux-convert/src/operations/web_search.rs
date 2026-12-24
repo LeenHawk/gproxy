@@ -139,6 +139,7 @@ fn tools(
         blocked_domains: blocked,
         context_size: size,
         max_uses: None,
+        location: None,
     };
     [hosted("web_search", search)]
         .into_iter()

@@ -3,7 +3,11 @@ use super::{Result, bare, native_model, versioned};
 use crate::{
     CHAT, CLAUDE, RESPONSES,
     family::{error, id, json_request, parse, segment},
-    generation::{Options, request::encode, stream::translate, tools::Aliases},
+    generation::{
+        Options,
+        request::{encode, mcp},
+        stream::translate,
+    },
     state::Turn,
 };
 use bytes::Bytes;
@@ -15,6 +19,7 @@ use gpmux_protocol::{
     openai::{memory as m, responses as r},
     transport::{Request, Response},
 };
+use http::HeaderValue;
 
 pub(super) fn request(target: Operation, mut input: Input, turn: &Turn) -> Result<Request> {
     let mut report = turn.applied.clone();
@@ -36,7 +41,12 @@ pub(super) fn request(target: Operation, mut input: Input, turn: &Turn) -> Resul
     } else {
         format!("/v1beta/models/{}:generateContent", segment(bare(&model)))
     };
-    Ok(versioned(json_request(path, &body)?, target))
+    let mut request = versioned(json_request(path, &body)?, target);
+    if target == CLAUDE && mcp::is_used(&body) {
+        let beta = HeaderValue::from_static(mcp::BETA);
+        request.headers.insert("anthropic-beta", beta);
+    }
+    Ok(request)
 }
 
 pub(super) fn message(role: Role, content: Vec<Part>) -> Item {
@@ -126,14 +136,18 @@ pub(super) async fn answer(target: Operation, response: Response, turn: &Turn) -
         model: String::new(),
         stream: false,
         include_usage: false,
+        encrypted: false,
         response_id: id("resp_"),
         event_limit: turn.event_limit,
         document_limit: turn.limit,
         report: turn.applied.clone(),
         replay: Default::default(),
-        tools: Aliases::new(&Field::Absent, target.dialect())?,
+        tools: Default::default(),
+        searchable: Default::default(),
         array: false,
+        structured: false,
         wires: Default::default(),
+        settings: Default::default(),
     };
     let response = translate(
         target.dialect(),

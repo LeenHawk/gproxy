@@ -4,11 +4,9 @@ use crate::Applied as Report;
 use crate::generation::request::{
     controls::{ignore, json_bytes, lose, open_json},
     fields::{Fields, Path},
-    names,
-    tools::{self, Choice, Declared, tool, tool_name, wrapped_description, wrapped_schema},
+    tools::{self, Choice, Declared, by_name, tool},
 };
-use gpmux_ir::generation::{Execution, Field, Tool, ToolChoice, ToolKind};
-use gpmux_protocol::Dialect;
+use gpmux_ir::generation::{Execution, Field, Tool, ToolChoice, ToolKind, ToolName, ToolSelector};
 use serde_json::{Value, json};
 
 const STORE: &str = "fileSearchStores/";
@@ -127,13 +125,23 @@ pub(super) fn removed(
     values: Vec<Value>,
     at: &Path<'_>,
     report: &mut Report,
-) -> Result<Vec<String>> {
-    let tools = decode(values, at, report)?;
-    Ok(tools.into_iter().map(|tool| tool.name).collect())
+) -> Result<Vec<ToolSelector>> {
+    let tools = decode(values, at, report)?.into_iter();
+    let selected = tools.map(|tool| ToolSelector {
+        class: Some(tool.kind.class()),
+        tool: ToolName {
+            namespace: None,
+            name: tool.name,
+        },
+    });
+    Ok(selected.collect())
 }
 
+/// Only the validated mode promises arguments that match the schema, for the functions it
+/// can call. Whether a call is required is a separate matter.
 pub(super) fn decode_choice(
     value: Value,
+    declared: &mut [Tool],
     at: &Path<'_>,
     report: &mut Report,
 ) -> Result<ToolChoice> {
@@ -152,7 +160,7 @@ pub(super) fn decode_choice(
         }
     };
     let mode = mode.unwrap_or_else(|| "auto".into()).to_ascii_lowercase();
-    let mut names: Vec<_> = names.into_iter().map(tool_name).collect();
+    let mut names: Vec<_> = names.into_iter().map(by_name).collect();
     Ok(match mode.as_str() {
         "none" => ToolChoice::None,
         "any" if names.is_empty() => ToolChoice::Required,
@@ -162,12 +170,16 @@ pub(super) fn decode_choice(
             tools: names,
         },
         "auto" | "validated" => {
-            lose(
-                mode == "validated",
-                "generation_config.tool_choice",
-                "schema validation of calls is not requested from the target",
-                report,
-            );
+            if mode == "validated" {
+                for tool in declared {
+                    if let ToolKind::Function { strict, .. } = &mut tool.kind
+                        && (names.is_empty()
+                            || names.iter().any(|allowed| allowed.tool.name == tool.name))
+                    {
+                        *strict = Field::Value(true);
+                    }
+                }
+            }
             match names.is_empty() {
                 true => ToolChoice::Auto,
                 false => ToolChoice::Allowed {
@@ -188,9 +200,8 @@ pub(super) struct Encoded {
 }
 
 pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
-    let tools = tools::flatten(tools, report);
     // Deferred functions can only be found through the server's own search.
-    let search = tools.iter().any(|(_, tool)| {
+    let search = tools.iter().any(|tool| {
         matches!(tool.kind, ToolKind::ToolSearch) && matches!(tool.execution, Execution::Server)
     });
     let mut out = Encoded {
@@ -198,21 +209,14 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
         declared: Vec::new(),
         strict: false,
     };
-    for (name, mut tool) in tools {
+    let mut loose = false;
+    for tool in tools {
         ignore(
             tool.cache_control.is_some(),
             "tools.cache_control",
             "only affects cost",
             report,
         );
-        if matches!(tool.kind, ToolKind::Custom { .. }) {
-            report.loss(
-                "tools.custom",
-                "free-text tool declared as a function with one `input` string",
-            );
-            tool.description = Some(wrapped_description(&tool));
-            tool.kind = tools::function(Some(wrapped_schema()), Field::Absent);
-        }
         let native = match tool.kind {
             ToolKind::Function {
                 parameters,
@@ -233,7 +237,8 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
                     report,
                 );
                 out.strict |= matches!(strict, Field::Value(true));
-                let name = names::wire(Dialect::Gemini, &name);
+                loose |= matches!(strict, Field::Value(false));
+                let name = tool.name;
                 let mut native = json!({ "type": "function", "name": name });
                 if let Some(description) = tool.description {
                     native["description"] = description.into();
@@ -261,7 +266,14 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
                 blocked_domains,
                 context_size,
                 max_uses,
+                location,
             } => {
+                lose(
+                    location.is_some(),
+                    "tools.web_search.user_location",
+                    "target has no search location",
+                    report,
+                );
                 if !allowed_domains.is_empty() || !blocked_domains.is_empty() {
                     return Err(crate::generation::error(
                         "tools.web_search",
@@ -330,10 +342,33 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
         };
         out.list.push(native);
     }
+    lose(
+        out.strict && loose,
+        "tools.strict",
+        "target validates the calls of all functions or none",
+        report,
+    );
     Ok(out)
 }
 
-pub(super) fn encode_choice(choice: Option<Choice>, strict: bool) -> Option<Value> {
+pub(super) fn encode_choice(
+    choice: Option<Choice>,
+    strict: bool,
+    report: &mut Report,
+) -> Option<Value> {
+    lose(
+        !strict
+            && matches!(
+                choice,
+                Some(Choice::Allowed {
+                    required: false,
+                    ..
+                })
+            ),
+        "tool_choice.allowed_tools",
+        "target validates calls when it limits which functions are optional",
+        report,
+    );
     // Validated mode still lets the model answer in text, unlike `any`.
     let auto = if strict { "validated" } else { "auto" };
     let allowed = |mode: &str, tools: Vec<Declared>| {

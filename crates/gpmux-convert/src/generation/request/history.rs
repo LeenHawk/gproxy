@@ -8,7 +8,7 @@ use super::{
 use crate::generation::{Report, error};
 use gpmux_ir::generation::{
     CacheControl, Content, Execution, Field, Item, ItemBody, Message, Part, Reasoning, Role,
-    Sealed, Thought, Tool, ToolCall, ToolInput, ToolOutput, ToolResult,
+    Sealed, Thought, ToolCall, ToolInput, ToolOutput, ToolResult,
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Value, json};
@@ -122,19 +122,12 @@ pub(crate) struct Reply {
     pub signature: Option<Sealed>,
 }
 
-enum Change {
-    Add(Vec<Tool>),
-    Remove(Vec<String>),
-    Replace(Vec<Tool>),
-}
-
 pub(crate) struct History {
     /// Instructions that apply to the whole request.
     pub system: Vec<Part>,
     pub entries: Vec<Entry>,
     /// The last reasoning change in the history. Targets apply controls per request.
     pub reasoning: Option<Reasoning>,
-    changes: Vec<Change>,
 }
 
 impl History {
@@ -148,7 +141,6 @@ impl History {
             system: Vec::new(),
             entries: Vec::new(),
             reasoning: None,
-            changes: Vec::new(),
         };
         for message in value(instructions).into_iter().flatten() {
             let mut parts = adapt(dialect, message.content, report);
@@ -210,12 +202,9 @@ impl History {
                         );
                         history.reasoning = Some(reasoning);
                     }
-                    if let Some(tools) = value(update.tools) {
-                        history.changes.push(Change::Replace(tools));
-                    }
                 }
-                ItemBody::AddTools(tools) => history.changes.push(Change::Add(tools)),
-                ItemBody::RemoveTools(names) => history.changes.push(Change::Remove(names)),
+                // Already part of the request's declarations.
+                ItemBody::AddTools(_) | ItemBody::RemoveTools(_) => {}
                 ItemBody::AgentMessage { .. }
                 | ItemBody::AgentCall { .. }
                 | ItemBody::AgentResult { .. } => {
@@ -242,34 +231,6 @@ impl History {
             history.entries = follow_calls(history.entries, report);
         }
         Ok(history)
-    }
-
-    /// Applies tool changes from the history to the request's declarations.
-    pub fn tools(&mut self, tools: Field<Vec<Tool>>, report: &mut Report) -> Vec<Tool> {
-        let mut tools = value(tools).unwrap_or_default();
-        lose(
-            !self.changes.is_empty(),
-            "items.tools",
-            "tool changes within the history apply to the whole request",
-            report,
-        );
-        for change in self.changes.drain(..) {
-            match change {
-                Change::Replace(new) => tools = new,
-                Change::Remove(names) => tools.retain(|tool| !names.contains(&tool.name)),
-                Change::Add(new) => {
-                    tools.retain(|old| {
-                        new.iter().all(|tool| {
-                            tool.name != old.name
-                                || std::mem::discriminant(&tool.kind)
-                                    != std::mem::discriminant(&old.kind)
-                        })
-                    });
-                    tools.extend(new);
-                }
-            }
-        }
-        tools
     }
 
     /// Calls and results nested in a message are entries too.
@@ -427,7 +388,12 @@ impl Calls {
             id = names::call_id(self.dialect, format!("{id}_{index}"));
             self.used.insert(id.clone());
         }
-        let name = names::wire(self.dialect, &tool);
+        let server = matches!(execution, Execution::Server);
+        // Hosted tools have fixed names, and MCP tools those of their server.
+        let name = match server {
+            true => tool.name.clone(),
+            false => names::wire(self.dialect, &tool),
+        };
         lose(
             name != tool.name,
             "tools.name",
@@ -437,7 +403,6 @@ impl Calls {
         if let Some(source) = source {
             self.by_id.insert(source, index);
         }
-        let server = matches!(execution, Execution::Server);
         self.pairs.push(Pair {
             id: id.clone(),
             source_name: tool.name.clone(),
@@ -614,23 +579,18 @@ fn structured(input: ToolInput) -> Value {
             Some(language) => json!({ "language": language, "code": source }),
             None => json!({ "code": source }),
         },
-        ToolInput::Shell {
-            commands,
-            environment,
-        } if environment.is_empty() => json!({ "commands": commands }),
-        ToolInput::Shell {
-            commands,
-            environment,
-        } => json!({ "commands": commands, "environment": environment }),
         ToolInput::Search { queries } => json!({ "queries": queries }),
         ToolInput::Approval {
             request_id,
             approved,
             reason,
         } => json!({ "request_id": request_id, "approved": approved, "reason": reason }),
-        ToolInput::Arguments(bytes) | ToolInput::Object(gpmux_ir::generation::Json(bytes)) => {
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-        }
+        ToolInput::Arguments(bytes)
+        | ToolInput::Object(gpmux_ir::generation::Json(bytes))
+        | ToolInput::Builtin {
+            input: gpmux_ir::generation::Json(bytes),
+            ..
+        } => serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     }
 }
 
@@ -659,6 +619,7 @@ fn adapt(dialect: Dialect, parts: Vec<Part>, report: &mut Report) -> Vec<Part> {
                 title,
                 source,
                 content,
+                encrypted: _,
             } if dialect != Dialect::Claude => {
                 report.loss(
                     "items.search_result",
@@ -711,6 +672,10 @@ pub(crate) fn output_parts(
             Some(code) => format!("{code}: {message}"),
             None => message,
         })],
+        ToolOutput::Found(tools) => {
+            let names = tools.into_iter().map(|found| found.tool.name);
+            vec![text(names.collect::<Vec<_>>().join("\n"))]
+        }
         ToolOutput::ApprovalRequired { .. } => {
             return Err(error(
                 "items.tool_result",

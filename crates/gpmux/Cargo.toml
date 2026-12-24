@@ -48,4 +48,5 @@ reqwest.workspace = true
 url.workspace = true
 getrandom.workspace = true
 blake3.workspace = true
+aes-gcm.workspace = true
 tracing.workspace = true

@@ -85,11 +85,16 @@ receives `previous_response_not_found` and has to send the whole input.
 Use a cache that is shared and large enough if several hosts serve the same
 callers.
 
-A Responses WebSocket is bridged to HTTP calls when no target has a native
-socket. Each `response.create` is scheduled, retried and settled as its own
-request. Turns with `store: false` can be continued on the same connection.
-The bridge supports `generate: false` and `response.interrupt`. It answers
-other client events with an error.
+A Responses WebSocket chooses an upstream for each `response.create`. It uses
+HTTP calls when no target has a native socket or when the gateway holds the
+previous response. Every response is scheduled and settled separately. Turns
+with `store: false` can be continued on the same connection. See
+[Responses WebSockets](../gpmux-convert/continuation.md#responses-websockets)
+for streams, interruption, steering, injection and audio buffers.
+
+Converted replies carry upstream signatures in sealed envelopes. The caller
+returns them with its history. See
+[signed content](../gpmux-convert/continuation.md#signed-content).
 
 ## Long-lived work
 
@@ -103,10 +108,12 @@ other client events with an error.
   They live in the cache for a configurable duration (one day by default).
   Eviction or expiry makes that reference unavailable. Filtered resource
   lists describe the upstream page and omit provider-wide cursors and totals.
-- A Responses socket without a model defers selection until the first
-  `response.create`. Its initial `Connection.target` is `None`. The first
-  frame fixes the product and credential. Use a new connection to switch
-  products. Both halves need to be polled. Reconnect belongs to the client.
+- A Responses socket without a model defers selection until a
+  `response.create` arrives. Its `Connection.target` is `None`, and later
+  requests can name other products. A model given in the handshake applies to
+  the whole connection. Each `stream_id` can hold its own upstream connection
+  and occupy a slot of its credential. Both halves need to be polled.
+  Reconnect belongs to the client.
 - A video completion observed on a later poll is attributed to the original
   job. Configure retrieval separately, including an explicit free plan if
   polling is free. Keep historical price versions available.
@@ -119,8 +126,11 @@ other client events with an error.
 ## Live configuration
 
 Call `Store::sync_schema` first. Register users and sealed upstream credentials
-in the store. Build `config::Host` with a shared cache and endpoint factory.
-The supplied `Registry` resolves a channel and optional profile to an endpoint.
+in the store. The table `gpmux_sealing_keys` holds the unencrypted key for
+signature envelopes. Treat database backups as secrets, and let all instances
+that serve the same callers share the database. Build `config::Host` with a
+shared cache and endpoint factory. The supplied `Registry` resolves a channel
+and optional profile to an endpoint.
 Register profiles on every replica before referring to them in a document.
 Only references go into provider settings. Keep secrets out of rewrite
 constants, URLs and revision notes.
@@ -146,8 +156,9 @@ existing operator administer configuration from their personal sign-in.
 Use `manager.session(entrance)` for the proxy and return
 `manager.sign_in(user_id)` from the interactive authenticator passed to
 `gpmux_axum::Management::configured`. Each request picks the current
-revision. Already sent exchanges retain their original terms. Global
-execution changes require socket reconnection after active turns.
+revision. Already sent exchanges retain their original terms. After global
+execution changes a Responses socket uses the new revision for its next
+request. Other sockets have to reconnect after active turns.
 Organization-only rule changes retire work in that organization alone.
 
 | Route below /admin/api | Purpose |

@@ -12,7 +12,7 @@ use crate::{
 };
 use gpmux_ir::generation::{
     Citation, Content, Delta, EventBody, Execution, GenerationError, Item, ItemBody, Json, Output,
-    ToolCall, ToolDelta, ToolInput,
+    PartIndex, ToolCall, ToolDelta, ToolInput,
 };
 use serde_json::{Value, json};
 
@@ -33,6 +33,7 @@ enum Current {
     /// The text is kept to work out where a citation belongs.
     Message {
         step: Option<u64>,
+        part: usize,
         text: String,
     },
     Reasoning {
@@ -124,34 +125,45 @@ impl Encoder {
         Ok(())
     }
 
+    /// Annotations belong to an open step. Nothing can be added to one that has stopped.
     fn cite(
         &mut self,
-        item: usize,
+        at: &PartIndex,
         citations: Vec<Citation>,
         cx: &mut Context,
         out: &mut Vec<u8>,
-    ) -> Result<()> {
+    ) {
         if citations.is_empty() {
-            return Ok(());
+            return;
         }
-        let annotations = match self.find(item)? {
-            Current::Message { text, .. } => content::cite(citations, text, &mut cx.report),
-            _ => return Err(error("stream", "a citation outside of a message")),
+        let open = self.open.iter().find(|(item, _)| *item == at.item.item);
+        let open = match open {
+            Some((_, Current::Message { step, part, text })) if *part == at.part => {
+                step.map(|step| (step, text))
+            }
+            _ => None,
         };
-        let step = self.step(item, out)?;
+        let Some((step, text)) = open else {
+            let reason = "the sources came after the step they belong to";
+            return cx.report.loss("annotations", reason);
+        };
+        let annotations = content::cite(citations, text, &mut cx.report);
         let native = json!({ "type": "text_annotation_delta", "annotations": annotations });
         delta(step, native, out);
-        Ok(())
     }
 
     fn delta(
         &mut self,
-        item: usize,
-        part: usize,
+        at: &PartIndex,
         piece: Delta,
         cx: &mut Context,
         out: &mut Vec<u8>,
     ) -> Result<()> {
+        let (item, part) = (at.item.item, at.part);
+        if let Delta::Citation(citation) = piece {
+            self.cite(at, vec![citation], cx, out);
+            return Ok(());
+        }
         let shown = match (self.find(item)?, piece) {
             (Current::Whole(builder), piece) => return builder.delta(part, piece, cx),
             (Current::Reasoning { visible, .. }, piece) => visible.text(piece, cx),
@@ -167,7 +179,6 @@ impl Encoder {
                 cx.report.loss("refusal", reason);
                 return self.text(item, &text, cx, out);
             }
-            (_, Delta::Citation(citation)) => return self.cite(item, vec![citation], cx, out),
             _ => {
                 let reason = "content without an equivalent";
                 cx.report.loss("delta", reason);
@@ -272,6 +283,7 @@ impl Encoder {
         let current = match &item.body {
             ItemBody::Message(_) => Current::Message {
                 step: None,
+                part: 0,
                 text: String::new(),
             },
             ItemBody::Reasoning(_) => Current::Reasoning {
@@ -474,7 +486,7 @@ impl Encode for Encoder {
                 }
             }
             EventBody::Delta { at, delta } => {
-                self.delta(at.item.item, at.part, delta, cx, out)?;
+                self.delta(&at, delta, cx, out)?;
             }
             EventBody::ToolDelta {
                 at, delta: piece, ..
@@ -497,11 +509,12 @@ impl Encode for Encoder {
                 let mut signature = None;
                 if let Some(part) = snapshot {
                     signature = part.signature;
-                    self.cite(item, part.citations, cx, out)?;
+                    self.cite(&at, part.citations, cx, out);
                 }
                 // Citations count from the start of a step, so every part has its own.
-                if let Current::Message { step, text } = self.find(item)? {
+                if let Current::Message { step, part, text } = self.find(item)? {
                     text.clear();
+                    *part = at.part + 1;
                     if let Some(step) = step.take() {
                         stop(step, out);
                     }
@@ -527,7 +540,7 @@ impl Encode for Encoder {
         let code = match classify(failure) {
             Class::RateLimit => "resource_exhausted",
             Class::Overloaded => "unavailable",
-            Class::Invalid => "invalid_argument",
+            Class::Overflow | Class::Invalid => "invalid_argument",
             Class::Other => "internal",
         };
         let error = json!({ "code": code, "message": failure.message });

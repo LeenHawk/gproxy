@@ -7,7 +7,7 @@ use crate::{
             history::item as wrap,
             media,
         },
-        response::keep,
+        response::cite::{Passage, Segment, locate},
         stream::{
             decode::Decode,
             native::{Context, parse},
@@ -18,7 +18,9 @@ use crate::{
 };
 use bytes::Bytes;
 use gpmux_ir::{
-    generation::{Content, EventBody, Item, ItemBody, Json, Sealed, Status, ToolDelta, ToolInput},
+    generation::{
+        Citation, Content, EventBody, Item, ItemBody, Json, Sealed, Status, ToolDelta, ToolInput,
+    },
     media::{Media, Source},
 };
 use gpmux_protocol::{Dialect, gemini::interactions::InteractionDelta};
@@ -53,7 +55,7 @@ pub(crate) struct Decoder {
 }
 
 enum Step {
-    Output(Option<Audio>),
+    Output(Answer),
     Thought(Option<Sealed>),
     Call(Box<Call>),
     /// Anything else is only understood once it is complete.
@@ -61,6 +63,15 @@ enum Step {
         step: Map<String, Value>,
         arguments: String,
     },
+}
+
+#[derive(Default)]
+struct Answer {
+    audio: Option<Audio>,
+    /// The first text of the step. Citations count from its start.
+    first: usize,
+    /// Citations without a position, or of text that has not arrived.
+    citations: Vec<Citation>,
 }
 
 /// Audio arrives in pieces of one recording.
@@ -140,7 +151,7 @@ impl Decoder {
     fn track(&mut self) -> &mut Track {
         let track = track::of(&mut self.tracks, 0);
         // Citations count bytes, and other clients need characters.
-        track.text.get_or_insert_default();
+        track.quotes = true;
         track
     }
 
@@ -170,10 +181,14 @@ impl Decoder {
         let state = match kind.as_str() {
             "model_output" => {
                 let content = list("content");
+                let first = self.track().passages.len();
                 for block in content {
                     self.content(block, out, cx)?;
                 }
-                Step::Output(None)
+                Step::Output(Answer {
+                    first,
+                    ..Answer::default()
+                })
             }
             "thought" => {
                 let summary = list("summary");
@@ -239,7 +254,7 @@ impl Decoder {
                 cx.hold(text.len())?;
                 self.track().text(text, Vec::new(), out);
             }
-            (Step::Output(_), "text_annotation_delta") => {
+            (Step::Output(answer), "text_annotation_delta") => {
                 let list = match delta.rest.remove("annotations") {
                     Some(Value::Array(list)) => list,
                     _ => Vec::new(),
@@ -247,10 +262,13 @@ impl Decoder {
                 let citations =
                     content::annotations(list, &Path::Root.key("delta"), &mut cx.report)?;
                 for citation in citations {
-                    self.track().citation(citation, out);
+                    if let Some(citation) = place(self.track(), answer.first, citation, out) {
+                        cx.hold(std::mem::size_of::<Citation>())?;
+                        answer.citations.push(citation);
+                    }
                 }
             }
-            (Step::Output(audio), "audio") if delta.data.is_some() => {
+            (Step::Output(Answer { audio, .. }), "audio") if delta.data.is_some() => {
                 let data = delta.data.as_deref().unwrap_or_default();
                 let data = base64::decode(data)
                     .ok_or_else(|| error("delta.data", "invalid base64 data"))?;
@@ -327,8 +345,17 @@ impl Decoder {
         let at = self.steps.iter().position(|(open, _)| *open == index);
         let at = at.ok_or_else(|| error("step.stop", "the step is not open"))?;
         match self.steps.swap_remove(at).1 {
-            Step::Output(audio) => {
-                if let Some(audio) = audio {
+            Step::Output(answer) => {
+                for citation in answer.citations {
+                    if let Some(citation) = place(self.track(), answer.first, citation, out) {
+                        if citation.target.is_some() {
+                            let reason = "the cited text is not in the step";
+                            cx.report.loss("annotations.position", reason);
+                        }
+                        self.track().ground(citation, out);
+                    }
+                }
+                if let Some(audio) = answer.audio {
                     let media = media::attachment(Media {
                         content_type: audio.mime.or_else(|| Some(media::ANY_AUDIO.into())),
                         source: Source::Inline(audio.data.into()),
@@ -361,7 +388,7 @@ impl Decoder {
                 }
                 let snapshot = match call.late {
                     None => None,
-                    Some(signature) => Some(late(call.head, signature, cx)?),
+                    Some(signature) => Some(late(call.head, signature)?),
                 };
                 self.track().done(item, snapshot, out);
             }
@@ -396,9 +423,14 @@ impl Decoder {
         match part.body {
             Content::Text(text) => {
                 cx.hold(text.len())?;
+                // The citations of a block count from its own start.
+                track.close_part(None, out);
+                let first = track.passages.len();
                 track.text(text, Vec::new(), out);
                 for citation in std::mem::take(&mut part.citations) {
-                    track.citation(citation, out);
+                    if let Some(citation) = place(track, first, citation, out) {
+                        track.ground(citation, out);
+                    }
                 }
             }
             _ => track.item(track::message(None, None, vec![part]), out),
@@ -434,6 +466,46 @@ impl Decoder {
     }
 }
 
+/// Deliver a citation of the text since `first`. Return it when that text has not arrived.
+fn place(
+    track: &mut Track,
+    first: usize,
+    citation: Citation,
+    out: &mut Vec<EventBody>,
+) -> Option<Citation> {
+    let Some(target) = citation.target else {
+        return Some(citation);
+    };
+    let passages = track.passages.get(first..).unwrap_or_default().iter();
+    let passages = passages.map(|passage| Passage {
+        place: passage.place,
+        text: &passage.text,
+    });
+    let segment = Segment {
+        start: usize::try_from(target.start).unwrap_or(usize::MAX),
+        end: usize::try_from(target.end).unwrap_or(usize::MAX),
+        place: None,
+        quoted: None,
+    };
+    let targets = locate(&passages.collect::<Vec<_>>(), &segment);
+    if targets.is_empty() {
+        return Some(citation);
+    }
+    for (n, target) in targets {
+        let at = track::at(&track.passages[first + n].at);
+        let target = Some(target);
+        track.cite(
+            at,
+            Citation {
+                target,
+                ..citation.clone()
+            },
+            out,
+        );
+    }
+    None
+}
+
 fn signed(signature: &str) -> Option<Sealed> {
     (!signature.is_empty()).then(|| seal(Dialect::Gemini, signature.to_owned()))
 }
@@ -450,9 +522,7 @@ fn announce(call: &mut Call, track: &mut Track, out: &mut Vec<EventBody>) -> usi
     *call.item.insert(track.tool(head, out))
 }
 
-/// Clients that got the call without its signature can still find it in the snapshot or,
-/// for Responses, under the ID of the item.
-fn late(head: Item, signature: Sealed, cx: &mut Context) -> Result<Box<Item>> {
+fn late(head: Item, signature: Sealed) -> Result<Box<Item>> {
     let Item { id, body, .. } = head;
     let ItemBody::ToolCall(mut call) = body else {
         return Err(error("step", "the signature belongs to no call"));
@@ -460,16 +530,6 @@ fn late(head: Item, signature: Sealed, cx: &mut Context) -> Result<Box<Item>> {
     call.signature = Some(signature);
     call.input = ToolInput::Arguments(Bytes::new());
     let mut item = wrap(ItemBody::ToolCall(call));
-    match (cx.client, &id) {
-        (Dialect::OpenAiResponses, Some(id)) if cx.options.stream => {
-            keep(&item, id, &cx.options.replay)?;
-        }
-        (Dialect::OpenAiChat | Dialect::Claude, _) if cx.options.stream => {
-            let reason = "the signature came after the call had been written";
-            cx.report.loss("signature", reason);
-        }
-        _ => {}
-    }
     item.id = id;
     Ok(Box::new(item))
 }

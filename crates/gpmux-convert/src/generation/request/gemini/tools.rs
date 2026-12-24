@@ -4,16 +4,40 @@ use crate::generation::{
     request::{
         Result,
         controls::{ignore, json_bytes, lose, open_json},
-        fields::{Fields, Path, put},
-        names, schema,
-        tools::{self, Choice, Declared, tool, tool_name, wrapped_description, wrapped_schema},
+        fields::{Fields, Path, field, put},
+        schema,
+        tools::{self, Choice, Declared, by_name, tool},
     },
 };
 use gpmux_ir::generation::{Execution, Field, Tool, ToolChoice, ToolKind};
-use gpmux_protocol::Dialect;
 use serde_json::{Map, Value, json};
 
-pub(super) fn decode(values: Vec<Value>, at: &Path<'_>, report: &mut Report) -> Result<Vec<Tool>> {
+/// Which functions can be called, and whether their arguments must match the schema. The
+/// two are independent, and only `VALIDATED` promises the second.
+#[derive(Default)]
+pub(super) struct Calling {
+    pub choice: Field<ToolChoice>,
+    validated: bool,
+}
+
+impl Calling {
+    fn validates(&self, function: &str) -> bool {
+        self.validated
+            && match &self.choice {
+                Field::Value(ToolChoice::Allowed { tools, .. }) => {
+                    tools.iter().any(|allowed| allowed.tool.name == function)
+                }
+                _ => true,
+            }
+    }
+}
+
+pub(super) fn decode(
+    values: Vec<Value>,
+    calling: &Calling,
+    at: &Path<'_>,
+    report: &mut Report,
+) -> Result<Vec<Tool>> {
     let mut out = Vec::new();
     for (index, value) in values.into_iter().enumerate() {
         let at = at.index(index);
@@ -24,7 +48,8 @@ pub(super) fn decode(values: Vec<Value>, at: &Path<'_>, report: &mut Report) -> 
             .into_iter()
             .enumerate()
         {
-            out.push(decode_function(function, &parent.index(index), report)?);
+            let at = parent.index(index);
+            out.push(decode_function(function, calling, &at, report)?);
         }
         let mut search = fields.take("googleSearch").is_some_and(|config| {
             lose(
@@ -91,19 +116,25 @@ pub(super) fn decode(values: Vec<Value>, at: &Path<'_>, report: &mut Report) -> 
     Ok(out)
 }
 
-fn decode_function(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Tool> {
+fn decode_function(
+    value: Value,
+    calling: &Calling,
+    at: &Path<'_>,
+    report: &mut Report,
+) -> Result<Tool> {
     let mut fields = Fields::camel(value, at)?;
     let name: String = fields.required("name")?;
-    let mut read = |typed: &str, raw: &str, fields: &mut Fields<'_>| -> Result<Option<Value>> {
+    let strict = calling.validates(&name);
+    let mut read = |typed: &str, raw: &str, enforced, fields: &mut Fields<'_>| {
         let raw = fields.take(raw);
         match fields.take(typed) {
-            Some(value) => schema::from_gemini(value, &at.key(typed), report).map(Some),
+            Some(value) => schema::from_gemini(value, enforced, &at.key(typed), report).map(Some),
             None => Ok(raw),
         }
     };
-    let parameters = read("parameters", "parametersJsonSchema", &mut fields)?;
-    let response = read("response", "responseJsonSchema", &mut fields)?;
-    let mut kind = tools::function(parameters, Field::Absent);
+    let parameters = read("parameters", "parametersJsonSchema", strict, &mut fields)?;
+    let response = read("response", "responseJsonSchema", false, &mut fields)?;
+    let mut kind = tools::function(parameters, field(strict.then_some(true)));
     if let ToolKind::Function {
         response_schema, ..
     } = &mut kind
@@ -122,11 +153,7 @@ fn decode_function(value: Value, at: &Path<'_>, report: &mut Report) -> Result<T
     Ok(out)
 }
 
-pub(super) fn decode_choice(
-    value: Value,
-    at: &Path<'_>,
-    report: &mut Report,
-) -> Result<Field<ToolChoice>> {
+pub(super) fn decode_choice(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Calling> {
     let mut config = Fields::camel(value, at)?;
     config.lost(
         &[
@@ -139,16 +166,17 @@ pub(super) fn decode_choice(
     let calling = config.take("functionCallingConfig");
     config.finish(report);
     let Some(calling) = calling else {
-        return Ok(Field::Absent);
+        return Ok(Calling::default());
     };
     let at = at.key("functionCallingConfig");
     let mut calling = Fields::camel(calling, &at)?;
     let mode: Option<String> = calling.get("mode")?;
     let names: Vec<String> = calling.get("allowedFunctionNames")?.unwrap_or_default();
     calling.finish(report);
-    let mut names: Vec<_> = names.into_iter().map(tool_name).collect();
-    Ok(Field::Value(match mode.as_deref() {
-        None | Some("MODE_UNSPECIFIED") => return Ok(Field::Absent),
+    let mut names: Vec<_> = names.into_iter().map(by_name).collect();
+    let validated = mode.as_deref() == Some("VALIDATED");
+    let choice = match mode.as_deref() {
+        None | Some("MODE_UNSPECIFIED") => return Ok(Calling::default()),
         Some("NONE") => ToolChoice::None,
         Some("ANY") if names.is_empty() => ToolChoice::Required,
         Some("ANY") if names.len() == 1 => ToolChoice::Named(names.remove(0)),
@@ -156,24 +184,17 @@ pub(super) fn decode_choice(
             required: true,
             tools: names,
         },
-        Some(mode @ ("AUTO" | "VALIDATED")) => {
-            lose(
-                mode == "VALIDATED",
-                "toolConfig.functionCallingConfig.mode",
-                "schema validation of calls is not requested from the target",
-                report,
-            );
-            if names.is_empty() {
-                ToolChoice::Auto
-            } else {
-                ToolChoice::Allowed {
-                    required: false,
-                    tools: names,
-                }
-            }
-        }
+        Some("AUTO" | "VALIDATED") if names.is_empty() => ToolChoice::Auto,
+        Some("AUTO" | "VALIDATED") => ToolChoice::Allowed {
+            required: false,
+            tools: names,
+        },
         Some(_) => return Err(at.key("mode").error("unknown function calling mode")),
-    }))
+    };
+    Ok(Calling {
+        choice: Field::Value(choice),
+        validated,
+    })
 }
 
 pub(super) struct Encoded {
@@ -187,8 +208,8 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
     let mut functions = Vec::new();
     let mut hosted = Vec::new();
     let mut declared = Vec::new();
-    let mut strict = false;
-    for (name, mut tool) in tools::flatten(tools, report) {
+    let (mut strict, mut loose) = (false, false);
+    for tool in tools {
         ignore(
             tool.cache_control.is_some(),
             "tools.cache_control",
@@ -201,14 +222,6 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
             "deferred tools are declared up front",
             report,
         );
-        if matches!(tool.kind, ToolKind::Custom { .. }) {
-            report.loss(
-                "tools.custom",
-                "free-text tool declared as a function with one `input` string",
-            );
-            tool.description = Some(wrapped_description(&tool));
-            tool.kind = tools::function(Some(wrapped_schema()), Field::Absent);
-        }
         match tool.kind {
             ToolKind::Function {
                 parameters,
@@ -223,7 +236,8 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
                     report,
                 );
                 strict |= matches!(wanted, Field::Value(true));
-                let name = names::wire(Dialect::Gemini, &name);
+                loose |= matches!(wanted, Field::Value(false));
+                let name = tool.name;
                 let mut out = Map::new();
                 out.insert("name".into(), name.clone().into());
                 // Gemini requires a description, even an empty one.
@@ -248,7 +262,14 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
                 blocked_domains,
                 context_size,
                 max_uses,
+                location,
             } => {
+                lose(
+                    location.is_some(),
+                    "tools.web_search.user_location",
+                    "target has no search location",
+                    report,
+                );
                 if !allowed_domains.is_empty() || !blocked_domains.is_empty() {
                     return Err(error(
                         "tools.web_search",
@@ -296,6 +317,12 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
             ),
         }
     }
+    lose(
+        strict && loose,
+        "tools.strict",
+        "target validates the calls of all functions or none",
+        report,
+    );
     let mut list = Vec::with_capacity(hosted.len() + 1);
     if !functions.is_empty() {
         list.push(json!({ "functionDeclarations": functions }));
@@ -308,7 +335,24 @@ pub(super) fn encode(tools: Vec<Tool>, report: &mut Report) -> Result<Encoded> {
     })
 }
 
-pub(super) fn encode_choice(choice: Option<Choice>, strict: bool) -> Option<Value> {
+pub(super) fn encode_choice(
+    choice: Option<Choice>,
+    strict: bool,
+    report: &mut Report,
+) -> Option<Value> {
+    lose(
+        !strict
+            && matches!(
+                choice,
+                Some(Choice::Allowed {
+                    required: false,
+                    ..
+                })
+            ),
+        "tool_choice.allowed_tools",
+        "target validates calls when it limits which functions are optional",
+        report,
+    );
     // Validated mode still lets the model answer in text, unlike `ANY`.
     let auto = if strict { "VALIDATED" } else { "AUTO" };
     let names =

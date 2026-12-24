@@ -4,6 +4,7 @@
 //! Streams pass fragments through the same code: minimal documents around one piece,
 //! and items without a response around them. Whatever only a whole response can show
 //! is reported when the client is not streaming.
+pub(crate) mod cite;
 mod decode;
 mod encode;
 pub(crate) mod fields;
@@ -18,9 +19,24 @@ use gpmux_ir::generation::{Finish, Output, Status};
 use gpmux_protocol::Dialect;
 use serde_json::Value;
 
+/// The ID that a Claude client sees for a call.
+pub(crate) use encode::claude::call_id as call_id_for_claude;
 /// Save an item's signed native content for later turns of a Responses client. Stream
 /// encoders call it once a tool call or a reasoning item is complete.
 pub(crate) use replay::keep;
+
+/// Why a Responses client loses a credential.
+pub(crate) const UNKEPT: &str =
+    "the response is not stored, and the client did not ask for encrypted reasoning";
+
+pub(crate) use encode::responses::CODE;
+/// Citations that stream encoders write apart from their text.
+pub(crate) use encode::{
+    chat::annotation as chat_annotation,
+    claude::{encode_citation as claude_citation, unverified as claude_unverified},
+    gemini::Grounding,
+    responses::annotation as responses_annotation,
+};
 
 pub(crate) type Result<T> = std::result::Result<T, ConversionError>;
 

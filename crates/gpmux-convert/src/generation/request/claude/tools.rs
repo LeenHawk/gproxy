@@ -5,12 +5,11 @@ use crate::generation::{
         Result,
         controls::{claude_cache, decode_claude_cache, json_bytes, lose, open_json},
         fields::{Fields, Path, field, put},
-        names,
-        tools::{self, Choice, Declared, tool, tool_name, wrapped_description, wrapped_schema},
+        mcp,
+        tools::{self, Choice, Declared, by_name, tool},
     },
 };
 use gpmux_ir::generation::{Execution, Field, Tool, ToolChoice, ToolKind};
-use gpmux_protocol::Dialect;
 use serde_json::{Map, Value, json};
 
 pub(super) fn decode(values: Vec<Value>, at: &Path<'_>, report: &mut Report) -> Result<Vec<Tool>> {
@@ -58,7 +57,6 @@ fn decode_tool(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Optio
             out
         }
         "web_search" => {
-            tools::drop_location(&mut fields, report);
             fields.lost(
                 &["tools.response_inclusion"],
                 "Claude-only search setting",
@@ -69,6 +67,7 @@ fn decode_tool(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Optio
                 blocked_domains: fields.get("blocked_domains")?.unwrap_or_default(),
                 context_size: None,
                 max_uses: fields.get("max_uses")?,
+                location: tools::location(&mut fields),
             };
             tool("web_search", kind, Execution::Server)
         }
@@ -134,28 +133,12 @@ fn decode_tool(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Optio
             tool("tool_search", ToolKind::ToolSearch, Execution::Server)
         }
         "mcp_toolset" => {
-            let server: String = fields.required("mcp_server_name")?;
-            let mut allowed = None;
-            if let Some(Value::Object(configs)) = fields.take("configs") {
-                let enabled = configs
-                    .into_iter()
-                    .filter(|(_, config)| config.get("enabled") == Some(&Value::Bool(true)));
-                allowed = Some(enabled.map(|(name, _)| name).collect());
-            }
-            fields.lost(
-                &[
-                    "tools.mcp_toolset.default_config",
-                    "tools.mcp_toolset.tools",
-                ],
-                "MCP connections are not carried across protocols",
-                report,
-            );
-            let kind = ToolKind::Mcp {
-                server: server.clone(),
-                allowed_tools: allowed,
-                approval: None,
-            };
-            tool(server, kind, Execution::Server)
+            let tool = mcp::decode_toolset(&mut fields, report)?;
+            fields.finish(report);
+            return Ok(Some(Tool {
+                cache_control,
+                ..tool
+            }));
         }
         _ => {
             report.loss("tools", "tool type has no counterpart in other protocols");
@@ -189,7 +172,7 @@ pub(super) fn decode_choice(
         "auto" => ToolChoice::Auto,
         "any" => ToolChoice::Required,
         "none" => ToolChoice::None,
-        "tool" => ToolChoice::Named(tool_name(choice.required("name")?)),
+        "tool" => ToolChoice::Named(by_name(choice.required("name")?)),
         _ => return Err(at.key("type").error("unknown tool choice")),
     };
     let serial: Option<bool> = choice.get("disable_parallel_tool_use")?;
@@ -198,42 +181,30 @@ pub(super) fn decode_choice(
 }
 
 pub(super) fn encode(list: Vec<Tool>, report: &mut Report) -> Result<(Vec<Value>, Vec<Declared>)> {
-    let list = tools::flatten(list, report);
     // Claude finds deferred tools only through its own search tool.
-    let search = list.iter().any(|(_, tool)| {
+    let search = list.iter().any(|tool| {
         matches!(tool.kind, ToolKind::ToolSearch) && matches!(tool.execution, Execution::Server)
     });
     let mut out = Vec::with_capacity(list.len());
     let mut declared = Vec::with_capacity(list.len());
-    for (name, tool) in list {
-        let name = names::wire(Dialect::Claude, &name);
-        if let Some(value) = encode_tool(&name, tool, search, report)? {
+    for tool in list {
+        let name = tool.name.clone();
+        let value = match tool.kind {
+            ToolKind::Mcp { .. } => mcp::encode_toolset(tool, search, report),
+            _ => encode_tool(tool, search, report)?,
+        };
+        if let Some(value) = value {
+            let kind = value["type"].as_str().unwrap_or("function").to_owned();
             out.push(value);
-            declared.push(Declared {
-                name,
-                kind: String::new(),
-            });
+            declared.push(Declared { name, kind });
         }
     }
     Ok((out, declared))
 }
 
-fn encode_tool(
-    name: &str,
-    mut tool: Tool,
-    search: bool,
-    report: &mut Report,
-) -> Result<Option<Value>> {
-    let wrapped = matches!(tool.kind, ToolKind::Custom { .. });
-    if wrapped {
-        report.loss(
-            "tools.custom",
-            "free-text tool declared as a function with one `input` string",
-        );
-        tool.description = Some(wrapped_description(&tool));
-    }
+fn encode_tool(tool: Tool, search: bool, report: &mut Report) -> Result<Option<Value>> {
     let Tool {
-        name: _,
+        name,
         description,
         kind,
         execution: _,
@@ -254,10 +225,7 @@ fn encode_tool(
                 "target has no result schema",
                 report,
             );
-            let mut schema = match parameters {
-                Field::Value(schema) => open_json(&schema, "tools.parameters")?,
-                Field::Absent | Field::Null => json!({}),
-            };
+            let mut schema = tools::parameters(&parameters, &strict)?;
             // Claude requires the object type to be spelled out.
             if let Value::Object(schema) = &mut schema
                 && !schema.contains_key("type")
@@ -266,10 +234,10 @@ fn encode_tool(
             }
             out.insert("name".into(), name.into());
             put(&mut out, "description", description);
-            out.insert("input_schema".into(), schema);
-            if let Field::Value(true) = strict {
+            if tools::claude_strict(&schema, &strict, report) {
                 out.insert("strict".into(), true.into());
             }
+            out.insert("input_schema".into(), schema);
             if !examples.is_empty() {
                 let examples = examples
                     .iter()
@@ -278,16 +246,12 @@ fn encode_tool(
                 out.insert("input_examples".into(), examples.into());
             }
         }
-        ToolKind::Custom { .. } => {
-            out.insert("name".into(), name.into());
-            put(&mut out, "description", description);
-            out.insert("input_schema".into(), wrapped_schema());
-        }
         ToolKind::WebSearch {
             allowed_domains,
             blocked_domains,
             context_size,
             max_uses,
+            location,
         } => {
             lose(
                 context_size.is_some(),
@@ -299,6 +263,11 @@ fn encode_tool(
             out.insert("name".into(), "web_search".into());
             domains(&mut out, allowed_domains, blocked_domains);
             put(&mut out, "max_uses", max_uses);
+            if let Some(location) = location {
+                let mut place = tools::encode_location(location);
+                place.insert("type".into(), "approximate".into());
+                out.insert("user_location".into(), place.into());
+            }
         }
         ToolKind::WebFetch {
             max_uses,
@@ -356,7 +325,27 @@ fn domains(out: &mut Map<String, Value>, allowed: Vec<String>, blocked: Vec<Stri
     }
 }
 
-/// A restricted tool set is expressed by declaring only the allowed tools.
+/// A server is not a tool of its own, and can have the name of one.
+const TOOLSET: &str = "mcp_toolset";
+
+/// A restricted tool set is expressed by declaring only the allowed tools. The search
+/// stays, because allowed tools can wait for it.
+fn allow(required: bool, tools: &[Declared], list: &mut Vec<Value>, report: &mut Report) -> Value {
+    report.loss(
+        "tool_choice.allowed_tools",
+        "only the allowed tools are declared",
+    );
+    list.retain(|value| {
+        let kind = value["type"].as_str().unwrap_or_default();
+        kind.starts_with("tool_search_tool_")
+            || tools.iter().any(|tool| match tool.kind.as_str() {
+                TOOLSET => value["mcp_server_name"] == tool.name,
+                _ => value["name"] == tool.name,
+            })
+    });
+    json!({ "type": if required { "any" } else { "auto" } })
+}
+
 pub(super) fn encode_choice(
     choice: Option<Choice>,
     parallel: Option<bool>,
@@ -373,15 +362,10 @@ pub(super) fn encode_choice(
         Some(Choice::Auto) => json!({ "type": "auto" }),
         Some(Choice::None) => return Some(json!({ "type": "none" })),
         Some(Choice::Required) => json!({ "type": "any" }),
+        // Any tool of the server will do.
+        Some(Choice::Named(tool)) if tool.kind == TOOLSET => allow(true, &[tool], list, report),
         Some(Choice::Named(tool)) => json!({ "type": "tool", "name": tool.name }),
-        Some(Choice::Allowed { required, tools }) => {
-            report.loss(
-                "tool_choice.allowed_tools",
-                "only the allowed tools are declared",
-            );
-            list.retain(|value| tools.iter().any(|tool| value["name"] == tool.name));
-            json!({ "type": if required { "any" } else { "auto" } })
-        }
+        Some(Choice::Allowed { required, tools }) => allow(required, &tools, list, report),
     };
     if let Some(parallel) = parallel {
         out["disable_parallel_tool_use"] = (!parallel).into();

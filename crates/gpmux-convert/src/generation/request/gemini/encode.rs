@@ -104,9 +104,9 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     );
     body.insert("contents".into(), contents.into());
 
-    let encoded = declarations::encode(history.tools(tools, report), report)?;
+    let encoded = declarations::encode(value(tools).unwrap_or_default(), report)?;
     let choice = tools::choice(tool_choice, GEMINI, &encoded.declared, report);
-    let mut calling = declarations::encode_choice(choice, encoded.strict);
+    let mut calling = declarations::encode_choice(choice, encoded.strict, report);
     // Gemini 3 refuses hosted tools next to functions without this flag.
     let mixed = !encoded.declared.is_empty() && encoded.list.len() > 1;
     if mixed && model.signed_calls {
@@ -346,13 +346,19 @@ fn encode_output(
         Some(Format::JsonObject) => {
             config.insert("responseMimeType".into(), "application/json".into());
         }
-        // Gemini always follows the schema and has no place for its label.
+        // The name and description only label the schema.
         Some(Format::JsonSchema {
             name: _,
             description: _,
             schema,
-            strict: _,
+            strict,
         }) => {
+            lose(
+                !is_true(&strict),
+                "output.format.strict",
+                "target always enforces the schema",
+                report,
+            );
             let mime = value(mime_type).unwrap_or_else(|| "application/json".into());
             config.insert("responseMimeType".into(), mime.into());
             config.insert(
@@ -577,8 +583,15 @@ fn encode_result(reply: Reply, report: &mut Report) -> Result<Value> {
         out["parts"] = media.into();
     }
     let mut part = json!({ "functionResponse": out });
-    if let Some(signature) = unseal(reply.signature, GEMINI) {
-        part["thoughtSignature"] = signature.into();
+    let foreign = reply.signature.is_some();
+    match unseal(reply.signature, GEMINI) {
+        Some(signature) => part["thoughtSignature"] = signature.into(),
+        None => lose(
+            foreign,
+            "items.signature",
+            "signature belongs to another protocol",
+            report,
+        ),
     }
     Ok(part)
 }

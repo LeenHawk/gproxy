@@ -144,7 +144,9 @@ impl Delivery {
         };
         // The translated stream reports pre-terminal failures as StreamError.
         // A reset after its terminal event cannot undo completed delivery.
-        let outcome = if self.status.is_client_error() || self.status.is_server_error() {
+        // A refusal can reach a streaming client inside a successful response.
+        let refused = physical.as_ref().is_some_and(|physical| physical.refused);
+        let outcome = if refused || self.status.is_client_error() || self.status.is_server_error() {
             Outcome::Failed
         } else if outcome != Outcome::Succeeded && self.delivered {
             Outcome::Partial

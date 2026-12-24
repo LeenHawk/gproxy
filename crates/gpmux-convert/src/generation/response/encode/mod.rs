@@ -1,11 +1,11 @@
 //! IR to native responses, one encoder per client protocol. Items arrive flattened: a
 //! message holds only text, refusals, media and code.
 pub(super) mod chat;
-pub(super) mod claude;
+pub(in crate::generation) mod claude;
 pub(super) mod gemini;
 pub(super) mod responses;
 
-use super::{Options, Report, Result, error, id, items, media, replay, usage};
+use super::{Options, Report, Result, cite, error, id, items, media, replay, usage};
 use gpmux_ir::generation::{Attachment, Candidate, Logprob, Output, Token};
 use serde_json::{Value, json};
 

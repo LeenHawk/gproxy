@@ -227,6 +227,7 @@ fn search_results(result: Value, report: &mut Report) -> ToolOutput {
             title: result["title"].as_str().unwrap_or_default().into(),
             source: url.into(),
             content: snippet.map(text).into_iter().collect(),
+            encrypted: None,
         }));
     }
     ToolOutput::Parts(parts)

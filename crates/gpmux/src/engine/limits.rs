@@ -121,6 +121,15 @@ impl Admission {
         self.dispatched = true;
     }
 
+    /// Whether the concurrency permit of this limit is already held.
+    pub(super) fn covers(&self, limit: &Limit) -> bool {
+        let Limit::Concurrent { key, .. } = limit else {
+            return false;
+        };
+        let mut acquired = self.acquired.iter();
+        acquired.any(|(held, kind)| held == key && matches!(kind, Held::Permit(..)))
+    }
+
     pub fn renewal_interval(&self) -> Option<Duration> {
         self.acquired
             .iter()

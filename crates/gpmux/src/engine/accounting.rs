@@ -226,6 +226,16 @@ pub enum Refusal {
 }
 
 impl Prepared {
+    /// Do not wait for permits that the caller passes on from earlier work.
+    pub(super) fn reuse(&mut self, held: &[limits::Admission]) {
+        if held.is_empty() {
+            return;
+        }
+        for flow in [&mut self.call_flow, &mut self.attempt_flow] {
+            flow.retain(|limit| !held.iter().any(|held| held.covers(limit)));
+        }
+    }
+
     /// Acquire short-lived permits before the durable reservation. Nothing
     /// may be sent unless both have succeeded.
     pub async fn admit(

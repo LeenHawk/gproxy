@@ -1,16 +1,17 @@
 //! Gemini parts are ordered. Citations and probabilities sit next to them.
 use super::{
     Options, Report, Result,
+    cite::{bytes, unquoted},
     items::{
-        self, GATEWAY_CALL, abnormal, arguments_object, byte_range, finish_of, flat_name,
-        for_client, unseal, visible,
+        self, GATEWAY_CALL, abnormal, arguments_object, finish_of, flat_name, for_client, is_link,
+        unseal, visible,
     },
     media, transcript, usage,
 };
 use gpmux_ir::{
     generation::{
         Attachment, Candidate, Citation, CitationSource, Content, Finish, ItemBody, Output, Part,
-        SafetyRating, Sealed, Token, ToolInput,
+        SafetyRating, Sealed, Token, ToolInput, Unit,
     },
     media::Source,
 };
@@ -111,7 +112,7 @@ fn encode_candidate(mut candidate: Candidate, report: &mut Report) -> Result<Val
             ItemBody::ToolCall(call) => {
                 report.loss("tools.hosted", "the client sees at most the search queries");
                 if let ToolInput::Search { queries } = call.input {
-                    out.queries.extend(queries);
+                    out.grounding.queries.extend(queries);
                 }
             }
             ItemBody::ToolResult(_) => {
@@ -129,7 +130,7 @@ fn encode_candidate(mut candidate: Candidate, report: &mut Report) -> Result<Val
         }
     }
     for citation in std::mem::take(&mut candidate.grounding) {
-        out.chunk(citation.source);
+        out.grounding.cite(citation, 0, 0, "", report);
     }
 
     let mut native = json!({
@@ -145,23 +146,7 @@ fn encode_candidate(mut candidate: Candidate, report: &mut Report) -> Result<Val
     if !candidate.safety.is_empty() {
         native["safetyRatings"] = encode_safety(candidate.safety);
     }
-    let mut grounding = json!({});
-    for (key, list) in [
-        ("groundingChunks", out.chunks),
-        ("groundingSupports", out.supports),
-        (
-            "webSearchQueries",
-            out.queries.into_iter().map(Value::from).collect(),
-        ),
-    ] {
-        if !list.is_empty() {
-            grounding[key] = list.into();
-        }
-    }
-    if grounding
-        .as_object()
-        .is_some_and(|fields| !fields.is_empty())
-    {
+    if let Some(grounding) = out.grounding.finish() {
         native["groundingMetadata"] = grounding;
     }
     if !candidate.logprobs.is_empty() {
@@ -191,9 +176,7 @@ fn sign(signature: &Option<Sealed>, report: &mut Report) -> Option<String> {
 #[derive(Default)]
 struct Answer {
     parts: Vec<Value>,
-    chunks: Vec<Value>,
-    supports: Vec<Value>,
-    queries: Vec<String>,
+    grounding: Grounding,
 }
 
 impl Answer {
@@ -209,7 +192,8 @@ impl Answer {
         let native = match part.body {
             Content::Text(text) => {
                 for citation in part.citations {
-                    self.cite(citation, &text);
+                    let place = self.parts.len();
+                    self.grounding.cite(citation, place, 0, &text, report);
                 }
                 if text.is_empty() && signature.is_none() {
                     return;
@@ -245,57 +229,127 @@ impl Answer {
         };
         self.push(native, signature);
     }
+}
 
-    /// Positions are UTF-8 bytes within the part that is written next.
-    fn cite(&mut self, citation: Citation, text: &str) {
-        let range = match &citation.target {
-            Some(target) => byte_range(target, text),
-            None => (!text.is_empty()).then_some((0, text.len())),
-        };
-        let quoted = range.and_then(|(start, end)| text.get(start..end));
-        let segment = range.zip(quoted).map(|((start, end), quoted)| {
+/// Chunks are listed once and referred to by their index, also over a whole stream.
+#[derive(Default)]
+pub(crate) struct Grounding {
+    chunks: Vec<Value>,
+    supports: Vec<Value>,
+    pub queries: Vec<String>,
+}
+
+impl Grounding {
+    /// `text` is a part, or a piece that starts `before` bytes into the part at `place`.
+    pub fn cite(
+        &mut self,
+        citation: Citation,
+        place: usize,
+        before: usize,
+        text: &str,
+        report: &mut Report,
+    ) {
+        let segment = bytes(&citation, text).map(|(start, end)| {
             json!({
-                "partIndex": self.parts.len(), "startIndex": start, "endIndex": end,
-                "text": quoted,
+                "partIndex": place, "startIndex": before + start, "endIndex": before + end,
+                "text": &text[start..end],
             })
         });
-        let chunk = self.chunk(citation.source);
+        let chunk = chunk(citation, report);
+        let known = self.chunks.iter().position(|known| *known == chunk);
+        let chunk = known.unwrap_or_else(|| {
+            self.chunks.push(chunk);
+            self.chunks.len() - 1
+        });
         let Some(segment) = segment else {
             return;
         };
         // One segment lists all of its sources.
-        match self.supports.last_mut() {
-            Some(last) if last["segment"] == segment => {
-                if let Some(chunks) = last["groundingChunkIndices"].as_array_mut() {
-                    chunks.push(chunk.into());
-                }
-            }
-            _ => self
+        let known = self
+            .supports
+            .iter_mut()
+            .rfind(|support| support["segment"] == segment);
+        match known.and_then(|support| support["groundingChunkIndices"].as_array_mut()) {
+            Some(chunks) if chunks.iter().any(|known| *known == chunk) => {}
+            Some(chunks) => chunks.push(chunk.into()),
+            None => self
                 .supports
                 .push(json!({"segment": segment, "groundingChunkIndices": [chunk]})),
         }
     }
 
-    /// The index of a source, which is listed once.
-    fn chunk(&mut self, source: CitationSource) -> usize {
-        let chunk = match source {
-            CitationSource::Url { url, title } => json!({"web": {"uri": url, "title": title}}),
-            CitationSource::File { id, filename, .. } => {
-                json!({"retrievedContext": {"mediaId": id, "title": filename}})
+    /// The metadata, unless there is nothing to tell.
+    pub fn finish(self) -> Option<Value> {
+        let mut native = serde_json::Map::new();
+        let queries = self.queries.into_iter().map(Value::from).collect();
+        for (key, list) in [
+            ("groundingChunks", self.chunks),
+            ("groundingSupports", self.supports),
+            ("webSearchQueries", queries),
+        ] {
+            if !list.is_empty() {
+                native.insert(key.into(), list.into());
             }
-            CitationSource::Document { title, .. } => {
-                json!({"retrievedContext": {"title": title}})
-            }
-            CitationSource::SearchResult { source, .. } => {
-                json!({"retrievedContext": {"uri": source}})
-            }
-        };
-        let known = self.chunks.iter().position(|known| *known == chunk);
-        known.unwrap_or_else(|| {
-            self.chunks.push(chunk);
-            self.chunks.len() - 1
-        })
+        }
+        (!native.is_empty()).then_some(Value::Object(native))
     }
+}
+
+/// Only retrieved documents have fields for their content and page.
+fn chunk(citation: Citation, report: &mut Report) -> Value {
+    if let Some((url, title)) = items::link(&citation.source)
+        && !matches!(citation.source, CitationSource::File { page: Some(_), .. })
+    {
+        unquoted(&citation, report);
+        let mut web = json!({"uri": url});
+        if !title.is_empty() {
+            web["title"] = title.into();
+        }
+        return json!({"web": web});
+    }
+    let (address, title, page) = match citation.source {
+        CitationSource::Url { url, title } => (Some(("uri", url)), title, None),
+        CitationSource::SearchResult { source, title, .. } => (Some(("uri", source)), title, None),
+        CitationSource::File {
+            id, filename, page, ..
+        } => {
+            let key = match () {
+                _ if id.starts_with("fileSearchStores/") => "fileSearchStore",
+                _ if is_link(&id) || id.contains("://") => "uri",
+                _ => "mediaId",
+            };
+            (Some((key, id)), filename, page)
+        }
+        CitationSource::Document {
+            title,
+            file_id,
+            span,
+            ..
+        } => {
+            let page = matches!(span.unit, Unit::Page).then_some(span.start);
+            if page.is_none() {
+                report.loss(
+                    "citations.document",
+                    "the place within the cited document is not carried",
+                );
+            }
+            (file_id.map(|id| ("mediaId", id)), title, page)
+        }
+    };
+    let mut context = json!({});
+    if let Some((key, address)) = address {
+        context[key] = address.into();
+    }
+    if let Some(title) = title {
+        context["title"] = title.into();
+    }
+    if let Some(page) = page {
+        context["pageNumber"] = page.into();
+    }
+    if let Some(text) = citation.quoted_text {
+        context["text"] = text.into();
+    }
+    json!({"retrievedContext": context})
 }
 
 fn blob(attachment: &Attachment) -> Option<Value> {

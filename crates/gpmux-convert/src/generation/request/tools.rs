@@ -1,12 +1,15 @@
 //! Tool declarations and output formats shared by the request encoders.
 use super::{
     Result,
-    controls::{json_bytes, open_json},
+    controls::{is_true, json_bytes, open_json},
     fields::{Fields, put, value},
-    names, schema,
+    names,
+    schema::{self, Subset},
 };
 use crate::generation::Report;
-use gpmux_ir::generation::{Execution, Field, Json, Tool, ToolChoice, ToolKind, ToolName};
+use gpmux_ir::generation::{
+    Execution, Field, Json, Location, Tool, ToolChoice, ToolClass, ToolKind, ToolName, ToolSelector,
+};
 use gpmux_protocol::Dialect;
 use serde_json::{Map, Value, json};
 
@@ -27,6 +30,7 @@ pub(crate) fn web_search(context_size: Option<String>) -> ToolKind {
         blocked_domains: Vec::new(),
         context_size,
         max_uses: None,
+        location: None,
     }
 }
 
@@ -46,41 +50,29 @@ pub(crate) fn tool_name(name: String) -> ToolName {
     }
 }
 
-/// Reports the approximate location that search tools may carry. Search still works
-/// without it, only less locally.
-pub(crate) fn drop_location(fields: &mut Fields<'_>, report: &mut Report) {
-    fields.lost(
-        &["tools.web_search.user_location"],
-        "search location is not carried across protocols",
-        report,
-    );
+pub(crate) fn by_name(name: String) -> ToolSelector {
+    tool_name(name).into()
 }
 
-/// Member tools of a namespace, for targets with a flat tool list.
-pub(crate) fn flatten(tools: Vec<Tool>, report: &mut Report) -> Vec<(ToolName, Tool)> {
-    let mut out = Vec::with_capacity(tools.len());
-    for mut tool in tools {
-        let ToolKind::Namespace(members) = tool.kind else {
-            out.push((tool_name(tool.name.clone()), tool));
-            continue;
-        };
-        tool.kind = ToolKind::Namespace(Vec::new());
-        report.loss("tools.namespace", "members declared as separate tools");
-        for mut member in members {
-            // The members refer to what the namespace description explains.
-            member.description = match (&tool.description, member.description.take()) {
-                (Some(outer), Some(inner)) => Some(format!("{outer}\n{inner}")),
-                (outer, inner) => inner.or_else(|| outer.clone()),
-            };
-            out.push((
-                ToolName {
-                    namespace: Some(tool.name.clone()),
-                    name: member.name.clone(),
-                },
-                member,
-            ));
-        }
-    }
+/// The approximate location that search tools may carry. Chat nests its fields.
+pub(crate) fn location(fields: &mut Fields<'_>) -> Option<Location> {
+    let value = fields.take("user_location")?;
+    let place = value.get("approximate").unwrap_or(&value);
+    let field = |name: &str| place[name].as_str().map(str::to_owned);
+    Some(Location {
+        city: field("city"),
+        region: field("region"),
+        country: field("country"),
+        timezone: field("timezone"),
+    })
+}
+
+pub(crate) fn encode_location(location: Location) -> Map<String, Value> {
+    let mut out = Map::new();
+    put(&mut out, "city", location.city);
+    put(&mut out, "region", location.region);
+    put(&mut out, "country", location.country);
+    put(&mut out, "timezone", location.timezone);
     out
 }
 
@@ -117,9 +109,17 @@ pub(crate) fn choice(
         }
         return None;
     }
-    let find = |name: &ToolName| {
-        let name = names::wire(dialect, name);
-        let kind = declared.iter().find(|tool| tool.name == name)?.kind.clone();
+    let find = |selector: &ToolSelector| {
+        let name = names::wire(dialect, &selector.tool);
+        let mut tools = declared.iter().filter(|tool| tool.name == name);
+        let tool = tools.find(|tool| match (selector.class, tool.kind.as_str()) {
+            (None, _) | (_, "") => true,
+            (Some(ToolClass::Function), kind) => kind == "function",
+            (Some(ToolClass::Custom), kind) => kind == "custom",
+            (Some(ToolClass::Namespace), kind) => kind == "namespace",
+            (Some(ToolClass::Builtin), kind) => !matches!(kind, "function" | "custom"),
+        })?;
+        let kind = tool.kind.clone();
         Some(Declared { name, kind })
     };
     Some(match choice {
@@ -180,6 +180,18 @@ pub(crate) fn openai_schema(
     Ok(out)
 }
 
+/// The schema of a function's arguments. Without one it takes none, and only a closed
+/// object says so in strict mode.
+pub(crate) fn parameters(schema: &Field<Json>, strict: &Field<bool>) -> Result<Value> {
+    Ok(match schema {
+        Field::Value(schema) => open_json(schema, "tools.parameters")?,
+        _ if is_true(strict) => json!({
+            "type": "object", "properties": {}, "required": [], "additionalProperties": false
+        }),
+        _ => json!({ "type": "object", "properties": {} }),
+    })
+}
+
 /// A strict schema outside OpenAI's subset would fail the whole request.
 pub(crate) fn openai_strict(
     schema: &Value,
@@ -188,11 +200,18 @@ pub(crate) fn openai_strict(
     report: &mut Report,
 ) -> Option<bool> {
     let strict = value(strict)?;
-    if strict && !schema::openai_strict(schema) {
-        report.loss(field, "the schema is outside the target's strict subset");
-        return Some(false);
-    }
-    Some(strict)
+    Some(strict && fits(Subset::OpenAi, schema, field, report))
+}
+
+/// Claude's tools are not strict unless they say so.
+pub(crate) fn claude_strict(schema: &Value, strict: &Field<bool>, report: &mut Report) -> bool {
+    is_true(strict) && fits(Subset::Claude, schema, "tools.strict", report)
+}
+
+fn fits(subset: Subset, schema: &Value, field: &'static str, report: &mut Report) -> bool {
+    schema::strict(subset, schema)
+        .inspect_err(|reason| report.loss(field, reason))
+        .is_ok()
 }
 
 /// The function that stands in for a free-text tool where only functions exist.

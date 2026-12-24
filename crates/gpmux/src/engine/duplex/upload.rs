@@ -6,7 +6,7 @@ use super::{
     wire::{Client, MODELS, payload, refusal},
 };
 use crate::{
-    Error,
+    Error, StateError,
     api::invalid,
     billing::policy::Candidate,
     protocol::{Dialect, OperationKind},
@@ -14,7 +14,7 @@ use crate::{
     transport::{Frame, Message, StreamError},
 };
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 /// None if the event was refused. The answer goes through the other half.
 pub(super) async fn forward(
@@ -54,7 +54,14 @@ pub(super) async fn forward(
         other => other.map(|(_, alias)| alias),
     };
     match result {
-        Ok(alias) => Ok(Some(if alias { context.resolve(frame) } else { frame })),
+        Ok(alias) => {
+            if context.target.operation.dialect() == Dialect::OpenAiResponses
+                && event.kind != "response.create"
+            {
+                context.controls.fetch_add(1, Ordering::AcqRel);
+            }
+            Ok(Some(if alias { context.resolve(frame) } else { frame }))
+        }
         Err(error) => {
             if let Error::Accounting(error) = &error {
                 tracing::warn!(connection = %context.connection_id, %error, "turn not admitted");
@@ -91,15 +98,22 @@ impl Context {
         event: &Client<'_>,
         bytes: &[u8],
     ) -> Result<(Option<Box<Turn>>, bool), Error> {
-        if let Some(id) = &event.previous_response_id {
+        // Both add input, so the provider goes on working for this caller.
+        if matches!(&*event.kind, "response.steer" | "response.inject") {
+            self.verify().await?;
+        }
+        if let Some(id) = &event.previous_response_id
+            && !self.issued(id)
+        {
             let bound = crate::engine::routing::bound(
                 &*self.cache,
                 &self.caller.identity,
                 &crate::Resource::Response(id.clone()),
             )
             .await?;
+            // The client can then send its whole input instead.
             if bound.as_deref() != Some(self.target.credential_id.as_str()) {
-                return Err(Error::Forbidden);
+                return Err(Error::State(StateError::Missing));
             }
         }
         // Buffered media has other events. Realtime items never leave their session.

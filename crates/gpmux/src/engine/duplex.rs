@@ -7,7 +7,7 @@ mod unit;
 mod upload;
 mod wire;
 
-use super::{Target, accounting::Accounting};
+use super::{Target, accounting::Accounting, limits::Admission};
 use crate::{
     Error,
     billing::policy::Ceiling,
@@ -20,16 +20,19 @@ use crate::{
 use download::{Download, Turn};
 use futures_util::{SinkExt, TryStreamExt, stream};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     future::ready,
     ops::Deref,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 use tokio::sync::mpsc;
-pub(super) use wire::describe;
+pub(super) use wire::{Client, answers_control, close, describe, payload};
+
+/// Responses of one connection that later events can still refer to.
+pub(super) const MAX_ISSUED: usize = 1024;
 
 /// The authorized target of one connection. It never changes, while the
 /// caller is verified again for every unit.
@@ -65,6 +68,12 @@ struct Context {
     signals: mpsc::Sender<Signal>,
     /// Open units other than the session clock.
     running: AtomicUsize,
+    /// Responses that this upstream connection has begun.
+    issued: Mutex<VecDeque<String>>,
+    /// Control events of a Responses client without an answer so far.
+    controls: AtomicUsize,
+    /// Concurrency permits of a steered response, for the one that continues it.
+    reserved: Mutex<Vec<Admission>>,
 }
 
 impl Deref for Context {
@@ -85,6 +94,9 @@ impl Duplex {
             duplex: self,
             signals,
             running: AtomicUsize::new(0),
+            issued: Mutex::default(),
+            controls: AtomicUsize::new(0),
+            reserved: Mutex::default(),
         });
         let session = if timed(operation) {
             let unit = context.open(unit::Open::new("session")).await?;
@@ -117,6 +129,11 @@ fn timed(operation: Operation) -> bool {
 }
 
 impl Context {
+    fn issued(&self, id: &str) -> bool {
+        let issued = self.issued.lock().unwrap_or_else(PoisonError::into_inner);
+        issued.iter().rev().any(|known| known == id)
+    }
+
     fn retired(&self) -> bool {
         self.duplex.retired.load(Ordering::Acquire)
     }
@@ -174,7 +191,7 @@ impl Context {
     }
 }
 
-fn reconnect() -> Frame {
+pub(super) fn reconnect() -> Frame {
     Frame::Close(Some(Close {
         code: 1012,
         reason: "configuration changed, reconnect".into(),

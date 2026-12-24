@@ -6,6 +6,7 @@ use crate::generation::{
         controls::{decode_claude_cache, json_bytes, set_effort, text},
         fields::{Fields, Path, field},
         history::message,
+        mcp,
     },
 };
 use gpmux_ir::generation::{
@@ -51,7 +52,19 @@ pub(in crate::generation::request) fn decode(body: Value, report: &mut Report) -
     }
 
     let declared = body.array("tools")?;
-    let declared = tools::decode(declared, &root.key("tools"), report)?;
+    let mut declared = tools::decode(declared, &root.key("tools"), report)?;
+    let added = items.iter_mut().filter_map(|item| match &mut item.body {
+        ItemBody::AddTools(tools) => Some(tools),
+        _ => None,
+    });
+    let servers = body.array("mcp_servers")?;
+    mcp::connect(
+        servers,
+        &root.key("mcp_servers"),
+        &mut declared,
+        added,
+        report,
+    )?;
     let (tool_choice, parallel_tool_calls) = match body.take("tool_choice") {
         None => (Field::Absent, Field::Absent),
         Some(choice) => tools::decode_choice(choice, &root.key("tool_choice"), report)?,
@@ -88,7 +101,8 @@ pub(in crate::generation::request) fn decode(body: Value, report: &mut Report) -
                 name: None,
                 description: None,
                 schema: json_bytes(&schema),
-                strict: Field::Absent,
+                // Claude always enforces the schema.
+                strict: Field::Value(true),
             })
         }
     };
@@ -122,15 +136,6 @@ pub(in crate::generation::request) fn decode(body: Value, report: &mut Report) -
                 .error("target cannot bill the customer behind a user profile"));
         }
         report.ignored("billing_policy", "target bills the calling organization");
-    }
-    if body
-        .take("mcp_servers")
-        .is_some_and(|servers| servers != Value::Array(Vec::new()))
-    {
-        report.loss(
-            "mcp_servers",
-            "MCP connections are not carried across protocols",
-        );
     }
     body.lost(
         &[

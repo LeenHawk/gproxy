@@ -3,8 +3,8 @@ use crate::{
     config::archive,
     database,
     entity::{
-        assertion, client, config, config_history, credential, entry, revocation, trusted_issuer,
-        user,
+        assertion, client, config, config_history, credential, entry, revocation, sealing_key,
+        trusted_issuer, user,
     },
     logs::entity::{blob, blob_ref, body, garbage, link, record, segment},
     usage,
@@ -26,6 +26,7 @@ impl Store {
             .register(config::Entity)
             .register(config_history::Entity)
             .register(credential::Entity)
+            .register(sealing_key::Entity)
             .register(user::Entity)
             .register(client::Entity)
             .register(trusted_issuer::Entity)

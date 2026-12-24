@@ -4,11 +4,14 @@
 use super::{
     Context, Signal,
     unit::{Evidence, Native, Open, Unit, unmeasured},
-    wire::{Helpers, Response, Server, Session, close, payload},
+    wire::{Helpers, Response, Server, Session, answers_control, close, payload},
 };
 use crate::{
     Error,
-    engine::capture::now_ms,
+    engine::{
+        capture::now_ms,
+        routing::{resource_key, unavailable},
+    },
     metering::{Completeness, Metric, RequestFacts, SocketMeter, SocketUnit, SocketUsage},
     observability::Timing,
     protocol::{Dialect, OperationKind},
@@ -16,7 +19,7 @@ use crate::{
     transport::{Frame, Incoming, StreamError},
 };
 use futures_util::StreamExt;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, atomic::Ordering};
 use tokio::sync::mpsc;
 
 #[derive(Default)]
@@ -31,6 +34,8 @@ pub(super) struct Turn {
     native: Option<String>,
     timing: Timing,
     interrupted: bool,
+    /// Another response is about to continue this one.
+    continued: bool,
     report: Option<SocketUsage>,
     /// The unit of another connection that reported this work first.
     owner: Option<String>,
@@ -41,6 +46,11 @@ pub(super) struct Turn {
 impl Turn {
     fn started(&self) -> bool {
         self.native.is_some() || self.timing.first_output_at_ms.is_some()
+    }
+
+    /// Not every upstream of a Responses connection repeats the stream ID.
+    fn is_on(&self, stream: &Option<String>) -> bool {
+        stream.is_none() || self.stream == *stream
     }
 
     fn refused(&mut self) -> Result<(), Error> {
@@ -67,6 +77,7 @@ impl Turn {
             timing: self.timing,
             outcome,
             consumed,
+            reserve: self.continued,
             owner: self.owner,
         };
         let settled = self.unit.map(|unit| unit.end(evidence));
@@ -79,6 +90,33 @@ impl Turn {
 }
 
 impl Context {
+    /// Several connections can report on one Realtime or Live session. One for
+    /// Responses only reports its own work, and some upstreams use an ID again.
+    fn shared(&self, id: &Option<String>) -> Option<Native> {
+        if self.target.operation.dialect() == Dialect::OpenAiResponses {
+            return None;
+        }
+        id.clone().map(|id| ("response", id))
+    }
+
+    /// Some upstreams use a response ID again, so the latest one with it counts.
+    async fn issue(&self, id: &str) -> Result<(), Error> {
+        {
+            let mut issued = self.issued.lock().unwrap_or_else(PoisonError::into_inner);
+            issued.push_back(id.to_owned());
+            if issued.len() > super::MAX_ISSUED {
+                issued.pop_front();
+            }
+        }
+        let resource = crate::Resource::Response(id.to_owned());
+        if let Some(key) = resource_key(&self.caller.identity.namespace(), &resource) {
+            let credential = self.target.credential_id.clone().into_bytes();
+            let put = self.cache.put(&key, credential, self.ttl);
+            put.await.map_err(unavailable)?;
+        }
+        Ok(())
+    }
+
     pub fn turn(&self, unit: Option<Unit>) -> Turn {
         Turn {
             facts: RequestFacts {
@@ -187,9 +225,9 @@ impl Download {
         }
         let same = |turn: &Turn| match id {
             Some(_) => turn.native.as_ref() == id,
-            None => turn.native.is_some() && turn.stream == *stream,
+            None => turn.native.is_some() && turn.is_on(stream),
         };
-        let waiting = |turn: &Turn| !turn.started() && turn.stream == *stream;
+        let waiting = |turn: &Turn| !turn.started() && turn.is_on(stream);
         let running = self.turns.iter().position(same);
         running.or_else(|| self.turns.iter().position(waiting))
     }
@@ -239,6 +277,17 @@ impl Download {
                 None => self.extra(bytes).await,
             };
         }
+        if matches!(
+            &*event.kind,
+            "response.steer.pending" | "response.steer.failed"
+        ) {
+            // No response follows, or not before the client has acted.
+            self.context.reserved().clear();
+        }
+        if answers_control(&event.kind) {
+            self.answer_control();
+            return Ok(());
+        }
         match &*event.kind {
             "error" => self.reject(event).await,
             "conversation.item.input_audio_transcription.completed" => self.extra(bytes).await,
@@ -282,6 +331,11 @@ impl Download {
             | "response.cancelled" => true,
             _ => return Ok(()),
         };
+        if kind == "response.created"
+            && let (Some(meter), Some(id)) = (&mut self.meter, &response.id)
+        {
+            meter.renew(id);
+        }
         // The meter ignores a response that has already ended.
         let report = if ended {
             let Some(report) = self.meter(bytes) else {
@@ -291,6 +345,7 @@ impl Download {
         } else {
             None
         };
+        let steered = ended && response.is_steered();
         let i = self.locate(stream, response.id, helper).await?;
         if !ended {
             return self.turns[i].refused();
@@ -301,6 +356,7 @@ impl Download {
         }
         let mut turn = self.turns.remove(i);
         let refused = turn.refused();
+        turn.continued = steered;
         // A control connection never sees the audio of a WebRTC call.
         let delivered = turn.timing.first_output_at_ms.is_some()
             || report.as_ref().is_some_and(|report| {
@@ -346,25 +402,17 @@ impl Download {
         if let Some(id) = id.as_ref()
             && self.context.target.operation.dialect() == Dialect::OpenAiResponses
         {
-            crate::engine::routing::bind(
-                &*self.context.cache,
-                &self.context.caller.identity,
-                &crate::Resource::Response(id.clone()),
-                &self.context.target.credential_id,
-                self.context.ttl,
-            )
-            .await?;
+            self.context.issue(id).await?;
         }
         if let Some(i) = found {
             let turn = &mut self.turns[i];
-            if let (Some(unit), Some(id)) = (&turn.unit, &id) {
-                let native = ("response", id.clone());
+            if let (Some(unit), Some(native)) = (&turn.unit, self.context.shared(&id)) {
                 turn.owner = self.context.identify(unit, native).await;
             }
             turn.native = id;
             return Ok(i);
         }
-        let native = id.clone().map(|id| ("response", id));
+        let native = self.context.shared(&id);
         let mut turn = self.begin("primary", native, helper).await?;
         turn.stream = stream;
         turn.native = id;
@@ -400,12 +448,21 @@ impl Download {
         if !turn.warmup {
             return Ok(());
         }
-        let native = turn.native.clone().map(|id| ("response", id));
+        let native = self.context.shared(&turn.native);
         let model = turn.facts.model.clone();
         let unit = self.begin("warmup", native, model).await?.unit;
         let turn = &mut self.turns[i];
         (turn.unit, turn.warmup) = (unit, false);
         Ok(())
+    }
+
+    /// False if no control event waits for an answer.
+    fn answer_control(&self) -> bool {
+        let one_less = |n: usize| n.checked_sub(1);
+        let controls = &self.context.controls;
+        controls
+            .try_update(Ordering::AcqRel, Ordering::Acquire, one_less)
+            .is_ok()
     }
 
     /// Only the provider's own answer to a request proves that it did nothing.
@@ -420,7 +477,7 @@ impl Download {
             .is_some_and(|code| code.contains("active_response") || code == "response_in_progress");
         let rejected = self.turns.iter().position(|turn| {
             !turn.started()
-                && turn.stream == event.stream_id
+                && turn.is_on(&event.stream_id)
                 && match &error.event_id {
                     Some(id) => turn.event_id.as_ref() == Some(id),
                     // Other events of a Realtime session can fail as well.
@@ -430,6 +487,20 @@ impl Download {
         if let Some(i) = rejected {
             let turn = self.turns.remove(i);
             turn.end(None, Outcome::Failed, false).await;
+        } else if self.context.target.operation.dialect() == Dialect::OpenAiResponses
+            && !self.answer_control()
+            && let Some(i) = self.find(&event.stream_id, None)
+        {
+            // The error took the place of the last event of this response.
+            let turn = self.turns.remove(i);
+            let outcome = match turn.timing.first_output_at_ms {
+                Some(_) => Outcome::Partial,
+                None => Outcome::Failed,
+            };
+            turn.end(None, outcome, true).await;
+        }
+        if self.turns.is_empty() {
+            self.context.reserved().clear();
         }
         Ok(())
     }

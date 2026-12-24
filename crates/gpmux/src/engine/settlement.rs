@@ -33,10 +33,47 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    sync::{mpsc, oneshot},
-    task::JoinHandle,
+    sync::{mpsc, oneshot, watch},
+    task::{AbortHandle, JoinHandle},
 };
 use unit::{Attempt, End, Sale, Settled};
+
+tokio::task_local! {
+    /// Lets a caller that drops a response wait until its leases are back.
+    /// Every task started in this scope subscribes while it settles.
+    pub(super) static UNSETTLED: Arc<watch::Sender<()>>;
+}
+
+/// Run a settlement on its own, known to the scope that started it.
+pub(super) fn settle<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+) -> JoinHandle<T> {
+    let Ok(scope) = UNSETTLED.try_with(Arc::clone) else {
+        return tokio::spawn(work);
+    };
+    let unsettled = scope.subscribe();
+    tokio::spawn(async move {
+        let _unsettled = unsettled;
+        UNSETTLED.scope(scope, work).await
+    })
+}
+
+/// Run a call that goes on while its caller is busy with something else. A
+/// call that is not polled would keep the store connection it has. Dropping
+/// the returned future cancels the call.
+pub(super) async fn dispatch<T: Send + 'static>(
+    work: impl Future<Output = Result<T, Error>> + Send + 'static,
+) -> Result<T, Error> {
+    struct Cancel(AbortHandle);
+    impl Drop for Cancel {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+    let task = settle(work);
+    let _cancel = Cancel(task.abort_handle());
+    join(task).await
+}
 
 pub struct Logical {
     store: Store,
@@ -100,7 +137,7 @@ impl Logical {
                 settled,
                 finish: Some(Finish {
                     report,
-                    task: tokio::spawn(sale.run(outcome, costs)),
+                    task: settle(sale.run(outcome, costs)),
                 }),
             });
         }
@@ -126,7 +163,7 @@ impl Logical {
             broken: Arc::default(),
             usage: Some(usage),
             report,
-            task: tokio::spawn(attempt.run(end, measured)),
+            task: settle(attempt.run(end, measured)),
         }
     }
 

@@ -1,8 +1,11 @@
 //! Responses repeats all content in its finished parts, items and response, so the
 //! whole output stays in memory until the end.
-use super::{Class, Encode, Tail, chat::logprob, classify, seconds, sse, text_input, track};
+use super::{
+    Class, Encode, Tail, chat::logprob, classify, overflow, seconds, sse, text_input, track,
+};
 use crate::generation::{
     id,
+    response::{self, responses_annotation as annotation},
     stream::{
         error,
         native::{Context, Result},
@@ -10,15 +13,19 @@ use crate::generation::{
 };
 use bytes::Bytes;
 use gpmux_ir::generation::*;
+use gpmux_protocol::Dialect;
 use serde_json::{Value, json};
 
 pub struct Encoder {
     created: u64,
     sequence: u64,
-    /// The client-visible response before any output, reused for failures.
+    /// The client-visible response before any output, reused for failures. The settings
+    /// of the request are not repeated here.
     response: Value,
     output: Vec<Value>,
     open: Vec<(usize, Open)>,
+    /// Finished messages and their place in the output. Citations can still follow.
+    messages: Vec<(usize, usize)>,
     tail: Tail,
 }
 
@@ -39,10 +46,12 @@ enum State {
     Tool {
         input: Vec<u8>,
         custom: bool,
+        signature: Option<Sealed>,
     },
 }
 
 struct Text {
+    part: usize,
     refusal: bool,
     text: String,
     logprobs: Vec<Value>,
@@ -57,15 +66,20 @@ impl Encoder {
             response: Value::Null,
             output: Vec::new(),
             open: Vec::new(),
+            messages: Vec::new(),
             tail: Tail::default(),
         }
     }
 
     fn send(&mut self, name: &str, mut event: Value, out: &mut Vec<u8>) {
+        self.write(name, &mut event, out);
+    }
+
+    fn write(&mut self, name: &str, event: &mut Value, out: &mut Vec<u8>) {
         event["type"] = name.into();
         event["sequence_number"] = self.sequence.into();
         self.sequence += 1;
-        sse(Some(name), &event, out);
+        sse(Some(name), event, out);
     }
 
     fn started(&mut self, cx: &mut Context, out: &mut Vec<u8>) -> Result<()> {
@@ -77,12 +91,21 @@ impl Encoder {
         if let Some(body) = body.as_object_mut() {
             body.remove("completed_at");
         }
-        self.response = body;
-        let response = self.response.clone();
-        self.send("response.created", json!({"response": response}), out);
-        let response = self.response.clone();
-        self.send("response.in_progress", json!({"response": response}), out);
+        self.response = body.clone();
+        cx.options.settings.clone().apply(&mut body);
+        let mut event = json!({});
+        event["response"] = body;
+        self.write("response.created", &mut event, out);
+        self.write("response.in_progress", &mut event, out);
         Ok(())
+    }
+
+    /// Nothing follows this event, so it takes the settings.
+    fn last(&mut self, name: &str, mut response: Value, cx: &mut Context, out: &mut Vec<u8>) {
+        std::mem::take(&mut cx.options.settings).apply(&mut response);
+        let mut event = json!({});
+        event["response"] = response;
+        self.write(name, &mut event, out);
     }
 
     fn find(&mut self, at: &ItemIndex) -> Result<usize> {
@@ -137,6 +160,11 @@ impl Encoder {
             ItemBody::ToolCall(call) => {
                 let custom = text_input(&item.body);
                 let mut head = track::tool_head(&item, call);
+                // Kept with the finished arguments instead.
+                let signature = match &mut head.body {
+                    ItemBody::ToolCall(head) => head.signature.take(),
+                    _ => None,
+                };
                 let prefix = if custom { "ctc_" } else { "fc_" };
                 head.id = item.id.take().or_else(|| Some(id(prefix)));
                 let native = cx.encode_pieces(head)?.into_iter().next();
@@ -147,6 +175,7 @@ impl Encoder {
                 let state = State::Tool {
                     input: Vec::new(),
                     custom,
+                    signature,
                 };
                 (native, state)
             }
@@ -194,7 +223,7 @@ impl Encoder {
                 "response.refusal.delta"
             }
             // Positions refer to the whole part, so annotations wait for its end.
-            (State::Message(Some(part)), Delta::Citation(citation)) => {
+            (State::Message(Some(part)), Delta::Citation(citation)) if part.part == at.part => {
                 part.citations.push(citation);
                 return Ok(());
             }
@@ -235,6 +264,54 @@ impl Encoder {
         Ok(())
     }
 
+    /// Whether the part has been written in full.
+    fn ended(&self, at: &PartIndex) -> bool {
+        let open = self.open.iter().find(|(item, _)| *item == at.item.item);
+        match open.map(|(_, open)| &open.state) {
+            Some(State::Message(open)) => open.as_ref().is_none_or(|part| part.part != at.part),
+            Some(_) => false,
+            None => true,
+        }
+    }
+
+    /// Announce a citation after its part. The items that follow repeat it.
+    fn late(
+        &mut self,
+        at: &PartIndex,
+        citation: &Citation,
+        cx: &mut Context,
+        out: &mut Vec<u8>,
+    ) -> Result<()> {
+        let unknown = || error("stream", "a citation of an unknown part");
+        let open = self.open.iter_mut().find(|(item, _)| *item == at.item.item);
+        let (index, item) = match open {
+            Some((_, open)) => (open.index, &mut open.item),
+            None => {
+                let message = self.messages.iter().find(|(item, _)| *item == at.item.item);
+                let (_, index) = *message.ok_or_else(unknown)?;
+                (index, &mut self.output[index])
+            }
+        };
+        let id = item["id"].clone();
+        let part = item["content"].get_mut(at.part).ok_or_else(unknown)?;
+        let Some(text) = part["text"].as_str() else {
+            return Err(unknown());
+        };
+        let Some(native) = annotation(citation, text, &mut cx.report) else {
+            return Ok(());
+        };
+        let Some(annotations) = part["annotations"].as_array_mut() else {
+            return Err(unknown());
+        };
+        annotations.push(native.clone());
+        let event = json!({
+            "item_id": id, "output_index": index, "content_index": at.part,
+            "annotation_index": annotations.len() - 1, "annotation": native,
+        });
+        self.send("response.output_text.annotation.added", event, out);
+        Ok(())
+    }
+
     fn summary_done(&mut self, base: &Value, index: usize, text: String, out: &mut Vec<u8>) {
         let mut event = base.clone();
         event["summary_index"] = index.into();
@@ -251,6 +328,7 @@ impl Encoder {
         let open = &mut self.open[n].1;
         let refusal = matches!(part.body, Content::Refusal(_));
         open.state = State::Message(Some(Text {
+            part: at.part,
             refusal,
             text: String::new(),
             logprobs: Vec::new(),
@@ -297,18 +375,10 @@ impl Encoder {
         let native = if part.refusal {
             json!({"type": "refusal", "refusal": part.text})
         } else {
-            let mut annotations = Value::Null;
-            if !part.citations.is_empty() {
-                let mut cited = track::part(Content::Text(part.text.clone()));
-                cited.citations = part.citations;
-                let pieces = cx.encode_pieces(track::message(None, None, vec![cited]))?;
-                if let Some(mut item) = pieces.into_iter().next() {
-                    annotations = item["content"][0]["annotations"].take();
-                }
-            }
-            if !annotations.is_array() {
-                annotations = json!([]);
-            }
+            let annotations = part.citations.iter();
+            let annotations: Vec<_> = annotations
+                .filter_map(|citation| annotation(citation, &part.text, &mut cx.report))
+                .collect();
             json!({
                 "type": "output_text", "text": part.text,
                 "annotations": annotations, "logprobs": part.logprobs,
@@ -380,6 +450,7 @@ impl Encoder {
         let base = json!({"item_id": item["id"], "output_index": index});
         match state {
             State::Message(_) => {
+                self.messages.push((at.item, index));
                 item["status"] = "completed".into();
                 if !signatures.is_empty()
                     && let Some(id) = item["id"].as_str()
@@ -400,7 +471,8 @@ impl Encoder {
                         }
                     }
                     let message = track::message(None, None, parts);
-                    super::super::response::keep(&message, id, &cx.options.replay)?;
+                    let kept = response::keep(&message, id, &cx.options.replay)?;
+                    unkept(kept, cx);
                 }
             }
             State::Reasoning { text, summary } => {
@@ -433,17 +505,56 @@ impl Encoder {
                             .filter_map(|p| p["text"].as_str().map(str::to_owned))
                             .collect();
                     }
-                    super::super::response::keep(&seal, id, &cx.options.replay)?;
+                    let kept = response::keep(&seal, id, &cx.options.replay)?;
+                    let native = match &seal.body {
+                        ItemBody::Reasoning(t) => {
+                            response::items::unseal(&t.encrypted, Dialect::OpenAiResponses)
+                        }
+                        _ => None,
+                    };
+                    unkept(kept || native.is_some(), cx);
+                    if let Some(native) = native {
+                        item["encrypted_content"] = native.into();
+                    }
                 }
             }
-            State::Tool { input, custom } => {
+            State::Tool {
+                input,
+                custom,
+                signature,
+            } => {
                 let field = if custom { "input" } else { "arguments" };
+                let late = match snapshot.map(|item| item.body) {
+                    Some(ItemBody::ToolCall(call)) => call.signature,
+                    _ => None,
+                };
                 let input = String::from_utf8(input)
                     .map_err(|_| error("arguments", "tool input is not UTF-8"))?;
                 let mut event = base;
                 event[field] = input.as_str().into();
                 let truncated =
                     !custom && serde_json::from_str::<serde::de::IgnoredAny>(&input).is_err();
+                if let Some(signature) = late.or(signature)
+                    && let Some(id) = item["id"].as_str()
+                {
+                    let text = |name: &str| item[name].as_str().map(str::to_owned);
+                    let mut call = track::reasoning(None);
+                    call.body = ItemBody::ToolCall(ToolCall {
+                        call_id: text("call_id"),
+                        tool: ToolName {
+                            namespace: text("namespace"),
+                            name: text("name").unwrap_or_default(),
+                        },
+                        execution: Execution::Client,
+                        input: match custom {
+                            true => ToolInput::Text(input.clone()),
+                            false => ToolInput::Arguments(input.clone().into()),
+                        },
+                        signature: Some(signature),
+                    });
+                    let kept = response::keep(&call, id, &cx.options.replay)?;
+                    unkept(kept, cx);
+                }
                 item[field] = input.into();
                 item["status"] = if truncated { "incomplete" } else { "completed" }.into();
                 if custom {
@@ -476,8 +587,14 @@ impl Encoder {
             Some("failed") => "response.failed",
             _ => "response.completed",
         };
-        self.send(name, json!({"response": body}), out);
+        self.last(name, body, cx, out);
         Ok(())
+    }
+}
+
+fn unkept(kept: bool, cx: &Context) {
+    if !kept {
+        cx.report.loss("signature", response::UNKEPT);
     }
 }
 
@@ -493,11 +610,15 @@ impl Encode for Encoder {
             }
             EventBody::ItemStarted { at, item } => self.start(at, *item, cx, out)?,
             EventBody::PartStarted { at, part } => self.part_started(&at, &part, out)?,
+            EventBody::Delta {
+                at,
+                delta: Delta::Citation(citation),
+            } if self.ended(&at) => self.late(&at, &citation, cx, out)?,
             EventBody::Delta { at, delta } => self.delta(&at, delta, cx, out)?,
             EventBody::ToolDelta { at, delta, .. } => {
                 let n = self.find(&at)?;
                 let open = &mut self.open[n].1;
-                let State::Tool { input, custom } = &mut open.state else {
+                let State::Tool { input, custom, .. } = &mut open.state else {
                     return Err(error("stream", "tool input outside a call"));
                 };
                 let delta = match delta {
@@ -530,6 +651,7 @@ impl Encode for Encoder {
     fn fail(&mut self, failure: &GenerationError, cx: &mut Context, out: &mut Vec<u8>) {
         let code = match classify(failure) {
             Class::RateLimit => "rate_limit_exceeded",
+            Class::Overflow => overflow::CODE,
             Class::Invalid => "invalid_prompt",
             Class::Overloaded | Class::Other => "server_error",
         };
@@ -548,6 +670,6 @@ impl Encode for Encoder {
         // Unfinished items are left out. The client already saw that they never ended.
         let output = std::mem::take(&mut self.output);
         response["output"] = output.into_iter().filter(|item| !item.is_null()).collect();
-        self.send("response.failed", json!({"response": response}), out);
+        self.last("response.failed", response, cx, out);
     }
 }

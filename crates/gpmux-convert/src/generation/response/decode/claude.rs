@@ -7,6 +7,7 @@ use super::{
     },
     media, usage,
 };
+use crate::generation::hosted as hosted_tools;
 use gpmux_ir::generation::{
     Citation, CitationSource, Content, Finish, ItemBody, Output, Part, Span, Thought, ToolInput,
     ToolName, ToolOutput, ToolResult, Unit,
@@ -130,8 +131,8 @@ fn decode_block(value: Value, out: &mut Items, report: &mut Report) -> Result<()
             }));
         }
         "code_execution_tool_result" | "bash_code_execution_tool_result" => {
-            fields.skip(&["tool_use_id"]);
-            out.part(part(decode_code_result(&mut fields, report)?));
+            let id = fields.string("tool_use_id")?;
+            out.code(id, part(decode_code_result(&mut fields, report)?));
         }
         "web_search_tool_result" => {
             let output = match fields.take("content") {
@@ -143,6 +144,7 @@ fn decode_block(value: Value, out: &mut Items, report: &mut Report) -> Result<()
                             title: result.text("title")?,
                             source: result.need("url")?,
                             content: Vec::new(),
+                            encrypted: seal(Dialect::Claude, result.text("encrypted_content")?),
                         }));
                     }
                     ToolOutput::Parts(parts)
@@ -168,6 +170,14 @@ fn decode_block(value: Value, out: &mut Items, report: &mut Report) -> Result<()
                 output,
             )));
         }
+        "tool_search_tool_result" => {
+            let content = fields.take("content").unwrap_or_default();
+            out.body(ItemBody::ToolResult(result(
+                fields.string("tool_use_id")?,
+                name(hosted_tools::SEARCH),
+                hosted_tools::decode_found(&content),
+            )));
+        }
         "compaction" => {
             fields.lost(
                 &["signature", "tool_changes"],
@@ -181,7 +191,6 @@ fn decode_block(value: Value, out: &mut Items, report: &mut Report) -> Result<()
         }
         "advisor_tool_result"
         | "text_editor_code_execution_tool_result"
-        | "tool_search_tool_result"
         | "mcp_tool_listing"
         | "container_upload" => {
             report.loss("content", "hosted tool output without an equivalent");
@@ -223,10 +232,20 @@ fn decode_hosted(fields: &mut Fields, out: &mut Items) -> Result<()> {
         _ => None,
     };
     if let Some((language, code)) = code {
-        out.part(part(Content::ExecutableCode {
+        let code = Content::ExecutableCode {
             language: language.into(),
             code,
-        }));
+        };
+        out.code(id, part(code));
+        return Ok(());
+    }
+    if tool.starts_with("tool_search_tool_") {
+        let input = ToolInput::Object(json_bytes(&input));
+        out.body(ItemBody::ToolCall(hosted(
+            id,
+            name(hosted_tools::SEARCH),
+            input,
+        )));
         return Ok(());
     }
     let input = match text("query") {
@@ -300,6 +319,7 @@ fn decode_page(content: Value, report: &mut Report) -> Result<Part> {
         title,
         source,
         content,
+        encrypted: None,
     }))
 }
 
@@ -329,7 +349,8 @@ fn decode_citations(fields: &mut Fields, text: &str, report: &mut Report) -> Res
     for value in fields.list("citations")? {
         let mut fields = Fields::new(value, "content.citations")?;
         let kind = fields.need("type")?;
-        let quoted_text = fields.string("cited_text")?;
+        let quoted_text = fields.string("cited_text")?.filter(|text| !text.is_empty());
+        let mut replay = None;
         let mut span = |start: &str, end: &str, unit: Unit| -> Result<Span> {
             Ok(Span {
                 start: fields.count(start)?.unwrap_or_default(),
@@ -339,11 +360,7 @@ fn decode_citations(fields: &mut Fields, text: &str, report: &mut Report) -> Res
         };
         let source = match kind.as_str() {
             "web_search_result_location" => {
-                fields.lost(
-                    &["encrypted_index"],
-                    "the citation cannot be replayed to Claude",
-                    report,
-                );
+                replay = seal(Dialect::Claude, fields.text("encrypted_index")?);
                 CitationSource::Url {
                     url: fields.need("url")?,
                     title: fields.string("title")?,
@@ -351,10 +368,10 @@ fn decode_citations(fields: &mut Fields, text: &str, report: &mut Report) -> Res
             }
             "search_result_location" => {
                 let span = span("start_block_index", "end_block_index", Unit::Block)?;
-                fields.skip(&["title"]);
                 CitationSource::SearchResult {
                     index: fields.index("search_result_index")?.unwrap_or_default(),
                     source: fields.need("source")?,
+                    title: fields.string("title")?,
                     span: Some(span),
                 }
             }
@@ -364,10 +381,10 @@ fn decode_citations(fields: &mut Fields, text: &str, report: &mut Report) -> Res
                     "page_location" => span("start_page_number", "end_page_number", Unit::Page),
                     _ => span("start_block_index", "end_block_index", Unit::Block),
                 }?;
-                fields.skip(&["file_id"]);
                 CitationSource::Document {
                     index: fields.index("document_index")?.unwrap_or_default(),
                     title: fields.string("document_title")?,
+                    file_id: fields.string("file_id")?,
                     span,
                 }
             }
@@ -381,6 +398,7 @@ fn decode_citations(fields: &mut Fields, text: &str, report: &mut Report) -> Res
             target: whole(text),
             source,
             quoted_text,
+            replay,
         });
     }
     Ok(out)

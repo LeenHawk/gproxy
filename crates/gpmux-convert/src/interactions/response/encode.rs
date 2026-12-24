@@ -330,6 +330,7 @@ fn sources(output: ToolOutput) -> Vec<Value> {
             title,
             source,
             content,
+            ..
         } => {
             let mut native = json!({ "title": title, "url": source });
             let snippet = output_text(ToolOutput::Parts(content));

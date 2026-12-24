@@ -12,7 +12,7 @@ use serde_json::json;
 use std::borrow::Cow;
 
 #[derive(Default, Deserialize)]
-pub(super) struct Client<'a> {
+pub(in crate::engine) struct Client<'a> {
     #[serde(rename = "type", borrow, default)]
     pub kind: Cow<'a, str>,
     pub stream_id: Option<String>,
@@ -20,6 +20,7 @@ pub(super) struct Client<'a> {
     pub model: Option<String>,
     pub service_tier: Option<String>,
     pub previous_response_id: Option<String>,
+    pub response_id: Option<String>,
     pub generate: Option<bool>,
     pub response: Option<Model>,
     pub setup: Option<Model>,
@@ -31,12 +32,12 @@ pub(super) struct Client<'a> {
 }
 
 #[derive(Deserialize)]
-pub(super) struct Model {
+pub(in crate::engine) struct Model {
     pub model: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
-pub(super) struct Session {
+pub(in crate::engine) struct Session {
     pub id: Option<String>,
     pub model: Option<String>,
     audio: Option<Audio>,
@@ -104,7 +105,7 @@ impl Client<'_> {
 }
 
 impl Session {
-    pub fn helpers(self) -> Helpers {
+    pub(super) fn helpers(self) -> Helpers {
         let model = |m: Option<Model>| m.and_then(|m| m.model);
         let delegation = self.delegation.unwrap_or(Delegation {
             responses: None,
@@ -164,6 +165,20 @@ pub(super) struct Delegated<'a> {
 pub(super) struct Response {
     pub id: Option<String>,
     pub status: Option<String>,
+    incomplete_details: Option<Incomplete>,
+}
+
+#[derive(Deserialize)]
+struct Incomplete {
+    reason: Option<String>,
+}
+
+impl Response {
+    /// The provider goes on with another response by itself.
+    pub fn is_steered(&self) -> bool {
+        let details = self.incomplete_details.as_ref();
+        details.and_then(|d| d.reason.as_deref()) == Some("steered")
+    }
 }
 
 #[derive(Deserialize)]
@@ -190,7 +205,16 @@ struct RealtimeInput {
     activity_end: Option<IgnoredAny>,
 }
 
-pub(super) fn payload(frame: &Frame) -> Option<&[u8]> {
+/// The answer of a Responses upstream to an event other than response.create.
+/// It can also refuse one with a plain error.
+pub(in crate::engine) fn answers_control(kind: &str) -> bool {
+    matches!(kind, "response.steer.accepted" | "response.steer.failed")
+        || kind.starts_with("response.inject.")
+        || kind == "response.interrupt.accepted"
+        || kind.starts_with("content_part_buffer.")
+}
+
+pub(in crate::engine) fn payload(frame: &Frame) -> Option<&[u8]> {
     match frame {
         Frame::Data(Message::Text(text)) => Some(text.as_bytes()),
         Frame::Data(Message::Binary(bytes)) => Some(bytes),
@@ -213,6 +237,14 @@ pub(in crate::engine) fn describe(error: &Error) -> (u16, &'static str, &'static
             "limit_exceeded",
             "a usage limit was reached".into(),
         ),
+        Error::Upstream(crate::channel::Failure::Rejected(http::StatusCode::TOO_MANY_REQUESTS)) => {
+            (
+                429,
+                "rate_limit_error",
+                "upstream_rate_limited",
+                "the upstream refused the connection because of its limits".into(),
+            )
+        }
         Error::InvalidRequest { field, reason } => (
             400,
             "invalid_request_error",
@@ -244,7 +276,7 @@ pub(in crate::engine) fn describe(error: &Error) -> (u16, &'static str, &'static
     }
 }
 
-pub(super) fn close(error: &Error) -> Frame {
+pub(in crate::engine) fn close(error: &Error) -> Frame {
     let (status, _, _, reason) = describe(error);
     Frame::Close(Some(Close {
         code: if status < 500 { 1008 } else { 1011 },

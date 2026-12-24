@@ -1,9 +1,9 @@
 //! Chat keeps text, reasoning and tool calls in separate fields of one message.
 use super::{
-    Options, Report, Result, id,
+    Options, Report, Result, cite, id,
     items::{
-        self, abnormal, arguments_text, character_range, characters, finish_of, flat_name,
-        for_client, link, unseal, visible,
+        self, abnormal, arguments_text, characters, finish_of, flat_name, for_client, link, unseal,
+        visible,
     },
     logprob, media, transcript, usage,
 };
@@ -246,27 +246,34 @@ impl Answer {
         Ok(())
     }
 
-    /// Positions count from the start of the whole content.
     fn cite(&mut self, citations: &[Citation], text: &str, report: &mut Report) {
+        if citations.is_empty() {
+            return;
+        }
         let before = characters(&self.content);
         for citation in citations {
-            let Some((url, title)) = link(&citation.source) else {
-                report.loss("citations", "the client only knows web sources");
+            let Some(mut native) = annotation(citation, report) else {
                 continue;
             };
-            let range = citation
-                .target
-                .as_ref()
-                .and_then(|target| character_range(target, text));
-            let (start, end) = range.unwrap_or((0, characters(text)));
-            self.annotations.push(json!({
-                "type": "url_citation",
-                "url_citation": {
-                    "start_index": before.saturating_add(start),
-                    "end_index": before.saturating_add(end),
-                    "title": title, "url": url,
-                },
-            }));
+            let (start, end) = cite::position(citation, text, report);
+            native["url_citation"]["start_index"] = (before + start).into();
+            native["url_citation"]["end_index"] = (before + end).into();
+            self.annotations.push(native);
         }
     }
+}
+
+/// The caller adds the position, which counts from the start of the whole content.
+pub(crate) fn annotation(citation: &Citation, report: &mut Report) -> Option<Value> {
+    let Some((url, title)) = link(&citation.source) else {
+        report.loss("citations", "the client only knows web sources");
+        return None;
+    };
+    cite::unsealed(citation, report);
+    let mut native = json!({"title": title, "url": url});
+    // An extension of OpenRouter.
+    if let Some(quoted) = &citation.quoted_text {
+        native["content"] = quoted.as_str().into();
+    }
+    Some(json!({"type": "url_citation", "url_citation": native}))
 }

@@ -1,20 +1,20 @@
 //! Input items and their content parts.
-use super::tools::decode as decode_tools;
+use super::tools::{chosen, decode as decode_tools};
 use crate::generation::{
-    Report,
+    Report, hosted as hosted_tools,
     request::{
         Result,
         controls::{decode_breakpoint, json_bytes, part, seal, set_effort, text},
         fields::{Fields, Path},
         history::message,
         media,
-        tools::tool_name,
+        tools::{tool, tool_name},
     },
 };
 use gpmux_ir::generation::{
-    AgentAction, Citation, CitationSource, ConfigurationUpdate, Content, Execution, Field, Item,
-    ItemBody, Part, Reasoning, Role, Span, Thought, ToolCall, ToolInput, ToolName, ToolOutput,
-    ToolResult, Unit,
+    AgentAction, Builtin, Citation, CitationSource, ConfigurationUpdate, Content, Execution, Field,
+    Item, ItemBody, Part, Reasoning, Role, Span, Thought, Tool, ToolCall, ToolInput, ToolKind,
+    ToolName, ToolOutput, ToolResult, ToolSelector, Unit,
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Value, json};
@@ -33,7 +33,15 @@ pub(super) fn decode_items(input: Value, at: &Path<'_>, report: &mut Report) -> 
     };
     let mut items = Vec::with_capacity(values.len());
     for (index, value) in values.into_iter().enumerate() {
+        let found = value["type"] == "tool_search_output" && value["execution"] != "client";
         decode_item(value, &at.index(index), &mut items, report)?;
+        if found && !hosted_tools::answer(&mut items) {
+            items.pop();
+            report.loss(
+                "input.tool_search_output",
+                "a search result without its call",
+            );
+        }
     }
     Ok(items)
 }
@@ -148,55 +156,45 @@ fn decode_item(
         "tool_search_call" => {
             let client = fields.get::<String>("execution")?.as_deref() == Some("client");
             let arguments = fields.take("arguments").unwrap_or_else(|| json!({}));
-            if client {
-                push(ItemBody::ToolCall(ToolCall {
-                    call_id: fields.get("call_id")?,
-                    tool: tool_name("tool_search".into()),
-                    execution: Execution::Client,
+            let call_id = fields.get("call_id")?;
+            push(match client {
+                true => builtin(call_id, Builtin::ToolSearch, &arguments),
+                // Its output names no call either, so any ID will do.
+                false => ItemBody::ToolCall(ToolCall {
+                    call_id: call_id
+                        .or_else(|| id.clone())
+                        .or_else(|| Some(at.to_string())),
+                    tool: tool_name(hosted_tools::SEARCH.into()),
+                    execution: Execution::Server,
                     input: ToolInput::Object(json_bytes(&arguments)),
                     signature: None,
-                }));
-            } else {
-                fields.take("call_id");
-                report.loss(
-                    "input.tool_search_call",
-                    "hosted tool search is not replayed",
-                );
-            }
+                }),
+            });
         }
         "tool_search_output" => {
             let client = fields.get::<String>("execution")?.as_deref() == Some("client");
             let call_id = fields.get("call_id")?;
             let tools = fields.array("tools")?;
-            let tools = decode_tools(tools, &at.key("tools"), report)?;
             if client {
-                let names: Vec<_> = tools.iter().map(|tool| tool.name.as_str()).collect();
+                let mut tools = decode_tools(tools, &at.key("tools"), report)?;
                 push(result(
                     call_id,
                     Some(tool_name("tool_search".into())),
                     None,
-                    ToolOutput::Json(json_bytes(&json!({ "tools": names }))),
+                    ToolOutput::Found(found(&mut tools)),
                 ));
+                // The found tools are callable from here on.
+                push(ItemBody::AddTools(tools));
+            } else {
+                // The provider only searches the tools that the request declares.
+                let search = Some(tool_name(hosted_tools::SEARCH.into()));
+                push(result(call_id, search, None, hosted_tools::found(&tools)));
             }
-            // The found tools are callable from here on.
-            push(ItemBody::AddTools(tools));
         }
         "local_shell_call" => {
-            let at = at.key("action");
-            let mut action = Fields::new(fields.required("action")?, &at)?;
-            action.take("type");
-            let mut input = json!({ "command": action.array("command")? });
-            for key in ["env", "timeout_ms", "user", "working_directory"] {
-                if let Some(value) = action.take(key) {
-                    input[key] = value;
-                }
-            }
-            action.finish(report);
-            push(call(
-                fields.required("call_id")?,
-                tool_name("local_shell".into()),
-                ToolInput::Object(json_bytes(&input)),
-            ));
+            let call_id = fields.required("call_id")?;
+            let action: Value = fields.required("action")?;
+            push(builtin(Some(call_id), Builtin::LocalShell, &action));
         }
         "local_shell_call_output" => {
             let output = fields.required("output")?;
@@ -205,28 +203,22 @@ fn decode_item(
             push(result(call_id, None, None, ToolOutput::Text(output)));
         }
         "shell_call" => {
-            let at = at.key("action");
-            let mut action = Fields::new(fields.required("action")?, &at)?;
-            let commands = action.required("commands")?;
-            action.lost(
-                &["input.action.timeout_ms", "input.action.max_output_length"],
-                "limits of an earlier shell call",
-                report,
-            );
-            action.finish(report);
+            // In a container of the provider the command has already run.
+            let container = fields
+                .take("environment")
+                .is_some_and(|environment| environment["type"] != "local");
             fields.lost(
-                &["input.caller", "input.environment"],
-                "environment of an earlier shell call",
+                &["input.caller"],
+                "programmatic calls are not distinguished",
                 report,
             );
-            push(call(
-                fields.required("call_id")?,
-                tool_name("shell".into()),
-                ToolInput::Shell {
-                    commands,
-                    environment: Default::default(),
-                },
-            ));
+            let call_id = fields.required("call_id")?;
+            let action: Value = fields.required("action")?;
+            let mut call = builtin(Some(call_id), Builtin::Shell, &action);
+            if container && let ItemBody::ToolCall(call) = &mut call {
+                call.execution = Execution::Server;
+            }
+            push(call);
         }
         "shell_call_output" => {
             fields.lost(
@@ -244,12 +236,9 @@ fn decode_item(
         }
         "apply_patch_call" => {
             fields.take("caller");
+            let call_id = fields.required("call_id")?;
             let operation: Value = fields.required("operation")?;
-            push(call(
-                fields.required("call_id")?,
-                tool_name("apply_patch".into()),
-                ToolInput::Object(json_bytes(&operation)),
-            ));
+            push(builtin(Some(call_id), Builtin::ApplyPatch, &operation));
         }
         "apply_patch_call_output" => {
             fields.take("caller");
@@ -258,7 +247,8 @@ fn decode_item(
                 fields.get("call_id")?,
                 None,
                 Some(failed),
-                ToolOutput::Text(output.unwrap_or_default()),
+                // Most targets have no flag for a failure.
+                ToolOutput::Json(json_bytes(&json!({ "status": status, "output": output }))),
             ));
         }
         "computer_call" => {
@@ -292,16 +282,21 @@ fn decode_item(
         }
         "web_search_call" => {
             let mut queries = Vec::new();
+            let mut page = false;
             if let Some(action) = fields.take("action") {
                 let at = at.key("action");
                 let mut action = Fields::new(action, &at)?;
+                page = action
+                    .get::<String>("type")?
+                    .is_some_and(|kind| kind != "search");
                 queries = action.get("queries")?.unwrap_or_default();
                 if queries.is_empty() {
                     queries.extend(action.get::<String>("query")?);
                 }
             }
             fields.take("results");
-            push(hosted("web_search", id.clone(), queries));
+            let name = if page { "web_fetch" } else { "web_search" };
+            push(hosted(name, id.clone(), queries));
         }
         "file_search_call" => {
             let queries = fields.get("queries")?.unwrap_or_default();
@@ -319,22 +314,42 @@ fn decode_item(
             }
             let mut logs = String::new();
             let parent = at.key("outputs");
-            for (index, output) in fields.array("outputs")?.into_iter().enumerate() {
+            let outputs = fields.array("outputs")?;
+            let ran = !outputs.is_empty();
+            // The gateway gives its clients at most one output, which holds the logs.
+            let mut altered = outputs.len() > 1;
+            for (index, output) in outputs.into_iter().enumerate() {
                 let at = parent.index(index);
                 let mut output = Fields::new(output, &at)?;
                 match output.get::<String>("logs")? {
                     Some(text) => logs.push_str(&text),
-                    None => report.loss(
-                        "input.code_interpreter_call.outputs",
-                        "generated images are held by the upstream",
-                    ),
+                    None => {
+                        altered = true;
+                        report.loss(
+                            "input.code_interpreter_call.outputs",
+                            "generated images are held by the upstream",
+                        );
+                    }
                 }
             }
-            content.push(part(Content::CodeResult {
-                outcome: if failed { "failed" } else { "ok" }.into(),
-                output: logs,
-            }));
-            push(ItemBody::Message(message(Role::Assistant, content)));
+            if ran {
+                content.push(part(Content::CodeResult {
+                    outcome: if failed { "failed" } else { "ok" }.into(),
+                    output: logs,
+                }));
+            } else {
+                report.loss(
+                    "input.code_interpreter_call.outputs",
+                    "code without outputs is sent without a result",
+                );
+            }
+            if !content.is_empty() {
+                push(ItemBody::Message(message(Role::Assistant, content)));
+                // Without a status it no longer passes for the item that was issued.
+                if altered && let Some(item) = items.last_mut() {
+                    item.status = None;
+                }
+            }
         }
         "image_generation_call" => {
             let format: Option<String> = fields.get("output_format")?;
@@ -360,11 +375,50 @@ fn decode_item(
                 )));
             }
         }
-        "mcp_call"
-        | "mcp_list_tools"
-        | "mcp_approval_request"
-        | "mcp_approval_response"
-        | "program"
+        "mcp_call" => {
+            let error = fields.take("error");
+            let output = match (&error, fields.get("output")?) {
+                (Some(error), _) => ToolOutput::Error {
+                    code: None,
+                    message: hosted_tools::mcp_error_text(error),
+                },
+                (None, Some(output)) => ToolOutput::Text(output),
+                // Approval is still pending, or the call was refused.
+                (None, None) => {
+                    report.loss("input.mcp_call", "an MCP call without its result");
+                    return Ok(());
+                }
+            };
+            fields.take("approval_request_id");
+            let tool = ToolName {
+                namespace: Some(fields.required("server_label")?),
+                name: fields.required("name")?,
+            };
+            let call_id = id.clone().or_else(|| Some(at.to_string()));
+            push(ItemBody::ToolCall(ToolCall {
+                call_id: call_id.clone(),
+                tool,
+                execution: Execution::Server,
+                input: ToolInput::Arguments(fields.required::<String>("arguments")?.into()),
+                signature: None,
+            }));
+            push(result(call_id, None, error.map(|_| true), output));
+        }
+        "mcp_list_tools" => {
+            report.ignored(
+                "input.mcp_list_tools",
+                "the target lists the tools of a server itself",
+            );
+            return Ok(());
+        }
+        "mcp_approval_request" | "mcp_approval_response" => {
+            report.loss(
+                "input.mcp_approval",
+                "the target has no approval of MCP calls",
+            );
+            return Ok(());
+        }
+        "program"
         | "program_output"
         | "clock_call"
         | "clock_call_output"
@@ -391,6 +445,45 @@ fn call(call_id: String, tool: ToolName, input: ToolInput) -> ItemBody {
         input,
         signature: None,
     })
+}
+
+fn builtin(call_id: Option<String>, tool: Builtin, input: &Value) -> ItemBody {
+    ItemBody::ToolCall(ToolCall {
+        call_id,
+        tool: tool_name(tool.name().into()),
+        execution: Execution::Client,
+        input: ToolInput::Builtin {
+            tool,
+            input: json_bytes(input),
+        },
+        signature: None,
+    })
+}
+
+/// The tools that a search returned, which no longer wait for one.
+fn found(tools: &mut [Tool]) -> Vec<ToolSelector> {
+    let mut out = Vec::with_capacity(tools.len());
+    let mut find = |tool: &mut Tool, namespace: Option<&String>| {
+        tool.defer_loading = None;
+        out.push(ToolSelector {
+            class: Some(tool.kind.class()),
+            tool: ToolName {
+                namespace: namespace.cloned(),
+                name: tool.name.clone(),
+            },
+        });
+    };
+    for tool in tools {
+        match &mut tool.kind {
+            ToolKind::Namespace(members) => {
+                members
+                    .iter_mut()
+                    .for_each(|member| find(member, Some(&tool.name)));
+            }
+            _ => find(tool, None),
+        }
+    }
+    out
 }
 
 fn hosted(name: &str, id: Option<String>, queries: Vec<String>) -> ItemBody {
@@ -470,7 +563,8 @@ fn decode_reasoning(fields: &mut Fields<'_>, report: &mut Report) -> Result<Thou
         summary: texts("summary")?,
         text: texts("content")?,
         encrypted: fields
-            .get("encrypted_content")?
+            .get::<String>("encrypted_content")?
+            .filter(|data| !data.is_empty())
             .map(|data| seal(Dialect::OpenAiResponses, data)),
         redacted: None,
     })
@@ -508,29 +602,30 @@ fn decode_configuration(
         let at = at.key("tools");
         let mut change = Fields::new(change, &at)?;
         let mut definitions = |key: &str, change: &mut Fields<'_>| {
+            let parent = at.key(key);
             let mut out = Vec::new();
-            for entry in change.array(key)? {
-                match entry {
-                    Value::Object(mut entry) if entry.contains_key("definition") => {
-                        out.extend(entry.remove("definition"));
-                    }
-                    // A reference restores a tool that the request already declares.
-                    _ => report.loss(
-                        "input.tools.reference",
-                        "tool references within the history are not resolved",
-                    ),
+            for (index, entry) in change.array(key)?.into_iter().enumerate() {
+                let at = parent.index(index);
+                let mut entry = Fields::new(entry, &at)?;
+                if let Some(definition) = entry.take("definition") {
+                    out.append(&mut decode_tools(vec![definition], &at, report)?);
+                } else if let Some(selector) =
+                    reference(entry.required("reference")?, &at.key("reference"), report)?
+                {
+                    let kind = ToolKind::Reference(selector);
+                    out.push(tool("", kind, Execution::Unspecified));
                 }
+                entry.finish(report);
             }
-            decode_tools(out, &at.key(key), report)
+            Result::Ok(out)
         };
         if change.has("replace") {
             replace = Field::Value(definitions("replace", &mut change)?);
         }
         add = definitions("add", &mut change)?;
-        for reference in change.array("remove")? {
-            if let Some(name) = reference.get("name").and_then(Value::as_str) {
-                remove.push(name.to_owned());
-            }
+        let parent = at.key("remove");
+        for (index, value) in change.array("remove")?.into_iter().enumerate() {
+            remove.extend(reference(value, &parent.index(index), report)?);
         }
         change.finish(report);
     }
@@ -549,6 +644,20 @@ fn decode_configuration(
         push(ItemBody::AddTools(add));
     }
     Ok(())
+}
+
+/// Nothing for a single method of an MCP server, which is not declared on its own.
+fn reference(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Option<ToolSelector>> {
+    let mut fields = Fields::new(value, at)?;
+    let kind: Option<String> = fields.get("type")?;
+    let method = kind.as_deref() == Some("mcp") && fields.has("name");
+    let selector = chosen(kind, &mut fields)?;
+    if method {
+        report.loss("input.tools.mcp", "single methods of an MCP server");
+        return Ok(None);
+    }
+    fields.finish(report);
+    Ok(Some(selector))
 }
 
 fn parts(content: Value, at: &Path<'_>, report: &mut Report) -> Result<Vec<Part>> {
@@ -665,7 +774,9 @@ fn citation(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Option<C
     let mut fields = Fields::new(value, at)?;
     let kind: String = fields.required("type")?;
     let range = (fields.get("start_index")?, fields.get("end_index")?);
-    let target = match (range, fields.get::<u64>("index")?) {
+    // The index of a path counts files, not text.
+    let index = fields.get::<u64>("index")?;
+    let target = match (range, index.filter(|_| kind == "file_citation")) {
         ((Some(start), Some(end)), _) => Some(Span {
             start,
             end,
@@ -688,6 +799,7 @@ fn citation(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Option<C
             id: fields.required("file_id")?,
             filename: fields.get("filename")?,
             container: fields.get("container_id")?,
+            page: None,
         },
         _ => {
             report.loss("input.content.annotations", "unknown citation type");
@@ -699,5 +811,6 @@ fn citation(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Option<C
         target,
         source,
         quoted_text: None,
+        replay: None,
     }))
 }

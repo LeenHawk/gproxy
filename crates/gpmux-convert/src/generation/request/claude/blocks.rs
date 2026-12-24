@@ -1,7 +1,7 @@
 //! Message content blocks in both directions.
 use super::tools::decode as decode_tools;
 use crate::generation::{
-    Report, error,
+    Report, error, hosted,
     request::{
         Result, base64,
         controls::{
@@ -10,18 +10,37 @@ use crate::generation::{
         fields::{Fields, Path},
         history::{Turn, mark_output},
         media::{self, Form, Kind},
-        tools::tool_name,
+        tools::{by_name, tool as declaration, tool_name},
     },
+    response::items::whole,
 };
 use gpmux_ir::{
     generation::{
         Citation, CitationSource, ConfigurationUpdate, Content, Execution, Field, Item, ItemBody,
-        Part, Reasoning, Role, Span, Thought, ToolCall, ToolInput, ToolOutput, ToolResult, Unit,
+        Part, Reasoning, Role, Sealed, Span, Thought, ToolCall, ToolClass, ToolInput, ToolKind,
+        ToolName, ToolOutput, ToolResult, ToolSelector, Unit,
     },
     media::{Media, Source},
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Value, json};
+
+/// The tool that a change refers to. MCP tools are only known through their server.
+fn selected(tool: &Value, at: &Path<'_>) -> Result<ToolSelector> {
+    if let Some(server) = tool["server_name"].as_str() {
+        return Ok(ToolSelector {
+            class: Some(ToolClass::Builtin),
+            tool: tool_name(server.to_owned()),
+        });
+    }
+    let name = tool["name"].as_str();
+    let name = name.ok_or_else(|| at.error("expected a tool reference"))?;
+    Ok(by_name(name.to_owned()))
+}
+
+fn one_of_server(tool: &Value) -> bool {
+    tool["server_name"].is_string() && tool["name"].is_string()
+}
 
 /// `answered` is true when a later user message exists.
 pub(super) fn decode_message(
@@ -150,7 +169,9 @@ fn decode_block(
         }
         "web_search_tool_result" => {
             let mut parts = Vec::new();
-            if let Some(Value::Array(results)) = fields.take("content") {
+            let content = fields.take("content").unwrap_or_default();
+            let error = content["error_code"].as_str().map(str::to_owned);
+            if let Value::Array(results) = content {
                 for result in results {
                     let text = |key: &str| {
                         let text = result.get(key).and_then(Value::as_str);
@@ -160,6 +181,7 @@ fn decode_block(
                         title: text("title"),
                         source: text("url"),
                         content: Vec::new(),
+                        encrypted: credential(text("encrypted_content")),
                     }));
                 }
             }
@@ -167,9 +189,60 @@ fn decode_block(
                 call_id: fields.get("tool_use_id")?,
                 tool: Some(tool_name("web_search".into())),
                 is_error: None,
-                output: ToolOutput::Parts(parts),
+                output: match error {
+                    Some(code) => ToolOutput::Error {
+                        message: "the search failed".into(),
+                        code: Some(code),
+                    },
+                    None => ToolOutput::Parts(parts),
+                },
                 signature: None,
             }));
+        }
+        "web_fetch_tool_result" | "tool_search_tool_result" | "mcp_tool_result" => {
+            let content = fields.take("content").unwrap_or_default();
+            let error = |content: &Value| ToolOutput::Error {
+                code: content["error_code"].as_str().map(str::to_owned),
+                message: "the page could not be read".into(),
+            };
+            let output = match (kind.as_str(), content) {
+                ("tool_search_tool_result", content) => hosted::decode_found(&content),
+                ("web_fetch_tool_result", content) if content["url"].is_null() => error(&content),
+                // Only the address can be replayed, and that is in the call.
+                ("web_fetch_tool_result", _) => ToolOutput::Parts(Vec::new()),
+                (_, Value::Array(blocks)) => {
+                    ToolOutput::Parts(decode_parts(blocks, &at.key("content"), report)?)
+                }
+                (_, content) => ToolOutput::Text(content.as_str().unwrap_or_default().into()),
+            };
+            turn.item(ItemBody::ToolResult(ToolResult {
+                call_id: fields.get("tool_use_id")?,
+                tool: None,
+                is_error: fields.get("is_error")?,
+                output,
+                signature: None,
+            }));
+        }
+        "mcp_tool_use" => {
+            let input = fields.take("input").unwrap_or_else(|| json!({}));
+            turn.item(ItemBody::ToolCall(ToolCall {
+                call_id: fields.get("id")?,
+                tool: ToolName {
+                    namespace: Some(fields.required("server_name")?),
+                    name: fields.required("name")?,
+                },
+                execution: Execution::Server,
+                input: ToolInput::Object(json_bytes(&input)),
+                signature: None,
+            }));
+            fields.take("caller");
+        }
+        "mcp_tool_listing" => {
+            report.ignored(
+                "messages.mcp_tool_listing",
+                "the target lists the tools of a server itself",
+            );
+            return Ok(());
         }
         "compaction" => {
             fields.lost(
@@ -199,27 +272,30 @@ fn decode_block(
                     let tools = decode_tools(vec![definition], &at.key("tool"), report)?;
                     turn.item(ItemBody::AddTools(tools));
                 }
-                // The tool is declared by the request and was only held back.
-                None => report.loss(
+                // The other tools of the server must not open with it.
+                None if one_of_server(&tool) => report.loss(
                     "messages.tool_addition",
-                    "referenced tools are available from the start",
+                    "a single MCP tool cannot be added to its server",
                 ),
+                None => {
+                    let kind = ToolKind::Reference(selected(&tool, &at.key("tool"))?);
+                    let known = declaration("", kind, Execution::Unspecified);
+                    turn.item(ItemBody::AddTools(vec![known]));
+                }
             }
         }
         "tool_removal" => {
             let tool: Value = fields.required("tool")?;
-            match tool.get("name").and_then(Value::as_str) {
-                Some(name) => turn.item(ItemBody::RemoveTools(vec![name.to_owned()])),
-                None => report.loss("messages.tool_removal", "MCP toolsets are not carried"),
-            }
+            let selector = selected(&tool, &at.key("tool"))?;
+            lose(
+                one_of_server(&tool),
+                "messages.tool_removal",
+                "removing one MCP tool removes its whole server",
+                report,
+            );
+            turn.item(ItemBody::RemoveTools(vec![selector]));
         }
-        "web_fetch_tool_result"
-        | "advisor_tool_result"
-        | "text_editor_code_execution_tool_result"
-        | "tool_search_tool_result"
-        | "mcp_tool_listing"
-        | "mcp_tool_use"
-        | "mcp_tool_result" => {
+        "advisor_tool_result" | "text_editor_code_execution_tool_result" => {
             report.loss(
                 "messages",
                 "hosted tool history cannot be replayed elsewhere",
@@ -263,7 +339,11 @@ fn decode_server_use(fields: &mut Fields<'_>, turn: &mut Turn<'_>) -> Result<()>
         }));
         return Ok(());
     }
-    let input = match text("query") {
+    let (name, query) = match name.starts_with("tool_search_tool_") {
+        true => (hosted::SEARCH.to_owned(), None),
+        false => (name, text("query")),
+    };
+    let input = match query {
         Some(query) => ToolInput::Search {
             queries: vec![query],
         },
@@ -335,12 +415,18 @@ fn decode_content(kind: &str, fields: &mut Fields<'_>, report: &mut Report) -> R
     let at = fields.at;
     let mut parts = match kind {
         "text" => {
-            let mut out = part(Content::Text(fields.required("text")?));
+            let text: String = fields.required("text")?;
+            let mut citations = Vec::new();
             let parent = at.key("citations");
             for (index, citation) in fields.array("citations")?.into_iter().enumerate() {
-                out.citations
-                    .extend(decode_citation(citation, &parent.index(index), report)?);
+                let decoded = decode_citation(citation, &parent.index(index), report)?;
+                citations.extend(decoded.map(|citation| Citation {
+                    target: whole(&text),
+                    ..citation
+                }));
             }
+            let mut out = part(Content::Text(text));
+            out.citations = citations;
             vec![out]
         }
         "image" => {
@@ -367,6 +453,7 @@ fn decode_content(kind: &str, fields: &mut Fields<'_>, report: &mut Report) -> R
                 title: fields.required("title")?,
                 source: fields.required("source")?,
                 content: decode_parts(content, &at.key("content"), report)?,
+                encrypted: None,
             })]
         }
         "tool_reference" => vec![part(Content::ToolReference(fields.required("tool_name")?))],
@@ -445,10 +532,15 @@ fn decode_document(fields: &mut Fields<'_>, report: &mut Report) -> Result<Vec<P
     Ok(vec![part(Content::Media(Box::new(document)))])
 }
 
+fn credential(value: String) -> Option<Sealed> {
+    (!value.is_empty()).then(|| seal(Dialect::Claude, value))
+}
+
 fn decode_citation(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Option<Citation>> {
     let mut fields = Fields::new(value, at)?;
     let kind: String = fields.required("type")?;
     let quoted_text = fields.get("cited_text")?;
+    let mut replay = None;
     let mut span = |start: &str, end: &str, unit: Unit| -> Result<Span> {
         Ok(Span {
             start: fields.required(start)?,
@@ -458,11 +550,8 @@ fn decode_citation(value: Value, at: &Path<'_>, report: &mut Report) -> Result<O
     };
     let source = match kind.as_str() {
         "web_search_result_location" => {
-            fields.lost(
-                &["messages.text.citations.encrypted_index"],
-                "citation credential belongs to Claude",
-                report,
-            );
+            let encrypted: Option<String> = fields.get("encrypted_index")?;
+            replay = credential(encrypted.unwrap_or_default());
             CitationSource::Url {
                 url: fields.required("url")?,
                 title: fields.get("title")?,
@@ -470,10 +559,10 @@ fn decode_citation(value: Value, at: &Path<'_>, report: &mut Report) -> Result<O
         }
         "search_result_location" => {
             let span = span("start_block_index", "end_block_index", Unit::Block)?;
-            fields.take("title");
             CitationSource::SearchResult {
                 index: fields.required("search_result_index")?,
                 source: fields.required("source")?,
+                title: fields.get("title")?,
                 span: Some(span),
             }
         }
@@ -483,10 +572,10 @@ fn decode_citation(value: Value, at: &Path<'_>, report: &mut Report) -> Result<O
                 "page_location" => span("start_page_number", "end_page_number", Unit::Page)?,
                 _ => span("start_block_index", "end_block_index", Unit::Block)?,
             };
-            fields.take("file_id");
             CitationSource::Document {
                 index: fields.required("document_index")?,
                 title: fields.get("document_title")?,
+                file_id: fields.get("file_id")?,
                 span,
             }
         }
@@ -500,6 +589,7 @@ fn decode_citation(value: Value, at: &Path<'_>, report: &mut Report) -> Result<O
         target: None,
         source,
         quoted_text,
+        replay,
     }))
 }
 
@@ -529,6 +619,7 @@ pub(super) fn encode_parts(parts: Vec<Part>, report: &mut Report) -> Result<Vec<
                 title,
                 source,
                 content,
+                encrypted: _,
             } => json!({
                 "type": "search_result",
                 "title": title,

@@ -9,7 +9,10 @@ use crate::generation::{
         history::output_parts,
         media::{self, ANY_AUDIO, ANY_IMAGE, ANY_VIDEO, Form, Kind},
     },
-    response::items::byte_range,
+    response::{
+        cite::{bytes, unquoted},
+        items::is_link,
+    },
 };
 use crate::media::files;
 use gpmux_ir::{
@@ -240,21 +243,30 @@ pub(super) fn annotations(
             }
             "file_citation" => {
                 fields.lost(
-                    &[
-                        "annotations.source",
-                        "annotations.custom_metadata",
-                        "annotations.page_number",
-                    ],
-                    "the place within the cited file is not carried",
+                    &["annotations.custom_metadata"],
+                    "details of a source without an equivalent",
                     report,
                 );
                 let filename: Option<String> = fields.get("file_name")?;
                 let media: Option<String> = fields.get("media_id")?;
-                let id = fields.get("document_uri")?.or(media);
+                let mut id = fields.get("document_uri")?.or(media);
+                if id.is_none() {
+                    id = fields.get("source")?;
+                }
+                fields.lost(
+                    &["annotations.source"],
+                    "the client has one address of a source",
+                    report,
+                );
+                let Some(id) = id.or_else(|| filename.clone()) else {
+                    report.loss("annotations", "a source without a name or an address");
+                    continue;
+                };
                 CitationSource::File {
-                    id: id.or_else(|| filename.clone()).unwrap_or_default(),
+                    id,
                     filename,
                     container: None,
+                    page: fields.get("page_number")?,
                 }
             }
             _ => {
@@ -267,6 +279,7 @@ pub(super) fn annotations(
             target,
             source,
             quoted_text: None,
+            replay: None,
         });
     }
     Ok(out)
@@ -377,21 +390,36 @@ fn encode_media(attachment: Attachment, report: &mut Report) -> Result<Value> {
 
 pub(super) fn cite(citations: Vec<Citation>, text: &str, report: &mut Report) -> Vec<Value> {
     let citations = citations.into_iter().map(|citation| {
+        unquoted(&citation, report);
+        let range = bytes(&citation, text);
+        if range.is_none() && citation.target.is_some() {
+            report.loss("annotations.position", "the cited text is not in this step");
+        }
         let mut native = match citation.source {
             CitationSource::Url { url, title } => {
                 json!({ "type": "url_citation", "url": url, "title": title })
             }
-            CitationSource::SearchResult { source, .. } if source.starts_with("http") => {
-                json!({ "type": "url_citation", "url": source })
+            CitationSource::SearchResult { source, title, .. } if is_link(&source) => {
+                json!({ "type": "url_citation", "url": source, "title": title })
             }
-            CitationSource::SearchResult { source, .. } => {
-                json!({ "type": "file_citation", "document_uri": source })
+            CitationSource::SearchResult { source, title, .. } => {
+                json!({ "type": "file_citation", "document_uri": source, "file_name": title })
             }
-            CitationSource::File { id, filename, .. } => {
-                json!({ "type": "file_citation", "document_uri": id, "file_name": filename })
-            }
-            CitationSource::Document { title, span, .. } => {
-                let mut native = json!({ "type": "file_citation", "file_name": title });
+            CitationSource::File {
+                id, filename, page, ..
+            } => json!({
+                "type": "file_citation", "document_uri": id, "file_name": filename,
+                "page_number": page,
+            }),
+            CitationSource::Document {
+                title,
+                file_id,
+                span,
+                ..
+            } => {
+                let mut native = json!({
+                    "type": "file_citation", "document_uri": file_id, "file_name": title,
+                });
                 if matches!(span.unit, Unit::Page) {
                     native["page_number"] = span.start.into();
                 } else {
@@ -406,10 +434,6 @@ pub(super) fn cite(citations: Vec<Citation>, text: &str, report: &mut Report) ->
         if let Some(fields) = native.as_object_mut() {
             fields.retain(|_, value| !value.is_null());
         }
-        let range = match &citation.target {
-            Some(target) => byte_range(target, text),
-            None => (!text.is_empty()).then_some((0, text.len())),
-        };
         if let Some((start, end)) = range {
             native["start_index"] = start.into();
             native["end_index"] = end.into();

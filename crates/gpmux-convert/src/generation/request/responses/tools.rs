@@ -5,12 +5,13 @@ use crate::generation::{
         Result,
         controls::{ignore, json_bytes, lose, open_json},
         fields::{Fields, Path, put},
-        names,
+        mcp, names,
         tools::{self, Choice, Declared, tool, tool_name},
     },
 };
 use gpmux_ir::generation::{
-    Approval, Execution, Field, Grammar, ImageConfig, Tool, ToolChoice, ToolKind, ToolName,
+    Execution, Field, Grammar, ImageConfig, Tool, ToolChoice, ToolClass, ToolKind, ToolName,
+    ToolSelector,
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Map, Value, json};
@@ -84,7 +85,6 @@ fn decode_tool(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Optio
         | "web_search_2025_08_26"
         | "web_search_preview"
         | "web_search_preview_2025_03_11" => {
-            tools::drop_location(&mut fields, report);
             fields.lost(
                 &["tools.image_settings", "tools.search_content_types"],
                 "image search is not carried across protocols",
@@ -102,6 +102,7 @@ fn decode_tool(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Optio
                 blocked_domains: Vec::new(),
                 context_size: fields.get("search_context_size")?,
                 max_uses: None,
+                location: tools::location(&mut fields),
             };
             tool("web_search", kind, Execution::Server)
         }
@@ -186,81 +187,68 @@ fn decode_tool(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Optio
         }
         "local_shell" => tool("local_shell", ToolKind::Shell, Execution::Client),
         "shell" => {
-            let environment = fields.take("environment");
-            let local = environment
-                .as_ref()
-                .is_none_or(|value| value.get("type").is_some_and(|kind| kind == "local"));
-            let execution = if local {
-                Execution::Client
-            } else {
-                Execution::Server
-            };
-            tool("shell", ToolKind::Shell, execution)
+            let (mut execution, mut listed) = (Execution::Client, None);
+            if let Some(environment) = fields.take("environment") {
+                let at = at.key("environment");
+                let mut environment = Fields::new(environment, &at)?;
+                if environment.required::<String>("type")? == "local" {
+                    listed = skills(&mut environment, report)?;
+                    environment.finish(report);
+                } else {
+                    execution = Execution::Server;
+                }
+            }
+            let mut out = tool("shell", ToolKind::Shell, execution);
+            out.description = listed;
+            out
         }
         "apply_patch" => tool("apply_patch", ToolKind::ApplyPatch, Execution::Client),
         "tool_search" => {
-            let client = fields.get::<String>("execution")?.as_deref() == Some("client");
-            fields.lost(
-                &["tools.parameters"],
-                "the search tool's own parameters are not carried",
-                report,
-            );
-            let execution = if client {
-                Execution::Client
+            if fields.get::<String>("execution")?.as_deref() == Some("client") {
+                let kind = ToolKind::Discovery {
+                    parameters: fields
+                        .take("parameters")
+                        .map_or(Field::Absent, |schema| Field::Value(json_bytes(&schema))),
+                };
+                tool("tool_search", kind, Execution::Client)
             } else {
-                Execution::Server
-            };
-            tool("tool_search", ToolKind::ToolSearch, execution)
+                fields.lost(
+                    &["tools.parameters"],
+                    "the hosted search has its own parameters",
+                    report,
+                );
+                tool("tool_search", ToolKind::ToolSearch, Execution::Server)
+            }
         }
-        "mcp" => {
-            // The connection may hold credentials, so nothing of it is carried or reported.
-            fields.lost(
-                &[
-                    "tools.mcp.server_url",
-                    "tools.mcp.connector_id",
-                    "tools.mcp.tunnel_id",
-                    "tools.mcp.authorization",
-                    "tools.mcp.headers",
-                ],
-                "MCP connections are not carried across protocols",
-                report,
-            );
-            let names = |value: &Value| -> Option<Vec<String>> {
-                let list = value
-                    .as_array()
-                    .or_else(|| value["tool_names"].as_array())?;
-                Some(
-                    list.iter()
-                        .filter_map(Value::as_str)
-                        .map(Into::into)
-                        .collect(),
-                )
-            };
-            let approval = fields
-                .take("require_approval")
-                .and_then(|value| match &value {
-                    Value::String(mode) if mode == "never" => Some(Approval::Never),
-                    Value::String(_) => Some(Approval::Always),
-                    filter => names(&filter["always"]).map(Approval::ForTools),
-                });
-            let server: String = fields.required("server_label")?;
-            let kind = ToolKind::Mcp {
-                server: server.clone(),
-                allowed_tools: fields.take("allowed_tools").as_ref().and_then(names),
-                approval,
-            };
-            fields.take("server_description");
-            tool(server, kind, Execution::Server)
-        }
+        "mcp" => match mcp::decode_responses(&mut fields, report)? {
+            Some(tool) => tool,
+            None => return Ok(None),
+        },
         _ => {
             report.loss("tools", "tool type has no counterpart in other protocols");
             return Ok(None);
         }
     };
-    out.description = description;
+    out.description = description.or(out.description);
     out.defer_loading = defer_loading;
     fields.finish(report);
     Ok(Some(out))
+}
+
+/// Files on the client's machine that explain how to do a task.
+fn skills(environment: &mut Fields<'_>, report: &mut Report) -> Result<Option<String>> {
+    let parent = environment.at.key("skills");
+    let mut out = String::new();
+    for (index, skill) in environment.array("skills")?.into_iter().enumerate() {
+        let at = parent.index(index);
+        let mut skill = Fields::new(skill, &at)?;
+        let name: String = skill.required("name")?;
+        let description: String = skill.required("description")?;
+        let path: String = skill.required("path")?;
+        skill.finish(report);
+        out.push_str(&format!("\n- {name} ({path}): {description}"));
+    }
+    Ok((!out.is_empty()).then(|| format!("Skills to read before a task that they cover:{out}")))
 }
 
 pub(super) fn decode_choice(
@@ -303,23 +291,34 @@ pub(super) fn decode_choice(
     Ok(out)
 }
 
-/// Hosted tools are chosen by type. Their type maps to the name used when decoding tools.
-fn chosen(kind: Option<String>, fields: &mut Fields<'_>) -> Result<ToolName> {
+/// Built-in tools are selected by type, which maps to the name used when decoding tools.
+pub(super) fn chosen(kind: Option<String>, fields: &mut Fields<'_>) -> Result<ToolSelector> {
+    let mut class = ToolClass::Builtin;
+    let mut namespace = None;
     let name = match kind.as_deref() {
-        Some("function" | "custom") => {
-            return Ok(ToolName {
-                namespace: fields.get("namespace")?,
-                name: fields.required("name")?,
-            });
+        Some(kind @ ("function" | "custom")) => {
+            class = match kind {
+                "custom" => ToolClass::Custom,
+                _ => ToolClass::Function,
+            };
+            namespace = fields.get("namespace")?;
+            fields.required("name")?
         }
-        Some("mcp") => return Ok(tool_name(fields.required("server_label")?)),
-        Some(kind) if kind.starts_with("web_search") => "web_search",
-        Some("code_interpreter") => "code_execution",
-        Some("computer" | "computer_use" | "computer_use_preview") => "computer",
-        Some(kind) => kind,
+        Some("namespace") => {
+            class = ToolClass::Namespace;
+            fields.required("name")?
+        }
+        Some("mcp") => fields.required("server_label")?,
+        Some(kind) if kind.starts_with("web_search") => "web_search".into(),
+        Some("code_interpreter") => "code_execution".into(),
+        Some("computer" | "computer_use" | "computer_use_preview") => "computer".into(),
+        Some(kind) => kind.into(),
         None => return Err(fields.at.key("type").error("required field is missing")),
     };
-    Ok(tool_name(name.into()))
+    Ok(ToolSelector {
+        class: Some(class),
+        tool: ToolName { namespace, name },
+    })
 }
 
 pub(super) fn encode(list: Vec<Tool>, report: &mut Report) -> Result<(Vec<Value>, Vec<Declared>)> {
@@ -331,7 +330,11 @@ pub(super) fn encode(list: Vec<Tool>, report: &mut Report) -> Result<(Vec<Value>
     });
     for tool in list {
         let name = names::wire(RESPONSES, &tool_name(tool.name.clone()));
-        if let Some(value) = encode_tool(&name, tool, search, report)? {
+        let value = match tool.kind {
+            ToolKind::Mcp { .. } => mcp::encode_responses(tool, search, report),
+            _ => encode_tool(&name, tool, search, report)?,
+        };
+        if let Some(value) = value {
             let kind = value["type"].as_str().unwrap_or_default().to_owned();
             out.push(value);
             declared.push(Declared { name, kind });
@@ -372,10 +375,7 @@ fn encode_tool(name: &str, tool: Tool, search: bool, report: &mut Report) -> Res
             out.insert("type".into(), "function".into());
             out.insert("name".into(), name.into());
             put(&mut out, "description", description);
-            let schema = match parameters {
-                Field::Value(schema) => open_json(&schema, "tools.parameters")?,
-                Field::Absent | Field::Null => json!({ "type": "object", "properties": {} }),
-            };
+            let schema = tools::parameters(&parameters, &strict)?;
             // An omitted flag means strict here and not strict everywhere else.
             let strict = tools::openai_strict(&schema, strict, "tools.strict", report);
             out.insert("strict".into(), strict.unwrap_or(false).into());
@@ -416,6 +416,7 @@ fn encode_tool(name: &str, tool: Tool, search: bool, report: &mut Report) -> Res
             blocked_domains,
             context_size,
             max_uses,
+            location,
         } => {
             if !blocked_domains.is_empty() {
                 return Err(error(
@@ -437,6 +438,11 @@ fn encode_tool(name: &str, tool: Tool, search: bool, report: &mut Report) -> Res
                 );
             }
             put(&mut out, "search_context_size", context_size);
+            if let Some(location) = location {
+                let mut place = tools::encode_location(location);
+                place.insert("type".into(), "approximate".into());
+                out.insert("user_location".into(), place.into());
+            }
             false
         }
         ToolKind::CodeExecution { container, files } => {
@@ -480,6 +486,7 @@ pub(super) fn encode_choice(choice: Choice) -> Value {
         "function" | "custom" => json!({ "type": tool.kind, "name": tool.name }),
         // The choice still uses the preview name of the search tool.
         "web_search" => json!({ "type": "web_search_preview" }),
+        "mcp" => json!({ "type": "mcp", "server_label": tool.name }),
         _ => json!({ "type": tool.kind }),
     };
     match choice {

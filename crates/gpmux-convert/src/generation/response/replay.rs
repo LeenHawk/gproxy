@@ -1,15 +1,16 @@
 //! Signed native content that a Responses client cannot carry.
 //!
-//! The content of a saved block is the native Claude block or Gemini part. A message with
-//! several Gemini parts is saved as an array of them, in order. Names are those of the
-//! item, and IDs the gateway made up for calls without one are left out.
-//! A streamed call is saved when it starts, so its `args` are empty: the client has them.
+//! The content of a saved block is the native Claude block or Gemini part. An item with
+//! several Gemini parts, such as code and its result, is saved as an array of them, in
+//! order. Names are those of the item, and IDs the gateway made up for calls without one
+//! are left out. `tool` next to a call says which of the client's tools with that name it
+//! was.
 use super::{
     Result,
     items::{GATEWAY_CALL, unseal},
     media,
 };
-use crate::state::Replay;
+use crate::{generation::signatures::call_kind, state::Replay};
 use gpmux_ir::{
     generation::{Attachment, Content, Item, ItemBody, Json, Part, Thought, ToolCall, ToolInput},
     media::Source,
@@ -29,8 +30,7 @@ pub(crate) fn keep(item: &Item, item_id: &str, replay: &Replay) -> Result<bool> 
     let Some(block) = block else {
         return Ok(false);
     };
-    replay.keep(item_id, block.to_string());
-    Ok(true)
+    Ok(replay.keep(item_id, block.to_string()))
 }
 
 fn reasoning(thought: &Thought) -> Option<Value> {
@@ -51,6 +51,7 @@ fn tool_call(call: &ToolCall) -> Option<Value> {
         ToolInput::Arguments(bytes) | ToolInput::Object(Json(bytes)) if !bytes.is_empty() => {
             serde_json::from_slice(bytes).ok()?
         }
+        ToolInput::Builtin { input, .. } => serde_json::from_slice(&input.0).ok()?,
         ToolInput::Text(input) => json!({"input": input}),
         _ => json!({}),
     };
@@ -62,37 +63,49 @@ fn tool_call(call: &ToolCall) -> Option<Value> {
     {
         native["id"] = id.as_str().into();
     }
-    Some(json!({"functionCall": native, "thoughtSignature": signature}))
+    let tool = json!({"kind": call_kind(call), "namespace": call.tool.namespace});
+    Some(json!({"functionCall": native, "thoughtSignature": signature, "tool": tool}))
 }
 
-/// The signature of one part can depend on the ones before it.
-pub(super) fn parts(parts: &[Part]) -> Option<Value> {
-    if !parts
+fn parts(parts: &[Part]) -> Option<Value> {
+    match signed(parts) {
+        true => join(parts.iter().filter_map(part).collect()),
+        false => None,
+    }
+}
+
+pub(super) fn signed(parts: &[Part]) -> bool {
+    let mut parts = parts.iter();
+    parts.any(|part| unseal(&part.signature, Gemini).is_some())
+}
+
+pub(super) fn part(part: &Part) -> Option<Value> {
+    let mut value = match &part.body {
+        Content::Text(text) | Content::Refusal(text) => json!({"text": text}),
+        Content::Media(attachment) => blob(attachment)?,
+        Content::ExecutableCode { language, code } => {
+            json!({"executableCode": {"language": language.to_uppercase(), "code": code}})
+        }
+        Content::CodeResult { outcome, output } => json!({"codeExecutionResult": {
+            "outcome": super::encode::gemini::outcome(outcome), "output": output,
+        }}),
+        _ => return None,
+    };
+    if let Some(signature) = unseal(&part.signature, Gemini) {
+        value["thoughtSignature"] = signature.into();
+    }
+    Some(value)
+}
+
+/// The block of one item. The signature of a part can depend on the ones before it.
+/// None if nothing is signed.
+pub(super) fn join(mut native: Vec<Value>) -> Option<Value> {
+    if !native
         .iter()
-        .any(|part| unseal(&part.signature, Gemini).is_some())
+        .any(|part| part["thoughtSignature"].is_string())
     {
         return None;
     }
-    let mut native: Vec<_> = parts
-        .iter()
-        .filter_map(|part| {
-            let mut value = match &part.body {
-                Content::Text(text) | Content::Refusal(text) => json!({"text": text}),
-                Content::Media(attachment) => blob(attachment)?,
-                Content::ExecutableCode { language, code } => {
-                    json!({"executableCode": {"language": language.to_uppercase(), "code": code}})
-                }
-                Content::CodeResult { outcome, output } => json!({"codeExecutionResult": {
-                    "outcome": super::encode::gemini::outcome(outcome), "output": output,
-                }}),
-                _ => return None,
-            };
-            if let Some(signature) = unseal(&part.signature, Gemini) {
-                value["thoughtSignature"] = signature.into();
-            }
-            Some(value)
-        })
-        .collect();
     match native.len() {
         0 => None,
         1 => native.pop(),

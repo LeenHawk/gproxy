@@ -8,7 +8,7 @@ Read each direction from client to upstream. The reply travels back in the clien
 | --- | --- | --- |
 | Chat, Responses, Claude Messages, Gemini GenerateContent, Gemini Interactions | Any other member of this group | [Generation](src/generation) selects a request and reply codec on each side. [Interactions](src/interactions) has its own step and event formats. Whole and streamed answers can be collected or synthesized. |
 | HTTP generation | [Responses WebSocket](../gpmux/src/engine/execution/responses_socket.rs) | One socket per upstream request. A Responses client retains native IDs and items. |
-| Responses WebSocket | [HTTP generation](../gpmux/src/engine/execution/bridge.rs) | Each response is a separate HTTP exchange. See [continuation](continuation.md) for ordering, warm-up and replay. |
+| Responses WebSocket | [HTTP generation](../gpmux/src/engine/execution/bridge.rs) | Each `response.create` selects its own target and can use a different upstream protocol. A response with injected input can take several HTTP exchanges. See [continuation](continuation.md#responses-websockets) for streams, control events and replay. |
 | OpenAI Realtime ↔ Gemini Live | [Duplex bridge](src/duplex) | Both directions support setup, text, voice, interruption, function calls and results. The gateway meters native upstream events. |
 
 Native operations take precedence. A response in an unexpected framing can be translated after the upstream accepts the request. There is no separate scheduling choice to force a streaming or non-streaming variant of the same native operation.
@@ -16,6 +16,14 @@ Native operations take precedence. A response in an unexpected framing can be tr
 The engine can keep converted Interactions, Responses and conversations in [caller-scoped storage](continuation.md). Background generations have a queryable ID and support [resumable streaming](continuation.md#resuming-a-background-stream). Native service features such as agents, environments and webhooks still require the service that implements them.
 
 Gemini Live can supply its model in the first setup frame. Both socket halves must be polled. Realtime settings can be combined before the first content reaches Gemini. A local `session.updated` acknowledges the requested settings, and a later setup refusal ends the session. The reverse direction uses `gpt-4o-mini-transcribe` for input transcription when requested. That helper model needs access and pricing. [Gemini setup](src/duplex/gemini/setup.rs) and [Realtime settings](src/duplex/realtime/config.rs) describe parameter losses. Session resumption, WebRTC control, OpenAI Live and Realtime Translation remain native.
+
+## Tools, schemas and citations
+
+The [tool catalog](src/generation/tools/catalog.rs) collects declarations from the request and from later history items that add, replace or remove tools. The result applies to the whole converted request. Deferred tools that wait for a client-side search are declared once the search has found them. [Name binding](src/generation/tools/bind.rs) adapts names to the target and declares namespaces, free-text tools and client built-ins as functions where needed. Calls in the reply regain the client's names and types.
+
+`strict` is kept for OpenAI and Claude targets when the [schema](src/generation/request/schema.rs) fits the subset that the target accepts in strict mode. Otherwise the schema is sent without strict enforcement and the trace records a loss. Gemini validates the calls of all functions as soon as one is strict.
+
+[Citations](src/generation/response/cite.rs) keep their source and position where the client protocol has fields for them. Claude clients receive other sources as a text list after the answer. Encrypted search references stay with their issuer.
 
 ## Other HTTP operations
 

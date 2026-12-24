@@ -8,7 +8,7 @@ use super::{
 use crate::{
     Reply,
     family::{error, id, json_response, parse},
-    generation::request::decode,
+    generation::{request::decode, signatures::restore},
     state::Turn,
 };
 use gpmux_ir::generation::{
@@ -36,6 +36,8 @@ pub(super) fn prepare(
     let mut report = turn.applied.clone();
     let body = parse(&request.body)?;
     let mut input = decode(Dialect::OpenAiResponses, body, &mut report)?;
+    let client = Dialect::OpenAiResponses;
+    restore(&mut input, client, target.dialect(), &turn.replay, &report);
     let Field::Value(items) = std::mem::take(&mut input.items) else {
         return Err(error("input", "there is no history to compact"));
     };
@@ -51,9 +53,7 @@ pub(super) fn prepare(
     items.push(message(Role::User, vec![text(TASK)]));
     input.items = Field::Value(items);
     // The history refers to the tools, but the summary must not use them.
-    if matches!(input.tools, Field::Value(_)) {
-        input.tool_choice = Field::Value(ToolChoice::None);
-    }
+    input.tool_choice = Field::Value(ToolChoice::None);
     // The format applies to the turns after the compaction.
     input.output = OutputConfig::default();
     input.background = Field::Absent;

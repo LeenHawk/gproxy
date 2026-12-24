@@ -115,13 +115,13 @@ pub(crate) fn encode(input: Input, report: &mut Report) -> Result<Value> {
     let steps = encode_steps(std::mem::take(&mut history.entries), updates, report)?;
     body.insert("input".into(), steps.into());
 
-    let encoded = tools::encode(history.tools(declared, report), report)?;
+    let encoded = tools::encode(value(declared).unwrap_or_default(), report)?;
     let choice = choice(tool_choice, GEMINI, &encoded.declared, report);
     let mut config = Map::new();
     put(
         &mut config,
         "tool_choice",
-        tools::encode_choice(choice, encoded.strict),
+        tools::encode_choice(choice, encoded.strict, report),
     );
     if !encoded.list.is_empty() {
         body.insert("tools".into(), encoded.list.into());
@@ -459,7 +459,13 @@ fn encode_formats(output: OutputConfig, report: &mut Report) -> Result<Option<Va
             Some(json!({ "type": "text", "mime_type": "application/json" }))
         }
         // The target always follows the schema and has no place for its label.
-        Some(Format::JsonSchema { schema, .. }) => {
+        Some(Format::JsonSchema { schema, strict, .. }) => {
+            lose(
+                !is_true(&strict),
+                "output.format.strict",
+                "target always enforces the schema",
+                report,
+            );
             lose(
                 is_set(&mime_type),
                 "output.mime_type",

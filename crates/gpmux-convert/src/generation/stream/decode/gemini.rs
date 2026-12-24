@@ -15,7 +15,8 @@ use serde_json::{Map, Value, json};
 pub struct Decoder {
     started: bool,
     tracks: Vec<Track>,
-    /// Candidate fields other than content. Later values replace earlier ones.
+    /// Candidate fields other than content. Later values replace earlier ones, except
+    /// that sources add up.
     candidates: Vec<(usize, Map<String, Value>)>,
     /// Response fields other than candidates, merged in the same way.
     response: Map<String, Value>,
@@ -25,6 +26,9 @@ impl Decode for Decoder {
     fn event(&mut self, data: &[u8], out: &mut Vec<EventBody>, cx: &mut Context) -> Result<()> {
         let mut body: GenerateContentResponseBody = parse(data, "generateContent response")?;
         if let Some(failure) = body.error {
+            for track in &mut self.tracks {
+                track.release(out);
+            }
             out.push(EventBody::Failed(GenerationError {
                 code: failure.status.or(Some(failure.code.to_string())),
                 message: failure.message,
@@ -43,7 +47,7 @@ impl Decode for Decoder {
         for mut candidate in body.candidates.take().into_iter().flatten() {
             let number = index(candidate.index.unwrap_or(0), "candidates.index")?;
             let track = track::of(&mut self.tracks, number);
-            track.text.get_or_insert_default();
+            track.quotes = true;
             if let Some(logprobs) = candidate.logprobs_result.take() {
                 let output = cx.decode(json!({
                     "candidates": [{
@@ -65,10 +69,19 @@ impl Decode for Decoder {
             {
                 part_event(track, part, out, cx)?;
             }
-            merge(
-                slot(&mut self.candidates, number),
-                value(&candidate, "candidates")?,
-            );
+            let mut fields = value(&candidate, "candidates")?;
+            let known = slot(&mut self.candidates, number);
+            for key in ["groundingMetadata", "citationMetadata"] {
+                let update = fields[key].take();
+                if update.is_object() {
+                    cx.hold(update.to_string().len())?;
+                    gather(known.entry(key).or_insert_with(|| json!({})), update);
+                }
+                if let Some(fields) = fields.as_object_mut() {
+                    fields.remove(key);
+                }
+            }
+            merge(known, fields);
         }
         merge(&mut self.response, value(&body, "response")?);
         Ok(())
@@ -85,18 +98,43 @@ impl Decode for Decoder {
                 .iter()
                 .all(|(_, c)| c.contains_key("finishReason"));
         if !finished && !(blocked && self.candidates.is_empty()) {
+            for track in &mut self.tracks {
+                track.release(out);
+            }
             return Ok(());
         }
         let mut body = std::mem::take(&mut self.response);
-        let candidates = std::mem::take(&mut self.candidates)
-            .into_iter()
-            .map(|(index, mut c)| {
-                c.insert("index".into(), index.into());
-                c.insert("content".into(), json!({"role": "model", "parts": []}));
-                Value::Object(c)
+        let mut candidates = Vec::new();
+        for (index, mut candidate) in std::mem::take(&mut self.candidates) {
+            let cited = ["groundingMetadata", "citationMetadata"]
+                .iter()
+                .any(|key| candidate.contains_key(*key));
+            let parts = match cited {
+                true => cited_parts(track::of(&mut self.tracks, index)),
+                false => Vec::new(),
+            };
+            candidate.insert("index".into(), index.into());
+            candidate.insert("content".into(), json!({"role": "model", "parts": parts}));
+            candidates.push(Value::Object(candidate));
+        }
+        body.insert("candidates".into(), candidates.into());
+        let mut output = cx.decode(Value::Object(body))?;
+        // The text was only repeated to find what the sources belong to.
+        for candidate in &mut output.candidates {
+            let track = track::of(&mut self.tracks, candidate.index);
+            let items = std::mem::take(&mut candidate.items);
+            let parts = items.into_iter().flat_map(|item| match item.body {
+                ItemBody::Message(message) => message.content,
+                _ => Vec::new(),
             });
-        body.insert("candidates".into(), candidates.collect());
-        let output = cx.decode(Value::Object(body))?;
+            let shown = track.passages.iter().filter(|p| !p.text.is_empty());
+            let places: Vec<_> = shown.map(|p| track::at(&p.at)).collect();
+            for (at, part) in places.iter().zip(parts) {
+                for citation in part.citations {
+                    track.cite(track::at(at), citation, out);
+                }
+            }
+        }
         track::finish(output, &mut self.tracks, out);
         Ok(())
     }
@@ -122,8 +160,12 @@ fn part_event(
                 thought_signature: signature,
                 ..part
             };
-            for item in cx.decode_piece(value(&part, "candidates.content.parts")?)? {
-                track.item(item, out);
+            cx.hold(part.text.as_ref().map_or(0, String::len))?;
+            let items = cx.decode_piece(value(&part, "candidates.content.parts")?)?;
+            let code = part.executable_code.and_then(|code| code.id);
+            let mut id = code.or_else(|| part.code_execution_result?.id);
+            for item in items {
+                track.piece(id.take(), item, out, cx)?;
             }
             return Ok(());
         }
@@ -147,19 +189,18 @@ fn part_event(
             track.think(out);
         }
         track.close(out);
-    } else if track.in_text() {
+    } else if track.in_text() && track.signature.is_none() {
         let signature = items.into_iter().find_map(|item| match item.body {
             ItemBody::Message(m) => m.content.into_iter().find_map(|p| p.signature),
             _ => None,
         });
-        let mut snapshot = track::part(Content::Text(String::new()));
-        snapshot.signature = signature;
-        track.close_part(Some(snapshot), out);
+        // Sources of the text can still follow.
+        track.signature = signature;
     } else {
-        cx.report.loss(
-            "thoughtSignature",
-            "a signature without text has no equivalent",
-        );
+        // The signature is a part of its own.
+        for item in items {
+            track.whole(item, out);
+        }
     }
     Ok(())
 }
@@ -174,6 +215,45 @@ fn slot(
         candidates.len() - 1
     });
     &mut candidates[at].1
+}
+
+/// The visible text at its native places. Everything else only counts.
+fn cited_parts(track: &Track) -> Vec<Value> {
+    let mut parts = Vec::new();
+    for passage in &track.passages {
+        parts.resize(passage.place.max(parts.len()), json!({}));
+        parts.push(json!({"text": passage.text}));
+    }
+    parts
+}
+
+/// Each record holds only new sources, but supports refer to the sources of all records.
+/// Some servers repeat what they sent before.
+fn gather(known: &mut Value, update: Value) {
+    let (Value::Object(known), Value::Object(update)) = (known, update) else {
+        return;
+    };
+    for (key, value) in update {
+        match (known.get_mut(&key), value) {
+            (Some(Value::Array(known)), Value::Array(update)) => {
+                let repeated = update.len() >= known.len() && update[..known.len()] == known[..];
+                if repeated {
+                    *known = update;
+                } else if key == "groundingChunks" {
+                    known.extend(update);
+                } else {
+                    for value in update {
+                        if !known.contains(&value) {
+                            known.push(value);
+                        }
+                    }
+                }
+            }
+            (_, value) => {
+                known.insert(key, value);
+            }
+        }
+    }
 }
 
 /// Usage and metadata are cumulative snapshots, so present fields win.

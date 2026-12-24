@@ -1,11 +1,11 @@
 //! IR values shared by the dialects: building, positions, credentials and tool input.
 use super::{Report, Result, error};
+use crate::generation::hosted::Pending;
 use gpmux_ir::{
     Origin,
     generation::{
-        Candidate, Citation, CitationSource, Content, Execution, Finish, Item, ItemBody, Json,
-        Message, Part, Role, Sealed, Span, Thought, ToolCall, ToolInput, ToolName, ToolOutput,
-        ToolResult, Unit,
+        Candidate, CitationSource, Content, Execution, Finish, Item, ItemBody, Json, Message, Part,
+        Role, Sealed, Span, Thought, ToolCall, ToolInput, ToolName, ToolOutput, ToolResult, Unit,
     },
 };
 use gpmux_protocol::Dialect;
@@ -102,11 +102,24 @@ pub(crate) fn candidate(index: usize, items: Vec<Item>, finish: Finish) -> Candi
 pub(crate) struct Items {
     items: Vec<Item>,
     parts: Vec<Part>,
+    code: Pending,
 }
 
 impl Items {
     pub fn part(&mut self, part: Part) {
         self.parts.push(part);
+    }
+
+    /// Code that the provider ran, or its result. The two are paired as in a stream.
+    pub fn code(&mut self, id: Option<String>, part: Part) {
+        let piece = item(ItemBody::Message(message(vec![part])));
+        if let Some(Item {
+            body: ItemBody::Message(run),
+            ..
+        }) = self.code.piece(id, piece)
+        {
+            self.parts.extend(run.content);
+        }
     }
 
     pub fn item(&mut self, item: Item) {
@@ -125,7 +138,13 @@ impl Items {
         }
     }
 
+    /// Code without a result comes last, as in a stream.
     pub fn finish(mut self) -> Vec<Item> {
+        for item in self.code.rest() {
+            if let ItemBody::Message(run) = item.body {
+                self.parts.extend(run.content);
+            }
+        }
         self.close();
         self.items
     }
@@ -225,7 +244,7 @@ pub(crate) fn take_result(
     }
 }
 
-/// Citations reported next to the answer belong to its last text.
+/// Sources reported next to the answer go with its last text, still without a position.
 pub(crate) fn ground(candidate: &mut Candidate) {
     if candidate.grounding.is_empty() {
         return;
@@ -278,18 +297,19 @@ pub(crate) fn byte_range(span: &Span, text: &str) -> Option<(usize, usize)> {
     }
 }
 
-/// The cited part of the answer.
-pub(crate) fn cited<'a>(citation: &Citation, text: &'a str) -> Option<&'a str> {
-    let (start, end) = byte_range(citation.target.as_ref()?, text)?;
-    text.get(start..end)
+pub(crate) fn is_link(address: &str) -> bool {
+    address.starts_with("https://") || address.starts_with("http://")
 }
 
 /// The link of a citation, for clients that only know web sources.
 pub(crate) fn link(source: &CitationSource) -> Option<(&str, &str)> {
     match source {
         CitationSource::Url { url, title } => Some((url, title.as_deref().unwrap_or_default())),
-        CitationSource::SearchResult { source, .. } if source.starts_with("http") => {
-            Some((source, ""))
+        CitationSource::SearchResult { source, title, .. } if is_link(source) => {
+            Some((source, title.as_deref().unwrap_or_default()))
+        }
+        CitationSource::File { id, filename, .. } if is_link(id) => {
+            Some((id, filename.as_deref().unwrap_or_default()))
         }
         _ => None,
     }
@@ -380,23 +400,17 @@ fn structured(input: ToolInput) -> Value {
             Some(language) => json!({"language": language, "code": source}),
             None => json!({"code": source}),
         },
-        ToolInput::Shell {
-            commands,
-            environment,
-        } if environment.is_empty() => json!({"commands": commands}),
-        ToolInput::Shell {
-            commands,
-            environment,
-        } => json!({"commands": commands, "environment": environment}),
         ToolInput::Search { queries } => json!({"queries": queries}),
         ToolInput::Approval {
             request_id,
             approved,
             reason,
         } => json!({"request_id": request_id, "approved": approved, "reason": reason}),
-        ToolInput::Arguments(bytes) | ToolInput::Object(Json(bytes)) => {
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-        }
+        ToolInput::Arguments(bytes)
+        | ToolInput::Object(Json(bytes))
+        | ToolInput::Builtin {
+            input: Json(bytes), ..
+        } => serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     }
 }
 
@@ -413,7 +427,7 @@ pub(crate) fn output_text(output: ToolOutput) -> String {
             texts.collect::<Vec<_>>().join("\n")
         }
         ToolOutput::Error { message, .. } => message,
-        ToolOutput::ApprovalRequired { .. } => String::new(),
+        ToolOutput::Found(_) | ToolOutput::ApprovalRequired { .. } => String::new(),
     }
 }
 

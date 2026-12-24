@@ -27,7 +27,7 @@ use crate::{
 };
 use serde::Deserialize;
 use std::{
-    sync::{Arc, atomic::Ordering},
+    sync::{Arc, MutexGuard, PoisonError, atomic::Ordering},
     time::Duration,
 };
 use tokio::{sync::oneshot, time::sleep};
@@ -74,6 +74,8 @@ pub(super) struct Evidence {
     pub outcome: Outcome,
     /// False only if the provider certainly did no work for this unit.
     pub consumed: bool,
+    /// Keep the permits for the response that continues this one.
+    pub reserve: bool,
     /// The unit that another connection opened for the same work.
     pub owner: Option<String>,
 }
@@ -208,6 +210,7 @@ impl Context {
             timing: Timing::default(),
             outcome: Outcome::Cancelled,
             consumed,
+            reserve: false,
             owner: None,
         });
         self.settle(active, evidence, done).await;
@@ -235,6 +238,10 @@ impl Context {
             }
         }
         true
+    }
+
+    pub(super) fn reserved(&self) -> MutexGuard<'_, Vec<Admission>> {
+        self.reserved.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub async fn verify(&self) -> Result<Caller, Error> {
@@ -327,6 +334,11 @@ impl Context {
         if self.retired() && (!open.started || open.purpose == "primary") {
             return Err(Error::Unavailable);
         }
+        let reserved = match open.purpose {
+            "primary" => std::mem::take(&mut *self.reserved()),
+            _ => Vec::new(),
+        };
+        prepared.reuse(&reserved);
         match prepared.admit(&self.store, self.cache.clone()).await {
             Ok(Authorized {
                 call,
@@ -338,7 +350,11 @@ impl Context {
                 Ok(Some(Active {
                     call,
                     attempt,
-                    permits: caller_permit.into_iter().chain([permit]).collect(),
+                    permits: caller_permit
+                        .into_iter()
+                        .chain([permit])
+                        .chain(reserved)
+                        .collect(),
                     resumed: false,
                 }))
             }
@@ -456,9 +472,14 @@ impl Context {
         let mut result = self
             .record(call.as_ref(), &attempt, &evidence, &id, at)
             .await;
-        for permit in permits {
-            if let Err(error) = permit.finish().await {
-                tracing::warn!(attempt = %attempt.id, %error, "permit not released");
+        if evidence.reserve && !self.signals.is_closed() {
+            // Without a renewal they expire if no response follows.
+            self.reserved().extend(permits);
+        } else {
+            for permit in permits {
+                if let Err(error) = permit.finish().await {
+                    tracing::warn!(attempt = %attempt.id, %error, "permit not released");
+                }
             }
         }
         drop(done);
@@ -504,6 +525,7 @@ impl Context {
             timing: evidence.timing.clone(),
             outcome: Outcome::Cancelled,
             consumed: false,
+            reserve: false,
             owner: None,
         };
         self.post(call, attempt, &unused, id, at).await

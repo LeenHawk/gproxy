@@ -1,6 +1,13 @@
-//! Parse management paths once. An upstream ID pins the request. A gateway ID
-//! is scoped by the authenticated caller and never sent to a provider.
-use super::{Session, background, conversation, interaction, records::Records, session::Verified};
+//! Parse management paths once. An upstream ID pins the request. An ID that the
+//! gateway holds is scoped by the authenticated caller and never sent to a
+//! provider.
+use super::{
+    Session, background, conversation,
+    history::{Archive, Lead},
+    interaction,
+    records::Records,
+    session::Verified,
+};
 use crate::{
     Error, Reply, Resource, Route, api::invalid, engine::access::Access,
     protocol::OperationKind as Kind, transport::Request,
@@ -12,13 +19,15 @@ pub(super) enum Local {
     Job(String),
 }
 
-pub(super) fn path(
+pub(super) async fn path(
     kind: Kind,
-    request: &Request,
+    sent: &Method,
+    path: &str,
     resources: &mut Vec<Resource>,
+    rt: &super::Runtime,
+    owner: &crate::billing::Identity,
 ) -> Result<Option<Local>, Error> {
     use Kind::*;
-    let path = &request.path;
     let (collection, method, suffix) = match kind {
         RetrieveInteraction => ("interactions", Method::GET, ""),
         DeleteInteraction => ("interactions", Method::DELETE, ""),
@@ -54,7 +63,7 @@ pub(super) fn path(
     } else {
         (path.strip_suffix(suffix).ok_or_else(bad)?, None)
     };
-    if request.method != method || !valid(id) {
+    if sent != method || !valid(id) {
         return Err(bad());
     }
     let (resource, local) = match collection {
@@ -62,10 +71,21 @@ pub(super) fn path(
             Resource::Interaction(id.into()),
             interaction::issued(id).then(|| Local::Job(id.into())),
         ),
-        "responses" => (
-            Resource::Response(id.into()),
-            crate::convert::state::issued_at(id).map(|_| Local::Job(id.into())),
-        ),
+        "responses" => {
+            let resource = Resource::Response(id.into());
+            // Another gateway upstream issues IDs of the same form, and the
+            // gateway can hold a response under the ID of its upstream.
+            let archive = Archive {
+                records: Records::new(rt, owner),
+                local: None,
+            };
+            let local = match archive.lead(id).await? {
+                Lead::Upstream(_) => false,
+                Lead::Copy(..) => true,
+                Lead::Nothing => crate::convert::state::issued_at(id).is_some(),
+            };
+            (resource, local.then(|| Local::Job(id.into())))
+        }
         _ => (
             Resource::Conversation(id.into()),
             conversation::issued(id).then(|| Local::Conversation {

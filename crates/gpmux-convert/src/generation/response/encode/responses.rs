@@ -1,15 +1,17 @@
 //! Responses output is an ordered list of items, each with its own ID.
+use super::super::UNKEPT;
 use super::{
-    Options, Report, Result,
+    Options, Report, Result, cite,
     items::{
-        self, abnormal, arguments_text, character_range, characters, finish_of, for_client, link,
-        output_text, take_result, unseal,
+        self, abnormal, arguments_object, arguments_text, finish_of, for_client, link, output_text,
+        take_result, unseal,
     },
     logprob, media, replay, single, transcript, usage,
 };
+use crate::generation::{hosted, signatures::code_status};
 use gpmux_ir::generation::{
-    Citation, CitationSource, Content, Finish, Item, ItemBody, Logprob, Message, Output, Part,
-    Status, Thought, ToolCall, ToolInput, ToolOutput, ToolResult,
+    Builtin, Citation, CitationSource, Content, Finish, Item, ItemBody, Logprob, Message, Output,
+    Part, Status, Thought, ToolCall, ToolInput, ToolOutput, ToolResult,
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Value, json};
@@ -136,6 +138,9 @@ fn interrupt(last: &mut Value) {
     }
 }
 
+/// Starts the ID of code that the provider ran.
+pub(crate) const CODE: &str = "ci_";
+
 struct Encoder<'a, I: Iterator<Item = Logprob>> {
     out: Vec<Value>,
     logprobs: std::iter::Peekable<I>,
@@ -147,6 +152,12 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
     /// Signatures the client cannot carry stay with the gateway, under the item's ID.
     fn keep(&mut self, item: &Item, id: &str) -> Result<bool> {
         replay::keep(item, id, &self.options.replay)
+    }
+
+    fn unkept(&self, lost: bool) {
+        if lost {
+            self.report.loss("signature", UNKEPT);
+        }
     }
 
     fn item(&mut self, mut item: Item, rest: &mut [Option<Item>]) -> Result<()> {
@@ -169,15 +180,31 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
                 }
             }
             ItemBody::ToolCall(call) if for_client(call) => {
-                let custom = matches!(call.input, ToolInput::Text(_));
-                let id = id_of(&mut item, if custom { "ctc_" } else { "fc_" });
-                self.keep(&item, &id)?;
+                let prefix = match call.input {
+                    ToolInput::Text(_) => "ctc_",
+                    ToolInput::Builtin { tool, .. } => match tool {
+                        Builtin::Shell => "sh_",
+                        Builtin::LocalShell => "lsh_",
+                        Builtin::ApplyPatch => "apc_",
+                        Builtin::ToolSearch => "tsc_",
+                    },
+                    _ => "fc_",
+                };
+                let id = id_of(&mut item, prefix);
+                let kept = self.keep(&item, &id)?;
                 if let ItemBody::ToolCall(call) = item.body {
+                    self.unkept(call.signature.is_some() && !kept);
                     self.call(id, call)?;
                 }
             }
             ItemBody::ToolCall(call) => {
                 let result = take_result(rest, call.call_id.as_ref());
+                if call.signature.is_some()
+                    || result.as_ref().is_some_and(|r| r.signature.is_some())
+                {
+                    let reason = "the client cannot carry signatures of hosted tools";
+                    self.report.loss("signature", reason);
+                }
                 let id = item.id.take();
                 if let ItemBody::ToolCall(call) = item.body {
                     self.hosted(id, call, result)?;
@@ -214,12 +241,8 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
                 .collect()
         };
         let encrypted = unseal(&thought.encrypted, Dialect::OpenAiResponses);
-        if encrypted.is_none() && (thought.encrypted.is_some() || thought.redacted.is_some()) {
-            self.report.loss(
-                "reasoning.encrypted",
-                "the credential of another protocol stays with the gateway",
-            );
-        }
+        let foreign = encrypted.is_none() && thought.encrypted.is_some();
+        self.unkept(!kept && (foreign || thought.redacted.is_some()));
         let summary = list("summary_text", thought.summary);
         let content = list("reasoning_text", thought.text);
         // The ID alone is enough to find a kept credential.
@@ -240,6 +263,28 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
         let call_id = call.call_id.unwrap_or_else(|| super::id("call_"));
         let mut native = match call.input {
             ToolInput::Text(input) => json!({"type": "custom_tool_call", "input": input}),
+            // These types name the tool themselves.
+            ToolInput::Builtin { tool, input } => {
+                let input: Value = serde_json::from_slice(&input.0)
+                    .map_err(|_| super::error("arguments", "invalid JSON"))?;
+                let mut native = match tool {
+                    Builtin::Shell => json!({
+                        "type": "shell_call", "action": input, "environment": {"type": "local"},
+                    }),
+                    Builtin::LocalShell => json!({"type": "local_shell_call", "action": input}),
+                    Builtin::ApplyPatch => {
+                        json!({"type": "apply_patch_call", "operation": input})
+                    }
+                    Builtin::ToolSearch => json!({
+                        "type": "tool_search_call", "arguments": input, "execution": "client",
+                    }),
+                };
+                native["id"] = id.into();
+                native["call_id"] = call_id.into();
+                native["status"] = "completed".into();
+                self.out.push(native);
+                return Ok(());
+            }
             input => json!({"type": "function_call", "arguments": arguments_text(input)?}),
         };
         native["id"] = id.into();
@@ -269,7 +314,7 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
             });
             let text = result.map(|result| output_text(result.output));
             let (output, error) = match failed {
-                true => (None, text),
+                true => (None, text.map(hosted::mcp_error)),
                 false => (text, None),
             };
             self.out.push(json!({
@@ -295,6 +340,29 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
                     "action": action,
                 }));
             }
+            (hosted::SEARCH, input) => {
+                let found = result.and_then(|result| hosted::references(result.output));
+                let tools = found.map(|found| {
+                    let count = found.len();
+                    let Options {
+                        tools, searchable, ..
+                    } = self.options;
+                    let tools: Vec<_> = found
+                        .into_iter()
+                        .filter_map(|found| searchable.find(&tools.source(found)))
+                        .collect();
+                    if tools.len() < count {
+                        self.report
+                            .loss("tool_search", "a found tool the client did not declare");
+                    }
+                    tools
+                });
+                let arguments = arguments_object(input)?;
+                let [mut call, mut output] = hosted::responses_search(arguments, tools);
+                call["id"] = super::id("tsc_").into();
+                output["id"] = super::id("tso_").into();
+                self.out.extend([call, output]);
+            }
             ("web_fetch", ToolInput::Object(input)) => {
                 let input: Value = serde_json::from_slice(&input.0).unwrap_or_default();
                 self.out.push(json!({
@@ -317,15 +385,20 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
     fn message(&mut self, id: Option<String>, message: Message) -> Result<()> {
         let mut id = id.filter(|id| !id.is_empty());
         let phase = message.phase;
-        // Later parts can depend on earlier signatures, so they are kept together under
-        // the first item that shows any of them.
-        let block = replay::parts(&message.content);
-        let first = self.out.len();
+        // Every item keeps the native parts that it shows.
+        let signed = replay::signed(&message.content);
+        let native_of = |part: &Part| match signed {
+            true => replay::part(part),
+            false => None,
+        };
+        let mut blocks = Vec::new();
         let mut content = Vec::new();
         let mut parts = message.content.into_iter().peekable();
         while let Some(part) = parts.next() {
+            let block = native_of(&part);
             match part.body {
                 Content::Text(ref text) => {
+                    blocks.extend(block);
                     // An empty text only matters for what is attached to it.
                     if !text.is_empty() || !part.citations.is_empty() {
                         let text = self.text(part);
@@ -333,6 +406,7 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
                     }
                 }
                 Content::Refusal(text) => {
+                    blocks.extend(block);
                     content.push(json!({"type": "refusal", "refusal": text}));
                 }
                 Content::Media(attachment) if media::is(&attachment.media, "image") => {
@@ -349,21 +423,31 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
                     if let Some(format @ ("png" | "jpeg" | "webp")) = mime.strip_prefix("image/") {
                         native["output_format"] = format.into();
                     }
-                    self.flush(&mut content, &mut id, &phase);
-                    native["id"] = super::id("ig_").into();
+                    self.flush(&mut content, &mut blocks, &mut id, &phase);
+                    let id = super::id("ig_");
+                    self.keep_block(&id, replay::join(block.into_iter().collect()));
+                    native["id"] = id.into();
                     self.out.push(native);
                 }
                 Content::Media(attachment) => {
                     if let Some(text) = transcript(*attachment, self.report) {
+                        blocks.extend(block);
                         content.push(output_text_of(text));
                     }
                 }
                 Content::ExecutableCode { code, .. } => {
                     let next =
                         parts.next_if(|next| matches!(next.body, Content::CodeResult { .. }));
+                    let block = block.into_iter().chain(next.as_ref().and_then(native_of));
+                    let block = replay::join(block.collect());
+                    self.flush(&mut content, &mut blocks, &mut id, &phase);
+                    // A sealed signature already refers to the ID.
+                    let id = id.take_if(|id| id.starts_with(CODE));
+                    let id = id.unwrap_or_else(|| super::id(CODE));
+                    self.keep_block(&id, block);
                     let mut native = json!({
-                        "type": "code_interpreter_call", "id": super::id("ci_"), "code": code,
-                        "container_id": "", "outputs": null, "status": "completed",
+                        "type": "code_interpreter_call", "id": id, "code": code,
+                        "container_id": "", "outputs": null, "status": code_status(None),
                     });
                     self.report
                         .defaulted("container_id", "the container of the code is unknown");
@@ -371,11 +455,8 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
                         next.map(|next| next.body)
                     {
                         native["outputs"] = json!([{"type": "logs", "logs": output}]);
-                        if outcome != "ok" {
-                            native["status"] = "failed".into();
-                        }
+                        native["status"] = code_status(Some(&outcome)).into();
                     }
-                    self.flush(&mut content, &mut id, &phase);
                     self.out.push(native);
                 }
                 Content::CodeResult { .. } => {
@@ -384,27 +465,38 @@ impl<I: Iterator<Item = Logprob>> Encoder<'_, I> {
                 _ => self.report.loss("content", "content without an equivalent"),
             }
         }
-        // A signature without text still needs an item that refers to it.
-        if block.is_some() && content.is_empty() && self.out.len() == first {
-            content.push(output_text_of(String::new()));
-        }
-        self.flush(&mut content, &mut id, &phase);
-        if let Some(block) = block
-            && let Some(id) = self.out.get(first).and_then(|item| item["id"].as_str())
-        {
-            self.options.replay.keep(id, block.to_string());
-        }
+        self.flush(&mut content, &mut blocks, &mut id, &phase);
         Ok(())
     }
 
-    fn flush(&mut self, content: &mut Vec<Value>, id: &mut Option<String>, phase: &Option<String>) {
-        if content.is_empty() {
-            return;
+    fn keep_block(&mut self, id: &str, block: Option<Value>) {
+        if let Some(block) = block {
+            let kept = self.options.replay.keep(id, block.to_string());
+            self.unkept(!kept);
         }
+    }
+
+    fn flush(
+        &mut self,
+        content: &mut Vec<Value>,
+        blocks: &mut Vec<Value>,
+        id: &mut Option<String>,
+        phase: &Option<String>,
+    ) {
+        let block = replay::join(std::mem::take(blocks));
+        if content.is_empty() {
+            if block.is_none() {
+                return;
+            }
+            // A signature without text still needs an item that refers to it.
+            content.push(output_text_of(String::new()));
+        }
+        let id = id.take_if(|id| !id.starts_with(CODE));
+        let id = id.unwrap_or_else(|| super::id("msg_"));
+        self.keep_block(&id, block);
         let mut native = json!({
             "type": "message", "role": "assistant", "status": "completed",
-            "id": id.take().unwrap_or_else(|| super::id("msg_")),
-            "content": std::mem::take(content),
+            "id": id, "content": std::mem::take(content),
         });
         if let Some(phase) = phase {
             native["phase"] = phase.as_str().into();
@@ -451,33 +543,56 @@ fn sources(result: Option<ToolResult>) -> Vec<Value> {
     sources.collect()
 }
 
-fn annotation(citation: &Citation, text: &str, report: &mut Report) -> Option<Value> {
-    let target = citation.target.as_ref();
-    let range = target.and_then(|target| character_range(target, text));
-    let (start, end) = range.unwrap_or((0, characters(text)));
-    if let CitationSource::File {
-        id,
-        filename,
-        container,
-    } = &citation.source
-    {
-        let filename = filename.as_deref().unwrap_or_default();
-        return Some(match container {
-            Some(container) => json!({
-                "type": "container_file_citation", "container_id": container, "file_id": id,
-                "filename": filename, "start_index": start, "end_index": end,
-            }),
-            None => json!({
-                "type": "file_citation", "file_id": id, "filename": filename, "index": end,
-            }),
-        });
-    }
-    let Some((url, title)) = link(&citation.source) else {
-        report.loss("citations", "documents of the request cannot be cited");
-        return None;
+pub(crate) fn annotation(citation: &Citation, text: &str, report: &mut Report) -> Option<Value> {
+    let mut native = match &citation.source {
+        source if let Some((url, title)) = link(source) => {
+            json!({"type": "url_citation", "title": title, "url": url})
+        }
+        CitationSource::File {
+            id,
+            filename,
+            container,
+            page,
+        } => {
+            if page.is_some() {
+                report.loss("citations.page", "the client has no page of a cited file");
+            }
+            file(id, filename, container)
+        }
+        CitationSource::Document {
+            title,
+            file_id: Some(id),
+            ..
+        } => {
+            report.loss(
+                "citations.document",
+                "the place within the cited document is not carried",
+            );
+            file(id, title, &None)
+        }
+        _ => {
+            report.loss("citations", "documents of the request cannot be cited");
+            return None;
+        }
     };
-    Some(json!({
-        "type": "url_citation", "start_index": start, "end_index": end, "title": title,
-        "url": url,
-    }))
+    cite::unquoted(citation, report);
+    let (start, end) = cite::position(citation, text, report);
+    if native["type"] == "file_citation" {
+        native["index"] = end.into();
+    } else {
+        native["start_index"] = start.into();
+        native["end_index"] = end.into();
+    }
+    Some(native)
+}
+
+fn file(id: &str, filename: &Option<String>, container: &Option<String>) -> Value {
+    let filename = filename.as_deref().unwrap_or_default();
+    match container {
+        Some(container) => json!({
+            "type": "container_file_citation", "container_id": container, "file_id": id,
+            "filename": filename,
+        }),
+        None => json!({"type": "file_citation", "file_id": id, "filename": filename}),
+    }
 }

@@ -1,8 +1,12 @@
 //! HTTP envelopes and state shared by the generation mappings. Native traffic
 //! never enters this module.
 pub(crate) mod base64;
+pub(crate) mod hosted;
+pub(crate) mod overflow;
 pub(crate) mod request;
 pub(crate) mod response;
+mod settings;
+pub(crate) mod signatures;
 pub(crate) mod stream;
 pub(crate) mod tools;
 
@@ -11,7 +15,7 @@ use crate::{
     ConversionError,
     state::{Turn, response_id},
 };
-use gpmux_ir::generation::{Field, Input, Output, StreamOptions};
+use gpmux_ir::generation::{Field, Format, Input, Output, StreamOptions};
 use gpmux_protocol::{
     Dialect::{self, *},
     Operation,
@@ -97,6 +101,14 @@ pub(crate) fn prepare_with(
     };
     let body: Value =
         serde_json::from_slice(&bytes).map_err(|_| error("body", "invalid request JSON"))?;
+    let settings = match client {
+        OpenAiResponses if wires.client.is_none() => settings::Settings::of(&body),
+        _ => Default::default(),
+    };
+    let searchable = match wires.client {
+        Some(_) => Default::default(),
+        None => hosted::Searchable::new(client, &body),
+    };
     let mut report = turn.applied;
     let mut input = match wires.client {
         Some(wire) => (wire.decode_request)(body, &mut report)?,
@@ -148,6 +160,10 @@ pub(crate) fn prepare_with(
         _ => 1,
     };
     input.stream = Field::Value(streaming);
+    let structured = matches!(
+        input.output.format,
+        Field::Value(Format::JsonObject | Format::JsonSchema { .. })
+    );
     if upstream == OpenAiChat && streaming {
         input.stream_options = Field::Value(StreamOptions {
             include_usage: Field::Value(true),
@@ -161,13 +177,21 @@ pub(crate) fn prepare_with(
         input.sampling.max_output_tokens = Field::Value(32_768);
         report.defaulted("max_tokens", "Claude requires an output limit, using 32768");
     }
+    let encrypted = matches!(
+        &input.reasoning,
+        Field::Value(reasoning)
+            if matches!(reasoning.include_encrypted_content, Field::Value(true))
+    );
+    signatures::restore(&mut input, client, upstream, &turn.replay, &report);
     if client == OpenAiResponses {
-        tools::restore_history(&mut input, upstream, &turn.replay)?;
+        tools::restore_history(&mut input, upstream, &turn.replay, &report)?;
     }
-    let tools = tools::Aliases::new(&input.tools, upstream)?;
+    signatures::request(&mut input, client, upstream);
+    // Kept material goes by the client's names, which the binding replaces.
+    let tools = tools::lower(&mut input, upstream, &mut report);
     let encoded = match wires.upstream {
         Some(wire) => (wire.encode_request)(input, &mut report)?,
-        None => request::encode(upstream, input, &mut report)?,
+        None => request::encode_lowered(upstream, input, &mut report)?,
     };
     request.method = Method::POST;
     request.query = None;
@@ -191,6 +215,10 @@ pub(crate) fn prepare_with(
             request
                 .headers
                 .insert("anthropic-version", HeaderValue::from_static("2023-06-01"));
+            if request::mcp::is_used(&encoded) {
+                let beta = HeaderValue::from_static(request::mcp::BETA);
+                request.headers.insert("anthropic-beta", beta);
+            }
             "/v1/messages".into()
         }
         Gemini => {
@@ -224,14 +252,18 @@ pub(crate) fn prepare_with(
         model,
         stream: streaming,
         include_usage,
+        encrypted,
         response_id,
         document_limit: turn.limit,
         event_limit: turn.event_limit,
         replay: turn.replay,
         report,
         tools,
+        searchable,
         array,
+        structured,
         wires,
+        settings,
     };
     Ok((
         request,
@@ -258,6 +290,7 @@ impl Reply {
         };
         let mut body =
             response::encode(self.client, output, &self.options, &mut Report::default())?;
+        self.options.settings.clone().apply(&mut body);
         body["background"] = true.into();
         Ok(body)
     }
@@ -287,7 +320,8 @@ impl Reply {
 
     pub async fn translate(self, response: Response) -> Result<Response, ConversionError> {
         if !response.status.is_success() {
-            return Ok(failure(self.client, response));
+            let response = failure(self.client, response);
+            return Ok(stream::refuse(self.client, response, self.options));
         }
         if self.calls > 1 {
             return Err(error("candidates", "missing additional generation calls"));
@@ -300,7 +334,21 @@ impl Reply {
 /// Never expose a gateway credential failure as a bad client key.
 pub(crate) fn failure(client: Dialect, mut response: Response) -> Response {
     let code = response.status.as_u16();
-    let (kind, google) = match code {
+    let auth = matches!(code, 401 | 403);
+    let body = match &response.body {
+        Body::Complete(bytes) if !auth => serde_json::from_slice::<Value>(bytes).ok(),
+        _ => None,
+    };
+    let detail = body.as_ref().map(|body| {
+        body.get("error")
+            .filter(|error| error.is_object())
+            .unwrap_or(body)
+    });
+    let overflow = response.status.is_client_error() && detail.is_some_and(overflow::refused);
+    if overflow {
+        response.status = StatusCode::BAD_REQUEST;
+    }
+    let (kind, google) = match response.status.as_u16() {
         400 | 422 => ("invalid_request_error", "INVALID_ARGUMENT"),
         404 => ("not_found_error", "NOT_FOUND"),
         413 => ("request_too_large", "RESOURCE_EXHAUSTED"),
@@ -308,21 +356,14 @@ pub(crate) fn failure(client: Dialect, mut response: Response) -> Response {
         503 | 529 => ("overloaded_error", "UNAVAILABLE"),
         _ => ("api_error", "INTERNAL"),
     };
-    let auth = matches!(code, 401 | 403);
     response.status = match code {
         401 | 403 => StatusCode::BAD_GATEWAY,
         529 if client != Claude => StatusCode::SERVICE_UNAVAILABLE,
         503 if client == Claude => StatusCode::from_u16(529).unwrap(),
         _ => response.status,
     };
-    let body = match &response.body {
-        Body::Complete(bytes) if !auth => serde_json::from_slice::<Value>(bytes).ok(),
-        _ => None,
-    };
-    let message = body
-        .as_ref()
-        .and_then(|v| v.pointer("/error/message").or_else(|| v.get("message")))
-        .and_then(Value::as_str)
+    let message = detail
+        .and_then(|detail| detail["message"].as_str())
         .unwrap_or_else(|| {
             response
                 .status
@@ -330,11 +371,17 @@ pub(crate) fn failure(client: Dialect, mut response: Response) -> Response {
                 .unwrap_or("Upstream error")
         });
     let json = match client {
+        Claude if overflow => {
+            json!({"type":"error","error":{"type":kind,"message":overflow::claude(message)}})
+        }
         Claude => json!({"type":"error","error":{"type":kind,"message":message}}),
         Gemini => {
             json!({"error":{"code":response.status.as_u16(),"status":google,"message":message}})
         }
-        _ => json!({"error":{"message":message,"type":kind,"param":null,"code":null}}),
+        _ => {
+            let code = overflow.then_some(overflow::CODE);
+            json!({"error":{"message":message,"type":kind,"param":null,"code":code}})
+        }
     };
     let retry = response.headers.remove(RETRY_AFTER);
     response.headers.clear();

@@ -1,8 +1,16 @@
 //! Claude content blocks never overlap, so parallel items are written in turn.
-use super::{Builder, Class, Encode, Order, Tail, Visible, classify, sse, text_input, track};
-use crate::generation::stream::{
-    error,
-    native::{Context, Result},
+use super::{
+    Builder, Class, Encode, Order, Tail, Visible, classify, overflow, sse, text_input, track,
+};
+use crate::generation::{
+    response::{
+        cite::{Listing, SOURCES},
+        claude_citation, claude_unverified as unverified,
+    },
+    stream::{
+        error,
+        native::{Context, Result},
+    },
 };
 use gpmux_ir::generation::*;
 use serde_json::{Value, json};
@@ -17,7 +25,14 @@ pub struct Encoder {
     index: usize,
     /// A block was started and has not stopped.
     open: bool,
+    /// The IR item of `item`, and the part whose text is in the open block.
+    at: usize,
+    part: Option<usize>,
     item: Current,
+    /// Sources Claude's citations cannot carry. They wait for the end of the answer.
+    sources: Listing,
+    /// The turn ends with tool calls, and no text can follow them.
+    called: bool,
     tail: Tail,
 }
 
@@ -57,6 +72,7 @@ impl Encoder {
     }
 
     fn stop(&mut self, out: &mut Vec<u8>) {
+        self.part = None;
         if std::mem::take(&mut self.open) {
             send(
                 json!({"type": "content_block_stop", "index": self.index}),
@@ -106,7 +122,11 @@ impl Encoder {
                     );
                 }
             }
-            Some("tool_use" | "server_tool_use" | "mcp_tool_use") => {
+            Some(kind @ ("tool_use" | "server_tool_use" | "mcp_tool_use")) => {
+                if kind == "tool_use" {
+                    self.list(out);
+                    self.called = true;
+                }
                 let input = std::mem::replace(&mut block["input"], json!({}));
                 self.start(block, out);
                 let json = input.to_string();
@@ -133,7 +153,8 @@ impl Encoder {
 
     fn write(&mut self, event: EventBody, cx: &mut Context, out: &mut Vec<u8>) -> Result<()> {
         match event {
-            EventBody::ItemStarted { item, .. } => {
+            EventBody::ItemStarted { at, item } => {
+                self.at = at.item;
                 self.item = match &item.body {
                     ItemBody::Message(_) => Current::Message,
                     ItemBody::Reasoning(_) => Current::Reasoning(Visible::default()),
@@ -143,6 +164,8 @@ impl Encoder {
                         let mut block =
                             block.ok_or_else(|| error("content", "tool call was not encoded"))?;
                         block["input"] = json!({});
+                        self.list(out);
+                        self.called = true;
                         self.start(block, out);
                         Current::Tool
                     }
@@ -150,6 +173,8 @@ impl Encoder {
                 };
             }
             EventBody::Delta { at, delta } => match (&mut self.item, delta) {
+                // They can also belong to an item that has ended.
+                (_, Delta::Citation(citation)) => self.cite(&at, vec![citation], cx, out),
                 (Current::Whole(builder), delta) => builder.delta(at.part, delta, cx)?,
                 (Current::Reasoning(visible), delta) => {
                     if let Some(text) = visible.text(delta, cx) {
@@ -163,10 +188,10 @@ impl Encoder {
                     }
                     if !text.is_empty() {
                         self.text(text, out);
+                        self.part = Some(at.part);
                     }
                 }
                 (_, Delta::Refusal(text)) => self.text(text, out),
-                (_, Delta::Citation(citation)) => self.cite(vec![citation], cx, out)?,
                 _ => cx
                     .report
                     .loss("delta", "content without a Claude equivalent"),
@@ -182,9 +207,12 @@ impl Encoder {
                 }
                 _ => return Err(error("stream", "delta does not match its tool call")),
             },
-            EventBody::PartDone { snapshot, .. } => {
+            EventBody::PartDone { at, snapshot } => {
                 if let Some(part) = snapshot {
-                    self.cite(part.citations, cx, out)?;
+                    if part.signature.is_some() {
+                        cx.report.loss("signature", "Claude does not sign text");
+                    }
+                    self.cite(&at, part.citations, cx, out);
                 }
                 self.stop(out);
             }
@@ -193,13 +221,18 @@ impl Encoder {
                     Current::Whole(builder) => Some(builder.finish(snapshot)),
                     Current::None => snapshot.map(|item| *item),
                     Current::Reasoning(_) => {
-                        // The signature belongs to the block that holds the text.
                         for mut block in match snapshot {
                             Some(seal) => cx.encode_pieces(*seal)?,
                             None => Vec::new(),
                         } {
+                            if block["type"] != "thinking" || !self.open {
+                                self.stop(out);
+                                self.block(block, out);
+                                continue;
+                            }
+                            // The signature belongs to the block that holds the text.
                             let signature = block["signature"].take();
-                            if signature.as_str().is_some_and(|s| !s.is_empty()) && self.open {
+                            if signature.as_str().is_some_and(|s| !s.is_empty()) {
                                 let delta =
                                     json!({"type": "signature_delta", "signature": signature});
                                 self.delta(delta, out);
@@ -207,7 +240,20 @@ impl Encoder {
                         }
                         None
                     }
-                    Current::Message | Current::Tool => None,
+                    Current::Tool => {
+                        if matches!(
+                            snapshot.map(|item| item.body),
+                            Some(ItemBody::ToolCall(ToolCall {
+                                signature: Some(_),
+                                ..
+                            }))
+                        ) {
+                            cx.report
+                                .loss("signature", "Claude does not sign tool calls");
+                        }
+                        None
+                    }
+                    Current::Message => None,
                 };
                 self.stop(out);
                 if let Some(item) = item {
@@ -229,20 +275,39 @@ impl Encoder {
 
     fn cite(
         &mut self,
+        at: &PartIndex,
         citations: Vec<Citation>,
         cx: &mut Context,
         out: &mut Vec<u8>,
-    ) -> Result<()> {
-        if citations.is_empty() || !self.open {
-            return Ok(());
+    ) {
+        let open = self.open && self.at == at.item.item && self.part == Some(at.part);
+        for citation in citations {
+            let native = claude_citation(&citation, &mut cx.report);
+            match native.filter(|_| open) {
+                Some(native) => {
+                    let delta = json!({"type": "citations_delta", "citation": native});
+                    self.delta(delta, out);
+                }
+                None => self.unverified(&citation, cx),
+            }
         }
-        // The text only keeps the block from being dropped as empty.
-        let mut part = track::part(Content::Text(" ".into()));
-        part.citations = citations;
-        for mut block in cx.encode_pieces(track::message(None, None, vec![part]))? {
-            self.citations(&mut block, out);
+    }
+
+    fn unverified(&mut self, citation: &Citation, cx: &mut Context) {
+        let listed = !cx.options.structured;
+        unverified(listed, &mut cx.report);
+        if listed {
+            self.sources.cite(citation);
         }
-        Ok(())
+    }
+
+    /// Write the waiting sources as a block of their own.
+    fn list(&mut self, out: &mut Vec<u8>) {
+        if let Some(text) = self.sources.take(SOURCES) {
+            self.stop(out);
+            self.text(text, out);
+            self.stop(out);
+        }
     }
 
     fn complete(
@@ -251,9 +316,20 @@ impl Encoder {
         cx: &mut Context,
         out: &mut Vec<u8>,
     ) -> Result<()> {
-        let output = self.tail.complete(snapshot);
+        let mut output = self.tail.complete(snapshot);
         if output.candidates.len() > 1 {
             return Err(error("candidates", "Claude has a single answer"));
+        }
+        for candidate in &mut output.candidates {
+            for citation in std::mem::take(&mut candidate.grounding) {
+                self.unverified(&citation, cx);
+            }
+        }
+        if !self.called {
+            self.list(out);
+        } else if self.sources.take(SOURCES).is_some() {
+            let reason = "the sources came after the tool calls, which end the turn";
+            cx.report.loss("citations", reason);
         }
         let mut body = cx.encode(output)?;
         let mut delta = json!({
@@ -312,10 +388,14 @@ impl Encode for Encoder {
         let kind = match classify(failure) {
             Class::RateLimit => "rate_limit_error",
             Class::Overloaded => "overloaded_error",
-            Class::Invalid => "invalid_request_error",
+            Class::Overflow | Class::Invalid => "invalid_request_error",
             Class::Other => "api_error",
         };
-        let error = json!({"type": kind, "message": failure.message});
+        let message = match classify(failure) {
+            Class::Overflow => overflow::claude(&failure.message),
+            _ => failure.message.clone(),
+        };
+        let error = json!({"type": kind, "message": message});
         send(json!({"type": "error", "error": error}), out);
     }
 }

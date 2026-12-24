@@ -44,10 +44,8 @@ enum Block {
 
 impl Decoder {
     pub fn new() -> Self {
-        let mut track = Track::new(0);
-        track.text = Some(String::new());
         Self {
-            tracks: vec![track],
+            tracks: vec![Track::new(0)],
             blocks: Vec::new(),
             usage: Map::new(),
             stop: Map::new(),
@@ -117,11 +115,12 @@ impl Decoder {
         };
         match (block, delta) {
             (Block::Text { .. }, ContentBlockDelta::Text(d)) => {
-                cx.hold(d.text.len())?;
                 track.text(d.text, Vec::new(), out);
             }
             (Block::Text { citations }, ContentBlockDelta::Citations(d)) => {
-                citations.push(value(&d.citation, "citations_delta")?);
+                let citation = value(&d.citation, "citations_delta")?;
+                cx.hold(citation.to_string().len())?;
+                citations.push(citation);
             }
             (Block::Thinking { .. }, ContentBlockDelta::Thinking(d)) => {
                 track.reasoning(d.thinking, out);
@@ -161,13 +160,26 @@ impl Decoder {
             Block::Text { citations } => {
                 if !citations.is_empty() {
                     let items = cx.decode_piece(json!({
-                        "type": "text", "text": track.text, "citations": citations,
+                        "type": "text", "text": "", "citations": citations,
                     }))?;
-                    for item in items {
-                        if let ItemBody::Message(message) = item.body {
-                            for citation in message.content.into_iter().flat_map(|p| p.citations) {
-                                track.citation(citation, out);
+                    // They count for the whole block.
+                    let passage = track.passages.last().filter(|_| track.in_text());
+                    let block = passage.map(|passage| {
+                        let target = Span {
+                            start: 0,
+                            end: passage.characters,
+                            unit: Unit::Character,
+                        };
+                        (track::at(&passage.at), target)
+                    });
+                    for citation in track::citations(items) {
+                        match &block {
+                            Some((at, target)) => {
+                                let target = Some(*target);
+                                let citation = Citation { target, ..citation };
+                                track.cite(track::at(at), citation, out);
                             }
+                            None => track.ground(citation, out),
                         }
                     }
                 }
@@ -197,8 +209,10 @@ impl Decoder {
                 if !input.is_empty() {
                     block["input"] = parse(input.as_bytes(), "content.input")?;
                 }
+                let id = block.get("tool_use_id").or_else(|| block.get("id"));
+                let mut id = id.and_then(Value::as_str).map(str::to_owned);
                 for item in cx.decode_piece(block)? {
-                    track.item(item, out);
+                    track.piece(id.take(), item, out, cx)?;
                 }
             }
         }
@@ -270,14 +284,22 @@ impl Decode for Decoder {
                 track::finish(output, &mut self.tracks, out);
             }
             StreamEvent::Ping(_) => out.push(EventBody::Status(Status::InProgress)),
-            StreamEvent::Error(e) => out.push(EventBody::Failed(GenerationError {
-                code: value(&e.error.type_, "error.type")?
-                    .as_str()
-                    .map(str::to_owned),
-                message: e.error.message,
-                parameter: None,
-            })),
+            StreamEvent::Error(e) => {
+                self.tracks[0].release(out);
+                out.push(EventBody::Failed(GenerationError {
+                    code: value(&e.error.type_, "error.type")?
+                        .as_str()
+                        .map(str::to_owned),
+                    message: e.error.message,
+                    parameter: None,
+                }));
+            }
         }
+        Ok(())
+    }
+
+    fn end(&mut self, out: &mut Vec<EventBody>, _: &mut Context) -> Result<()> {
+        self.tracks[0].release(out);
         Ok(())
     }
 }

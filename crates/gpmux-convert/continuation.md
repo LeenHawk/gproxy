@@ -1,6 +1,6 @@
 # Continuation and WebSocket compatibility
 
-This note separates current behavior from proposed work. The gateway only controls what it stores and sends. A provider decides whether a signature or a cached response is still valid.
+The gateway only controls what it stores and sends. A provider decides whether a signature or a cached response is still valid.
 
 ## Who holds the next turn
 
@@ -11,7 +11,7 @@ This note separates current behavior from proposed work. The gateway only contro
 | Unsaved turn on the HTTP bridge | Current socket | Keep the chain in memory. A later request cannot persist an unsaved ancestor. Eviction or disconnect requires the client to supply the complete input again. |
 | Gateway Interaction ID | [Interaction store](../gpmux/src/engine/execution/interaction.rs) | Supply `previous_interaction_id` to expand a completed turn. The previous model is used when omitted. A stored turn includes its own input history. |
 | Gateway Conversation ID | [Conversation store](../gpmux/src/engine/execution/conversation.rs) | The gateway prepends saved items before routing and appends the new items when the response finishes. |
-| Chat history | Client | Return the assistant's ordered `reasoning_details` together with the tool calls. Plain reasoning text alone does not preserve a signature. |
+| Chat, Claude and Gemini history, or Responses input sent in full | Client | Return reasoning items, signatures and tool calls unchanged. In Chat this includes the ordered `reasoning_details`. Plain reasoning text alone does not preserve a signature. See [signed content](#signed-content). |
 
 The Responses history lifetime is bounded by the earliest required record. Saving a new turn does not extend its parents. The engine commits successful history before releasing the terminal event. Clients should wait for that event before referencing the ID.
 
@@ -45,22 +45,31 @@ The [Chat stream encoder](src/generation/stream/encode/chat.rs) sends the visibl
 
 For example, a Claude block with two text fragments and one signature produces three fragments of the same Chat detail. The [Chat request decoder](src/generation/request/chat/decode.rs) rejoins them by ID. If the client discards the extension or sends only a summary, there is no reliable way to recover the signed text. A format tag supplied in Chat identifies the format only. It cannot establish issuer identity or grant access to a stored record.
 
-For Responses, [replay](src/generation/response/replay.rs) keeps the original signed material behind the gateway response ID when allowed. Switching providers can preserve ordinary history while losing replay capability. Foreign web search results cannot supply Claude's original encrypted reference. Do not manufacture a signature or expose hidden text in an unencrypted wrapper.
+Converted generation replies carry upstream signatures in an [envelope](../gpmux/src/engine/execution/vault.rs) sealed by the gateway with AES-256-GCM. It takes the place of the client protocol's own signature. Claude and Responses clients receive a separate reasoning item for a signed tool call or text. An envelope opens for the same caller, credential, upstream model and operation, and only next to the content it was issued for. A different API key or OAuth grant counts as another caller. After any such change the signature is dropped and the remaining history continues without it. If a rewrite changes the model after an envelope was opened, the request is refused. Native passthrough does not open envelopes and sends them to the provider as they are.
+
+For stored Responses, [replay](src/generation/response/replay.rs) also keeps the signed material behind the gateway response ID. An HTTP client that sends `store: false` has to list `reasoning.encrypted_content` in `include` and return the output items in its next input. Without that value the signature is lost. The request trace records a loss whenever the client protocol has no place for a signature, for example after the final text of a Claude answer. Search results from other providers are left out for Claude because it only accepts results that it encrypted itself.
+
+The [sealing key](../gpmux-store/src/sealing.rs) is created on first use and stored unencrypted in the database table `gpmux_sealing_keys`. Protect the database and its backups accordingly. Instances that share the database use the same key and can open each other's envelopes. If the row is lost, existing envelopes can no longer be opened.
 
 ## Responses WebSockets
 
-[Connection setup](../gpmux/src/engine/execution/session.rs) prefers a native Responses socket. If model selection waits for the first `response.create`, a gateway-owned previous ID takes the HTTP bridge. If the handshake already selected a native connection, a later gateway ID cannot move the connection to a different upstream.
+[Each `stream_id`](../gpmux/src/engine/execution/session/socket.rs) runs independently. Requests without one form a stream of their own. Events of one stream are handled in order while other streams progress concurrently. The number of streams and the size of waiting input are limited per connection.
 
-The [HTTP bridge](../gpmux/src/engine/execution/bridge.rs) supports generation, connection-local warm-up, continuation and interruption with partial items discarded. One HTTP exchange drives an active response. The current queue serializes all streams on the connection. It echoes `stream_id` but does not provide concurrent execution across IDs. A warm-up cannot reference native conversations or items. Unsaved turns carrying such references cannot be continued from the bridge's local history.
+A model given in the handshake applies to every stream, and a request for another model is refused. Without it each `response.create` names its model. The gateway [chooses the upstream](../gpmux/src/engine/execution/session/socket/lane.rs) for each request, so consecutive turns can use different providers and protocols. The holder of `previous_response_id` comes first. A native Responses socket is preferred for other requests, and targets without one use the HTTP bridge. A stream has to finish its running response before it can move to another upstream.
+
+A turn can continue a finished response from another stream if its owner still has it. Turns with `store: false` end with the client connection. On a native socket they also depend on the upstream connection of their stream. A control event that names a response only reaches the stream that runs it. A lost upstream connection ends the responses of that stream alone. Each response is admitted, metered and settled separately, including interrupted ones.
+
+The [HTTP bridge](../gpmux/src/engine/execution/bridge.rs) supports generation, warm-up with `generate: false`, continuation and the control events below. A warm-up cannot reference conversations or items. A turn in a conversation is continued by the conversation ID.
+
+- `response.interrupt` cancels the running HTTP call and discards partial items. Finished items remain and the response ends as incomplete.
+- `response.steer` cuts the response off in the same way and starts a successor with the new input. If finished tool calls still need results, the successor waits until the client injects them.
+- `response.inject` adds input to a running response. The bridge holds the input until the current HTTP call ends and sends it in another call. The client sees one response. A tool result has to match an outstanding call of that response.
+- `content_part_buffer.*` collects audio that a later `response.create` on the same stream can reference in a user message. A reference uses the buffer up. Input for steer and inject cannot reference a buffer.
+
+Every HTTP call is scheduled, reserved and settled on its own, so one response can incur several upstream costs and sales.
 
 An [HTTP request on a Responses socket](../gpmux/src/engine/execution/responses_socket.rs) opens one upstream connection for one generation. The transport sends `response.create` and projects each server message into SSE. The engine meters the native events. A [Responses client](src/responses_socket.rs) receives the native events or the final response object. Other generation clients use the usual Responses decoder.
 
 [Realtime and Live](src/duplex) use separate duplex sessions with their own audio buffers and interruption handling.
-
-### Recommended next changes
-
-1. Select the continuation owner before opening an upstream socket when the first turn can carry a gateway ID. Preserve native handshake behavior where a host requires early upstream acceptance.
-2. Give each `stream_id` a FIFO queue and one active turn. Let independent streams progress concurrently. Use `previous_response_id` for lineage, including cross-stream forks. Bound total buffered bytes and active turns per socket. Bind interrupts, cancellation and settlement to the correct response.
-3. Keep `response.steer`, `response.inject` and `content_part_buffer.*` native until the bridge can offer the corresponding semantics. An accepted steer may still be pending and can produce a successor response. An injection targets a waiting agent of an active response. Starting a new HTTP request cannot acknowledge either action on behalf of that response.
 
 References: [WebSocket mode](https://developers.openai.com/api/docs/guides/websocket-mode), [conversation state](https://developers.openai.com/api/docs/guides/conversation-state), [steering](https://developers.openai.com/api/docs/guides/steering), [native event types](../gpmux-protocol/src/wire/openai/responses/websocket.rs), [multi-agent injection](../gpmux-protocol/src/wire/openai/responses/multi_agent.rs).

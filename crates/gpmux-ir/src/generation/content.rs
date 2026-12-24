@@ -1,5 +1,7 @@
 //! Items preserve response-level ordering. Content blocks preserve message-level ordering.
-use super::{CacheControl, Field, OutputConfig, Reasoning, Tool, ToolCall, ToolResult};
+use super::{
+    CacheControl, Field, OutputConfig, Reasoning, Tool, ToolCall, ToolResult, ToolSelector,
+};
 use crate::{Origin, media::Media};
 use bytes::Bytes;
 
@@ -40,7 +42,7 @@ pub enum ItemBody {
         content: Vec<Part>,
     },
     AddTools(Vec<Tool>),
-    RemoveTools(Vec<String>),
+    RemoveTools(Vec<ToolSelector>),
 }
 
 /// Applies at this point in the ordered history, never retroactively.
@@ -96,6 +98,8 @@ pub enum Content {
         title: String,
         source: String,
         content: Vec<Part>,
+        /// The issuer only accepts the result again together with this credential.
+        encrypted: Option<Sealed>,
     },
     ExecutableCode {
         language: String,
@@ -131,18 +135,26 @@ pub struct Thought {
 }
 
 /// Reuse requires a compatible issuer and unchanged signed content.
+#[derive(Clone)]
 pub struct Sealed {
     pub source: Origin,
     pub model: Option<String>,
     pub value: Bytes,
 }
 
+/// Several sources of the same text are several citations with the same target.
+#[derive(Clone)]
 pub struct Citation {
+    /// The supported text within its part. Without it only the source is known.
     pub target: Option<Span>,
     pub source: CitationSource,
+    /// What the source says, never the text of the answer.
     pub quoted_text: Option<String>,
+    /// The issuer only accepts the citation again together with this credential.
+    pub replay: Option<Sealed>,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub enum CitationSource {
     Url {
         url: String,
@@ -152,26 +164,31 @@ pub enum CitationSource {
         id: String,
         filename: Option<String>,
         container: Option<String>,
+        page: Option<u64>,
     },
     Document {
         index: usize,
         title: Option<String>,
+        file_id: Option<String>,
         span: Span,
     },
     SearchResult {
         index: usize,
         source: String,
+        title: Option<String>,
         span: Option<Span>,
     },
 }
 
 /// Preserve the source coordinate system until the referenced content is available.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Span {
     pub start: u64,
     pub end: u64,
     pub unit: Unit,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
     Utf8Byte,
     Character,

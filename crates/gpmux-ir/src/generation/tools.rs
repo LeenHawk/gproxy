@@ -1,7 +1,6 @@
 //! Tool declarations, invocations and results have independent identities and lifetimes.
 use super::{CacheControl, Field, ImageConfig, Json, Part, Sealed};
 use bytes::Bytes;
-use std::collections::BTreeMap;
 
 pub struct Tool {
     pub name: String,
@@ -34,6 +33,7 @@ pub enum ToolKind {
         blocked_domains: Vec<String>,
         context_size: Option<String>,
         max_uses: Option<u32>,
+        location: Option<Location>,
     },
     WebFetch {
         max_uses: Option<u32>,
@@ -59,10 +59,19 @@ pub enum ToolKind {
     ApplyPatch,
     Memory,
     ToolSearch,
+    /// The client searches tools that it has not declared yet, and declares what it
+    /// found together with the result.
+    Discovery {
+        parameters: Field<Json>,
+    },
+    /// Refers to a tool that the same conversation has already declared.
+    Reference(ToolSelector),
     Mcp {
         server: String,
+        /// A public address without a credential. Unset until it is known.
+        url: Option<String>,
         allowed_tools: Option<Vec<String>>,
-        approval: Option<Approval>,
+        approval: Approval,
     },
 }
 
@@ -71,20 +80,40 @@ pub struct Grammar {
     pub definition: String,
 }
 
+/// Approximate location of the user.
+pub struct Location {
+    pub city: Option<String>,
+    pub region: Option<String>,
+    pub country: Option<String>,
+    pub timezone: Option<String>,
+}
+
 pub enum Approval {
     Always,
     Never,
-    ForTools(Vec<String>),
+    /// Needed for all tools but these.
+    Except(Vec<String>),
+}
+
+impl ToolKind {
+    pub fn class(&self) -> ToolClass {
+        match self {
+            Self::Function { .. } => ToolClass::Function,
+            Self::Custom { .. } => ToolClass::Custom,
+            Self::Namespace(_) => ToolClass::Namespace,
+            _ => ToolClass::Builtin,
+        }
+    }
 }
 
 pub enum ToolChoice {
     Auto,
     None,
     Required,
-    Named(ToolName),
+    Named(ToolSelector),
     Allowed {
         required: bool,
-        tools: Vec<ToolName>,
+        tools: Vec<ToolSelector>,
     },
 }
 
@@ -92,6 +121,49 @@ pub enum ToolChoice {
 pub struct ToolName {
     pub namespace: Option<String>,
     pub name: String,
+}
+
+/// Tools of different classes can share a name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolClass {
+    Function,
+    Custom,
+    Namespace,
+    /// Selected by its type, whoever runs it.
+    Builtin,
+}
+
+/// The class is absent where the source protocol selects tools by name alone.
+#[derive(Clone)]
+pub struct ToolSelector {
+    pub class: Option<ToolClass>,
+    pub tool: ToolName,
+}
+
+impl From<ToolName> for ToolSelector {
+    fn from(tool: ToolName) -> Self {
+        Self { class: None, tool }
+    }
+}
+
+/// Built-in tools with call types of their own that the client runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Builtin {
+    Shell,
+    LocalShell,
+    ApplyPatch,
+    ToolSearch,
+}
+
+impl Builtin {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Shell => "shell",
+            Self::LocalShell => "local_shell",
+            Self::ApplyPatch => "apply_patch",
+            Self::ToolSearch => "tool_search",
+        }
+    }
 }
 
 pub struct ToolCall {
@@ -112,9 +184,10 @@ pub enum ToolInput {
         language: Option<String>,
         source: String,
     },
-    Shell {
-        commands: Vec<String>,
-        environment: BTreeMap<String, String>,
+    /// The native action, operation or arguments of the call.
+    Builtin {
+        tool: Builtin,
+        input: Json,
     },
     Search {
         queries: Vec<String>,
@@ -142,6 +215,8 @@ pub enum ToolOutput {
         code: Option<String>,
         message: String,
     },
+    /// Tools found by a search. Those of the client's own search are declared from here on.
+    Found(Vec<ToolSelector>),
     ApprovalRequired {
         request_id: String,
     },

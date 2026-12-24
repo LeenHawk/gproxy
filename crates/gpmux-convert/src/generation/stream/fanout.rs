@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     ConversionError,
-    generation::{CandidateJob, CandidateResponse, failure},
+    generation::{CandidateJob, CandidateResponse, failure, signatures::Guard},
 };
 use futures_util::{StreamExt, TryStreamExt, stream};
 use gpmux_ir::generation::{EventBody, Item, ItemBody, ModalityCount, Output, Usage, UsageMode};
@@ -15,7 +15,9 @@ use gpmux_protocol::{
     transport::{Body, Incoming, Response, StreamError},
 };
 use http::header::{CONTENT_ENCODING, CONTENT_TYPE};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+const DUPLICATE: &str = "duplicate signed tool ID";
 
 enum Part {
     Head(Response),
@@ -64,8 +66,10 @@ pub(in crate::generation) async fn translate(
         Body::Stream(deliver(Delivery {
             upstream: reader,
             encoder: cx.encoder()?,
+            guard: Guard::new(&cx),
             cx,
             events: Vec::new(),
+            sealed: Vec::new(),
             ended: false,
         }))
     } else {
@@ -123,10 +127,8 @@ fn lane(job: CandidateJob, mut cx: Context) -> Incoming<Part> {
                     let mut output = cx
                         .decode(native::parse(&bytes, "response").map_err(processing)?)
                         .map_err(processing)?;
-                    cx.options
-                        .tools
-                        .restore_output(&mut output)
-                        .map_err(processing)?;
+                    let tools = cx.options.tools.clone();
+                    tools.restore_output(&mut output, &mut cx.report);
                     let mut events = Vec::new();
                     track::finish(output, &mut Vec::new(), &mut events);
                     Ok(
@@ -252,22 +254,26 @@ struct State {
 struct Aggregate {
     output: Output,
     ids: HashSet<String>,
+    /// Calls that are open, and whether their ID was replaced.
+    open: HashMap<(usize, usize), bool>,
     started: bool,
 }
 
 impl Aggregate {
-    fn tool(&mut self, item: &mut Item) -> Result<(), StreamError> {
+    /// Return whether the call has a new ID.
+    fn tool(&mut self, item: &mut Item) -> Result<bool, StreamError> {
         if let ItemBody::ToolCall(call) = &mut item.body
             && let Some(id) = &mut call.call_id
             && !self.ids.insert(id.clone())
         {
             if call.signature.is_some() {
-                return Err(invalid("duplicate signed tool ID"));
+                return Err(invalid(DUPLICATE));
             }
             *id = super::super::id("call_");
             self.ids.insert(id.clone());
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 
     fn push(
@@ -279,12 +285,24 @@ impl Aggregate {
     ) -> Result<(), StreamError> {
         match &mut event {
             EventBody::ItemStarted { at, item } => {
-                self.tool(item)?;
+                let renamed = self.tool(item)?;
+                if matches!(item.body, ItemBody::ToolCall(_)) {
+                    self.open.insert((index, at.item), renamed);
+                }
                 at.candidate = index;
             }
             EventBody::ItemDone { at, snapshot } => {
-                if let Some(item) = snapshot {
-                    self.tool(item)?;
+                let open = self.open.remove(&(index, at.item));
+                match (open, snapshot) {
+                    (None, Some(item)) => {
+                        self.tool(item)?;
+                    }
+                    // Only the signature of a call that has started can still follow.
+                    (Some(true), Some(item)) if matches!(&item.body, ItemBody::ToolCall(call) if call.signature.is_some()) =>
+                    {
+                        return Err(invalid(DUPLICATE));
+                    }
+                    _ => {}
                 }
                 at.candidate = index;
             }

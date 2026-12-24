@@ -47,12 +47,12 @@ pub(in crate::generation::request) fn decode(body: Value, report: &mut Report) -
         }
     };
 
-    let declared = body.array("tools")?;
-    let declared = tools::decode(declared, &root.key("tools"), report)?;
-    let tool_choice = match body.take("toolConfig") {
-        None => Field::Absent,
+    let calling = match body.take("toolConfig") {
+        None => tools::Calling::default(),
         Some(config) => tools::decode_choice(config, &root.key("toolConfig"), report)?,
     };
+    let declared = body.array("tools")?;
+    let declared = tools::decode(declared, &calling, &root.key("tools"), report)?;
     let mut safety = Vec::new();
     let parent = root.key("safetySettings");
     for (index, setting) in body.array("safetySettings")?.into_iter().enumerate() {
@@ -128,7 +128,7 @@ pub(in crate::generation::request) fn decode(body: Value, report: &mut Report) -
         reasoning,
         output,
         tools: field(Some(declared).filter(|tools| !tools.is_empty())),
-        tool_choice,
+        tool_choice: calling.choice,
         parallel_tool_calls: Field::Absent,
         max_tool_calls: Field::Absent,
         safety,
@@ -201,6 +201,7 @@ fn decode_output(config: &mut Fields<'_>, report: &mut Report) -> Result<OutputC
     let mut schema = match config.take("responseSchema") {
         Some(schema) => Some(schema::from_gemini(
             schema,
+            true,
             &at.key("responseSchema"),
             report,
         )?),
@@ -243,7 +244,8 @@ fn decode_output(config: &mut Fields<'_>, report: &mut Report) -> Result<OutputC
                 name: None,
                 description: None,
                 schema: json_bytes(&schema),
-                strict: Field::Absent,
+                // Gemini always enforces the schema.
+                strict: Field::Value(true),
             })
         }
         (Some("application/json"), None) => Field::Value(Format::JsonObject),

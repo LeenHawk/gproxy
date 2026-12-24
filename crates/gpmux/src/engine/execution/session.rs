@@ -1,16 +1,20 @@
 use super::{Bounds, Runtime, bridge, now_ms};
 use crate::{
-    Call, Connect, Connection, Error, Gateway, Reply,
+    Call, Connect, Connection, Error, Gateway, Reply, Route,
     billing::policy::Ceiling,
-    convert::state::issued_at,
     oauth::{Grant, Issuer},
     store::{
         Store,
         identity::{Account, Caller},
     },
+    transport::{Frame, Handshake, Incoming, StreamError},
 };
-use std::sync::Arc;
+use futures_util::StreamExt;
+use std::{pin::Pin, sync::Arc};
 use tokio::time::{Instant, timeout_at};
+
+mod live;
+mod socket;
 
 type GrantCeiling = dyn Fn(&Grant) -> Option<Ceiling> + Send + Sync;
 
@@ -120,169 +124,66 @@ impl Session {
         manager: Option<crate::config::Manager>,
     ) -> Result<Connection, Error> {
         let deadline = self.begin()?;
-        if connect.route.model.is_none() && matches!(connect.route.operation, bridge::SOCKET | LIVE)
-        {
-            timeout_at(deadline, self.entrance.verify(&self.runtime.store))
-                .await
-                .map_err(|_| Error::Limit)??;
-            return Ok(self.deferred(connect, manager));
-        }
-        timeout_at(
-            deadline,
-            self.socket(connect, manager, true, deadline.into_std()),
-        )
-        .await
-        .map_err(|_| Error::Limit)?
+        let deferred = connect.route.model.is_none();
+        let connect = async {
+            match connect.route.operation {
+                bridge::SOCKET => {}
+                LIVE if deferred => {
+                    self.entrance.verify(&self.runtime.store).await?;
+                    return Ok(live::attach(self.clone(), manager, connect));
+                }
+                _ => return self.open(connect, deadline.into_std()).await,
+            }
+            let verified = self.entrance.verify(&self.runtime.store).await?;
+            let opened = if deferred {
+                None
+            } else {
+                let connect = copy(&connect.route, &connect.handshake);
+                self.prefer_native(connect, deadline.into_std()).await?
+            };
+            let session = self.clone();
+            Ok(socket::attach(session, manager, connect, verified, opened))
+        };
+        timeout_at(deadline, connect)
+            .await
+            .map_err(|_| Error::Limit)?
     }
 
-    /// Prefer a target with a native socket. Without one, every response of a
-    /// Responses connection is an HTTP call of its own.
-    async fn socket(
+    /// None if every response has to be an HTTP call of its own, which some
+    /// target can serve.
+    async fn prefer_native(
         &self,
         connect: Connect,
-        manager: Option<crate::config::Manager>,
-        native: bool,
         deadline: std::time::Instant,
-    ) -> Result<Connection, Error> {
-        let Connect { route, handshake } = connect;
-        if route.operation != bridge::SOCKET {
-            return self.open(Connect { route, handshake }, deadline).await;
-        }
-        if native {
-            let connect = Connect {
-                route: route.clone(),
-                handshake: crate::transport::Handshake {
-                    method: handshake.method.clone(),
-                    path: handshake.path.clone(),
-                    query: handshake.query.clone(),
-                    headers: handshake.headers.clone(),
-                    body: (),
-                },
-            };
-            match self.open(connect, deadline).await {
-                Err(Error::NoTarget) => {}
-                opened => return opened,
-            }
-        }
+    ) -> Result<Option<Connection>, Error> {
         let route = crate::Route {
             operation: bridge::HTTP,
-            ..route
+            ..connect.route.clone()
         };
+        match self.open(connect, deadline).await {
+            Err(Error::NoTarget) => {}
+            opened => return opened.map(Some),
+        }
         self.check(&route, deadline).await?;
-        Ok(bridge::open(self.clone(), manager, route, handshake))
+        Ok(None)
     }
 }
 
-impl Session {
-    /// Responses and Gemini Live can send the model in the first frame after the
-    /// downstream upgrade. Hand the two halves over without a forwarding task.
-    fn deferred(&self, connect: Connect, manager: Option<crate::config::Manager>) -> Connection {
-        use crate::transport::{Frame, Message, Socket, StreamError};
-        use futures_util::{SinkExt, StreamExt, sink, stream};
-        #[derive(serde::Deserialize)]
-        struct First {
-            #[serde(rename = "type")]
-            kind: String,
-            model: String,
-            previous_response_id: Option<String>,
-        }
-        #[derive(serde::Deserialize)]
-        struct Setup {
-            setup: Model,
-        }
-        #[derive(serde::Deserialize)]
-        struct Model {
-            model: String,
-        }
-        let (notify, incoming) = tokio::sync::oneshot::channel();
-        let start = Some((self.clone(), connect, notify, manager));
-        let outgoing = sink::unfold((start, None), |(start, active), frame: Frame| async move {
-            let mut outgoing = match start {
-                Some((mut session, mut connect, notify, manager)) => {
-                    if let Some(manager) = &manager {
-                        session.runtime = manager.snapshot().runtime.clone();
-                    }
-                    let bytes = match &frame {
-                        Frame::Data(Message::Text(s)) => s.as_bytes(),
-                        Frame::Data(Message::Binary(b)) => b.as_ref(),
-                        Frame::Close(_) => return Err(StreamError::Cancelled),
-                    };
-                    if bytes.len() > session.runtime.config.event_limit {
-                        return Err(StreamError::Client(
-                            "first frame exceeds event limit".into(),
-                        ));
-                    }
-                    let stored = if connect.route.operation == LIVE {
-                        let setup = serde_json::from_slice::<Setup>(bytes)
-                            .map_err(|_| StreamError::Client("expected setup.model".into()))?;
-                        let model = setup.setup.model;
-                        let id = model.strip_prefix("models/").unwrap_or(&model);
-                        if id.is_empty() {
-                            return Err(StreamError::Client("empty setup.model".into()));
-                        }
-                        connect.route.model = Some(id.to_owned());
-                        false
-                    } else {
-                        let first = serde_json::from_slice::<First>(bytes).map_err(|_| {
-                            StreamError::Client("expected response.create with model".into())
-                        })?;
-                        if first.kind != "response.create" || first.model.is_empty() {
-                            return Err(StreamError::Client(
-                                "expected response.create with model".into(),
-                            ));
-                        }
-                        connect.route.model = Some(first.model);
-                        let held = crate::engine::routing::references(bytes)
-                            .map_err(|e| StreamError::Processing(Box::new(e)))?;
-                        let mut local_conversation = false;
-                        for resource in held {
-                            if matches!(&resource,crate::Resource::Conversation(id) if super::conversation::issued(id))
-                            {
-                                local_conversation = true;
-                            } else {
-                                connect.route.resources.push(resource)
-                            }
-                        }
-                        // No upstream can resolve an ID of the gateway.
-                        let stored = first
-                            .previous_response_id
-                            .as_deref()
-                            .is_some_and(|id| issued_at(id).is_some());
-                        if let Some(id) = first.previous_response_id
-                            && !stored
-                        {
-                            connect.route.resources.push(crate::Resource::Response(id));
-                        }
-                        stored || local_conversation
-                    };
-                    let deadline = session
-                        .begin()
-                        .map_err(|e| StreamError::Processing(Box::new(e)))?;
-                    let opened = session.socket(connect, manager, !stored, deadline.into_std());
-                    let opened = timeout_at(deadline, opened)
-                        .await
-                        .map_err(|_| StreamError::Upstream("upgrade deadline exceeded".into()))?
-                        .map_err(|e| StreamError::Processing(Box::new(e)))?;
-                    notify
-                        .send(opened.socket.incoming)
-                        .map_err(|_| StreamError::Cancelled)?;
-                    opened.socket.outgoing
-                }
-                None => active.ok_or(StreamError::Cancelled)?,
-            };
-            outgoing.send(frame).await?;
-            Ok((None, Some(outgoing)))
-        });
-        let incoming =
-            stream::once(async move { incoming.await.unwrap_or_else(|_| stream::empty().boxed()) })
-                .flatten();
-        Connection {
-            target: None,
-            subprotocol: None,
-            socket: Socket {
-                incoming: Box::pin(incoming),
-                outgoing: Box::pin(outgoing),
-            },
-        }
+type Outgoing = Pin<Box<dyn futures_util::Sink<Frame, Error = StreamError> + Send>>;
+
+fn copy(route: &Route, handshake: &Handshake) -> Connect {
+    Connect {
+        route: route.clone(),
+        handshake: Handshake {
+            method: handshake.method.clone(),
+            path: handshake.path.clone(),
+            query: handshake.query.clone(),
+            headers: handshake.headers.clone(),
+            body: (),
+        },
     }
+}
+
+async fn poll(incoming: &mut Option<Incoming<Frame>>) -> Option<Result<Frame, StreamError>> {
+    incoming.as_mut()?.next().await
 }

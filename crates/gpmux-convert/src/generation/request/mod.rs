@@ -7,6 +7,8 @@ pub(crate) mod controls;
 pub(crate) mod fields;
 pub(crate) mod gemini;
 pub(crate) mod history;
+mod hosted;
+pub(crate) mod mcp;
 pub(crate) mod media;
 pub(crate) mod names;
 mod responses;
@@ -38,7 +40,22 @@ pub(crate) fn decode(dialect: Dialect, body: Value, report: &mut super::Report) 
     }
 }
 
-pub(crate) fn encode(dialect: Dialect, input: Input, report: &mut super::Report) -> Result<Value> {
+/// For requests whose reply cannot call a tool.
+pub(crate) fn encode(
+    dialect: Dialect,
+    mut input: Input,
+    report: &mut super::Report,
+) -> Result<Value> {
+    super::tools::lower(&mut input, dialect, report);
+    encode_lowered(dialect, input, report)
+}
+
+/// Expects tools under the names that the target will see.
+pub(crate) fn encode_lowered(
+    dialect: Dialect,
+    input: Input,
+    report: &mut super::Report,
+) -> Result<Value> {
     match dialect {
         Dialect::OpenAiChat => chat::encode(input, report),
         Dialect::OpenAiResponses => responses::encode(input, report),

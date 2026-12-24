@@ -31,6 +31,11 @@ impl Order {
         };
         let slot = match self.items.iter().position(|s| same(&s.at, at)) {
             Some(slot) => slot,
+            // Citations can follow an item that has ended.
+            None if is_citation(&event) => {
+                ready.push(event);
+                return Ok(());
+            }
             None => {
                 self.items.push(Slot {
                     at: ItemIndex { ..*at },
@@ -48,7 +53,7 @@ impl Order {
         {
             cx.hold(size(&event))?;
             self.items[slot].waiting.push(event);
-            self.items[slot].done = done;
+            self.items[slot].done |= done;
             return Ok(());
         }
         ready.push(event);
@@ -64,6 +69,16 @@ impl Order {
         }
         Ok(())
     }
+}
+
+fn is_citation(event: &EventBody) -> bool {
+    matches!(
+        event,
+        EventBody::Delta {
+            delta: Delta::Citation(_),
+            ..
+        }
+    )
 }
 
 fn item(event: &EventBody) -> Option<&ItemIndex> {

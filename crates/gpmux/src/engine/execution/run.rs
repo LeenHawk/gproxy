@@ -6,6 +6,7 @@ use super::{
     interaction, managed, new_id, now_ms,
     records::Records,
     session::Verified,
+    vault::Scoped,
 };
 use crate::{
     Call, Connect, Connection, Error, Reply, Resource, Route,
@@ -13,7 +14,7 @@ use crate::{
     channel::{Failure, Target},
     convert::{
         self, Converter,
-        state::{Replay, Turn, issued_at},
+        state::{Replay, Turn},
     },
     engine::{
         Capture, Path,
@@ -22,7 +23,7 @@ use crate::{
         duplex::Duplex,
         events, limits,
         routing::{self, Choice, Selection},
-        settlement::{Logical, Physical},
+        settlement::{self, Logical, Physical},
     },
     observability::{Action as Event, ErrorKind, Stage},
     protocol::{Dialect, Operation, OperationKind, Transport},
@@ -41,7 +42,7 @@ use crate::{
 use http::{Method, StatusCode};
 use std::{
     collections::HashSet,
-    sync::atomic::Ordering,
+    sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 use tokio::time::sleep_until;
@@ -149,7 +150,12 @@ impl Session {
                     {
                         return None;
                     }
-                    if !history.continuation.accepts(target, operation) {
+                    if !history.continuation.accepts(target, operation)
+                        || !history
+                            .thread
+                            .as_ref()
+                            .is_none_or(|thread| thread.accepts(target, operation))
+                    {
                         return None;
                     }
                 }
@@ -277,7 +283,19 @@ impl Session {
             route.model.as_deref(),
         )
         .map_err(|_| Error::Forbidden)?;
-        if let Some(local) = control::path(kind, &request, &mut route.resources)? {
+        let owner = &verified.caller.identity;
+        let local = control::path(
+            kind,
+            &request.method,
+            &request.path,
+            &mut route.resources,
+            rt,
+            owner,
+        );
+        let local = tokio::time::timeout_at(deadline.into(), local)
+            .await
+            .map_err(|_| Error::Limit)??;
+        if let Some(local) = local {
             return tokio::time::timeout_at(
                 deadline.into(),
                 self.manage(local, &route, request, &verified, &access),
@@ -311,7 +329,6 @@ impl Session {
         {
             route.resources.push(resource);
         }
-        let owner = &verified.caller.identity;
         let mut history = History {
             thread: None,
             background: job.is_some(),
@@ -385,8 +402,8 @@ impl Session {
                 self.archive(&verified, local),
                 previous.as_deref(),
                 input.store != Some(false),
-                // Only the upstream can continue a turn that refers to its items.
-                route.operation.kind() == OperationKind::GenerateContent && held.is_empty(),
+                kind == OperationKind::GenerateContent,
+                &held,
                 slot.unwrap_or_default(),
             );
             let opened = tokio::time::timeout_at(deadline.into(), opened)
@@ -394,11 +411,12 @@ impl Session {
                 .map_err(|_| Error::Limit)??;
             route
                 .resources
-                .retain(|r| !matches!(r, Resource::Response(id) if issued_at(id).is_some()));
-            if opened.pinned() {
-                route.resources.extend(previous.map(Resource::Response));
+                .retain(|r| !matches!(r, Resource::Response(id) if Some(id) == previous.as_ref()));
+            if let Some(id) = opened.pinned() {
+                route.resources.push(Resource::Response(id.to_owned()));
             }
             route.resources.extend(held);
+            route.resources.extend(opened.references());
             if opened.has_history() {
                 let files = managed::Files::new(rt, owner);
                 tokio::time::timeout_at(
@@ -856,6 +874,7 @@ struct Steps<'a, 'r> {
     logical: &'a mut Logical,
     state: rewrite::Attempt,
     replay: Option<Replay>,
+    vault: Option<Arc<Scoped>>,
     history: Option<&'a History>,
 }
 
@@ -880,12 +899,19 @@ impl convert::Context for Steps<'_, '_> {
 
     fn turn(&self) -> Turn {
         let config = &self.run.runtime().config;
+        let mut replay = self
+            .replay
+            .clone()
+            .unwrap_or_else(|| Replay::default().unsaved());
+        if let Some(vault) = &self.vault {
+            replay = replay.with_vault(vault.clone());
+        }
         Turn {
             model: self.choice.target.model.clone(),
             client_model: self.run.route.model.clone(),
             event_limit: config.event_limit,
             limit: config.document_limit,
-            replay: self.replay.clone().unwrap_or_default(),
+            replay,
             applied: self
                 .run
                 .capture
@@ -994,6 +1020,9 @@ impl Steps<'_, '_> {
             if let Some(thread) = &history.thread {
                 thread.verify(planned, &target)?;
             }
+            if let Some(vault) = &self.vault {
+                vault.dispatch(&target)?;
+            }
         }
         if !endpoint
             .operations(target.model.as_deref())
@@ -1040,28 +1069,24 @@ impl Steps<'_, '_> {
             log,
         }
         .prepare(endpoint.as_ref(), rt.config.document_limit)?;
-        let authorized =
-            prepared
-                .admit(&rt.store, rt.cache.clone())
-                .await
-                .map_err(|e| match e {
-                    accounting::Refusal::Flow(limits::Refusal::Limited(_)) => Error::Capacity,
-                    accounting::Refusal::Budget(ids)
-                        if !run
-                            .rules
-                            .limits()
-                            .iter()
-                            .any(|id| ids.iter().any(|v| v == id)) =>
-                    {
-                        Error::CandidateQuota
-                    }
-                    accounting::Refusal::Flow(limits::Refusal::Backend(_))
-                    | accounting::Refusal::Store(_) => Error::Unavailable,
-                    _ => Error::Limit,
-                })?;
+        let authorized = reserve(rt, prepared).await?.map_err(|e| match e {
+            accounting::Refusal::Flow(limits::Refusal::Limited(_)) => Error::Capacity,
+            accounting::Refusal::Budget(ids)
+                if !run
+                    .rules
+                    .limits()
+                    .iter()
+                    .any(|id| ids.iter().any(|v| v == id)) =>
+            {
+                Error::CandidateQuota
+            }
+            accounting::Refusal::Flow(limits::Refusal::Backend(_))
+            | accounting::Refusal::Store(_) => Error::Unavailable,
+            _ => Error::Limit,
+        })?;
         // Nothing is awaited between this check and the dispatch.
         if let Err(error) = run.current() {
-            let _ = tokio::spawn(withdraw(rt.store.clone(), authorized)).await;
+            let _ = settlement::settle(withdraw(rt.store.clone(), authorized)).await;
             return Err(error);
         }
         let video =
@@ -1242,6 +1267,33 @@ impl Steps<'_, '_> {
             context,
         })
     }
+}
+
+/// Reserve in a task, so that a caller who leaves meanwhile neither strands the
+/// reservation nor returns before it is given back.
+async fn reserve(
+    rt: &Runtime,
+    prepared: accounting::Prepared,
+) -> Result<Result<Authorized, accounting::Refusal>, Error> {
+    /// The caller can also leave between the answer and taking it.
+    struct Reserved(Store, Option<Authorized>);
+    impl Drop for Reserved {
+        fn drop(&mut self) {
+            if let Some(authorized) = self.1.take()
+                && tokio::runtime::Handle::try_current().is_ok()
+            {
+                settlement::settle(withdraw(self.0.clone(), authorized));
+            }
+        }
+    }
+    let (store, cache) = (rt.store.clone(), rt.cache.clone());
+    let (sender, admitted) = tokio::sync::oneshot::channel();
+    settlement::settle(async move {
+        let admitted = prepared.admit(&store, cache).await;
+        let _ = sender.send(admitted.map(|authorized| Reserved(store, Some(authorized))));
+    });
+    let admitted = admitted.await.map_err(|_| Error::Unavailable)?;
+    Ok(admitted.map(|mut reserved| reserved.1.take().expect("taken once")))
 }
 
 /// Return all reservations of a dispatch that was never sent. Runs as a task,
@@ -1426,6 +1478,13 @@ impl Run<'_> {
                     )
                     .await?;
             }
+            let vault = match choice.target.operation.kind() {
+                OperationKind::GenerateContent | OperationKind::CreateInteraction if converted => {
+                    let owner = &self.verified.caller.identity;
+                    Some(self.runtime().vault(owner, &choice.target).await?)
+                }
+                _ => None,
+            };
             let mut steps = Steps {
                 run: self,
                 choice,
@@ -1434,6 +1493,7 @@ impl Run<'_> {
                 logical,
                 state: Default::default(),
                 replay,
+                vault,
                 history: Some(history),
             };
             let previous = *steps.ordinal;
@@ -1699,6 +1759,7 @@ impl Run<'_> {
                 connection_id,
                 bounds: (*self.session.bounds).clone(),
             };
+            connection.target = Some(target.clone());
             connection.socket = duplex.wrap(connection.socket).await?;
             if bridge {
                 connection.socket = convert::duplex::bridge(

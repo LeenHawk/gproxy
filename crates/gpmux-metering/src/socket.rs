@@ -199,6 +199,14 @@ impl SocketMeter {
         self.openai(Event::deserialize(value).ok()?)
     }
 
+    /// Some upstreams use the ID of an ended response again. Only a new
+    /// response begins with `response.created`, a late event does not.
+    pub fn renew(&mut self, id: &str) {
+        self.seen.remove(&Identity::Response(id.to_owned()));
+        // An earlier one can have ended with nothing but an error event.
+        self.active.remove(id);
+    }
+
     fn openai(&mut self, e: Event<'_>) -> Option<SocketUsage> {
         match self.operation.kind() {
             OperationKind::GenerateContent | OperationKind::ConnectRealtime => match e.kind {
@@ -249,6 +257,9 @@ impl SocketMeter {
             return None;
         }
         if let Some(id) = &id {
+            if kind == "response.created" {
+                self.renew(id);
+            }
             let key = Identity::Response(id.clone());
             if self.seen.contains(&key) {
                 return None;

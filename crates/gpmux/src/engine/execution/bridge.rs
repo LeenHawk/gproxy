@@ -1,50 +1,131 @@
 //! A Responses WebSocket for targets without one. Every response.create is an
-//! HTTP call with its own target, retries and settlement. The connection only
-//! keeps the order of requests and the turns that must not be stored.
+//! HTTP call with its own target, retries and settlement.
+//!
+//! Requests of one `stream_id` run in order, those without one form a stream
+//! of their own. Streams share nothing but the turns of the connection, so a
+//! response can continue any of them. The connection polls its responses
+//! itself: nothing is read from an upstream that the client does not take.
 use super::{
     Session,
-    history::{Local, Slot, Thread, event_type, fail, take},
+    history::{Fields, Items, Local, Slot, Thread},
 };
 use crate::{
-    Call, Connection, Error, Reply, Route, StateError,
+    Error, Route,
     config::Manager,
-    convert::{
-        codec::{Event, collect, events},
-        state::response_id,
-    },
-    engine::{duplex::describe, metering::Format, upstream},
+    convert::state::response_id,
+    engine::{duplex::payload, settlement::UNSETTLED},
     protocol::{
         DuplexOperation, HttpOperation, Operation,
         operation::openai::{Responses, ResponsesWebSocket},
     },
     resource,
-    transport::{Body, Frame, Handshake, Message, Request, Socket, StreamError},
+    transport::{Frame, Handshake, Incoming, Message},
 };
+use buffer::{Buffers, Change};
 use bytes::Bytes;
-use futures_util::{StreamExt, sink, stream, stream::BoxStream};
+use control::{Action, COMPLETED, Control, NOT_FOUND, Steer};
+use failure::Failure;
+use futures_util::{
+    StreamExt,
+    future::BoxFuture,
+    stream::{self, FuturesUnordered},
+};
 use http::{
-    HeaderMap, HeaderValue, Method,
+    HeaderMap, HeaderValue,
     header::{ACCEPT, CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, UPGRADE},
 };
+use serde::Serialize;
 use serde_json::{
     Value, json,
     value::{RawValue, to_raw_value},
 };
-use std::collections::{BTreeMap, VecDeque};
-use tokio::sync::mpsc;
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch};
+use turn::Turn;
+
+mod buffer;
+mod calls;
+mod control;
+mod failure;
+mod response;
+mod segment;
+mod turn;
 
 pub(super) const SOCKET: Operation = ResponsesWebSocket::OPERATION;
 pub(super) const HTTP: Operation = Responses::OPERATION;
 
-/// Requests waiting for the running one. A connection has one response at a time.
+/// Streams with a response that runs or waits for the client.
+const STREAMS: usize = 16;
+/// Requests of one stream, and controls of one response, that wait.
 const QUEUE: usize = 8;
+/// Finished responses that a late control is told apart by.
+const FINISHED: usize = 256;
+
+/// None for requests that name no stream.
+type StreamId = Option<String>;
+
+/// A request with its audio, which counts for as long as the permits are held.
+pub(super) type Expanded = (Frame, Vec<OwnedSemaphorePermit>);
+
+#[derive(Default)]
+pub(super) struct Status {
+    /// A request runs or waits in the stream.
+    pub running: bool,
+    /// The bridge has buffers of the stream.
+    pub buffered: bool,
+}
+
+enum Input {
+    Event(Frame),
+    Status(StreamId, oneshot::Sender<Status>),
+    Expand(StreamId, Frame, oneshot::Sender<Expanded>),
+}
+
+/// The way into the bridge. Whatever one stream sends or asks is handled in
+/// this order. Nothing is once the connection has ended.
+pub(super) struct Entry {
+    input: mpsc::Sender<Input>,
+    active: Arc<AtomicUsize>,
+}
+
+impl Entry {
+    pub async fn send(&self, event: Frame) {
+        let _ = self.input.send(Input::Event(event)).await;
+    }
+
+    pub async fn status(&self, stream: &StreamId) -> Status {
+        let (reply, status) = oneshot::channel();
+        let _ = self.input.send(Input::Status(stream.clone(), reply)).await;
+        status.await.unwrap_or_default()
+    }
+
+    /// Put buffered audio into a request for another upstream. None if the
+    /// bridge has refused it.
+    pub async fn expand(&self, stream: &StreamId, create: Frame) -> Option<Expanded> {
+        let (reply, expanded) = oneshot::channel();
+        let input = Input::Expand(stream.clone(), create, reply);
+        let _ = self.input.send(input).await;
+        expanded.await.ok()
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.input.capacity() == self.input.max_capacity()
+            && self.active.load(Ordering::Acquire) == 0
+    }
+}
 
 pub(super) fn open(
     session: Session,
     manager: Option<Manager>,
     route: Route,
     handshake: Handshake,
-) -> Connection {
+) -> (Entry, Incoming<Frame>) {
     let mut headers = handshake.headers;
     let socket_only: Vec<_> = headers
         .keys()
@@ -61,16 +142,38 @@ pub(super) fn open(
     }
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     headers.insert(ACCEPT, HeaderValue::from_static("text/event-stream"));
+    let limit = session.runtime.config.document_limit;
     let (sender, input) = mpsc::channel(1);
+    // One event in advance. Every other response waits with its next one.
+    let (output, events) = mpsc::channel(1);
+    let active = Arc::new(AtomicUsize::new(0));
+    let entry = Entry {
+        input: sender,
+        active: active.clone(),
+    };
     let bridge = Bridge {
-        local: Local::new(session.runtime.config.document_limit),
-        session,
-        manager,
-        route,
-        headers,
+        shared: Arc::new(Shared {
+            local: Local::new(limit),
+            session,
+            manager,
+            route,
+            headers,
+        }),
         input,
-        queue: VecDeque::new(),
-        current: None,
+        output,
+        events,
+        // A request can be as long as a document, and is kept while it runs.
+        buffer: Arc::new(Semaphore::new(
+            limit
+                .saturating_mul(2)
+                .min(u32::MAX as usize)
+                .min(Semaphore::MAX_PERMITS),
+        )),
+        buffers: Buffers::new(limit),
+        lanes: HashMap::new(),
+        active,
+        running: FuturesUnordered::new(),
+        finished: VecDeque::new(),
         ready: VecDeque::new(),
         closed: false,
     };
@@ -78,74 +181,70 @@ pub(super) fn open(
         let frame = bridge.next().await?;
         Some((Ok(frame), bridge))
     });
-    let outgoing = sink::unfold(sender, |sender, frame: Frame| async move {
-        sender
-            .send(frame)
-            .await
-            .map(|()| sender)
-            .map_err(|_| StreamError::Cancelled)
-    });
-    Connection {
-        target: None,
-        subprotocol: None,
-        socket: Socket {
-            incoming: Box::pin(incoming),
-            outgoing: Box::pin(outgoing),
-        },
-    }
+    (entry, Box::pin(incoming))
 }
 
-struct Bridge {
+/// What the responses of a connection have in common.
+struct Shared {
     session: Session,
     manager: Option<Manager>,
     /// The model and resources vary with each request.
     route: Route,
     headers: HeaderMap,
     local: Local,
-    input: mpsc::Receiver<Frame>,
-    queue: VecDeque<Create>,
-    current: Option<Current>,
+}
+
+impl Shared {
+    /// Bound to the current configuration.
+    fn session(&self) -> Session {
+        let mut session = self.session.clone();
+        if let Some(manager) = &self.manager {
+            session.runtime = manager.snapshot().runtime.clone();
+        }
+        session
+    }
+}
+
+struct Bridge {
+    shared: Arc<Shared>,
+    input: mpsc::Receiver<Input>,
+    output: mpsc::Sender<Output>,
+    events: mpsc::Receiver<Output>,
+    buffer: Arc<Semaphore>,
+    buffers: Buffers,
+    /// Only streams with a running turn.
+    lanes: HashMap<StreamId, Lane>,
+    /// How many there are, for the other side.
+    active: Arc<AtomicUsize>,
+    running: FuturesUnordered<BoxFuture<'static, Ended>>,
+    finished: VecDeque<String>,
     ready: VecDeque<Frame>,
     closed: bool,
 }
 
+type Ended = (StreamId, mpsc::Receiver<Control>);
+
+struct Lane {
+    queue: VecDeque<Create>,
+    controls: mpsc::Sender<Control>,
+    /// Known once the client was told.
+    response: Option<String>,
+}
+
 struct Create {
-    stream_id: Option<String>,
+    stream: StreamId,
     previous: Option<String>,
     model: Option<String>,
     generate: bool,
-    fields: BTreeMap<String, Box<RawValue>>,
+    fields: Fields,
+    permits: Vec<OwnedSemaphorePermit>,
+    /// The steering that this request carries out.
+    origin: Option<Steer>,
 }
 
-struct Current {
-    stream_id: Option<String>,
-    previous: Option<String>,
-    parts: BoxStream<'static, Part>,
-    pending: Slot,
-    /// From response.created, to report an interrupted response.
-    response: Value,
-    sequence: i64,
-    done: Vec<Value>,
-    open: BTreeMap<u64, String>,
-    ended: bool,
-}
-
-enum Part {
-    Event(Event),
-    /// The upstream's error in Responses format.
-    Refused(u16, Bytes),
-    Failed(Error),
-}
-
-impl Current {
-    fn id(&self) -> Option<&str> {
-        self.response["id"].as_str()
-    }
-
-    fn next_sequence(&mut self) -> i64 {
-        self.sequence += 1;
-        self.sequence
-    }
+struct Output {
+    text: String,
+    created: Option<(StreamId, String)>,
 }
 
 impl Bridge {
@@ -157,331 +256,329 @@ impl Bridge {
             if self.closed {
                 return None;
             }
-            if self.current.is_none()
-                && let Some(create) = self.queue.pop_front()
-            {
-                self.start(create).await;
-                continue;
-            }
-            let running = self.current.is_some();
-            let part = async {
-                match &mut self.current {
-                    Some(current) => current.parts.next().await,
-                    None => None,
-                }
-            };
-            // Read on while a response is running, or it could not be interrupted.
             tokio::select! {
+                biased;
+                Some(output) = self.events.recv() => self.deliver(output),
+                Some((stream, controls)) = self.running.next(), if !self.running.is_empty() => {
+                    self.ended(stream, controls);
+                }
+                // Read on while responses run, or they could not be controlled.
                 frame = self.input.recv() => match frame {
-                    Some(Frame::Data(message)) => self.receive(message).await,
-                    Some(close) => {
+                    Some(Input::Event(Frame::Data(message))) => self.receive(&message),
+                    Some(Input::Event(close)) => {
                         self.ready.push_back(close);
                         self.closed = true;
                     }
+                    Some(Input::Status(stream, reply)) => {
+                        self.buffers.expire();
+                        let _ = reply.send(Status {
+                            running: self.lanes.contains_key(&stream),
+                            buffered: self.buffers.holds(&stream),
+                        });
+                    }
+                    Some(Input::Expand(stream, create, reply)) => {
+                        if let Some(expanded) = self.expand(&stream, create) {
+                            let _ = reply.send(expanded);
+                        }
+                    }
                     None => self.closed = true,
                 },
-                part = part, if running => self.deliver(part).await,
+                () = self.buffers.expired() => self.buffers.expire(),
             }
             if self.closed {
-                self.current = None;
+                // Unfinished calls are cancelled and settled without waiting.
+                self.running.clear();
+                self.lanes.clear();
+                self.buffers.clear();
             }
+            self.active.store(self.lanes.len(), Ordering::Release);
         }
     }
 
-    fn emit(&mut self, stream_id: Option<&str>, mut event: Value) {
-        if let Some(id) = stream_id {
-            event["stream_id"] = id.into();
+    fn deliver(&mut self, output: Output) {
+        if let Some((stream, id)) = output.created
+            && let Some(lane) = self.lanes.get_mut(&stream)
+            && let Some(steered) = lane.response.replace(id)
+        {
+            self.finish(steered);
+        }
+        let text = Message::Text(output.text);
+        self.ready.push_back(Frame::Data(text));
+    }
+
+    fn finish(&mut self, id: String) {
+        if self.finished.len() == FINISHED {
+            self.finished.pop_front();
+        }
+        self.finished.push_back(id);
+    }
+
+    fn ended(&mut self, stream: StreamId, mut controls: mpsc::Receiver<Control>) {
+        // Its last event comes before the answers to late controls.
+        while let Ok(output) = self.events.try_recv() {
+            self.deliver(output);
+        }
+        while let Ok(control) = controls.try_recv() {
+            let message = "the response has already completed";
+            let event = control.refusal(COMPLETED, message, 0);
+            self.send(&stream, event);
+        }
+        let Some(mut lane) = self.lanes.remove(&stream) else {
+            return;
+        };
+        if let Some(id) = lane.response.take() {
+            self.finish(id);
+        }
+        if let Some(create) = lane.queue.pop_front() {
+            self.start(create, lane.queue);
+        }
+    }
+
+    fn start(&mut self, create: Create, queue: VecDeque<Create>) {
+        let (sender, controls) = mpsc::channel(QUEUE);
+        let stream = create.stream.clone();
+        let unsettled = Arc::new(watch::Sender::new(()));
+        let turn = Turn {
+            shared: self.shared.clone(),
+            stream: stream.clone(),
+            controls,
+            output: self.output.clone(),
+            unsettled: unsettled.clone(),
+        };
+        let turn = UNSETTLED.scope(unsettled, turn.run(create));
+        self.running.push(Box::pin(turn));
+        let lane = Lane {
+            queue,
+            controls: sender,
+            response: None,
+        };
+        self.lanes.insert(stream, lane);
+    }
+
+    fn send(&mut self, stream: &StreamId, mut event: Value) {
+        if let Some(id) = stream {
+            event["stream_id"] = id.as_str().into();
         }
         let text = Message::Text(event.to_string());
         self.ready.push_back(Frame::Data(text));
     }
 
-    fn refuse(&mut self, stream_id: Option<&str>, status: u16, error: Value) {
-        let event = json!({ "type": "error", "status": status, "error": error });
-        self.emit(stream_id, event);
+    fn refuse(&mut self, stream: &StreamId, failure: Failure) {
+        self.send(stream, failure.into_event());
     }
 
-    fn reject(&mut self, stream_id: Option<&str>, error: &Error) {
-        let (status, kind, code, message) = describe(error);
-        let detail = json!({ "type": kind, "code": code, "message": message });
-        self.refuse(stream_id, status, detail);
-    }
-
-    fn invalid(&mut self, stream_id: Option<&str>, message: &str) {
-        let detail = json!({ "type": "invalid_request_error", "message": message });
-        self.refuse(stream_id, 400, detail);
-    }
-
-    async fn receive(&mut self, message: Message) {
-        let bytes = match &message {
+    fn receive(&mut self, message: &Message) {
+        let bytes = match message {
             Message::Text(text) => text.as_bytes(),
             Message::Binary(bytes) => bytes,
         };
-        let Ok(mut fields) = serde_json::from_slice::<BTreeMap<String, Box<RawValue>>>(bytes)
-        else {
-            return self.invalid(None, "not a valid event");
+        let Ok(mut fields) = serde_json::from_slice::<Fields>(bytes) else {
+            return self.refuse(&None, Failure::invalid("not a valid event"));
         };
         let mut text = |name: &str| {
             let field = fields.remove(name)?;
-            serde_json::from_str::<Option<String>>(field.get()).ok()?
+            serde_json::from_str::<Option<String>>(field.get()).transpose()
         };
-        let kind = text("type").unwrap_or_default();
-        let stream_id = text("stream_id");
-        match kind.as_str() {
-            "response.create" => {
-                let previous = text("previous_response_id");
-                let model = text("model").or_else(|| self.route.model.clone());
-                let generate = fields.remove("generate");
-                fields.remove("event_id");
-                let create = Create {
-                    stream_id,
-                    previous,
-                    model,
-                    generate: generate.is_none_or(|v| v.get() != "false"),
-                    fields,
-                };
-                if self.queue.len() == QUEUE {
-                    let id = create.stream_id.as_deref();
-                    self.reject(id, &Error::Limit);
-                } else {
-                    self.queue.push_back(create);
-                }
-            }
-            "response.interrupt" => {
-                let id = text("response_id").unwrap_or_default();
-                self.interrupt(stream_id.as_deref(), &id).await;
-            }
+        let kind = text("type").and_then(Result::ok).unwrap_or_default();
+        // A stream that is not understood must not be taken for another one.
+        let stream = match text("stream_id").transpose() {
+            Ok(stream) if stream.as_deref().is_none_or(is_stream) => stream,
+            _ => return self.refuse(&None, Failure::invalid("invalid stream_id")),
+        };
+        if let Some(change) = Change::read(&kind) {
+            let event = self.buffers.change(change, &stream, fields, bytes.len());
+            return self.send(&stream, event);
+        }
+        let permit = u32::try_from(bytes.len())
+            .ok()
+            .and_then(|size| self.buffer.clone().try_acquire_many_owned(size).ok());
+        let Some(permit) = permit else {
+            let message = "too much input is waiting on this connection";
+            let failure = Failure::new(429, "rate_limit_exceeded", message);
+            return self.refuse(&stream, failure);
+        };
+        let action = match kind.as_str() {
+            "response.create" => return self.create(stream, fields, permit),
+            "response.interrupt" => Action::Interrupt,
+            "response.steer" => Action::Steer,
+            "response.inject" => Action::Inject,
             _ => {
-                let reason = format!("{kind} is not supported by the selected upstream");
-                self.invalid(stream_id.as_deref(), &reason);
+                let message = format!("{kind} is not supported by the selected upstream");
+                let failure = Failure::new(400, "unsupported_event", &message);
+                return self.refuse(&stream, failure);
             }
+        };
+        let name = match action {
+            Action::Steer => "previous_response_id",
+            _ => "response_id",
+        };
+        let Some(Ok(response)) = text(name) else {
+            let failure = Failure::invalid(&format!("{name} is required"));
+            return self.refuse(&stream, failure);
+        };
+        if action == Action::Interrupt
+            && fields
+                .get("mode")
+                .is_some_and(|mode| mode.get() != "\"discard_partial_items\"")
+        {
+            let failure = Failure::invalid("unknown interrupt mode");
+            return self.refuse(&stream, failure);
         }
+        let control = Control {
+            action,
+            response,
+            input: fields.remove("input"),
+            permit,
+        };
+        if control.input.as_deref().is_some_and(buffer::is_referenced) {
+            let message = "only response.create can refer to a buffer";
+            let event = control.refusal("invalid_event", message, 0);
+            return self.send(&stream, event);
+        }
+        self.control(stream, control);
     }
 
-    async fn start(&mut self, create: Create) {
-        // Between two responses the connection can move to a new configuration.
-        if let Some(manager) = &self.manager {
-            self.session.runtime = manager.snapshot().runtime.clone();
+    fn create(&mut self, stream: StreamId, mut fields: Fields, permit: OwnedSemaphorePermit) {
+        let mut text = |name: &str| {
+            let field = fields.remove(name)?;
+            serde_json::from_str::<Option<String>>(field.get()).transpose()
+        };
+        let (Ok(previous), Ok(model)) = (
+            text("previous_response_id").transpose(),
+            text("model").transpose(),
+        ) else {
+            let message = "expected text in model and previous_response_id";
+            return self.refuse(&stream, Failure::invalid(message));
+        };
+        let refused = match self.lanes.get(&stream) {
+            Some(lane) if lane.queue.len() >= QUEUE => {
+                Some("too many requests wait in this stream")
+            }
+            None if self.lanes.len() >= STREAMS => {
+                Some("too many streams are active on this connection")
+            }
+            _ => None,
+        };
+        if let Some(message) = refused {
+            let failure = Failure::new(429, "rate_limit_exceeded", message);
+            return self.refuse(&stream, failure);
         }
-        let Create {
-            stream_id,
+        let size = permit.num_permits();
+        let mut permits = match self.buffers.expand(&stream, &mut fields, size) {
+            Ok(permits) => permits,
+            Err(event) => return self.send(&stream, event),
+        };
+        permits.push(permit);
+        let generate = fields.remove("generate");
+        fields.remove("event_id");
+        let create = Create {
+            stream,
             previous,
-            model,
-            generate,
-            mut fields,
-        } = create;
-        let mut set = |name: &str, value: Value| {
-            if let Ok(value) = to_raw_value(&value) {
-                fields.insert(name.into(), value);
+            model: model.or_else(|| self.shared.route.model.clone()),
+            generate: generate.is_none_or(|v| v.get() != "false"),
+            fields,
+            permits,
+            origin: None,
+        };
+        match self.lanes.get_mut(&create.stream) {
+            Some(lane) => lane.queue.push_back(create),
+            None => self.start(create, VecDeque::new()),
+        }
+    }
+
+    fn expand(&mut self, stream: &StreamId, create: Frame) -> Option<Expanded> {
+        let bytes = payload(&create)?;
+        let Ok(mut fields) = serde_json::from_slice::<Fields>(bytes) else {
+            self.refuse(stream, Failure::invalid("not a valid event"));
+            return None;
+        };
+        match self.buffers.expand(stream, &mut fields, bytes.len()) {
+            Ok(permits) if permits.is_empty() => Some((create, permits)),
+            Ok(permits) => {
+                let text = raw(&fields).to_string();
+                Some((Frame::Data(Message::Text(text)), permits))
             }
-        };
-        if let Some(model) = &model {
-            set("model", model.as_str().into());
-        }
-        if let Some(id) = &previous {
-            set("previous_response_id", id.as_str().into());
-        }
-        set("stream", true.into());
-        let body: Bytes = match serde_json::to_vec(&fields) {
-            Ok(body) => body.into(),
-            Err(_) => return self.invalid(stream_id.as_deref(), "not a valid event"),
-        };
-        let route = Route {
-            model,
-            resources: Vec::new(),
-            ..self.route.clone()
-        };
-        if !generate {
-            let session = self.session.clone();
-            let local = self.local.clone();
-            match warm(&session, local, &route, previous.as_deref(), &body).await {
-                Ok(response) => {
-                    let events = [("response.created", 0), ("response.completed", 1)];
-                    for (kind, sequence) in events {
-                        let mut response = response.clone();
-                        if sequence == 0 {
-                            response["status"] = "in_progress".into();
-                        }
-                        let event = json!({
-                            "type": kind,
-                            "sequence_number": sequence,
-                            "response": response,
-                        });
-                        self.emit(stream_id.as_deref(), event);
-                    }
-                }
-                Err(error) => self.reject(stream_id.as_deref(), &error),
+            Err(event) => {
+                self.send(stream, event);
+                None
             }
-            return;
         }
-        let request = Request {
-            method: Method::POST,
-            path: "/v1/responses".into(),
-            query: None,
-            headers: self.headers.clone(),
-            body: Body::Complete(body),
-        };
-        let pending = Slot::default();
-        let kept = (self.local.clone(), pending.clone());
-        let session = self.session.clone();
-        let limit = session.runtime.config.document_limit;
-        let reply = async move {
-            let deadline = session.begin()?;
-            let call = Call { route, request };
-            session.http(call, deadline.into_std(), Some(kept)).await
-        };
-        let parts = stream::once(reply).flat_map(move |reply| parts(reply, limit));
-        self.current = Some(Current {
-            stream_id,
-            previous,
-            parts: parts.boxed(),
-            pending,
-            response: Value::Null,
-            sequence: 0,
-            done: Vec::new(),
-            open: BTreeMap::new(),
-            ended: false,
+    }
+
+    /// Hand a control to the turn that runs the response. It can only name a
+    /// response of this connection, and of its own stream if it names one.
+    fn control(&mut self, stream: StreamId, control: Control) {
+        let mut owners = self.lanes.iter().filter(|(id, lane)| {
+            lane.response.as_ref() == Some(&control.response)
+                && (stream.is_none() || **id == stream)
         });
-    }
-
-    async fn deliver(&mut self, part: Option<Part>) {
-        let Some(mut current) = self.current.take() else {
-            return;
+        // Upstreams can repeat their IDs. Never pick one of several responses.
+        let owner = match (owners.next(), owners.next()) {
+            (Some((id, lane)), None) => Some((id.clone(), lane.controls.clone())),
+            _ => None,
         };
-        let stream_id = current.stream_id.clone();
-        let stream_id = stream_id.as_deref();
-        match part {
-            Some(Part::Event(event)) => {
-                if event.data == "[DONE]" {
-                    self.current = Some(current);
-                    return;
-                }
-                current.observe(&event);
-                if current.ended {
-                    // Reading through HTTP EOF closes the meter and releases
-                    // the leases. The client can stop polling after this frame.
-                    let idle = self.session.runtime.config.stream_idle;
-                    let tail =
-                        async { while let Some(Part::Event(_)) = current.parts.next().await {} };
-                    let _ = tokio::time::timeout(idle, tail).await;
-                } else {
-                    self.current = Some(current);
-                }
-                if let (None, Ok(text)) = (stream_id, std::str::from_utf8(&event.data)) {
-                    self.ready
-                        .push_back(Frame::Data(Message::Text(text.to_owned())));
-                } else {
-                    match serde_json::from_slice::<Value>(&event.data) {
-                        Ok(event) => self.emit(stream_id, event),
-                        Err(_) => self.reject(stream_id, &Error::Unavailable),
-                    }
-                }
-            }
-            Some(Part::Refused(status, body)) => {
-                self.forget(&current);
-                let error = serde_json::from_slice::<Value>(&body)
-                    .ok()
-                    .and_then(|mut body| Some(body.get_mut("error")?.take()))
-                    .unwrap_or_else(
-                        || json!({ "type": "server_error", "message": "upstream request failed" }),
-                    );
-                self.refuse(stream_id, status, error);
-            }
-            Some(Part::Failed(error)) => {
-                self.forget(&current);
-                // The client then sends its whole input, without the reference.
-                let error = match error {
-                    Error::Resource(resource::Error::NotFound) if current.previous.is_some() => {
-                        Error::State(StateError::Missing)
-                    }
-                    error => error,
-                };
-                self.reject(stream_id, &error);
-            }
-            None => {
-                let detail = json!({
-                    "type": "server_error",
-                    "message": "the upstream ended the response early",
-                });
-                self.refuse(stream_id, 502, detail);
-            }
-        }
-    }
-
-    /// A failed continuation has to be sent again with its whole input.
-    fn forget(&self, current: &Current) {
-        if let Some(id) = &current.previous {
-            self.local.forget(id);
-        }
-    }
-
-    /// Finished items stay valid, and what was generated so far is billed.
-    async fn interrupt(&mut self, stream_id: Option<&str>, id: &str) {
-        let current = self.current.take_if(|current| current.id() == Some(id));
-        let Some(mut current) = current else {
-            return self.invalid(stream_id, "the response is not in progress");
+        let Some((owner, controls)) = owner else {
+            let (code, message) = if self.finished.contains(&control.response) {
+                (COMPLETED, "the response has already completed")
+            } else {
+                (NOT_FOUND, "the response does not run in this stream")
+            };
+            let event = control.refusal(code, message, 0);
+            return self.send(&stream, event);
         };
-        // Cancels the upstream request.
-        current.parts = stream::empty().boxed();
-        let stream_id = current.stream_id.clone();
-        let stream_id = stream_id.as_deref();
-        let sequence = current.next_sequence();
-        self.emit(
-            stream_id,
-            json!({
-                "type": "response.interrupt.accepted",
-                "response_id": id,
-                "sequence_number": sequence,
-            }),
-        );
-        for (index, item) in std::mem::take(&mut current.open) {
-            let sequence = current.next_sequence();
-            self.emit(
-                stream_id,
-                json!({
-                    "type": "response.output_item.interrupted",
-                    "response_id": id,
-                    "item_id": item,
-                    "output_index": index,
-                    "sequence_number": sequence,
-                }),
-            );
+        if let Err(error) = controls.try_send(control) {
+            let message = "too many events wait for this response";
+            let event = error
+                .into_inner()
+                .refusal("rate_limit_exceeded", message, 0);
+            self.send(&owner, event);
         }
-        let sequence = current.next_sequence();
-        let mut response = current.response;
-        response["status"] = "incomplete".into();
-        response["incomplete_details"] = json!({ "reason": "interrupted" });
-        response["output"] = current.done.into();
-        let mut event = json!({
-            "type": "response.incomplete",
-            "sequence_number": sequence,
-            "response": response,
-        });
-        if let Some(pending) = take(&current.pending) {
-            let response = event["response"].to_string();
-            if let Err(error) = pending.commit(response.as_bytes()).await {
-                tracing::error!(%error, "interrupted response not stored");
-                fail(&mut event);
-            }
-        }
-        self.emit(stream_id, event);
     }
+}
+
+fn is_stream(id: &str) -> bool {
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || b"_.-".contains(&b);
+    (1..=256).contains(&id.len()) && id.bytes().all(allowed)
+}
+
+/// Name the stream of an event without decoding it.
+fn tagged(stream: Option<&str>, event: &Bytes) -> Option<String> {
+    let text = std::str::from_utf8(event).ok()?;
+    let Some(stream) = stream else {
+        return Some(text.to_owned());
+    };
+    let fields = text.trim_start().strip_prefix('{')?;
+    let comma = if fields.trim_start().starts_with('}') {
+        ""
+    } else {
+        ","
+    };
+    Some(format!("{{\"stream_id\":\"{stream}\"{comma}{fields}"))
+}
+
+fn raw(value: &impl Serialize) -> Box<RawValue> {
+    to_raw_value(value).expect("plain JSON values")
+}
+
+fn fields(body: &[u8]) -> Result<Fields, Error> {
+    serde_json::from_slice(body).map_err(|_| crate::api::invalid("body", "invalid JSON"))
 }
 
 /// Keep the input for the next request without asking an upstream.
 async fn warm(
-    session: &Session,
+    session: Session,
     local: Local,
-    route: &Route,
-    previous: Option<&str>,
-    body: &Bytes,
+    route: Route,
+    previous: Option<String>,
+    body: Bytes,
+    store: bool,
 ) -> Result<Value, Error> {
     let deadline = session.begin()?;
-    let verified = tokio::time::timeout_at(deadline, session.check_local(route))
+    let verified = tokio::time::timeout_at(deadline, session.check_local(&route))
         .await
         .map_err(|_| Error::Limit)??;
     let archive = session.archive(&verified, Some(local));
-    let held = crate::engine::routing::references(body)?;
+    let held = crate::engine::routing::references(&body)?;
     for resource in &held {
         if let crate::Resource::Conversation(id) = resource
             && super::conversation::issued(id)
@@ -504,34 +601,19 @@ async fn warm(
             "generate: false cannot refer to a conversation or an item",
         ));
     }
-    let thread = Thread::open(archive, previous, false, true, Slot::default()).await?;
-    if let Some(id) = previous
-        && thread.pinned()
-    {
-        if crate::engine::routing::bound(
-            &*session.runtime.cache,
-            &verified.caller.identity,
-            &crate::Resource::Response(id.to_owned()),
-        )
-        .await?
-        .is_none()
-        {
-            return Err(Error::State(StateError::Missing));
-        }
-        return Err(crate::api::invalid(
-            "previous_response_id",
-            "only its upstream can continue this response",
-        ));
-    }
+    let slot = Slot::default();
+    let thread = Thread::open(archive, previous.as_deref(), store, true, &[], slot).await?;
     let created_at = super::now_ms() / 1000;
+    let id = response_id();
     let response = json!({
-        "id": response_id(),
+        "id": id,
         "object": "response",
         "created_at": created_at,
         "completed_at": created_at,
         "status": "completed",
         "model": route.model,
         "previous_response_id": previous,
+        "store": thread.stored(),
         "output": [],
         "error": null,
         "incomplete_details": null,
@@ -543,79 +625,7 @@ async fn warm(
             "total_tokens": 0,
         },
     });
-    thread.warm(body, response.to_string().as_bytes()).await?;
+    let bytes = response.to_string();
+    thread.warm(&body, &id, bytes.as_bytes()).await?;
     Ok(response)
-}
-
-fn parts(reply: Result<Reply, Error>, limit: usize) -> BoxStream<'static, Part> {
-    let response = match reply {
-        Ok(reply) => reply.response,
-        Err(error) => return stream::once(async { Part::Failed(error) }).boxed(),
-    };
-    let status = response.status;
-    if status.is_success() && upstream::format(&response.headers) == Format::Sse {
-        let events = events(response.body, limit);
-        return events
-            .map(|event| match event {
-                Ok(event) => Part::Event(event),
-                Err(error) => Part::Failed(Error::Upstream(crate::channel::Failure::Transport(
-                    error.to_string(),
-                ))),
-            })
-            .boxed();
-    }
-    stream::once(async move {
-        match collect(response.body, limit).await {
-            Ok(body) if status.is_success() => {
-                let mut data = b"{\"type\":\"response.completed\",\"response\":".to_vec();
-                data.extend_from_slice(&body);
-                data.push(b'}');
-                Part::Event(Event {
-                    name: Some("response.completed".into()),
-                    data: data.into(),
-                })
-            }
-            Ok(body) => Part::Refused(status.as_u16(), body),
-            Err(_) => Part::Refused(status.as_u16().max(400), Bytes::new()),
-        }
-    })
-    .boxed()
-}
-
-impl Current {
-    /// Deltas are forwarded unread.
-    fn observe(&mut self, event: &Event) {
-        #[derive(serde::Deserialize)]
-        struct Fields {
-            sequence_number: Option<i64>,
-            output_index: Option<u64>,
-            item: Option<Value>,
-            response: Option<Value>,
-        }
-        let kind = event_type(event).unwrap_or_default();
-        if kind.ends_with(".delta") {
-            self.sequence += 1;
-            return;
-        }
-        let Ok(fields) = serde_json::from_slice::<Fields>(&event.data) else {
-            return;
-        };
-        self.sequence = fields.sequence_number.unwrap_or(self.sequence + 1);
-        match (kind.as_str(), fields.output_index, fields.item) {
-            ("response.output_item.added", Some(index), Some(item)) => {
-                if let Some(id) = item["id"].as_str() {
-                    self.open.insert(index, id.to_owned());
-                }
-            }
-            ("response.output_item.done", Some(index), Some(item)) => {
-                self.open.remove(&index);
-                self.done.push(item);
-            }
-            ("response.created", ..) => self.response = fields.response.unwrap_or_default(),
-            ("response.completed" | "response.incomplete" | "response.failed" | "error", ..) => {
-                self.ended = true
-            }
-            _ => {}
-        }
-    }
 }

@@ -134,7 +134,8 @@ opendal-service-s3 = { version = "0.60", default-features = false }
 tiktoken-rs = "0.12"
 tokenizers = { version = "1", default-features = false, features = ["bpe", "unigram", "wordpiece", "wordlevel", "normalizers", "unicode-scripts", "convert", "regex"] }
 
-# Caching, hashing and diagnostics.
+# Caching, hashing, encryption and diagnostics.
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes"] }
 fastcdc = "5"
 zstd = "0.14"
 arc-swap = "1"

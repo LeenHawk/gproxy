@@ -102,8 +102,8 @@ impl Builder {
             }
             ItemBody::Reasoning(thought) => {
                 if let Some(ItemBody::Reasoning(last)) = snapshot.map(|s| s.body) {
-                    thought.encrypted = last.encrypted;
-                    thought.redacted = last.redacted;
+                    thought.encrypted = last.encrypted.or(thought.encrypted.take());
+                    thought.redacted = last.redacted.or(thought.redacted.take());
                 }
             }
             _ => {}
@@ -174,6 +174,19 @@ impl Fold {
             EventBody::Started { .. } | EventBody::Status(_) => {}
             EventBody::ItemStarted { at, item } => self.open.push((at, Builder::new(*item))),
             EventBody::PartStarted { at, part } => self.builder(&at.item)?.part_started(*part),
+            // Citations can follow an item that has ended.
+            EventBody::Delta {
+                at,
+                delta: Delta::Citation(citation),
+            } if let Some((_, item)) = self.done.iter_mut().find(|(i, _)| same(i, &at.item)) => {
+                let ItemBody::Message(message) = &mut item.body else {
+                    return Err(error("stream", "a citation outside of a message"));
+                };
+                let part = message.content.get_mut(at.part);
+                part.ok_or_else(|| error("stream", "a citation of an unknown part"))?
+                    .citations
+                    .push(citation);
+            }
             EventBody::Delta { at, mut delta } => {
                 if let Delta::Text { logprobs, .. } = &mut delta
                     && !logprobs.is_empty()

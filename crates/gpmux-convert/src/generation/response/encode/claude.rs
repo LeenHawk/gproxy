@@ -1,15 +1,18 @@
 //! Claude content is one ordered list of blocks.
 use super::{
-    Options, Report, Result, error, id,
+    Options, Report, Result,
+    cite::{Listing, RESULTS, SOURCES},
+    error, id,
     items::{
-        self, abnormal, arguments_object, cited, finish_of, flat_name, for_client, output_text,
+        self, abnormal, arguments_object, finish_of, flat_name, for_client, output_text,
         take_result, unseal, visible, whole,
     },
     single, transcript, usage,
 };
+use crate::generation::hosted::{self, identifier};
 use gpmux_ir::generation::{
-    Citation, CitationSource, Content, Finish, Item, ItemBody, Output, Part, Span, Thought,
-    ToolCall, ToolInput, ToolOutput, ToolResult, Unit, Usage,
+    Citation, CitationSource, Content, Finish, Item, ItemBody, Output, Part, Thought, ToolCall,
+    ToolInput, ToolOutput, ToolResult, Unit, Usage,
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Value, json};
@@ -45,18 +48,23 @@ pub(in crate::generation::response) fn encode(
     if !candidate.logprobs.is_empty() {
         report.loss("logprobs", "Claude does not report probabilities");
     }
-    if !candidate.grounding.is_empty() {
-        report.loss("citations", "sources without any text to cite them");
-    }
-
-    let mut content = Vec::new();
+    let mut answer = Answer {
+        content: Vec::new(),
+        sources: Listing::default(),
+        listed: !options.structured,
+    };
     let mut items: Vec<_> = candidate.items.into_iter().map(Some).collect();
     for at in 0..items.len() {
         let Some(item) = items[at].take() else {
             continue;
         };
-        encode_item(item, &mut items, &mut content, report)?;
+        encode_item(item, &mut items, &mut answer, options, report)?;
     }
+    for citation in &candidate.grounding {
+        answer.list(citation, report);
+    }
+    answer.flush(SOURCES);
+    let content = answer.content;
 
     let counts = match output.usage {
         Some(usage) => usage,
@@ -86,12 +94,48 @@ pub(in crate::generation::response) fn encode(
     }))
 }
 
+struct Answer {
+    content: Vec<Value>,
+    /// Sources Claude's citations cannot carry.
+    sources: Listing,
+    /// Text next to a structured answer would break it.
+    listed: bool,
+}
+
+impl Answer {
+    fn list(&mut self, citation: &Citation, report: &mut Report) {
+        unverified(self.listed, report);
+        if self.listed {
+            self.sources.cite(citation);
+        }
+    }
+
+    /// The answer itself is not touched, the sources are a block of their own.
+    fn flush(&mut self, heading: &str) {
+        if let Some(text) = self.sources.take(heading) {
+            self.content.push(json!({"type": "text", "text": text}));
+        }
+    }
+}
+
+pub(crate) fn unverified(listed: bool, report: &mut Report) {
+    report.loss(
+        "citations",
+        match listed {
+            true => "sources without a credential of Claude are listed as text",
+            false => "sources without a credential of Claude cannot be shown",
+        },
+    );
+}
+
 fn encode_item(
     item: Item,
     rest: &mut [Option<Item>],
-    out: &mut Vec<Value>,
+    answer: &mut Answer,
+    options: &Options,
     report: &mut Report,
 ) -> Result<()> {
+    let out = &mut answer.content;
     match item.body {
         ItemBody::Reasoning(thought) => out.extend(encode_thought(thought, report)),
         ItemBody::ToolCall(call) if for_client(&call) => {
@@ -100,8 +144,10 @@ fn encode_item(
             }
             let id = call.call_id.unwrap_or_else(|| id("toolu_"));
             let input = arguments_object(call.input)?;
-            out.push(json!({
-                "type": "tool_use", "id": identifier("toolu_", id),
+            // A turn that waits for tools ends with their calls.
+            answer.flush(SOURCES);
+            answer.content.push(json!({
+                "type": "tool_use", "id": call_id(id),
                 "name": flat_name(call.tool), "input": input,
             }));
         }
@@ -109,14 +155,19 @@ fn encode_item(
             // A hosted call without its result makes the message invalid as history.
             let result = take_result(rest, call.call_id.as_ref());
             match result {
-                Some(result) => encode_hosted(call, result, out, report)?,
+                Some(result) => {
+                    if call.signature.is_some() || result.signature.is_some() {
+                        report.loss("signature", "Claude does not sign hosted tools");
+                    }
+                    encode_hosted(call, result, answer, options, report)?;
+                }
                 None => report.loss("tools.hosted", "a hosted tool call without its result"),
             }
         }
         ItemBody::ToolResult(_) => {
             report.loss("tools.hosted", "a hosted tool result without its call");
         }
-        ItemBody::Message(message) => encode_parts(message.content, out, report),
+        ItemBody::Message(message) => encode_parts(message.content, answer, report),
         ItemBody::Compaction { summary, encrypted } => {
             let sealed = unseal(&encrypted, Dialect::Claude);
             if summary.is_none() && sealed.is_none() {
@@ -155,7 +206,7 @@ fn encode_thought(thought: Thought, report: &mut Report) -> Option<Value> {
     }))
 }
 
-fn encode_parts(parts: Vec<Part>, out: &mut Vec<Value>, report: &mut Report) {
+fn encode_parts(parts: Vec<Part>, answer: &mut Answer, report: &mut Report) {
     let mut parts = parts.into_iter().peekable();
     while let Some(part) = parts.next() {
         if part.signature.is_some() {
@@ -163,35 +214,46 @@ fn encode_parts(parts: Vec<Part>, out: &mut Vec<Value>, report: &mut Report) {
         }
         match part.body {
             // Claude rejects empty text in later requests.
-            Content::Text(text) if text.is_empty() => {
-                if !part.citations.is_empty() {
-                    report.loss("citations", "sources without any text to cite them");
-                }
-            }
             Content::Text(text) => {
-                let citations = encode_citations(part.citations, &text, report);
+                let mut citations = Vec::new();
+                for citation in &part.citations {
+                    match encode_citation(citation, report).filter(|_| !text.is_empty()) {
+                        Some(native) => {
+                            if citation.target != whole(&text) {
+                                let reason = "Claude cites for the whole block";
+                                report.loss("citations.position", reason);
+                            }
+                            citations.push(native);
+                        }
+                        None => answer.list(citation, report),
+                    }
+                }
+                if text.is_empty() {
+                    continue;
+                }
                 let mut block = json!({"type": "text", "text": text});
                 if !citations.is_empty() {
                     block["citations"] = citations.into();
                 }
-                out.push(block);
+                answer.content.push(block);
             }
             Content::Refusal(text) => {
                 report.loss("refusal", "the refusal reads as ordinary text");
                 if !text.is_empty() {
-                    out.push(json!({"type": "text", "text": text}));
+                    answer.content.push(json!({"type": "text", "text": text}));
                 }
             }
             Content::Media(attachment) => {
                 if let Some(text) = transcript(*attachment, report) {
-                    out.push(json!({"type": "text", "text": text}));
+                    answer.content.push(json!({"type": "text", "text": text}));
                 }
             }
             Content::ExecutableCode { language, code } => {
                 let next = parts.next_if(|next| matches!(next.body, Content::CodeResult { .. }));
                 match next.map(|next| next.body) {
                     Some(Content::CodeResult { outcome, output }) => {
-                        out.extend(encode_code(&language, code, &outcome, output));
+                        let blocks = encode_code(&language, code, &outcome, output);
+                        answer.content.extend(blocks);
                     }
                     _ => report.loss("code", "hosted code without its result"),
                 }
@@ -228,7 +290,8 @@ fn encode_code(language: &str, code: String, outcome: &str, output: String) -> [
 fn encode_hosted(
     call: ToolCall,
     result: ToolResult,
-    out: &mut Vec<Value>,
+    answer: &mut Answer,
+    options: &Options,
     report: &mut Report,
 ) -> Result<()> {
     let ToolCall {
@@ -237,6 +300,7 @@ fn encode_hosted(
         input,
         ..
     } = call;
+    let out = &mut answer.content;
     let call_id = call_id.unwrap_or_default();
     if let Some(server) = tool.namespace {
         let id = identifier("mcptoolu_", call_id);
@@ -253,22 +317,59 @@ fn encode_hosted(
         }));
         return Ok(());
     }
+    if tool.name == hosted::SEARCH {
+        let found = hosted::references(result.output).map(|found| {
+            let found = found.into_iter();
+            found
+                .map(|found| options.tools.source(found).tool.name)
+                .collect()
+        });
+        out.extend(hosted::claude_search(
+            identifier("srvtoolu_", call_id),
+            options.searchable.claude(),
+            arguments_object(input)?,
+            found,
+        ));
+        return Ok(());
+    }
     let ("web_search", ToolInput::Search { queries }) = (tool.name.as_str(), input) else {
         report.loss("tools.hosted", "a hosted tool without an equivalent");
         return Ok(());
     };
     let content = match result.output {
         ToolOutput::Parts(parts) => {
-            report.loss(
-                "web_search.encrypted_content",
-                "the results cannot be replayed to Claude",
-            );
-            let results = parts.into_iter().filter_map(|part| match part.body {
-                Content::SearchResult { title, source, .. } => Some(json!({
-                    "type": "web_search_result", "title": title, "url": source,
-                    "encrypted_content": "",
-                })),
+            let results = parts.iter().filter_map(|part| match &part.body {
+                Content::SearchResult {
+                    title,
+                    source,
+                    encrypted,
+                    ..
+                } => Some((title, source, unseal(encrypted, Dialect::Claude))),
                 _ => None,
+            });
+            let results: Vec<_> = results.collect();
+            // Claude rejects a history with results it did not issue.
+            if results.iter().any(|(_, _, encrypted)| encrypted.is_none()) {
+                report.loss(
+                    "web_search.encrypted_content",
+                    "search results without a credential of Claude are listed as text",
+                );
+                let mut found = Listing::default();
+                for (title, source, _) in results {
+                    found.add(Some(title), Some(source), None);
+                }
+                if answer.listed
+                    && let Some(text) = found.take(RESULTS)
+                {
+                    out.push(json!({"type": "text", "text": text}));
+                }
+                return Ok(());
+            }
+            let results = results.into_iter().map(|(title, source, encrypted)| {
+                json!({
+                    "type": "web_search_result", "title": title, "url": source,
+                    "encrypted_content": encrypted,
+                })
             });
             results.collect()
         }
@@ -283,85 +384,60 @@ fn encode_hosted(
     Ok(())
 }
 
-/// Claude accepts fewer characters in IDs than others use. The client sends the ID back
-/// with the result, so the same source always gives the same ID.
-fn identifier(prefix: &str, id: String) -> String {
-    let valid = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-');
-    // Claude also checks the prefix of its hosted tools.
-    let named = prefix == "toolu_" || id.starts_with(prefix);
-    if named && !id.is_empty() && id.bytes().all(valid) {
-        return id;
-    }
-    let hex: String = id.bytes().map(|byte| format!("{byte:02x}")).collect();
-    format!("{prefix}{hex}")
+/// The ID that a client sees for a call.
+pub(crate) fn call_id(id: String) -> String {
+    identifier("toolu_", id)
 }
 
-fn encode_citations(citations: Vec<Citation>, text: &str, report: &mut Report) -> Vec<Value> {
-    let citations = citations.into_iter().filter_map(|citation| {
-        let part = citation.target.as_ref().is_some_and(|target| {
-            whole(text).is_none_or(|whole| (whole.start, whole.end) != (target.start, target.end))
-        });
-        if part {
-            report.loss("citations.position", "Claude cites for the whole block");
-        }
-        let quoted = citation
-            .quoted_text
-            .clone()
-            .or_else(|| cited(&citation, text).map(str::to_owned))
-            .unwrap_or_default();
-        Some(match citation.source {
-            CitationSource::Url { url, title } => json!({
+/// A citation Claude accepts in a later request. It checks its own credential on web
+/// results, and requires the cited content for all kinds.
+pub(crate) fn encode_citation(citation: &Citation, report: &mut Report) -> Option<Value> {
+    let quoted = citation.quoted_text.as_deref()?;
+    match &citation.source {
+        CitationSource::Url { url, title } => {
+            let encrypted = unseal(&citation.replay, Dialect::Claude)?;
+            Some(json!({
                 "type": "web_search_result_location", "url": url, "title": title,
-                "cited_text": quoted, "encrypted_index": "",
-            }),
-            CitationSource::SearchResult {
-                index,
-                source,
-                span,
-            } => {
-                let (start, end) = span.map_or((0, 1), |span| (span.start, span.end));
-                json!({
-                    "type": "search_result_location", "source": source, "title": null,
-                    "search_result_index": index, "cited_text": quoted,
-                    "start_block_index": start, "end_block_index": end,
-                })
-            }
-            CitationSource::Document { index, title, span } => {
-                encode_document(index, title, span, quoted, report)?
-            }
-            CitationSource::File { .. } => {
-                report.loss("citations", "Claude only cites documents of the request");
-                return None;
-            }
-        })
-    });
-    citations.collect()
-}
-
-fn encode_document(
-    index: usize,
-    title: Option<String>,
-    span: Span,
-    quoted: String,
-    report: &mut Report,
-) -> Option<Value> {
-    let (kind, start, end) = match span.unit {
-        Unit::Character => ("char_location", "start_char_index", "end_char_index"),
-        Unit::Page => ("page_location", "start_page_number", "end_page_number"),
-        Unit::Block => (
-            "content_block_location",
-            "start_block_index",
-            "end_block_index",
-        ),
-        Unit::Utf8Byte | Unit::Millisecond => {
-            report.loss("citations", "a position Claude cannot express");
-            return None;
+                "cited_text": quoted, "encrypted_index": encrypted,
+            }))
         }
-    };
-    let mut native = json!({
-        "type": kind, "document_index": index, "document_title": title, "cited_text": quoted,
-    });
-    native[start] = span.start.into();
-    native[end] = span.end.into();
-    Some(native)
+        CitationSource::SearchResult {
+            index,
+            source,
+            title,
+            span: Some(span),
+        } => Some(json!({
+            "type": "search_result_location", "source": source, "title": title,
+            "search_result_index": index, "cited_text": quoted,
+            "start_block_index": span.start, "end_block_index": span.end,
+        })),
+        CitationSource::Document {
+            index,
+            title,
+            file_id,
+            span,
+        } => {
+            let (kind, start, end) = match span.unit {
+                Unit::Character => ("char_location", "start_char_index", "end_char_index"),
+                Unit::Page => ("page_location", "start_page_number", "end_page_number"),
+                Unit::Block => (
+                    "content_block_location",
+                    "start_block_index",
+                    "end_block_index",
+                ),
+                Unit::Utf8Byte | Unit::Millisecond => {
+                    report.loss("citations", "a position Claude cannot express");
+                    return None;
+                }
+            };
+            let mut native = json!({
+                "type": kind, "document_index": index, "document_title": title,
+                "file_id": file_id, "cited_text": quoted,
+            });
+            native[start] = span.start.into();
+            native[end] = span.end.into();
+            Some(native)
+        }
+        CitationSource::File { .. } | CitationSource::SearchResult { span: None, .. } => None,
+    }
 }

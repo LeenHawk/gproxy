@@ -4,7 +4,7 @@ use super::{Result, bare, native_model, versioned};
 use crate::{
     Reply,
     family::{collect, error, json_request, json_response, parse, segment},
-    generation::request::{decode, encode},
+    generation::request::{decode, encode, mcp},
     state::Turn,
 };
 use gpmux_ir::generation::{Field, Input, ItemBody, Sampling};
@@ -15,6 +15,7 @@ use gpmux_protocol::{
     openai::count_tokens as o,
     transport::{Body, Request},
 };
+use http::HeaderValue;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
@@ -55,9 +56,15 @@ pub(super) fn prepare(
             input.sampling.max_output_tokens = Field::Value(32_768);
         }
         let body = encode(Dialect::Claude, input, &mut report)?;
+        let connector = mcp::is_used(&body);
         let mut body: c::CountTokensRequestBody = declared(body)?;
         body.rest.clear();
-        json_request("/v1/messages/count_tokens", &body)?
+        let mut request = json_request("/v1/messages/count_tokens", &body)?;
+        if connector {
+            let beta = HeaderValue::from_static(mcp::BETA);
+            request.headers.insert("anthropic-beta", beta);
+        }
+        request
     } else {
         let model = bare(&model);
         let mut body = encode(Dialect::Gemini, input, &mut report)?;

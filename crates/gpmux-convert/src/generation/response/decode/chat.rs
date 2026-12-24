@@ -263,7 +263,9 @@ fn decode_annotation(value: Value, report: &mut Report) -> Result<Option<Citatio
             url: citation.need("url")?,
             title: citation.string("title")?,
         },
+        // An extension of OpenRouter.
         quoted_text: citation.string("content")?,
+        replay: None,
     };
     citation.finish(report);
     Ok(Some(out))

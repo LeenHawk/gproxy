@@ -5,8 +5,9 @@
 //! <https://github.com/openai/openai-python/blob/main/src/openai/types/chat/chat_completion_chunk.py>
 //! <https://github.com/openai/openai-python/blob/main/src/openai/types/chat/chat_completion_token_logprob.py>
 //! <https://github.com/openai/openai-python/blob/main/src/openai/types/completion_usage.py>
-//! The SDK chunk has function-call fragments (not non-streaming custom calls),
-//! five role values, moderation, and obfuscation. The chunk source last-change
+//! The SDK chunk only types function-call fragments. Custom calls stream the
+//! members of their non-streaming form: `custom.name`, then pieces of `custom.input`.
+//! The source also has five role values, moderation, and obfuscation. The chunk source last-change
 //! commit was f348ec87b934c98889102668913e0a3ae7fc303d. Referenced SDK token
 //! bytes are optional (unlike the local non-streaming document), and usage adds
 //! text/image details; these use dedicated chunk types here.
@@ -229,6 +230,32 @@ pub struct DeltaToolCall {
         skip_serializing_if = "Option::is_none"
     )]
     pub function: Option<Option<DeltaFunctionCall>> = None,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub custom: Option<Option<DeltaCustomCall>> = None,
+    #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
+    pub rest: Rest = Rest::new(),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DeltaCustomCall {
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub name: Option<Option<String>> = None,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub input: Option<Option<String>> = None,
     #[serde(default, flatten, skip_serializing_if = "crate::Rest::is_empty")]
     pub rest: Rest = Rest::new(),
 }
@@ -239,6 +266,8 @@ pub struct DeltaToolCall {
 pub enum DeltaToolCallType {
     #[serde(rename = "function")]
     Function,
+    #[serde(rename = "custom")]
+    Custom,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -10,13 +10,18 @@ use crate::generation::{
         },
         fields::{put, value},
         history::{Entry, History, arguments_text, output_parts},
+        hosted,
         media::{self, Form, Kind},
         tools,
     },
+    response::{
+        cite::{position, unquoted},
+        items::link,
+    },
 };
 use gpmux_ir::generation::{
-    Citation, CitationSource, Content, Context, ContextEdit, Continuation, Field, Format, Input,
-    OutputConfig, Part, Role, Sampling, StreamOptions, Thought, ToolInput, Truncation, Unit,
+    Citation, Content, Context, ContextEdit, Continuation, Field, Format, Input, OutputConfig,
+    Part, Role, Sampling, StreamOptions, Thought, ToolInput, Truncation,
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Map, Value, json};
@@ -81,8 +86,17 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
         let content = content(std::mem::take(&mut history.system), "input_text", report)?;
         items.push(json!({ "type": "message", "role": "developer", "content": content }));
     }
-    for entry in std::mem::take(&mut history.entries) {
-        items.extend(encode_entry(entry, report)?);
+    let (list, declared) = declarations::encode(value(tools).unwrap_or_default(), report)?;
+    let mut entries = std::mem::take(&mut history.entries);
+    let mut results = hosted::results(&mut entries);
+    for entry in entries {
+        match entry {
+            Entry::Call(call) if call.server => {
+                let reply = results.remove(&call.id);
+                items.extend(hosted::to_responses(call, reply, &list, report)?);
+            }
+            entry => items.extend(encode_entry(entry, report)?),
+        }
     }
     body.insert("input".into(), items.into());
 
@@ -114,7 +128,6 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     }
     encode_context(context, &mut body, report)?;
 
-    let (list, declared) = declarations::encode(history.tools(tools, report), report)?;
     let choice = tools::choice(tool_choice, RESPONSES, &declared, report);
     if !list.is_empty() {
         body.insert("tools".into(), list.into());
@@ -365,13 +378,6 @@ fn encode_entry(entry: Entry, report: &mut Report) -> Result<Option<Value>> {
             out.into()
         }
         Entry::Thought(id, thought) => return Ok(encode_thought(id, thought, report)),
-        Entry::Call(call) if call.server => {
-            report.loss(
-                "items.server_tool",
-                "earlier hosted tool use cannot be replayed",
-            );
-            return Ok(None);
-        }
         Entry::Call(call) => {
             lose(
                 call.signature.is_some(),
@@ -392,7 +398,6 @@ fn encode_entry(entry: Entry, report: &mut Report) -> Result<Option<Value>> {
             }
             out.into()
         }
-        Entry::Result(reply) if reply.server => return Ok(None),
         Entry::Result(reply) => {
             lose(
                 reply.is_error == Some(true),
@@ -479,7 +484,7 @@ fn encode_part(part: Part, text_type: &str, report: &mut Report) -> Result<Value
         Content::Text(text) if text_type == "output_text" => {
             let annotations: Vec<_> = citations
                 .into_iter()
-                .filter_map(|citation| annotation(citation, &text, report))
+                .filter_map(|citation| annotation(&citation, &text, report))
                 .collect();
             // Output text has no cache mark of its own.
             lose(
@@ -582,39 +587,21 @@ fn encode_media(
 
 /// Only web citations are self-contained. Other sources refer to files or documents of
 /// the original request.
-fn annotation(citation: Citation, text: &str, report: &mut Report) -> Option<Value> {
-    let Citation {
-        target,
-        source,
-        quoted_text: _,
-    } = citation;
-    let CitationSource::Url { url, title } = source else {
+fn annotation(citation: &Citation, text: &str, report: &mut Report) -> Option<Value> {
+    let Some((url, title)) = link(&citation.source) else {
         report.loss(
             "items.citations",
             "citation source is not available to the target",
         );
         return None;
     };
-    let (start, end) = match target {
-        Some(span) if matches!(span.unit, Unit::Character) => (span.start, span.end),
-        Some(span) if matches!(span.unit, Unit::Utf8Byte) => {
-            let count = |end: u64| {
-                let end = usize::try_from(end).ok()?;
-                Some(text.get(..end)?.chars().count() as u64)
-            };
-            // An offset outside the text widens the citation to all of it.
-            count(span.start)
-                .zip(count(span.end))
-                .unwrap_or_else(|| (0, text.chars().count() as u64))
-        }
-        // Claude cites with a whole text block.
-        _ => (0, text.chars().count() as u64),
-    };
+    unquoted(citation, report);
+    let (start, end) = position(citation, text, report);
     Some(json!({
         "type": "url_citation",
         "start_index": start,
         "end_index": end,
         "url": url,
-        "title": title.unwrap_or_default()
+        "title": title
     }))
 }

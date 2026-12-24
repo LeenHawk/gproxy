@@ -13,7 +13,7 @@ use crate::generation::{
 use gpmux_ir::generation::{
     AudioConfig, Content, Context, Execution, Field, Format, Grammar, Input, Item, ItemBody,
     Modality, OutputConfig, Part, Reasoning, Role, Sampling, StreamOptions, Thought, Tool,
-    ToolCall, ToolChoice, ToolInput, ToolKind, ToolName, ToolOutput, ToolResult,
+    ToolCall, ToolChoice, ToolClass, ToolInput, ToolKind, ToolOutput, ToolResult, ToolSelector,
 };
 use gpmux_protocol::Dialect;
 use serde_json::Value;
@@ -46,14 +46,12 @@ pub(in crate::generation::request) fn decode(body: Value, report: &mut Report) -
     if let Some(options) = body.take("web_search_options") {
         let at = root.key("web_search_options");
         let mut options = Fields::new(options, &at)?;
-        tools::drop_location(&mut options, report);
-        let size = options.get("search_context_size")?;
+        let mut search = tools::web_search(options.get("search_context_size")?);
+        if let ToolKind::WebSearch { location, .. } = &mut search {
+            *location = tools::location(&mut options);
+        }
         options.finish(report);
-        declared.push(tools::tool(
-            "web_search",
-            tools::web_search(size),
-            Execution::Server,
-        ));
+        declared.push(tools::tool("web_search", search, Execution::Server));
     }
     let tool_choice = match (body.take("tool_choice"), body.take("function_call")) {
         (Some(choice), _) => Field::Value(decode_choice(choice, &root.key("tool_choice"), report)?),
@@ -286,6 +284,7 @@ fn decode_assistant(
     let details = fields.array("reasoning_details")?;
     // Gemini signs calls, and the detail names the call it belongs to.
     let mut signed_calls = Vec::new();
+    let mut last = None;
     for (index, detail) in details.into_iter().enumerate() {
         let parent = at.key("reasoning_details");
         decode_detail(
@@ -294,19 +293,37 @@ fn decode_assistant(
             first,
             items,
             &mut signed_calls,
+            &mut last,
             report,
         )?;
     }
     // The plain fields repeat what the details already hold.
-    if items.len() == first
+    let readable = |item: &Item| {
+        matches!(&item.body, ItemBody::Reasoning(thought)
+            if thought.text.iter().chain(&thought.summary).any(|text| !text.is_empty()))
+    };
+    if !items[first..].iter().any(readable)
         && let Some(text) = content_text.or(reasoning).filter(|text| !text.is_empty())
     {
-        items.push(item(ItemBody::Reasoning(Thought {
-            text: vec![text],
-            summary: Vec::new(),
-            encrypted: None,
-            redacted: None,
-        })));
+        // Details can hold only the credential of this text.
+        let credential = items[first..]
+            .iter_mut()
+            .find_map(|item| match &mut item.body {
+                ItemBody::Reasoning(thought) if thought.encrypted.is_some() => Some(thought),
+                _ => None,
+            });
+        match credential {
+            Some(thought) => thought.text = vec![text],
+            None => items.insert(
+                first,
+                item(ItemBody::Reasoning(Thought {
+                    text: vec![text],
+                    summary: Vec::new(),
+                    encrypted: None,
+                    redacted: None,
+                })),
+            ),
+        }
     }
 
     let mut parts = content(fields, report)?;
@@ -345,6 +362,12 @@ fn decode_assistant(
         })));
         call.finish(report);
     }
+    if !signed_calls.is_empty() {
+        report.loss(
+            "messages.reasoning_details",
+            "signatures of calls that are not in the message",
+        );
+    }
     Ok(())
 }
 
@@ -354,6 +377,7 @@ fn decode_detail(
     first: usize,
     items: &mut Vec<Item>,
     signed_calls: &mut Vec<(String, String)>,
+    last: &mut Option<i64>,
     report: &mut Report,
 ) -> Result<()> {
     let mut detail = Fields::new(value, at)?;
@@ -364,8 +388,9 @@ fn decode_detail(
     let summary: Option<String> = detail.get("summary")?;
     let data: Option<String> = detail.get("data")?;
     let format: Option<String> = detail.get("format")?;
-    detail.take("index");
+    let index: Option<i64> = detail.get("index")?;
     detail.finish(report);
+    let continued = index.is_some() && std::mem::replace(last, index) == index;
 
     let origin = FORMATS
         .iter()
@@ -383,8 +408,16 @@ fn decode_detail(
         Some(seal(origin?, value))
     };
     if kind == "reasoning.encrypted" && origin == Some(Dialect::Gemini) {
-        if let (Some(id), Some(data)) = (id, data) {
-            signed_calls.push((id, data));
+        if let Some(data) = data.filter(|data| !data.is_empty()) {
+            match id {
+                Some(id) => signed_calls.push((id, data)),
+                None => items.push(item(ItemBody::Reasoning(Thought {
+                    text: Vec::new(),
+                    summary: Vec::new(),
+                    encrypted: Some(seal(Dialect::Gemini, data)),
+                    redacted: None,
+                }))),
+            }
         }
         return Ok(());
     }
@@ -411,7 +444,11 @@ fn decode_detail(
                 thought.encrypted = Some(signature);
             }
         }
-        "reasoning.summary" => thought.summary.extend(summary),
+        // Some clients return the fragments of a stream one by one.
+        "reasoning.summary" => match (thought.summary.last_mut(), summary) {
+            (Some(all), Some(summary)) if continued => all.push_str(&summary),
+            (_, summary) => thought.summary.extend(summary),
+        },
         "reasoning.encrypted" if origin == Some(Dialect::Claude) => {
             thought.redacted = protect(data, report);
         }
@@ -592,13 +629,9 @@ fn decode_choice(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Too
     let kind: Option<String> = choice.get("type")?;
     let out = match kind.as_deref() {
         // Legacy `function_call: {name}`.
-        None => ToolChoice::Named(tools::tool_name(choice.required("name")?)),
-        Some(key @ ("function" | "custom")) => {
-            let at = at.key(key);
-            let mut tool = Fields::new(choice.required(key)?, &at)?;
-            let name = tool.required("name")?;
-            tool.finish(report);
-            ToolChoice::Named(tools::tool_name(name))
+        None => ToolChoice::Named(tools::by_name(choice.required("name")?)),
+        Some(kind @ ("function" | "custom")) => {
+            ToolChoice::Named(chosen(kind, &mut choice, report)?)
         }
         Some("allowed_tools") => {
             let at = at.key("allowed_tools");
@@ -609,7 +642,14 @@ fn decode_choice(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Too
                 .array("tools")?
                 .into_iter()
                 .enumerate()
-                .map(|(index, tool)| allowed_name(tool, &parent.index(index), report))
+                .map(|(index, tool)| {
+                    let at = parent.index(index);
+                    let mut tool = Fields::new(tool, &at)?;
+                    let kind: String = tool.required("type")?;
+                    let out = chosen(&kind, &mut tool, report)?;
+                    tool.finish(report);
+                    Ok(out)
+                })
                 .collect::<Result<_>>()?;
             allowed.finish(report);
             ToolChoice::Allowed { required, tools }
@@ -620,13 +660,16 @@ fn decode_choice(value: Value, at: &Path<'_>, report: &mut Report) -> Result<Too
     Ok(out)
 }
 
-fn allowed_name(value: Value, at: &Path<'_>, report: &mut Report) -> Result<ToolName> {
-    let mut tool = Fields::new(value, at)?;
-    let kind: String = tool.required("type")?;
-    let inner_at = at.key(&kind);
-    let mut inner = Fields::new(tool.required(&kind)?, &inner_at)?;
-    let name = inner.required("name")?;
-    inner.finish(report);
+fn chosen(kind: &str, fields: &mut Fields<'_>, report: &mut Report) -> Result<ToolSelector> {
+    let at = fields.at.key(kind);
+    let mut tool = Fields::new(fields.required(kind)?, &at)?;
+    let name = tool.required("name")?;
     tool.finish(report);
-    Ok(tools::tool_name(name))
+    Ok(ToolSelector {
+        class: Some(match kind {
+            "custom" => ToolClass::Custom,
+            _ => ToolClass::Function,
+        }),
+        tool: tools::tool_name(name),
+    })
 }

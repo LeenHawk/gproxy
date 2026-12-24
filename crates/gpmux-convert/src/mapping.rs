@@ -96,6 +96,9 @@ impl Applied {
     pub(crate) fn ignored(&self, field: &'static str, reason: &'static str) {
         self.record(field.into(), Action::Ignored(reason));
     }
+    pub(crate) fn unverified(&self, field: &'static str, reason: &'static str) {
+        self.record(field.into(), Action::UnknownCapability(reason));
+    }
     pub(crate) fn unknown(&self, field: &str) {
         self.record(
             Cow::Owned(field.chars().take(256).collect()),

@@ -4,13 +4,17 @@ use super::{
     Decode,
     track::{self, PartKind, Track},
 };
-use crate::generation::stream::{
-    error,
-    native::{Context, Result, index, parse, value},
+use crate::generation::{
+    hosted::{Pending, SEARCH},
+    stream::{
+        error,
+        native::{Context, Result, index, parse, value},
+    },
 };
 use bytes::Bytes;
 use gpmux_ir::generation::*;
 use gpmux_protocol::openai::responses::{
+    input::OutputContent,
     response::{GenerateContentResponseBody, ResponseError, ResponseOutputItem},
     stream::{OutputContentPart, ResponseStreamError, StreamEvent, StreamLogprob},
 };
@@ -22,6 +26,8 @@ pub struct Decoder {
     items: Vec<Slot>,
     /// The client is expected to run at least one tool.
     tools: bool,
+    /// Tool searches, whose output is an item of its own.
+    hosted: Pending,
 }
 
 /// Terminal snapshots may compact the output array, so a call is identified
@@ -33,6 +39,14 @@ fn identity(item: &ResponseOutputItem) -> Option<&str> {
         ResponseOutputItem::FunctionCall(v) => Some(&v.call_id),
         ResponseOutputItem::CustomToolCall(v) => Some(&v.call_id),
         _ => None,
+    }
+}
+
+fn pairs(item: &Item) -> bool {
+    match &item.body {
+        ItemBody::ToolCall(call) => call.tool.name == SEARCH,
+        ItemBody::ToolResult(_) => true,
+        _ => false,
     }
 }
 
@@ -57,7 +71,8 @@ enum State {
         sent: String,
         custom: bool,
     },
-    Done,
+    /// A message keeps the number of citations delivered for each part.
+    Done(Vec<usize>),
 }
 
 struct Sent {
@@ -65,6 +80,9 @@ struct Sent {
     text: String,
     /// The complete part was seen, including its citations.
     finished: bool,
+    /// Announced on their own. Finished parts normally repeat them.
+    announced: Vec<Citation>,
+    cited: usize,
 }
 
 impl Decode for Decoder {
@@ -148,10 +166,14 @@ impl Decode for Decoder {
                 .report
                 .ignored("response.metadata", "upstream diagnostics"),
             E::Unknown => cx.report.unknown("response stream event"),
+            E::OutputTextAnnotationAdded(e) => {
+                let part = index(e.content_index, "content_index")?;
+                let number = index(e.annotation_index, "annotation_index")?;
+                self.annotation(e.output_index, part, number, e.annotation, out, cx)?;
+            }
             // The finished part or item repeats all of these.
             E::ContentPartAdded(_)
             | E::OutputTextDone(_)
-            | E::OutputTextAnnotationAdded(_)
             | E::RefusalDone(_)
             | E::ReasoningTextDone(_)
             | E::ReasoningSummaryPartAdded(_)
@@ -325,6 +347,52 @@ impl Decoder {
         Ok(())
     }
 
+    /// Annotations of an open part wait for its end. Later ones are delivered at once.
+    fn annotation(
+        &mut self,
+        output_index: i64,
+        n: usize,
+        number: usize,
+        annotation: Value,
+        out: &mut Vec<EventBody>,
+        cx: &mut Context,
+    ) -> Result<()> {
+        let size = annotation.to_string().len();
+        let decoded = cx.decode_piece(json!({
+            "type": "message", "id": "", "role": "assistant", "status": "completed",
+            "content": [{"type": "output_text", "text": "", "annotations": [annotation]}],
+        }))?;
+        let slot = self
+            .items
+            .iter()
+            .position(|s| s.output_index == output_index);
+        for citation in track::citations(decoded) {
+            let cited = match slot.map(|slot| &mut self.items[slot].state) {
+                Some(State::Message { parts, .. }) => match parts.get_mut(n) {
+                    Some(part) if part.finished => Some(&mut part.cited),
+                    Some(part) => {
+                        cx.hold(size)?;
+                        part.announced.push(citation);
+                        continue;
+                    }
+                    None => None,
+                },
+                Some(State::Done(cited)) => cited.get_mut(n),
+                _ => None,
+            };
+            let (Some(slot), Some(cited)) = (slot, cited) else {
+                let reason = "announced for a text that has not started";
+                cx.report.loss("annotations", reason);
+                continue;
+            };
+            if number >= *cited {
+                *cited = number + 1;
+                out.push(cite(slot, n, citation));
+            }
+        }
+        Ok(())
+    }
+
     fn reasoning(
         &mut self,
         output_index: i64,
@@ -380,9 +448,15 @@ impl Decoder {
         }
         let decoded = decode(item, cx)?;
         let (at, state) = self.slot(output_index)?;
-        let snapshot = match std::mem::replace(state, State::Done) {
-            State::Done => return Err(error("output_index", "output item was finished twice")),
+        let mut cited = Vec::new();
+        let snapshot = match std::mem::replace(state, State::Done(Vec::new())) {
+            State::Done(_) => return Err(error("output_index", "output item was finished twice")),
             State::Whole => {
+                let decoded = match decoded {
+                    // A page visit is one item without a result.
+                    Some(item) if pairs(&item) => self.hosted.pass(item),
+                    item => item,
+                };
                 let Some(decoded) = decoded else {
                     return Ok(());
                 };
@@ -402,6 +476,7 @@ impl Decoder {
                     }
                 }
                 close_part(at, &mut open, out);
+                cited = parts.iter().map(|part| part.cited).collect();
                 None
             }
             State::Reasoning {
@@ -437,10 +512,41 @@ impl Decoder {
                 None
             }
         };
+        self.items[at].state = State::Done(cited);
         out.push(EventBody::ItemDone {
             at: item_at(at),
             snapshot,
         });
+        Ok(())
+    }
+
+    /// The final response is authoritative, so it can cite more than the finished items.
+    fn late(
+        &mut self,
+        slot: usize,
+        item: ResponseOutputItem,
+        out: &mut Vec<EventBody>,
+        cx: &mut Context,
+    ) -> Result<()> {
+        let State::Done(cited) = &self.items[slot].state else {
+            return Ok(());
+        };
+        let ResponseOutputItem::Message(message) = &item else {
+            return Ok(());
+        };
+        let more = message.content.iter().zip(cited).any(|(part, cited)| {
+            matches!(part, OutputContent::Text(text) if text.annotations.len() > *cited)
+        });
+        if !more {
+            return Ok(());
+        }
+        let cited = cited.clone();
+        if let Some(ItemBody::Message(message)) = decode(item, cx)?.map(|item| item.body) {
+            for (n, (part, cited)) in message.content.into_iter().zip(cited).enumerate() {
+                let late = part.citations.into_iter().skip(cited);
+                out.extend(late.map(|citation| cite(slot, n, citation)));
+            }
+        }
         Ok(())
     }
 
@@ -454,21 +560,40 @@ impl Decoder {
         // only appear here still count.
         for (n, item) in std::mem::take(&mut response.output).into_iter().enumerate() {
             let key = identity(&item);
-            let known = self.items.iter().find(|s| match key {
+            let known = self.items.iter().position(|s| match key {
                 Some(k) => s.identity.as_deref() == Some(k),
                 None => s.output_index == n as i64 && s.identity.is_none(),
             });
-            if known.is_some_and(|s| matches!(s.state, State::Done)) {
+            if let Some(slot) = known
+                && matches!(self.items[slot].state, State::Done(_))
+            {
+                self.late(slot, item, out, cx)?;
                 continue;
             }
-            let index = known.map_or(n as i64, |s| s.output_index);
+            let index = known.map_or(n as i64, |slot| self.items[slot].output_index);
             self.done(index, item, out, cx)?;
         }
-        if self.items.iter().any(|s| !matches!(s.state, State::Done)) {
+        if self
+            .items
+            .iter()
+            .any(|s| !matches!(s.state, State::Done(_)))
+        {
             return Err(error(
                 "output",
                 "the response ended with an unfinished item",
             ));
+        }
+        for call in self.hosted.rest() {
+            let at = self.items.len();
+            self.items.push(Slot {
+                identity: None,
+                output_index: -1,
+                state: State::Done(Vec::new()),
+            });
+            out.push(EventBody::ItemDone {
+                at: item_at(at),
+                snapshot: Some(Box::new(call)),
+            });
         }
         let output = cx.decode(value(&response, "response")?)?;
         let mut track = Track::new(0);
@@ -514,12 +639,20 @@ fn part_text(
     out: &mut Vec<EventBody>,
 ) -> Result<()> {
     if part == parts.len() {
+        // Some servers do not finish a part before the next one.
+        if let Some((n, sent)) = open.and_then(|n| Some((n, parts.get_mut(n)?))) {
+            sent.cited += sent.announced.len();
+            let announced = sent.announced.drain(..);
+            out.extend(announced.map(|citation| cite(item, n, citation)));
+        }
         close_part(item, open, out);
         *open = Some(part);
         parts.push(Sent {
             kind,
             text: String::new(),
             finished: false,
+            announced: Vec::new(),
+            cited: 0,
         });
         out.push(EventBody::PartStarted {
             at: part_at(item, part),
@@ -562,17 +695,30 @@ fn finish_part(
     };
     let rest = remainder(parts.get(n).map_or("", |p| p.text.as_str()), &full)?;
     part_text(item, parts, open, n, kind, rest, Vec::new(), out)?;
-    if let Some(sent) = parts.get_mut(n).filter(|p| !p.finished && *open == Some(n)) {
+    // The next part may have ended this one already.
+    if let Some(sent) = parts.get_mut(n).filter(|p| !p.finished) {
         sent.finished = true;
-        for citation in part.citations {
-            out.push(EventBody::Delta {
-                at: part_at(item, n),
-                delta: Delta::Citation(citation),
-            });
+        let announced = std::mem::take(&mut sent.announced);
+        let citations = match part.citations.len() < announced.len() {
+            true => announced,
+            false => part.citations,
+        };
+        let cited = sent.cited;
+        sent.cited = cited.max(citations.len());
+        let citations = citations.into_iter().skip(cited);
+        out.extend(citations.map(|citation| cite(item, n, citation)));
+        if *open == Some(n) {
+            close_part(item, open, out);
         }
-        close_part(item, open, out);
     }
     Ok(())
+}
+
+fn cite(item: usize, part: usize, citation: Citation) -> EventBody {
+    EventBody::Delta {
+        at: part_at(item, part),
+        delta: Delta::Citation(citation),
+    }
 }
 
 fn close_part(item: usize, open: &mut Option<usize>, out: &mut Vec<EventBody>) {

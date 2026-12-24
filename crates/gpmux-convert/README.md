@@ -33,7 +33,7 @@ See [continuation and WebSocket compatibility](continuation.md) for replay requi
 
 The converter receives self-contained requests. The engine resolves `previous_response_id` beforehand and commits the finished turn before the client sees the final event. `state::response_id` creates the IDs that mark a response as kept by the gateway.
 
-Signatures and other upstream data that the client protocol cannot carry are put into `Replay` under the ID of the client's item. The engine only returns them to the credential, model and protocol they came from.
+Upstream signatures travel with the client in a [sealed envelope](src/generation/signatures/mod.rs) that the engine encrypts through the `Vault` in [state](src/state.rs). For stored Responses they are also kept in `Replay` under the ID of the client's item. Both return only to the credential, model and operation they came from. See [signed content](continuation.md#signed-content) for the conditions.
 
 ## Streams
 

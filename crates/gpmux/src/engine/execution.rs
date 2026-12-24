@@ -16,6 +16,7 @@ mod responses_socket;
 mod run;
 mod session;
 mod upload;
+mod vault;
 
 pub use endpoint::Endpoint;
 pub use session::{Entrance, Session};
@@ -98,6 +99,7 @@ pub struct Runtime {
     providers: HashMap<String, Arc<dyn Endpoint>>,
     config: Config,
     scheduler: Arc<scheduler::Runtime>,
+    sealing: Arc<tokio::sync::OnceCell<[u8; 32]>>,
     logs: Option<Logging>,
     retired: AtomicBool,
     // Ongoing work in unchanged scopes keeps the same signal across revisions.
@@ -147,6 +149,7 @@ impl Runtime {
             providers,
             config,
             scheduler: previous.map(|r| r.scheduler.clone()).unwrap_or_default(),
+            sealing: previous.map(|r| r.sealing.clone()).unwrap_or_default(),
             logs: None,
             retired: Default::default(),
             global: Default::default(),

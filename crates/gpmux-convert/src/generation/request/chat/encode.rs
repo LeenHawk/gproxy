@@ -9,13 +9,12 @@ use crate::generation::{
         fields::{put, value},
         history::{Entry, History, arguments_text, output_parts, take_mark},
         media::{self, Form, Kind},
-        names,
         tools::{self, Choice, Declared},
     },
 };
 use gpmux_ir::generation::{
     CacheControl, Content, Context, Field, Format, Input, Modality, OutputConfig, Part, Role,
-    Sampling, StreamOptions, Thought, Tool, ToolInput, ToolKind,
+    Sampling, Sealed, StreamOptions, Thought, Tool, ToolInput, ToolKind,
 };
 use gpmux_protocol::Dialect;
 use serde_json::{Map, Value, json};
@@ -117,12 +116,12 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     let mut search = None;
     let mut declared = Vec::new();
     let mut list = Vec::new();
-    for (name, tool) in tools::flatten(history.tools(tools, report), report) {
+    for tool in value(tools).unwrap_or_default() {
         if let ToolKind::WebSearch { .. } = &tool.kind {
             search = Some(encode_search(tool, report)?);
             continue;
         }
-        let name = names::wire(CHAT, &name);
+        let name = tool.name.clone();
         if let Some(value) = encode_tool(&name, tool, report)? {
             let kind = value["type"].as_str().unwrap_or_default().to_owned();
             list.push(value);
@@ -364,9 +363,27 @@ fn text_part(text: String, cache: Option<&CacheControl>) -> Value {
 struct Assistant {
     name: Option<String>,
     reasoning: Vec<String>,
+    details: Vec<Value>,
     content: Vec<Value>,
     refusal: Option<String>,
     calls: Vec<Value>,
+}
+
+/// Only an upstream that issued details before is known to accept them.
+fn issued(sealed: Option<Sealed>) -> Option<(&'static str, String)> {
+    let sealed = sealed?;
+    if sealed.source.issuer.as_deref() != Some(CHAT.as_str()) {
+        return None;
+    }
+    let format = [
+        (Dialect::Claude, "anthropic-claude-v1"),
+        (Dialect::Gemini, "google-gemini-v1"),
+        (Dialect::OpenAiResponses, "openai-responses-v1"),
+    ]
+    .into_iter()
+    .find(|(dialect, _)| dialect.as_str() == sealed.source.format)?
+    .1;
+    Some((format, String::from_utf8(sealed.value.into()).ok()?))
 }
 
 impl Assistant {
@@ -387,6 +404,9 @@ impl Assistant {
         if !turn.reasoning.is_empty() {
             message.insert("reasoning_content".into(), turn.reasoning.join("\n").into());
         }
+        if !turn.details.is_empty() {
+            message.insert("reasoning_details".into(), turn.details.into());
+        }
         message.insert("content".into(), unwrap_text(turn.content));
         put(&mut message, "refusal", turn.refusal);
         if !turn.calls.is_empty() {
@@ -395,19 +415,58 @@ impl Assistant {
         messages.push(message.into());
     }
 
-    fn thought(&mut self, thought: Thought, report: &mut Report) {
+    fn detail(&mut self, mut detail: Value, id: Option<&str>) {
+        detail["index"] = self.details.len().into();
+        if let Some(id) = id {
+            detail["id"] = id.into();
+        }
+        self.details.push(detail);
+    }
+
+    fn thought(&mut self, id: Option<String>, thought: Thought, report: &mut Report) {
         let Thought {
             text,
             summary,
             encrypted,
             redacted,
         } = thought;
+        let present = encrypted.is_some() || redacted.is_some();
+        let (encrypted, redacted) = (issued(encrypted), issued(redacted));
         lose(
-            encrypted.is_some() || redacted.is_some(),
+            present && encrypted.is_none() && redacted.is_none(),
             "items.reasoning.signature",
-            "target cannot replay reasoning credentials",
+            "target did not issue the reasoning credential",
             report,
         );
+        let id = id.as_deref();
+        if let Some((format, value)) = encrypted {
+            let sealed = format == "openai-responses-v1";
+            let raw = text.concat();
+            if !sealed || !raw.is_empty() {
+                let mut detail = json!({ "type": "reasoning.text", "format": format });
+                if !raw.is_empty() {
+                    detail["text"] = raw.into();
+                }
+                if !sealed {
+                    detail["signature"] = value.as_str().into();
+                }
+                self.detail(detail, id);
+            }
+            for summary in &summary {
+                let detail =
+                    json!({ "type": "reasoning.summary", "summary": summary, "format": format });
+                self.detail(detail, id);
+            }
+            if sealed {
+                let detail =
+                    json!({ "type": "reasoning.encrypted", "data": value, "format": format });
+                self.detail(detail, id);
+            }
+        }
+        if let Some((format, data)) = redacted {
+            let detail = json!({ "type": "reasoning.encrypted", "data": data, "format": format });
+            self.detail(detail, id);
+        }
         self.reasoning
             .extend(if text.is_empty() { summary } else { text });
     }
@@ -439,12 +498,12 @@ fn encode_messages(
             flush_media(&mut media, messages);
         }
         match entry {
-            Entry::Thought(_, thought) => {
+            Entry::Thought(id, thought) => {
                 // New reasoning after a call starts the next model turn.
                 if !assistant.calls.is_empty() {
                     assistant.close(messages, report);
                 }
-                assistant.thought(thought, report);
+                assistant.thought(id, thought, report);
             }
             Entry::Call(call) if call.server => {
                 report.loss(
@@ -453,12 +512,22 @@ fn encode_messages(
                 );
             }
             Entry::Call(call) => {
-                lose(
-                    call.signature.is_some(),
-                    "items.signature",
-                    "signature belongs to another protocol",
-                    report,
-                );
+                let present = call.signature.is_some();
+                match issued(call.signature) {
+                    // The detail names the call it belongs to.
+                    Some((format, data)) => {
+                        let detail = json!({
+                            "type": "reasoning.encrypted", "data": data, "format": format,
+                        });
+                        assistant.detail(detail, Some(&call.id));
+                    }
+                    None => lose(
+                        present,
+                        "items.signature",
+                        "target did not issue the signature",
+                        report,
+                    ),
+                }
                 assistant.calls.push(match call.input {
                     ToolInput::Text(input) => json!({
                         "id": call.id,
@@ -678,6 +747,7 @@ fn encode_search(tool: Tool, report: &mut Report) -> Result<Value> {
         blocked_domains,
         context_size,
         max_uses,
+        location,
     } = tool.kind
     else {
         return Ok(json!({}));
@@ -696,6 +766,11 @@ fn encode_search(tool: Tool, report: &mut Report) -> Result<Value> {
     );
     let mut out = Map::new();
     put(&mut out, "search_context_size", context_size);
+    if let Some(location) = location {
+        let place = tools::encode_location(location);
+        let location = json!({ "type": "approximate", "approximate": place });
+        out.insert("user_location".into(), location);
+    }
     Ok(out.into())
 }
 
@@ -728,8 +803,9 @@ fn encode_tool(name: &str, tool: Tool, report: &mut Report) -> Result<Option<Val
             let mut out = Map::new();
             out.insert("name".into(), name.into());
             put(&mut out, "description", tool.description);
-            if let Field::Value(schema) = parameters {
-                let schema = controls::open_json(&schema, "tools.parameters")?;
+            // Without a schema the function takes no arguments, as in strict mode.
+            if is_set(&parameters) || controls::is_true(&strict) {
+                let schema = tools::parameters(&parameters, &strict)?;
                 let strict = tools::openai_strict(&schema, strict, "tools.strict", report);
                 put(&mut out, "strict", strict);
                 out.insert("parameters".into(), schema);
