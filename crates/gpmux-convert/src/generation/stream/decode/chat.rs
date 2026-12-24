@@ -32,6 +32,7 @@ struct Choice {
     index: usize,
     finish: Option<FinishReason>,
     calls: Vec<Call>,
+    signed_calls: Vec<(String, String)>,
 }
 
 struct Call {
@@ -103,6 +104,12 @@ impl Decode for Decoder {
         }
         let mut choices = Vec::new();
         for choice in &self.choices {
+            if !choice.signed_calls.is_empty() {
+                cx.report.loss(
+                    "reasoning_details",
+                    "Gemini signature without a matching tool call",
+                );
+            }
             let track = track::of(&mut self.tracks, choice.index);
             track.close(out);
             for call in &choice.calls {
@@ -150,6 +157,7 @@ impl Decoder {
                     index: number,
                     finish: None,
                     calls: Vec::new(),
+                    signed_calls: Vec::new(),
                 });
                 self.choices.last_mut().expect("just pushed")
             }
@@ -161,8 +169,16 @@ impl Decoder {
         if let Some(text) = visible_reasoning(&delta.reasoning_content, &delta.reasoning, details) {
             track.reasoning(text, out);
         }
-        for detail in delta.reasoning_details.flatten().into_iter().flatten() {
-            seal(track, detail, out, cx)?;
+        for mut detail in delta.reasoning_details.flatten().into_iter().flatten() {
+            if matches!(detail.type_, ReasoningDetailKind::Encrypted)
+                && detail.format.as_deref() == Some("google-gemini-v1")
+                && let (Some(Some(id)), Some(data)) = (detail.id.take(), detail.data.take())
+            {
+                cx.hold(id.len() + data.len())?;
+                state.signed_calls.push((id, data));
+            } else {
+                seal(track, detail, out, cx)?;
+            }
         }
 
         let (text, refusal) = match choice.logprobs.flatten() {
@@ -259,8 +275,13 @@ impl Choice {
         let id = call
             .id
             .get_or_insert_with(|| crate::generation::id("call_"));
+        let details = self.signed_calls.iter().position(|(key,_)|key==id).map(|n|{
+            let (key, data)=self.signed_calls.swap_remove(n);
+            [json!({"id":key,"type":"reasoning.encrypted","data":data,"format":"google-gemini-v1"})]
+        });
         let items = cx.decode_piece(json!({
             "role": "assistant", "content": null, "refusal": null,
+            "reasoning_details": details,
             "tool_calls": [{
                 "id": id, "type": "function",
                 "function": {"name": call.name, "arguments": "{}"},

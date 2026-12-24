@@ -15,12 +15,38 @@ struct Candidate {
     started: bool,
     /// Tool calls are numbered on their own, not by item.
     tools: usize,
+    details: usize,
     items: Vec<(usize, Open)>,
+}
+
+/// A text delta and its eventual signature belong to one reasoning detail.
+/// A stable ID also lets clients replay an unmerged list of fragments.
+struct Detail {
+    id: String,
+    index: usize,
+    format: &'static str,
+}
+
+impl Candidate {
+    fn number_details(&mut self, mut values: Value, identity: Option<&Detail>) -> Value {
+        if let Some(list) = values.as_array_mut() {
+            for detail in list {
+                if let Some(info) = identity {
+                    detail["id"] = info.id.as_str().into();
+                    detail["index"] = info.index.into();
+                } else {
+                    detail["index"] = self.details.into();
+                    self.details += 1;
+                }
+            }
+        }
+        values
+    }
 }
 
 enum Open {
     Message,
-    Reasoning(Visible),
+    Reasoning(Visible, Option<Detail>),
     Tool { index: usize, custom: bool },
     Whole(Box<Builder>),
 }
@@ -41,6 +67,7 @@ impl Encoder {
                 index,
                 started: false,
                 tools: 0,
+                details: 0,
                 items: Vec::new(),
             });
             self.candidates.len() - 1
@@ -103,6 +130,9 @@ impl Encoder {
                     state.tools += 1;
                 }
             }
+            if name == "reasoning_details" {
+                value = self.candidate(candidate).number_details(value, None);
+            }
             delta.insert(name, value);
         }
         if !delta.is_empty() {
@@ -139,7 +169,24 @@ impl Encoder {
     ) -> Result<()> {
         let open = match &item.body {
             ItemBody::Message(_) => Open::Message,
-            ItemBody::Reasoning(_) => Open::Reasoning(Visible::default()),
+            ItemBody::Reasoning(_) => {
+                let format = match cx.upstream {
+                    gpmux_protocol::Dialect::Claude => Some("anthropic-claude-v1"),
+                    gpmux_protocol::Dialect::Gemini => Some("google-gemini-v1"),
+                    _ => None,
+                };
+                let detail = format.map(|format| {
+                    let state = self.candidate(at.candidate);
+                    let index = state.details;
+                    state.details += 1;
+                    Detail {
+                        id: item.id.unwrap_or_else(|| crate::generation::id("rs_")),
+                        index,
+                        format,
+                    }
+                });
+                Open::Reasoning(Visible::default(), detail)
+            }
             ItemBody::ToolCall(call) => {
                 let text = text_input(&item.body);
                 let copy = track::tool_head(&item, call);
@@ -157,7 +204,11 @@ impl Encoder {
                         true => call["custom"]["input"] = "".into(),
                         false => call["function"]["arguments"] = "".into(),
                     }
-                    self.delta(at.candidate, json!({"tool_calls": [call]}), cx, out);
+                    let mut delta = json!({"tool_calls":[call]});
+                    if let Some(details) = message.get_mut("reasoning_details") {
+                        delta["reasoning_details"] = state.number_details(details.take(), None);
+                    }
+                    self.delta(at.candidate, delta, cx, out);
                     Open::Tool { index, custom }
                 }
             }
@@ -178,11 +229,13 @@ impl Encoder {
         let open = items.iter().position(|(i, _)| *i == at.item);
         let item = match open.map(|n| items.swap_remove(n).1) {
             Some(Open::Whole(builder)) => builder.finish(snapshot),
-            Some(Open::Reasoning(_)) => {
+            Some(Open::Reasoning(_, identity)) => {
                 // Only a signature is left. Its text would repeat what was streamed.
                 if let Some(seal) = snapshot {
                     let mut message = cx.encode_items(vec![*seal])?;
-                    let details = message["reasoning_details"].take();
+                    let details = self
+                        .candidate(at.candidate)
+                        .number_details(message["reasoning_details"].take(), identity.as_ref());
                     if !is_empty(&details) {
                         let delta = json!({"reasoning_details": details});
                         self.delta(at.candidate, delta, cx, out);
@@ -245,11 +298,18 @@ impl Encode for Encoder {
             EventBody::Delta { at, delta } => {
                 let candidate = at.item.candidate;
                 let delta = match (self.open(&at.item), delta) {
-                    (Some(Open::Reasoning(visible)), delta) => {
+                    (Some(Open::Reasoning(visible, identity)), delta) => {
                         let Some(text) = visible.text(delta, cx) else {
                             return Ok(());
                         };
-                        json!({"reasoning_content": text})
+                        match identity {
+                            Some(info) if visible.raw => {
+                                json!({"reasoning_content":text,"reasoning_details":[{
+                                    "type":"reasoning.text","format":info.format,"id":info.id,"index":info.index,"text":text
+                                }]})
+                            }
+                            _ => json!({"reasoning_content":text}),
+                        }
                     }
                     (_, Delta::Text { text, logprobs }) if logprobs.is_empty() => {
                         json!({"content": text})

@@ -25,6 +25,8 @@ Chat `n` and Gemini `generationConfig.candidateCount` remain native when the tar
 
 ## Continuation
 
+See [continuation and WebSocket compatibility](continuation.md) for replay requirements and remaining limits.
+
 The converter receives self-contained requests. The engine resolves `previous_response_id` beforehand and commits the finished turn before the client sees the final event. `state::response_id` creates the IDs that mark a response as kept by the gateway.
 
 Signatures and other upstream data that the client protocol cannot carry are put into `Replay` under the ID of the client's item. The engine only returns them to the credential, model and protocol they came from.
