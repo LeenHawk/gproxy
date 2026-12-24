@@ -89,3 +89,45 @@ curl "$BASE/billing/pending?side=cost&state=unknown" -H "$AUTH"
 
 Errors are 400, 403, 404, 409 or 503 with a JSON management error. A missing,
 wrong or expired token is 401 with an empty body.
+
+## Vendor accounts
+
+All routes below require the operator bearer token and `manage_credentials`.
+The account routes use a trusted host profile and one of its bound credential
+IDs. A standalone profile can be used before publishing a provider.
+
+- `GET /admin/api/operator/channels` lists compiled descriptors.
+- Credential creation and rotation accept an optional `channel` alongside the
+  existing `secret` string. Supply it when importing raw vendor credentials so
+  the channel can validate and complete them. Existing credentials still need
+  `expected_version` for replacement.
+- `POST /admin/api/operator/profiles/{name}/credentials/{id}/quota` queries the
+  channel if supported. The response contains the observation time and entries.
+  An absent quantity is unknown. This query does not change billing or routing.
+
+For login, use the same profile and credential in both requests. For example,
+with the `work` profile from the CLI guide, start at
+`/admin/api/operator/profiles/work/credentials/work-account/login`.
+
+```json
+{"flow":{"mode":"authorization_code"}}
+```
+
+A browser login accepts an optional `redirect_uri` under `flow`. Open the
+returned `challenge.authorize_url`. POST the following to the same path ending
+in `/finish`, including the entire callback URL with its original state.
+
+```json
+{"session":"<session from login>","callback_url":"<callback URL>"}
+```
+
+For device login use `{"flow":{"mode":"device_code"}}`. Show the verification
+URI and user code. POST only `{"session":"<session from login>"}` to `/finish`
+after the given interval. When the result is `pending`, wait `interval_secs`
+before the next poll. A `ready` result gives the stored credential ID and version.
+
+For either flow, put a vendor-specific `variant` under `flow` when needed.
+Include the current `expected_version` at the top level of the start request
+to replace an existing credential. Pending sessions live in the issuing process
+for up to 15 minutes and require the same operator token. A failed browser
+exchange consumes the session. Restart login to try again.

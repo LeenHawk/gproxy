@@ -30,6 +30,7 @@ struct Bound {
 }
 
 struct Names {
+    custom: Wrap,
     target: Dialect,
     bound: Vec<Bound>,
     /// Positions by source name.
@@ -39,9 +40,20 @@ struct Names {
 
 /// Afterwards the request declares only what the target can: a flat list, or
 /// namespaces for Responses. Changes of the tools within the history are gone.
-pub(crate) fn lower(input: &mut Input, target: Dialect, report: &mut Report) -> Aliases {
+pub(crate) fn lower(
+    input: &mut Input,
+    target: Dialect,
+    function_tools_only: bool,
+    report: &mut Report,
+) -> Aliases {
+    let custom = if function_tools_only || matches!(target, Dialect::Claude | Dialect::Gemini) {
+        Wrap::Text
+    } else {
+        Wrap::None
+    };
     let (spaces, entries) = Catalog::take(input, report).finish();
     let mut names = Names {
+        custom,
         target,
         bound: Vec::new(),
         index: HashMap::new(),
@@ -52,7 +64,7 @@ pub(crate) fn lower(input: &mut Input, target: Dialect, report: &mut Report) -> 
             .collect(),
     };
     names.assign(entries.iter().filter_map(|entry| {
-        let wrap = wrap(target, &entry.tool)?;
+        let wrap = wrap(custom, &entry.tool)?;
         let source = ToolName {
             namespace: entry.space.map(|at| spaces[at].name.clone()),
             name: entry.tool.name.clone(),
@@ -66,7 +78,7 @@ pub(crate) fn lower(input: &mut Input, target: Dialect, report: &mut Report) -> 
         calls(items, |call| {
             let class = called(call);
             let wrap = match &call.input {
-                ToolInput::Text(_) => custom(target),
+                ToolInput::Text(_) => custom,
                 ToolInput::Builtin { tool, .. } => Wrap::Builtin(*tool),
                 _ => Wrap::None,
             };
@@ -136,19 +148,11 @@ pub(crate) fn lower(input: &mut Input, target: Dialect, report: &mut Report) -> 
 }
 
 /// Nothing for tools that the target or the provider runs, which have no name to bind.
-fn wrap(target: Dialect, tool: &Tool) -> Option<Wrap> {
+fn wrap(custom: Wrap, tool: &Tool) -> Option<Wrap> {
     match tool.kind.class() {
         ToolClass::Function => Some(Wrap::None),
-        ToolClass::Custom => Some(custom(target)),
+        ToolClass::Custom => Some(custom),
         _ => builtin::of(tool).map(Wrap::Builtin),
-    }
-}
-
-/// Only OpenAI has free-text tools.
-fn custom(target: Dialect) -> Wrap {
-    match target {
-        Dialect::Claude | Dialect::Gemini => Wrap::Text,
-        _ => Wrap::None,
     }
 }
 
@@ -418,7 +422,7 @@ impl Names {
             let Entry {
                 space, mut tool, ..
             } = entry;
-            let ours = wrap(self.target, &tool).is_some();
+            let ours = wrap(self.custom, &tool).is_some();
             let source = ToolName {
                 namespace: space.map(|at| spaces[at].name.clone()),
                 name: std::mem::take(&mut tool.name),

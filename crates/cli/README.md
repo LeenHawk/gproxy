@@ -20,9 +20,12 @@ This listens on `127.0.0.1:8787` with no providers. The first start creates
 
 ## Providers
 
-Create `gpmux.toml` before the first start. Each channel is `openai`, `claude`
-or `gemini`; `models` maps the public name to the upstream name. `base_url` is
-the upstream root without `/v1`; it may include a mount prefix.
+Create `gpmux.toml` before the first start. Use `gpmux channels` to list the
+[41 vendor channel IDs](../gpmux-channel/README.md#channel-ids) in a default
+native build. The generic `openai`, `claude` and `gemini` profiles below also
+work with compatible servers. Their `base_url` is the upstream root without
+`/v1` and may include a mount prefix. The `models` table maps each public name
+to the actual upstream model.
 
 ```toml
 listen = "127.0.0.1:8787"
@@ -77,9 +80,56 @@ Management requests send `Authorization: Bearer $(cat gpmux-data/admin.token)`.
 in-memory database. It does not open the data directory, the database or Redis,
 so it cannot tell whether secrets or stored credentials are usable.
 
+## Vendor profiles
+
+Use `channel` to bind a profile to a vendor. For `[[providers]]` the profile
+is created automatically under the provider ID. For standalone
+`[profiles.NAME]` specify `channel` explicitly. An omitted `base_url` selects
+the vendor default where available. The `custom` channel needs a URL. Vendor
+base URLs retain path prefixes including version segments.
+
+```toml
+[[providers]]
+id = "nim"
+channel = "nvidia"
+api_key_env = "NVIDIA_API_KEY"
+models = { "nemotron" = "nvidia/nemotron-3.5-lightning-30b-a3b" }
+
+[[providers]]
+id = "chat"
+channel = "custom"
+base_url = "https://example.org"
+api_key_env = "CHAT_KEY"
+channel_config = { dialects = ["openai_chat"], function_tools_only = true }
+models = { "chat" = "vendor-chat" }
+
+[profiles.work]
+channel = "codex"
+websocket = true
+credential_ids = ["work-account"]
+```
+
+Use `gpmux channels` to inspect the vendor's `configKeys`. Put vendor settings
+in `channel_config`, credentials in the encrypted credential store, and
+`base_url` on the profile. The host supplies model routing and scheduling.
+The optional `function_tools_only` setting wraps free-text tools when converting
+to Chat. NVIDIA enables it automatically.
+
+The `openai` ID with an explicit URL keeps the generic OpenAI-compatible
+behavior. Omit its URL or supply `channel_config = {}` to enable the vendor
+implementation. The `openai_api` filter applies to both modes.
+
+On first start, `api_key_env` names a variable holding an API key or vendor
+credential JSON. For a structured credential specify
+`{"auth_kind":"oauth","secret":{"access_token":"..."},"metadata":{},"expires_at_ms":...}`
+with the fields required by the channel. The metadata and expiry are optional.
+Vendor channels use their own refresh implementation. Leave `token_url` unset.
+To sign in before publishing a provider, create a standalone profile and use
+the [operator login flow](../gpmux-axum/operator.md#vendor-accounts).
+
 ## Upstream OAuth tokens
 
-The variable named by `api_key_env` may hold OAuth JSON instead of a key:
+On generic profiles, the variable named by `api_key_env` may hold OAuth JSON with
 `access_token`, and optionally `expires_at_ms`, `refresh_token`, `client_id` and
 `client_secret`. Set `token_url` (HTTPS, or HTTP on loopback) on the provider or
 profile to refresh it.
@@ -125,7 +175,8 @@ management and picked up without a restart.
 
 Connection profiles are read from the file at every start, so keep the
 `providers` entries, or move them to `[profiles.NAME]` (`base_url`,
-`openai_api`, `websocket`, `token_url`, `credential_ids`) under the same name. A provider added through management refers to
+`channel`, `channel_config`, `openai_api`, `websocket`, `token_url`, `credential_ids`)
+under the same name. A provider added through management refers to
 such a profile.
 
 Initially only `admin` may call models and manage, calls have no cost and no

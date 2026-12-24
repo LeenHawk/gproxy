@@ -1,12 +1,13 @@
 mod credentials;
 mod model;
+mod vendor;
 mod wire;
 
 pub use credentials::Credentials;
 
 use crate::{
     Connection,
-    channel::{Failure, Target},
+    channel::{Failure, Target, builtin},
     client::{self, ClientPool, ConnectionConfig, OutboundClient},
     config::{EndpointFactory, Provider},
     engine::{Capture, execution::Endpoint},
@@ -33,18 +34,25 @@ pub enum OpenAiApi {
     Responses,
 }
 
-pub fn validate_channel(channel: &str, api: OpenAiApi) -> Result<(), &'static str> {
-    match channel {
-        "openai" => Ok(()),
-        "claude" | "gemini" if api == OpenAiApi::Both => Ok(()),
-        "claude" | "gemini" => Err("openai_api requires the openai channel"),
-        _ => Err("channel must be openai, claude or gemini"),
+fn validate_channel(channel: &str, api: OpenAiApi) -> Result<(), &'static str> {
+    if channel == "openai" {
+        return Ok(());
     }
+    if !matches!(channel, "claude" | "gemini") && !builtin::available(channel) {
+        return Err("unknown channel");
+    }
+    if api != OpenAiApi::Both {
+        return Err("openai_api requires the openai channel");
+    }
+    Ok(())
 }
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Profile {
+    /// A vendor profile can only be used with the channel it was created for.
+    pub channel: Option<String>,
+    pub channel_config: Option<serde_json::Map<String, serde_json::Value>>,
     pub base_url: String,
     pub openai_api: OpenAiApi,
     pub websocket: bool,
@@ -52,7 +60,18 @@ pub struct Profile {
     pub credential_ids: Vec<String>,
 }
 
+impl Profile {
+    pub fn uses_vendor(&self) -> bool {
+        match self.channel.as_deref() {
+            None | Some("claude" | "gemini") => false,
+            Some("openai") => self.channel_config.is_some() || self.base_url.is_empty(),
+            Some(_) => true,
+        }
+    }
+}
+
 pub struct Channels {
+    cache: Arc<dyn crate::cache::Cache>,
     credentials: Credentials,
     profiles: BTreeMap<String, Arc<Bound>>,
     clients: ClientPool,
@@ -87,6 +106,9 @@ fn trusted(raw: &str) -> Result<(), &'static str> {
 
 /// A validated profile: the only place its credentials may be sent.
 struct Bound {
+    channel: Option<String>,
+    vendor: Option<serde_json::Value>,
+    connection: ConnectionConfig,
     base: String,
     openai_api: OpenAiApi,
     websocket: bool,
@@ -95,7 +117,118 @@ struct Bound {
 }
 
 impl Channels {
-    /// Each profile needs an explicit base URL and owns `credential_ids`, or the
+    /// A login may precede publication of the provider. Use only a trusted
+    /// profile and a credential ID that the host bound to that profile.
+    pub async fn account_provider(
+        &self,
+        name: &str,
+        id: &str,
+    ) -> Result<builtin::Provider, ManagementError> {
+        let profile = self.profiles.get(name).ok_or(ManagementError::NotFound)?;
+        if !profile.credential_ids.contains(id) {
+            return Err(ManagementError::Forbidden);
+        }
+        self.vendor_profile(name, profile).await
+    }
+
+    /// The pinned Playground implementation requests periodic renewal even
+    /// when idle. Other vendor credentials refresh when a request uses them.
+    pub fn refreshable(&self, name: &str) -> bool {
+        self.profiles
+            .get(name)
+            .is_some_and(|p| p.token_url.is_some() || p.channel.as_deref() == Some("playground"))
+    }
+
+    pub async fn refresh_due(&self, name: &str, id: &str) -> Result<(), ManagementError> {
+        let profile = self.profiles.get(name).ok_or(ManagementError::NotFound)?;
+        if !profile.credential_ids.contains(id) {
+            return Err(ManagementError::Forbidden);
+        }
+        if let Some(url) = &profile.token_url {
+            return self
+                .credentials
+                .refresh_due(id, url)
+                .await
+                .map_err(|_| ManagementError::Unavailable);
+        }
+        if profile.channel.as_deref() == Some("playground") {
+            let provider = Arc::new(self.vendor_profile(name, profile).await?);
+            self.credentials
+                .vendor(id, &provider)
+                .await
+                .map_err(|_| ManagementError::Unavailable)?;
+        }
+        Ok(())
+    }
+
+    pub async fn quota(&self, name: &str, id: &str) -> Result<serde_json::Value, ManagementError> {
+        let provider = Arc::new(self.account_provider(name, id).await?);
+        let account = self
+            .credentials
+            .vendor(id, &provider)
+            .await
+            .map_err(|_| ManagementError::Unavailable)?;
+        provider
+            .quota(&account)
+            .await
+            .map_err(|_| ManagementError::Unavailable)
+    }
+
+    async fn clients_for(
+        &self,
+        profile: &Bound,
+        channel: &str,
+    ) -> Result<(Arc<dyn OutboundClient>, Option<Arc<dyn OutboundClient>>), ManagementError> {
+        let client = self
+            .clients
+            .get(&profile.connection)
+            .await
+            .map_err(|_| ManagementError::Unavailable)?;
+        let socket: Option<Arc<dyn OutboundClient>> = if profile.websocket && channel != "claude" {
+            Some(
+                self.clients
+                    .get_websocket(&profile.connection)
+                    .await
+                    .map_err(|_| ManagementError::Unavailable)?,
+            )
+        } else {
+            None
+        };
+        Ok((client, socket))
+    }
+
+    async fn vendor_profile(
+        &self,
+        id: &str,
+        profile: &Bound,
+    ) -> Result<builtin::Provider, ManagementError> {
+        let channel = profile
+            .channel
+            .as_deref()
+            .ok_or(ManagementError::NotFound)?;
+        let settings = profile.vendor.as_ref().ok_or(ManagementError::NotFound)?;
+        let (client, socket) = self.clients_for(profile, channel).await?;
+        let host = builtin::Host {
+            http: client,
+            socket,
+            cache: self.cache.clone(),
+            save: Arc::new(self.credentials.clone()),
+        };
+        let base = (!profile.base.is_empty()).then(|| profile.base.clone());
+        builtin::Provider::new(id.to_owned(), channel, base, settings.clone(), host).map_err(|e| {
+            ManagementError::InvalidField {
+                field: "channel".into(),
+                reason: e.into(),
+            }
+        })
+    }
+
+    pub fn with_cache(mut self, cache: Arc<dyn crate::cache::Cache>) -> Self {
+        self.cache = cache;
+        self
+    }
+
+    /// Each profile owns `credential_ids`, or the
     /// credential named after it. A credential belongs to one profile only.
     pub fn new(
         credentials: Credentials,
@@ -104,16 +237,34 @@ impl Channels {
         let mut owned = HashSet::new();
         let mut bound = BTreeMap::new();
         for (name, profile) in profiles {
-            trusted(&profile.base_url)?;
+            let vendor = profile.uses_vendor();
+            if let Some(channel) = &profile.channel {
+                validate_channel(channel, profile.openai_api)?;
+            }
+            if !profile.base_url.is_empty()
+                || !vendor
+                || profile.channel.as_deref() == Some("custom")
+            {
+                trusted(&profile.base_url)?;
+            }
+            if !vendor && profile.channel_config.is_some() {
+                return Err("channel_config requires a vendor channel");
+            }
+            if vendor && profile.token_url.is_some() {
+                return Err("vendor channels manage their own credential refresh");
+            }
             if let Some(url) = &profile.token_url {
                 trusted(url)?;
             }
             let base = profile.base_url.trim_end_matches('/');
-            let base = base
-                .strip_suffix("/v1beta")
-                .or_else(|| base.strip_suffix("/v1"))
-                .unwrap_or(base)
-                .to_owned();
+            let base = if vendor {
+                base.to_owned()
+            } else {
+                base.strip_suffix("/v1beta")
+                    .or_else(|| base.strip_suffix("/v1"))
+                    .unwrap_or(base)
+                    .to_owned()
+            };
             let mut credential_ids: HashSet<String> = profile.credential_ids.into_iter().collect();
             if credential_ids.is_empty() {
                 credential_ids.insert(name.clone());
@@ -121,7 +272,15 @@ impl Channels {
             if !credential_ids.iter().all(|id| owned.insert(id.clone())) {
                 return Err("a credential is bound to more than one profile");
             }
+            let connection = match &profile.channel {
+                Some(channel) if vendor => builtin::connection_config(channel)?,
+                _ => ConnectionConfig::default(),
+            };
             let profile = Bound {
+                connection,
+                channel: profile.channel,
+                vendor: vendor
+                    .then(|| serde_json::Value::Object(profile.channel_config.unwrap_or_default())),
                 base,
                 openai_api: profile.openai_api,
                 websocket: profile.websocket,
@@ -134,6 +293,7 @@ impl Channels {
             credentials,
             profiles: bound,
             clients: ClientPool::default(),
+            cache: Arc::new(crate::cache::MemoryCache::default()),
         })
     }
 }
@@ -157,7 +317,20 @@ impl EndpointFactory for Channels {
                 .profiles
                 .get(name)
                 .ok_or_else(|| invalid("profile", "unknown profile"))?;
-            validate_channel(channel, profile.openai_api).map_err(|e| invalid("channel", e))?;
+            match profile.channel.as_deref() {
+                Some(id) if id != channel => {
+                    return Err(invalid("channel", "profile belongs to a different channel"));
+                }
+                None if !matches!(channel, "openai" | "claude" | "gemini") => {
+                    return Err(invalid(
+                        "profile",
+                        "vendor profiles must name their channel",
+                    ));
+                }
+                None => validate_channel(channel, profile.openai_api)
+                    .map_err(|e| invalid("channel", e))?,
+                _ => {}
+            }
             if provider.credentials.is_empty() {
                 return Err(invalid(
                     "credentials",
@@ -174,22 +347,17 @@ impl EndpointFactory for Channels {
                     "credential is not permitted for this profile",
                 ));
             }
-            let config = ConnectionConfig {
-                redirect_max_hops: 0,
-                ..ConnectionConfig::default()
-            };
-            let client: Arc<dyn OutboundClient> = self
-                .clients
-                .get(&config)
-                .await
-                .map_err(|_| ManagementError::Unavailable)?;
-            let socket: Option<Arc<dyn OutboundClient>> =
-                if profile.websocket && channel != "claude" {
-                    let socket = self.clients.get_websocket(&config).await;
-                    Some(socket.map_err(|_| ManagementError::Unavailable)?)
-                } else {
-                    None
+            if profile.vendor.is_some() {
+                let bound = self.vendor_profile(&provider.id, profile).await?;
+                let auth = Auth {
+                    credentials: self.credentials.clone(),
+                    profile: profile.clone(),
                 };
+                let endpoint: Arc<dyn Endpoint> =
+                    Arc::new(vendor::Vendor::new(bound, provider, auth));
+                return Ok(endpoint);
+            }
+            let (client, socket) = self.clients_for(profile, channel).await?;
             let endpoint: Arc<dyn Endpoint> = Arc::new(Standard {
                 operations: wire::operations(channel, socket.is_some(), profile.openai_api),
                 auth: Auth {

@@ -11,3 +11,96 @@ publish.workspace = true
 gpmux-protocol.workspace = true
 
 http.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Pin the standalone vendor implementations together with their transport contracts.
+gproxy-channel = { git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
+gproxy-upstream = { git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
+gproxy-protocol = { git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
+gproxy-client = { git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
+gpmux-client = { workspace = true, features = ["wreq"] }
+gpmux-cache.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+default = ["channels"]
+channels = [
+    "aistudio",
+    "playground",
+    "antigravity",
+    "aws_bedrock",
+    "azure",
+    "claudeapi",
+    "claudecode",
+    "claudeweb",
+    "cline",
+    "cloudflare_ai_gateway",
+    "codex",
+    "commandcode",
+    "copilotcli",
+    "custom",
+    "dashscope",
+    "deepseek",
+    "glm",
+    "minimax",
+    "devin",
+    "factory",
+    "geminicli",
+    "google_ai_plan",
+    "grokbuild",
+    "kimi",
+    "kiro",
+    "nvidia",
+    "openai",
+    "opencode",
+    "opendesign",
+    "orcaterm",
+    "openrouter",
+    "vercel",
+    "volcengine",
+    "vertex",
+    "vertexexpress",
+    "trae",
+    "workbuddy",
+    "xai",
+]
+aistudio = ["gproxy-channel/aistudio"]
+playground = ["gproxy-channel/playground"]
+antigravity = ["gproxy-channel/antigravity"]
+aws_bedrock = ["gproxy-channel/aws_bedrock"]
+azure = ["gproxy-channel/azure"]
+claudeapi = ["gproxy-channel/claudeapi"]
+claudecode = ["gproxy-channel/claudecode"]
+claudeweb = ["gproxy-channel/claudeweb"]
+cline = ["gproxy-channel/cline"]
+cloudflare_ai_gateway = ["gproxy-channel/cloudflare_ai_gateway"]
+codex = ["gproxy-channel/codex"]
+commandcode = ["gproxy-channel/commandcode"]
+copilotcli = ["gproxy-channel/copilotcli"]
+custom = ["gproxy-channel/custom"]
+dashscope = ["gproxy-channel/dashscope"]
+deepseek = ["gproxy-channel/deepseek"]
+glm = ["gproxy-channel/glm"]
+minimax = ["gproxy-channel/minimax"]
+devin = ["gproxy-channel/devin"]
+factory = ["gproxy-channel/factory"]
+geminicli = ["gproxy-channel/geminicli"]
+google_ai_plan = ["gproxy-channel/google_ai_plan"]
+grokbuild = ["gproxy-channel/grokbuild"]
+kimi = ["gproxy-channel/kimi"]
+kiro = ["gproxy-channel/kiro"]
+nvidia = ["gproxy-channel/nvidia"]
+openai = ["gproxy-channel/openai"]
+opencode = ["gproxy-channel/opencode"]
+opendesign = ["gproxy-channel/opendesign"]
+orcaterm = ["gproxy-channel/orcaterm"]
+openrouter = ["gproxy-channel/openrouter"]
+vercel = ["gproxy-channel/vercel"]
+volcengine = ["gproxy-channel/volcengine"]
+vertex = ["gproxy-channel/vertex"]
+vertexexpress = ["gproxy-channel/vertexexpress"]
+trae = ["gproxy-channel/trae"]
+workbuddy = ["gproxy-channel/workbuddy"]
+xai = ["gproxy-channel/xai"]

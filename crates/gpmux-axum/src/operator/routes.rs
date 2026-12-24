@@ -1,3 +1,4 @@
+pub(super) mod channels;
 use super::{Operator, bearer, digest, status};
 use axum::{
     Extension, Json, Router,
@@ -28,7 +29,7 @@ use std::{
 const MAX_PAGE: u64 = 500;
 
 pub(super) fn routes(operator: Operator) -> Router {
-    Router::new()
+    channels::routes()
         .route("/admin/api/operator/logout", post(logout))
         .route(
             "/admin/api/operator/credentials",
@@ -140,6 +141,7 @@ async fn credentials(State(operator): State<Operator>, user: User) -> Reply<Vec<
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Create {
+    channel: Option<String>,
     id: String,
     secret: String,
 }
@@ -147,6 +149,7 @@ struct Create {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rotate {
+    channel: Option<String>,
     secret: String,
     expected_version: i64,
 }
@@ -196,7 +199,8 @@ async fn create(
 ) -> Result<(StatusCode, Json<Version>), Failure> {
     let request = body(request)?;
     user.authorize(Action::ManageCredentials, Some(&request.id))?;
-    let created = put_secret(&operator, request.id, &request.secret, None).await?;
+    let secret = channels::import(request.channel, request.secret)?;
+    let created = put_secret(&operator, request.id, &secret, None).await?;
     Ok((StatusCode::CREATED, created))
 }
 
@@ -209,7 +213,8 @@ async fn rotate(
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let request = body(request)?;
     let expected = Some(request.expected_version);
-    put_secret(&operator, id, &request.secret, expected).await
+    let secret = channels::import(request.channel, request.secret)?;
+    put_secret(&operator, id, &secret, expected).await
 }
 
 async fn remove(State(operator): State<Operator>, user: User, Path(id): Path<String>) -> Done {

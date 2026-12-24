@@ -17,6 +17,13 @@ pub type Upgrade = BoxFuture<'static, Result<Connection, Failure>>;
 /// Channel implementations can differ between providers in one router.
 pub trait Endpoint: Send + Sync {
     fn operations(&self, model: Option<&str>) -> &[Operation];
+    fn generation_requirements(
+        &self,
+        _model: Option<&str>,
+        _operation: Operation,
+    ) -> crate::convert::generation::Requirements {
+        Default::default()
+    }
     fn prepare(
         &self,
         target: &Target,

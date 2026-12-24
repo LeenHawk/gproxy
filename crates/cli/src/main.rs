@@ -20,6 +20,7 @@ Usage: gpmux [COMMAND] [-c FILE]
 Commands:
   serve   Initialize if needed, then serve (default)
   init    Create the data directory, keys and initial configuration
+  channels  Print the built-in channel catalog as JSON
   check   Validate the configuration without writing anything
 
 Options:
@@ -56,6 +57,11 @@ fn run() -> Result<()> {
                 let file = args.next().ok_or("--config needs a file")?;
                 path = Some(PathBuf::from(file));
                 continue;
+            }
+            Some("channels") => {
+                let catalog = gpmux::channel::builtin::catalog().collect::<Vec<_>>();
+                println!("{}", serde_json::to_string_pretty(&catalog)?);
+                return Ok(());
             }
             Some("serve") => Command::Serve,
             Some("init") => Command::Init,

@@ -5,7 +5,13 @@ use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use crate::store::{Error, Store};
+use crate::{
+    channel::{
+        Failure,
+        builtin::{Account, Material, Provider, Save},
+    },
+    store::{Error, Store},
+};
 
 const FORMAT: u8 = 1;
 const NONCE: usize = 12;
@@ -75,6 +81,7 @@ struct TokenResponse {
 enum Secret {
     Key(String),
     OAuth(OAuth),
+    Vendor(Material),
 }
 
 impl Secret {
@@ -85,7 +92,14 @@ impl Secret {
         if !text.starts_with('{') {
             return Ok(Self::Key(text));
         }
-        let oauth: OAuth = serde_json::from_str(&text).map_err(|_| CredentialError::Invalid)?;
+        let value: serde_json::Value =
+            serde_json::from_str(&text).map_err(|_| CredentialError::Invalid)?;
+        if value.get("auth_kind").is_some() && value.get("secret").is_some() {
+            return serde_json::from_value(value)
+                .map(Self::Vendor)
+                .map_err(|_| CredentialError::Invalid);
+        }
+        let oauth: OAuth = serde_json::from_value(value).map_err(|_| CredentialError::Invalid)?;
         if oauth.access_token.is_empty() {
             return Err(CredentialError::Invalid);
         }
@@ -127,12 +141,64 @@ impl Credentials {
         })
     }
 
+    async fn account(&self, id: &str) -> Result<Account> {
+        let (secret, version) = self.load(id).await?;
+        let material = match secret {
+            Secret::Vendor(material) => material,
+            Secret::Key(key) => Material {
+                auth_kind: "api_key".into(),
+                secret: serde_json::json!({"api_key":key}),
+                metadata: serde_json::json!({}),
+                expires_at_ms: None,
+            },
+            Secret::OAuth(_) => return Err(CredentialError::Invalid),
+        };
+        Ok(Account {
+            id: id.to_owned(),
+            version,
+            material,
+        })
+    }
+
+    pub(super) async fn vendor(&self, id: &str, provider: &Arc<Provider>) -> Result<Arc<Account>> {
+        let account = self.account(id).await?;
+        if provider.due(&account, now_ms() as i64).is_none() {
+            return Ok(Arc::new(account));
+        }
+        // A cancelled request must not lose a rotated login.
+        let (this, provider, id) = (self.clone(), provider.clone(), account.id);
+        tokio::spawn(async move {
+            let stripe = usize::from(blake3::hash(id.as_bytes()).as_bytes()[0]) % STRIPES;
+            let _guard = this.0.refreshes[stripe].lock().await;
+            let account = this.account(&id).await?;
+            match provider.renew(&account, now_ms() as i64).await {
+                Ok(next) => Ok(Arc::new(next.unwrap_or(account))),
+                Err(_) => {
+                    let current = this.account(&id).await?;
+                    if current.version != account.version
+                        || current
+                            .material
+                            .expires_at_ms
+                            .is_some_and(|at| at > now_ms() as i64)
+                    {
+                        Ok(Arc::new(current))
+                    } else {
+                        Err(CredentialError::Refresh)
+                    }
+                }
+            }
+        })
+        .await
+        .map_err(|_| CredentialError::Refresh)?
+    }
+
     pub(super) async fn resolve(
         &self,
         id: &str,
         token_url: Option<&str>,
     ) -> Result<(String, bool)> {
         let oauth = match self.load(id).await?.0 {
+            Secret::Vendor(_) => return Err(CredentialError::Invalid),
             Secret::Key(key) => return Ok((key, false)),
             Secret::OAuth(oauth) => oauth,
         };
@@ -144,6 +210,7 @@ impl Credentials {
             None => Err(CredentialError::Unrefreshable),
         };
         match self.load(id).await?.0 {
+            Secret::Vendor(_) => Err(CredentialError::Invalid),
             Secret::Key(key) => Ok((key, false)),
             Secret::OAuth(latest) if !latest.expires_within(0) => Ok((latest.access_token, true)),
             Secret::OAuth(_) => Err(refreshed.err().unwrap_or(CredentialError::Refresh)),
@@ -298,4 +365,20 @@ async fn request_token(token_url: &str, oauth: &OAuth) -> Result<TokenResponse> 
         buf.extend_from_slice(&chunk);
     }
     serde_json::from_slice::<TokenResponse>(&buf).map_err(|_| CredentialError::Refresh)
+}
+
+impl Save for Credentials {
+    fn replace<'a>(
+        &'a self,
+        account: &'a Account,
+        next: &'a Material,
+    ) -> futures_util::future::BoxFuture<'a, std::result::Result<i64, Failure>> {
+        Box::pin(async move {
+            let failed = || Failure::Transport("cannot persist rotated credential".into());
+            let text = serde_json::to_string(next).map_err(|_| failed())?;
+            self.put(&account.id, &text, Some(account.version))
+                .await
+                .map_err(|_| failed())
+        })
+    }
 }

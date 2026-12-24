@@ -86,6 +86,7 @@ enum Family {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Converter {
+    requirements: generation::Requirements,
     family: Family,
     source: Operation,
     target: Operation,
@@ -104,6 +105,7 @@ impl Converter {
     /// advertise sockets even if this host registered only an HTTP client.
     pub fn fallback(source: Operation, supported: &[Operation], sockets: bool) -> Option<Self> {
         let select = |family, target| Self {
+            requirements: Default::default(),
             family,
             source,
             target,
@@ -154,6 +156,60 @@ impl Converter {
         family::pick(supported, &order)
     }
 
+    /// A restricted channel may need the generation mapping even for its
+    /// own dialect, e.g. collecting a stream for an ordinary HTTP response.
+    pub fn adapt_generation(operation: Operation, requirements: generation::Requirements) -> Self {
+        Self {
+            family: Family::Generation,
+            source: operation,
+            target: operation,
+            requirements,
+        }
+    }
+
+    pub fn with_requirements(mut self, requirements: generation::Requirements) -> Self {
+        self.requirements = requirements;
+        self
+    }
+
+    /// Native Chat only needs a tool mapping when the request actually uses
+    /// free-text tools. Keep vendor-specific fields on all other requests.
+    pub fn native_unchanged(self, request: &Request) -> bool {
+        if self.source != CHAT || self.target != CHAT || self.requirements.stream_only {
+            return false;
+        }
+        let gpmux_protocol::transport::Body::Complete(data) = &request.body else {
+            return false;
+        };
+        #[derive(serde::Deserialize)]
+        struct Tool {
+            #[serde(rename = "type")]
+            kind: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Message {
+            tool_calls: Option<Vec<Tool>>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Chat {
+            tools: Option<Vec<Tool>>,
+            messages: Vec<Message>,
+        }
+        let Ok(chat) = serde_json::from_slice::<Chat>(data) else {
+            return false;
+        };
+        let history = chat
+            .messages
+            .into_iter()
+            .flat_map(|m| m.tool_calls.unwrap_or_default());
+        !chat
+            .tools
+            .unwrap_or_default()
+            .into_iter()
+            .chain(history)
+            .any(|tool| tool.kind.as_deref() == Some("custom"))
+    }
+
     pub fn same_protocol_socket(self) -> bool {
         self.family == Family::ResponsesSocket
     }
@@ -173,6 +229,7 @@ impl Converter {
         request: Request,
     ) -> Result<(Request, Reply), C::Error> {
         let Self {
+            requirements,
             source,
             target,
             family,
@@ -186,10 +243,12 @@ impl Converter {
             }
             Family::Generation => {
                 let (request, reply) =
-                    generation::prepare(source, target, request, context.turn())?;
+                    generation::prepare(requirements, source, target, request, context.turn())?;
                 Ok((request, reply.into()))
             }
-            Family::Interactions => interactions::prepare(context, source, target, request).await,
+            Family::Interactions => {
+                interactions::prepare(context, source, target, request, requirements).await
+            }
             Family::Audio => Ok(audio::prepare(source, request, context.turn()).await?),
             Family::Media => media::prepare(context, source, target, request).await,
             Family::Operations => operations::prepare(context, source, target, request).await,

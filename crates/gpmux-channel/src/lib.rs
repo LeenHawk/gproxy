@@ -1,5 +1,7 @@
 //! Channels adapt provider-specific messages. The engine owns network calls, retries, and settlement.
 #![forbid(unsafe_code)]
+#[cfg(not(target_arch = "wasm32"))]
+pub mod builtin;
 
 use gpmux_protocol::{
     Operation,

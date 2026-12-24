@@ -2,7 +2,7 @@
 use crate::{Result, bootstrap, config::Config, context, secrets};
 use gpmux::{
     cache::{Cache, MemoryCache, RedisCache, RedisOptions},
-    config::{Document, Host, Logs, Manager},
+    config::{Document, EndpointFactory, Host, Logs, Manager},
     engine::{
         LogWriter,
         settlement::{self, Resolution},
@@ -10,7 +10,7 @@ use gpmux::{
     file,
     metering::Metric,
     observability::Redactor,
-    standard::{Channels, Credentials, Profile},
+    standard::{Channels, Credentials},
     store::{
         LogStore, Store, UsageQuery,
         ledger::{Side, Unit},
@@ -36,6 +36,7 @@ use tokio::{
 const DRAIN: Duration = Duration::from_secs(30);
 
 struct Opened {
+    channels: Arc<Channels>,
     manager: Manager,
     credentials: Credentials,
     admin_token: String,
@@ -134,6 +135,8 @@ async fn open(config: &Config) -> Result<Opened> {
         == 0;
     let key = secrets::master_key(&data_dir, fresh)?;
     let credentials = Credentials::new(store.clone(), key);
+    let channels = Channels::new(credentials.clone(), config.profiles())
+        .map_err(context("configure channels"))?;
     verify_key(&store, &credentials).await?;
     let admin_token = secrets::admin_token(&data_dir, fresh)?;
     if fresh {
@@ -165,10 +168,8 @@ async fn open(config: &Config) -> Result<Opened> {
         64 << 20,
         8 << 20,
     );
-    let channels = Channels::new(credentials.clone(), config.profiles())
-        .map_err(context("configure channels"))?;
-
-    let mut host = Host::new(store, cache, Arc::new(channels));
+    let channels = Arc::new(channels.with_cache(cache.clone()));
+    let mut host = Host::new(store, cache, channels.clone());
     host.logs = Some(Logs {
         store: logs.clone(),
         writer,
@@ -181,6 +182,7 @@ async fn open(config: &Config) -> Result<Opened> {
         .await
         .map_err(context("load configuration"))?;
     Ok(Opened {
+        channels,
         manager,
         credentials,
         admin_token,
@@ -273,6 +275,18 @@ pub async fn check(config: Config) -> Result<()> {
     let credentials = Credentials::new(store.clone(), [0; 32]);
     let channels = Channels::new(credentials.clone(), config.profiles())
         .map_err(context("configure channels"))?;
+    let document = bootstrap::document(&config);
+    for provider in &document.providers {
+        let endpoint = channels.build(provider).await.map_err(context("channel"))?;
+        if endpoint.operations(None).is_empty()
+            && provider
+                .models
+                .values()
+                .all(|model| endpoint.operations(Some(model)).is_empty())
+        {
+            return Err(format!("provider {} has no supported operations", provider.id).into());
+        }
+    }
     let host = Host::new(store, Arc::new(MemoryCache::default()), Arc::new(channels));
     let manager = Manager::open(host, Default::default())
         .await
@@ -289,7 +303,7 @@ pub async fn check(config: Config) -> Result<()> {
         &operator,
         &base_url(&config, config.listen),
     )?;
-    bootstrap::document(&config)
+    document
         .compile(1, None)
         .map_err(context("configuration"))?;
     for provider in &config.providers {
@@ -380,32 +394,16 @@ async fn upkeep(store: Store, memory: Option<MemoryCache>) {
     }
 }
 
-/// Each token URL of the static profiles only ever receives the credentials of
-/// its own profile, and only while an enabled provider uses them.
-fn refreshable<'a>(
-    document: &'a Document,
-    profiles: &'a BTreeMap<String, Profile>,
-) -> BTreeMap<&'a str, &'a str> {
+/// Only enabled providers can schedule refreshes. The channel binding
+/// checks ownership before resolving a secret.
+fn refreshable<'a>(document: &'a Document, channels: &Channels) -> BTreeMap<&'a str, &'a str> {
     let mut due = BTreeMap::new();
     for provider in document.providers.iter().filter(|p| p.enabled) {
-        let Some((name, profile)) = provider
-            .profile
-            .as_ref()
-            .and_then(|name| profiles.get_key_value(name))
-        else {
-            continue;
-        };
-        let Some(url) = &profile.token_url else {
-            continue;
-        };
-        for credential in &provider.credentials {
-            let owned = if profile.credential_ids.is_empty() {
-                credential.id == *name
-            } else {
-                profile.credential_ids.contains(&credential.id)
-            };
-            if owned {
-                due.insert(credential.id.as_str(), url.as_str());
+        if let Some(name) = provider.profile.as_deref()
+            && channels.refreshable(name)
+        {
+            for credential in &provider.credentials {
+                due.insert(credential.id.as_str(), name);
             }
         }
     }
@@ -414,12 +412,7 @@ fn refreshable<'a>(
 
 /// Refresh expiring tokens ahead of requests. A stop waits for the refreshes in
 /// flight, so a rotated refresh token is not lost.
-async fn refresh(
-    manager: Manager,
-    credentials: Credentials,
-    profiles: BTreeMap<String, Profile>,
-    mut stop: oneshot::Receiver<()>,
-) {
+async fn refresh(manager: Manager, channels: Arc<Channels>, mut stop: oneshot::Receiver<()>) {
     // Shorter than the minute before expiry in which a token is due.
     let mut ticks = time::interval(Duration::from_secs(30));
     ticks.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
@@ -430,7 +423,7 @@ async fn refresh(
             _ = ticks.tick() => {}
         }
         let snapshot = manager.snapshot();
-        let due = refreshable(&snapshot.document, &profiles);
+        let due = refreshable(&snapshot.document, &channels);
         let ids: Vec<&str> = due.keys().copied().collect();
         // Deleted credentials are not listed.
         let live = match manager.store().credential_versions(&ids).await {
@@ -441,7 +434,7 @@ async fn refresh(
             }
         };
         let mut running = JoinSet::new();
-        for (id, url) in due {
+        for (id, name) in due {
             if !live.contains_key(id) {
                 continue;
             }
@@ -451,9 +444,9 @@ async fn refresh(
             if running.len() >= 8 {
                 running.join_next().await;
             }
-            let (credentials, id, url) = (credentials.clone(), id.to_owned(), url.to_owned());
+            let (channels, id, name) = (channels.clone(), id.to_owned(), name.to_owned());
             running.spawn(async move {
-                if let Err(error) = credentials.refresh_due(&id, &url).await {
+                if let Err(error) = channels.refresh_due(&name, &id).await {
                     tracing::warn!(credential = %id, %error, "token refresh failed");
                 }
             });
@@ -469,6 +462,7 @@ pub async fn serve(config: Config) -> Result<()> {
     let address = listener.local_addr().map_err(context("read address"))?;
     let base = base_url(&config, address);
     let Opened {
+        channels,
         manager,
         credentials,
         admin_token,
@@ -479,10 +473,11 @@ pub async fn serve(config: Config) -> Result<()> {
 
     let operator = Operator::new(
         manager.clone(),
-        credentials.clone(),
+        credentials,
         bootstrap::ADMIN.into(),
         admin_token,
     )
+    .with_channels(channels.clone())
     .with_logs(logs);
     let mut api = Api::configured(manager.clone());
     if let Some(oauth) = oauth(&config, &manager, &operator, &base)? {
@@ -513,12 +508,7 @@ pub async fn serve(config: Config) -> Result<()> {
     announce(&config);
     tracing::info!(%address, "gpmux is serving");
     let (halt, halted) = oneshot::channel();
-    let mut refresher = tokio::spawn(refresh(
-        manager.clone(),
-        credentials,
-        config.profiles(),
-        halted,
-    ));
+    let mut refresher = tokio::spawn(refresh(manager.clone(), channels, halted));
     let result = tokio::select! {
         result = serving => result.map_err(context("serve")),
         () = shutdown => {

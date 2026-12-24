@@ -38,7 +38,9 @@ pub struct Provider {
     pub channel: String,
     #[serde(default)]
     pub openai_api: OpenAiApi,
+    #[serde(default)]
     pub base_url: String,
+    pub channel_config: Option<serde_json::Map<String, serde_json::Value>>,
     /// The only address its OAuth refresh token is ever sent to.
     pub token_url: Option<String>,
     /// The variable holding the upstream key or OAuth JSON.
@@ -135,8 +137,7 @@ impl Config {
             if id.is_empty() || !ids.insert(id) || self.profiles.contains_key(id) {
                 return Err(format!("provider id {id:?} is empty or already used").into());
             }
-            gpmux::standard::validate_channel(&provider.channel, provider.openai_api)
-                .map_err(|e| format!("provider {id}: {e}"))?;
+
             if provider.models.is_empty() {
                 return Err(format!("provider {id}: models is empty").into());
             }
@@ -173,6 +174,8 @@ impl Config {
         for provider in &self.providers {
             let profile = Profile {
                 base_url: provider.base_url.clone(),
+                channel: Some(provider.channel.clone()),
+                channel_config: provider.channel_config.clone(),
                 openai_api: provider.openai_api,
                 websocket: provider.websocket,
                 token_url: provider.token_url.clone(),

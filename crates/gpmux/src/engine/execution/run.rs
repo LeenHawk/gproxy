@@ -133,14 +133,29 @@ impl Session {
                     return None;
                 }
                 let supported = endpoint.operations(target.model.as_deref());
+                let requirements =
+                    |op| endpoint.generation_requirements(target.model.as_deref(), op);
                 let (path, operation) = if supported.contains(&target.operation) {
-                    (Path::Native, target.operation)
+                    let requirements = requirements(target.operation);
+                    let path = if requirements.function_tools_only
+                        || requirements.stream_only && !streaming
+                    {
+                        Path::Convert(Converter::adapt_generation(target.operation, requirements))
+                    } else {
+                        Path::Native
+                    };
+                    (path, target.operation)
                 } else {
                     let converter = Converter::fallback(target.operation, supported, sockets)?;
                     if pinned && !converter.same_protocol_socket() {
                         return None;
                     }
-                    (Path::Convert(converter), converter.target())
+                    (
+                        Path::Convert(
+                            converter.with_requirements(requirements(converter.target())),
+                        ),
+                        converter.target(),
+                    )
                 };
                 if let Some(history) = history {
                     // Only a gateway worker can commit a local conversation on completion.
@@ -1433,13 +1448,17 @@ impl Run<'_> {
                 input.take().unwrap()
             };
             let limit = self.runtime().config.document_limit;
-            let native = choice.path == Path::Native;
+            let path = match choice.path {
+                Path::Convert(converter) if converter.native_unchanged(&source) => Path::Native,
+                path => path,
+            };
+            let native = path == Path::Native;
             if !native {
                 exchange::buffer(&mut source, limit).await?;
             }
             let records = || Records::new(self.runtime(), &self.verified.caller.identity);
             history.continuation.restore(&choice.target, &mut source)?;
-            let converted = !choice.path.preserves_protocol();
+            let converted = !path.preserves_protocol();
             let mut worker = job.as_deref_mut().filter(|_| converted);
             let reserved = worker
                 .as_deref()
@@ -1460,11 +1479,9 @@ impl Run<'_> {
                 None
             };
             let replay = match history.thread.as_ref() {
-                Some(thread) => thread.prepare(
-                    &mut source,
-                    &choice.target,
-                    choice.path.preserves_protocol(),
-                )?,
+                Some(thread) => {
+                    thread.prepare(&mut source, &choice.target, path.preserves_protocol())?
+                }
                 None => None,
             };
             if history.thread.as_ref().is_some_and(Thread::has_history) {
@@ -1497,7 +1514,7 @@ impl Run<'_> {
                 history: Some(history),
             };
             let previous = *steps.ordinal;
-            let (request, translate) = match choice.path {
+            let (request, translate) = match path {
                 Path::Native => (source, None),
                 Path::Convert(converter) => {
                     let (request, mut reply) = converter.convert(&mut steps, source).await?;

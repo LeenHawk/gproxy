@@ -46,7 +46,7 @@ pub(crate) fn encode(
     mut input: Input,
     report: &mut super::Report,
 ) -> Result<Value> {
-    super::tools::lower(&mut input, dialect, report);
+    super::tools::lower(&mut input, dialect, false, report);
     encode_lowered(dialect, input, report)
 }
 

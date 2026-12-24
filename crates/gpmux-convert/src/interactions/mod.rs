@@ -49,9 +49,11 @@ pub(crate) async fn prepare<C: crate::Context>(
     source: Operation,
     target: Operation,
     request: Request,
+    requirements: generation::Requirements,
 ) -> std::result::Result<(Request, Reply), C::Error> {
     let side = |operation| (operation == INTERACTIONS).then_some(&WIRE);
     let wires = Wires {
+        requirements,
         client: side(source),
         upstream: side(target),
     };

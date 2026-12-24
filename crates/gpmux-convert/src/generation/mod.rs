@@ -50,11 +50,19 @@ pub(crate) struct Wire {
     pub encoder: fn() -> Box<dyn stream::encode::Encode>,
 }
 
+/// Restrictions declared by the selected channel for a generation exchange.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Requirements {
+    pub function_tools_only: bool,
+    pub stream_only: bool,
+}
+
 /// Sides without a wire of their own use the codecs of their dialect.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Wires {
     pub client: Option<&'static Wire>,
     pub upstream: Option<&'static Wire>,
+    pub requirements: Requirements,
 }
 
 /// One reserved response and the receipt to close after consuming its body.
@@ -79,12 +87,22 @@ pub struct Reply {
 }
 
 pub(crate) fn prepare(
+    requirements: Requirements,
     source: Operation,
     target: Operation,
     request: Request,
     turn: Turn,
 ) -> Result<(Request, Reply), ConversionError> {
-    prepare_with(Wires::default(), source, target, request, turn)
+    prepare_with(
+        Wires {
+            requirements,
+            ..Default::default()
+        },
+        source,
+        target,
+        request,
+        turn,
+    )
 }
 
 pub(crate) fn prepare_with(
@@ -99,8 +117,34 @@ pub(crate) fn prepare_with(
     let Body::Complete(bytes) = request.body else {
         return Err(error("body", "conversion requires a buffered request"));
     };
-    let body: Value =
+    let mut body: Value =
         serde_json::from_slice(&bytes).map_err(|_| error("body", "invalid request JSON"))?;
+    // A native Chat channel that accepts only functions needs a tool mapping.
+    // Leave its other controls, including vendor extensions, on their own wire.
+    let passthrough = if source == target && client == OpenAiChat {
+        let original = body
+            .as_object_mut()
+            .ok_or_else(|| error("body", "expected an object"))?;
+        let mut fields = serde_json::Map::new();
+        for key in [
+            "model",
+            "messages",
+            "tools",
+            "functions",
+            "function_call",
+            "tool_choice",
+            "parallel_tool_calls",
+            "stream",
+            "stream_options",
+        ] {
+            if let Some(value) = original.remove(key) {
+                fields.insert(key.to_owned(), value);
+            }
+        }
+        Some(std::mem::replace(original, fields))
+    } else {
+        None
+    };
     let settings = match client {
         OpenAiResponses if wires.client.is_none() => settings::Settings::of(&body),
         _ => Default::default(),
@@ -159,12 +203,13 @@ pub(crate) fn prepare_with(
         }
         _ => 1,
     };
-    input.stream = Field::Value(streaming);
+    let upstream_stream = streaming || wires.requirements.stream_only;
+    input.stream = Field::Value(upstream_stream);
     let structured = matches!(
         input.output.format,
         Field::Value(Format::JsonObject | Format::JsonSchema { .. })
     );
-    if upstream == OpenAiChat && streaming {
+    if upstream == OpenAiChat && upstream_stream {
         input.stream_options = Field::Value(StreamOptions {
             include_usage: Field::Value(true),
             ..Default::default()
@@ -188,20 +233,35 @@ pub(crate) fn prepare_with(
     }
     signatures::request(&mut input, client, upstream);
     // Kept material goes by the client's names, which the binding replaces.
-    let tools = tools::lower(&mut input, upstream, &mut report);
-    let encoded = match wires.upstream {
+    let tools = tools::lower(
+        &mut input,
+        upstream,
+        wires.requirements.function_tools_only,
+        &mut report,
+    );
+    let mut encoded = match wires.upstream {
         Some(wire) => (wire.encode_request)(input, &mut report)?,
         None => request::encode_lowered(upstream, input, &mut report)?,
     };
+    if let Some(fields) = passthrough {
+        encoded
+            .as_object_mut()
+            .expect("Chat request object")
+            .extend(fields);
+    }
     request.method = Method::POST;
-    request.query = None;
-    request.headers.clear();
+    if source != target {
+        request.query = None;
+        request.headers.clear();
+    } else {
+        request.headers.remove(CONTENT_LENGTH);
+    }
     request
         .headers
         .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     request.headers.insert(
         ACCEPT,
-        HeaderValue::from_static(if streaming {
+        HeaderValue::from_static(if upstream_stream {
             "text/event-stream"
         } else {
             "application/json"
@@ -229,7 +289,7 @@ pub(crate) fn prepare_with(
             {
                 return Err(error("model", "invalid Gemini model path"));
             }
-            let action = if streaming {
+            let action = if upstream_stream {
                 request.query = Some("alt=sse".into());
                 "streamGenerateContent"
             } else {

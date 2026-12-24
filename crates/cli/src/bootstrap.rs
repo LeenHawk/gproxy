@@ -132,6 +132,7 @@ pub fn document(config: &Config) -> Document {
 
 /// Import the keys that an interrupted first start has not stored yet.
 pub async fn credentials(config: &Config, store: &Store, vault: &Credentials) -> Result<()> {
+    let profiles = config.profiles();
     let ids: Vec<&str> = config.providers.iter().map(|p| p.id.as_str()).collect();
     let stored = store
         .credential_versions(&ids)
@@ -147,6 +148,17 @@ pub async fn credentials(config: &Config, store: &Store, vault: &Credentials) ->
             .ok()
             .filter(|secret| !secret.is_empty())
             .ok_or_else(|| format!("set {name} to import the key of provider {id}"))?;
+        let secret = if profiles[id].uses_vendor() {
+            let material = gpmux::channel::builtin::Material::import(
+                &provider.channel,
+                &secret,
+                config.public_url.as_deref(),
+            )
+            .map_err(context("import vendor credential"))?;
+            serde_json::to_string(&material)?
+        } else {
+            secret
+        };
         vault
             .put(id, &secret, None)
             .await

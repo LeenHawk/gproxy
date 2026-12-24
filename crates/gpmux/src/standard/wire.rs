@@ -104,6 +104,10 @@ static GEMINI: &[Operation] = &[
 ];
 const GEMINI_SOCKETS: usize = 1;
 
+pub(super) fn all() -> impl Iterator<Item = Operation> {
+    OPENAI.iter().chain(CLAUDE).chain(GEMINI).copied()
+}
+
 /// WebSocket operations are last in each table.
 pub(super) fn operations(
     channel: &str,
@@ -187,6 +191,14 @@ pub(super) async fn prepare(
 ) -> Result<(), Failure> {
     let dialect = target.operation.dialect();
     authorize(dialect, &mut request.headers, secret, oauth)?;
+    prepare_model(target, request).await
+}
+
+pub(super) async fn prepare_model(
+    target: &Target,
+    request: &mut transport::Request,
+) -> Result<(), Failure> {
+    let dialect = target.operation.dialect();
     model::path(target, &mut request.path);
     let private = private_query(dialect);
     model::query(&mut request.query, target.model.as_deref(), private)?;
@@ -201,6 +213,14 @@ pub(super) fn handshake(
 ) -> Result<(), Failure> {
     let dialect = target.operation.dialect();
     authorize(dialect, &mut request.headers, secret, oauth)?;
+    handshake_model(target, request)
+}
+
+pub(super) fn handshake_model(
+    target: &Target,
+    request: &mut transport::Handshake,
+) -> Result<(), Failure> {
+    let dialect = target.operation.dialect();
     let model = target.model.as_deref();
     model::query(&mut request.query, model, private_query(dialect))?;
     // OpenAI selects the model at upgrade time; Gemini Live uses its setup frame.

@@ -17,7 +17,7 @@ use gpmux::{
         ManagementError,
         accounts::{Session, SignIn},
     },
-    standard::Credentials,
+    standard::{Channels, Credentials},
     store::LogStore,
 };
 use sha2::{Digest, Sha256};
@@ -39,6 +39,8 @@ type TokenDigest = [u8; 32];
 pub struct Operator {
     manager: Manager,
     credentials: Credentials,
+    channels: Option<Arc<Channels>>,
+    logins: Arc<Mutex<HashMap<String, routes::channels::Pending>>>,
     logs: Option<LogStore>,
     user_id: Arc<str>,
     bootstrap: Option<TokenDigest>,
@@ -83,11 +85,18 @@ impl Operator {
         Self {
             manager,
             credentials,
+            channels: None,
+            logins: Default::default(),
             logs: None,
             user_id: user_id.into(),
             bootstrap,
             sessions: Default::default(),
         }
+    }
+
+    pub fn with_channels(mut self, channels: Arc<Channels>) -> Self {
+        self.channels = Some(channels);
+        self
     }
 
     /// Serve the exchange logs. Without this the log routes return 503.
