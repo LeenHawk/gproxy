@@ -1,4 +1,4 @@
-use super::model;
+use super::{OpenAiApi, model};
 use crate::{
     channel::{Failure, Target},
     protocol::{
@@ -8,6 +8,7 @@ use crate::{
     transport,
 };
 use http::{HeaderMap, HeaderName, HeaderValue, header};
+use std::borrow::Cow;
 
 static OPENAI: &[Operation] = &[
     o::ChatCompletion::OPERATION,
@@ -104,14 +105,30 @@ static GEMINI: &[Operation] = &[
 const GEMINI_SOCKETS: usize = 1;
 
 /// WebSocket operations are last in each table.
-pub(super) fn operations(channel: &str, websocket: bool) -> &'static [Operation] {
+pub(super) fn operations(
+    channel: &str,
+    websocket: bool,
+    api: OpenAiApi,
+) -> Cow<'static, [Operation]> {
     let (table, sockets) = match channel {
         "openai" => (OPENAI, OPENAI_SOCKETS),
         "claude" => (CLAUDE, 0),
         "gemini" => (GEMINI, GEMINI_SOCKETS),
-        _ => return &[],
+        _ => unreachable!("validated standard channel"),
     };
-    &table[..table.len() - if websocket { 0 } else { sockets }]
+    let supported = &table[..table.len() - if websocket { 0 } else { sockets }];
+    let exclude = match api {
+        OpenAiApi::Both => return Cow::Borrowed(supported),
+        OpenAiApi::Chat => Dialect::OpenAiResponses,
+        OpenAiApi::Responses => Dialect::OpenAiChat,
+    };
+    Cow::Owned(
+        supported
+            .iter()
+            .copied()
+            .filter(|op| op.dialect() != exclude)
+            .collect(),
+    )
 }
 
 /// Replaces every client credential with the upstream one.

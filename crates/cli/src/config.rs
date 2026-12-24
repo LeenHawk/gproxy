@@ -1,6 +1,9 @@
 //! Host settings: an optional TOML or JSON file, then `GPMUX_*` variables.
 use crate::Result;
-use gpmux::{oauth::Client, standard::Profile};
+use gpmux::{
+    oauth::Client,
+    standard::{OpenAiApi, Profile},
+};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashSet},
@@ -33,6 +36,8 @@ pub struct Provider {
     /// Also names its profile and its credential.
     pub id: String,
     pub channel: String,
+    #[serde(default)]
+    pub openai_api: OpenAiApi,
     pub base_url: String,
     /// The only address its OAuth refresh token is ever sent to.
     pub token_url: Option<String>,
@@ -130,11 +135,8 @@ impl Config {
             if id.is_empty() || !ids.insert(id) || self.profiles.contains_key(id) {
                 return Err(format!("provider id {id:?} is empty or already used").into());
             }
-            if !matches!(provider.channel.as_str(), "openai" | "claude" | "gemini") {
-                return Err(
-                    format!("provider {id}: channel must be openai, claude or gemini").into(),
-                );
-            }
+            gpmux::standard::validate_channel(&provider.channel, provider.openai_api)
+                .map_err(|e| format!("provider {id}: {e}"))?;
             if provider.models.is_empty() {
                 return Err(format!("provider {id}: models is empty").into());
             }
@@ -171,6 +173,7 @@ impl Config {
         for provider in &self.providers {
             let profile = Profile {
                 base_url: provider.base_url.clone(),
+                openai_api: provider.openai_api,
                 websocket: provider.websocket,
                 token_url: provider.token_url.clone(),
                 ..Default::default()

@@ -18,15 +18,35 @@ use futures_util::future::BoxFuture;
 use http::header::SEC_WEBSOCKET_PROTOCOL;
 use serde::Deserialize;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashSet},
     net::IpAddr,
     sync::Arc,
 };
 
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenAiApi {
+    #[default]
+    Both,
+    Chat,
+    Responses,
+}
+
+pub fn validate_channel(channel: &str, api: OpenAiApi) -> Result<(), &'static str> {
+    match channel {
+        "openai" => Ok(()),
+        "claude" | "gemini" if api == OpenAiApi::Both => Ok(()),
+        "claude" | "gemini" => Err("openai_api requires the openai channel"),
+        _ => Err("channel must be openai, claude or gemini"),
+    }
+}
+
 #[derive(Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Profile {
     pub base_url: String,
+    pub openai_api: OpenAiApi,
     pub websocket: bool,
     pub token_url: Option<String>,
     pub credential_ids: Vec<String>,
@@ -68,6 +88,7 @@ fn trusted(raw: &str) -> Result<(), &'static str> {
 /// A validated profile: the only place its credentials may be sent.
 struct Bound {
     base: String,
+    openai_api: OpenAiApi,
     websocket: bool,
     token_url: Option<String>,
     credential_ids: HashSet<String>,
@@ -102,6 +123,7 @@ impl Channels {
             }
             let profile = Bound {
                 base,
+                openai_api: profile.openai_api,
                 websocket: profile.websocket,
                 token_url: profile.token_url,
                 credential_ids,
@@ -126,12 +148,7 @@ impl EndpointFactory for Channels {
                 field: format!("providers.{}.{field}", provider.id),
                 reason: reason.to_owned(),
             };
-            let channel = match provider.channel.as_str() {
-                "openai" => "openai",
-                "claude" => "claude",
-                "gemini" => "gemini",
-                _ => return Err(invalid("channel", "unknown channel")),
-            };
+            let channel = provider.channel.as_str();
             let name = provider
                 .profile
                 .as_ref()
@@ -140,6 +157,7 @@ impl EndpointFactory for Channels {
                 .profiles
                 .get(name)
                 .ok_or_else(|| invalid("profile", "unknown profile"))?;
+            validate_channel(channel, profile.openai_api).map_err(|e| invalid("channel", e))?;
             if provider.credentials.is_empty() {
                 return Err(invalid(
                     "credentials",
@@ -173,7 +191,7 @@ impl EndpointFactory for Channels {
                     None
                 };
             let endpoint: Arc<dyn Endpoint> = Arc::new(Standard {
-                channel,
+                operations: wire::operations(channel, socket.is_some(), profile.openai_api),
                 auth: Auth {
                     credentials: self.credentials.clone(),
                     profile: profile.clone(),
@@ -205,7 +223,7 @@ impl Auth {
 }
 
 struct Standard {
-    channel: &'static str,
+    operations: Cow<'static, [Operation]>,
     auth: Auth,
     client: Arc<dyn OutboundClient>,
     socket: Option<Arc<dyn OutboundClient>>,
@@ -213,7 +231,7 @@ struct Standard {
 
 impl Endpoint for Standard {
     fn operations(&self, _: Option<&str>) -> &[Operation] {
-        wire::operations(self.channel, self.socket.is_some())
+        &self.operations
     }
 
     fn prepare(
@@ -323,12 +341,23 @@ async fn detect_events(operation: Operation, response: &mut Response) {
     use http::header;
     use std::mem;
 
-    if response.headers.contains_key(header::CONTENT_TYPE)
-        || response.headers.contains_key(header::CONTENT_ENCODING)
+    if response.headers.contains_key(header::CONTENT_ENCODING)
         || !response.status.is_success()
         || operation != Responses::OPERATION
     {
         return;
+    }
+    // Some Responses gateways label SSE as plain text. Require an event
+    // prefix before changing the type, and leave explicit JSON alone.
+    if let Some(value) = response.headers.get(header::CONTENT_TYPE) {
+        let mime = value
+            .as_bytes()
+            .split(|&b| b == b';')
+            .next()
+            .unwrap_or_default();
+        if !mime.trim_ascii().eq_ignore_ascii_case(b"text/plain") {
+            return;
+        }
     }
     let Body::Stream(ref mut incoming) = response.body else {
         return;

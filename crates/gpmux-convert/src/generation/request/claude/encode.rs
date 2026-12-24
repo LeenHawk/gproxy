@@ -85,6 +85,7 @@ pub(in crate::generation::request) fn encode(input: Input, report: &mut Report) 
     let mut history = History::new(CLAUDE, instructions, items, report)?;
     let thinking = Thinking::new(history.reasoning.take().map_or(reasoning, Field::Value));
     let family = Model::new(model.as_deref());
+    let limit = family.output_limit(limit, report);
 
     let mut body = Map::new();
     put(&mut body, "model", model);

@@ -94,6 +94,18 @@ impl Model {
     pub fn mid_system(&self) -> bool {
         self.any(&MID_SYSTEM)
     }
+
+    pub fn output_limit(&self, requested: u64, report: &mut Report) -> u64 {
+        // Claude 4.5 accepts 64,000 tokens, while Gemini clients often send 65,536.
+        if requested > 64_000
+            && self.any(&["claude-haiku-4-5", "claude-sonnet-4-5", "claude-opus-4-5"])
+        {
+            report.loss("max_tokens", "Claude 4.5 limits output to 64000 tokens");
+            64_000
+        } else {
+            requested
+        }
+    }
 }
 
 /// Writes `thinking` and returns the effort for `output_config`.

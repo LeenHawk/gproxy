@@ -50,6 +50,13 @@ api_key_env = "GEMINI_API_KEY"
 models = { "my-gemini" = "gemini-model-name" }
 ```
 
+For an OpenAI-compatible upstream, set `openai_api = "chat"` or
+`openai_api = "responses"` in `[[providers]]` or `[profiles.NAME]` when it
+supports only one API. The router converts generation requests to the selected
+API when possible. The default `"both"` keeps native routing for both APIs.
+The `"chat"` setting also excludes Responses WebSocket and conversation
+operations. Shared endpoints such as embeddings are unaffected.
+
 ```sh
 export OPENAI_API_KEY=... ANTHROPIC_API_KEY=... GEMINI_API_KEY=...
 cargo run -p cli --bin gpmux -- check
@@ -118,7 +125,7 @@ management and picked up without a restart.
 
 Connection profiles are read from the file at every start, so keep the
 `providers` entries, or move them to `[profiles.NAME]` (`base_url`,
-`websocket`, `token_url`, `credential_ids`) under the same name. A provider added through management refers to
+`openai_api`, `websocket`, `token_url`, `credential_ids`) under the same name. A provider added through management refers to
 such a profile.
 
 Initially only `admin` may call models and manage, calls have no cost and no
