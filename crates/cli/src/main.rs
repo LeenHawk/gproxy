@@ -4,6 +4,7 @@
 mod bootstrap;
 mod config;
 mod host;
+mod migrate;
 mod secrets;
 
 use std::{env, error::Error, fmt::Display, path::PathBuf, process::ExitCode};
@@ -20,6 +21,7 @@ Usage: gpmux [COMMAND] [-c FILE]
 Commands:
   serve   Initialize if needed, then serve (default)
   init    Create the data directory, keys and initial configuration
+  migrate   Import an offline v4 SQLite database into a new data directory
   channels  Print the built-in channel catalog as JSON
   check   Validate the configuration without writing anything
 
@@ -58,6 +60,7 @@ fn run() -> Result<()> {
                 path = Some(PathBuf::from(file));
                 continue;
             }
+            Some("migrate") if command.is_none() && path.is_none() => return migrate::main(args),
             Some("channels") => {
                 let catalog = gpmux::channel::builtin::catalog().collect::<Vec<_>>();
                 println!("{}", serde_json::to_string_pretty(&catalog)?);

@@ -1,0 +1,996 @@
+//! Providers, access rules, limits and prices of a v4 instance.
+use super::{
+    prices,
+    report::Report,
+    source::{
+        ATOMS, ApiKey, Credential, Permission, PriceRate, PriceRule, PriceTier, Provider,
+        ProviderModel, Quota, RateLimit, Route, RouteMember, Settings, Source, Team, UsedModel,
+    },
+};
+use crate::{Result, bootstrap, config::Config};
+use gpmux::{
+    billing::{
+        policy::{
+            Audience, Condition, Effect, Group, ModelMember, Permission as Access, Rule, Scope,
+            Selector, Side, UpstreamModel,
+        },
+        pricing::{Book, Card, Edition, MixedCache, Plan, Price, Rounding, Settlement},
+        quota,
+    },
+    config::{self, Document},
+    engine::{
+        accounting::{Constraint, Kind, Window},
+        routing,
+    },
+    metering::Metric,
+    scheduler::policy::{Fallback, Rule as Choice},
+    store::{
+        ledger::{Enforcement, Measure},
+        supply::CredentialPolicy,
+    },
+};
+use serde_json::{Map, Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::{NonZeroU32, NonZeroU64},
+};
+
+const POOL: &str = "default";
+const UNPRICED: &str = "unpriced";
+/// A crashed instance frees its concurrency permits after this long.
+const PERMIT_SECS: NonZeroU32 = NonZeroU32::new(120).unwrap();
+
+/// Everything the configuration is made of.
+pub struct Data {
+    pub settings: Settings,
+    pub providers: Vec<Provider>,
+    pub credentials: Vec<Credential>,
+    provider_models: Vec<ProviderModel>,
+    used_models: Vec<UsedModel>,
+    routes: Vec<Route>,
+    route_members: Vec<RouteMember>,
+    permissions: Vec<Permission>,
+    rate_limits: Vec<RateLimit>,
+    pub quotas: Vec<Quota>,
+    price_rules: Vec<PriceRule>,
+    price_rates: Vec<PriceRate>,
+    price_tiers: Vec<PriceTier>,
+}
+
+impl Data {
+    pub async fn read(source: &Source) -> Result<Self> {
+        Ok(Self {
+            settings: source.one("SELECT * FROM settings WHERE id = 1").await?,
+            providers: source.all("SELECT * FROM providers ORDER BY name").await?,
+            credentials: source.all("SELECT * FROM credentials ORDER BY id").await?,
+            provider_models: source
+                .all("SELECT * FROM provider_models ORDER BY id")
+                .await?,
+            used_models: source
+                .all(
+                    "SELECT DISTINCT provider_id, model FROM usage_records \
+                     WHERE provider_id IS NOT NULL AND model <> '' \
+                     AND COALESCE(state, 'completed') = 'completed' ORDER BY model",
+                )
+                .await?,
+            routes: source.all("SELECT * FROM routes ORDER BY name").await?,
+            route_members: source
+                .all("SELECT * FROM route_members ORDER BY tier, weight DESC, id")
+                .await?,
+            permissions: source
+                .all("SELECT * FROM permissions ORDER BY priority DESC, id")
+                .await?,
+            rate_limits: source.all("SELECT * FROM rate_limits ORDER BY id").await?,
+            quotas: source.all("SELECT * FROM quotas ORDER BY id").await?,
+            price_rules: source
+                .all("SELECT * FROM price_rules ORDER BY provider_id IS NULL, priority, id")
+                .await?,
+            price_rates: source
+                .all("SELECT * FROM price_rates ORDER BY priority, id")
+                .await?,
+            price_tiers: source
+                .all("SELECT * FROM price_tiers ORDER BY priority, id")
+                .await?,
+        })
+    }
+}
+
+/// `*` and `?` over the whole name.
+fn glob(pattern: &str, name: &str) -> bool {
+    let (pattern, name): (Vec<char>, Vec<char>) =
+        (pattern.chars().collect(), name.chars().collect());
+    let (mut p, mut n) = (0, 0);
+    let mut star = None;
+    while n < name.len() {
+        match pattern.get(p) {
+            Some('*') => {
+                star = Some((p, n));
+                p += 1;
+            }
+            Some(c) if *c == '?' || *c == name[n] => {
+                p += 1;
+                n += 1;
+            }
+            _ => match &mut star {
+                Some((at, from)) => {
+                    *from += 1;
+                    (p, n) = (*at + 1, *from);
+                }
+                None => return false,
+            },
+        }
+    }
+    pattern[p..].iter().all(|c| *c == '*')
+}
+
+fn matches_all(pattern: &str) -> bool {
+    pattern.trim().chars().all(|c| c == '*')
+}
+
+fn only(ids: impl IntoIterator<Item = String>) -> Selector {
+    Selector {
+        ids: Some(ids.into_iter().collect()),
+        ..Default::default()
+    }
+}
+
+fn rule<T>(id: String, when: Condition, then: T) -> Rule<T> {
+    Rule {
+        id,
+        managed_by: None,
+        disabled: false,
+        when,
+        then,
+    }
+}
+
+/// v5 does not tell streaming from buffered generation and names an
+/// interaction separately.
+const GENERATION: [&str; 2] = ["generate_content", "stream_generate_content"];
+
+pub fn operation(v4: &str) -> &str {
+    match v4 {
+        "stream_generate_content" => "generate_content",
+        "batch_create_embedding" => "batch_embed_contents",
+        "create_file" => "upload_file",
+        other => other,
+    }
+}
+
+fn operations(v4: Option<&str>) -> Option<Vec<String>> {
+    v4.map(|name| {
+        if GENERATION.contains(&name) {
+            vec!["generate_content".into(), "create_interaction".into()]
+        } else {
+            vec![operation(name).to_owned()]
+        }
+    })
+}
+
+fn other_mode(v4: Option<&str>) -> Option<&'static str> {
+    let index = GENERATION.iter().position(|name| Some(*name) == v4)?;
+    Some(GENERATION[1 - index])
+}
+
+fn enabled_or(report: &mut Report, table: &str, enabled: bool) -> bool {
+    if !enabled {
+        report.skipped(table, "disabled in v4");
+    }
+    enabled
+}
+
+/// The configuration under construction.
+pub struct Builder<'a> {
+    data: &'a Data,
+    keys: &'a [ApiKey],
+    teams: &'a [Team],
+    pub document: Document,
+    /// Keys whose restrictions cannot be kept. They must not work until reviewed.
+    pub suspended: BTreeSet<String>,
+}
+
+impl<'a> Builder<'a> {
+    pub fn new(data: &'a Data, keys: &'a [ApiKey], teams: &'a [Team], config: &Config) -> Self {
+        Self {
+            data,
+            keys,
+            teams,
+            document: bootstrap::document(config),
+            suspended: BTreeSet::new(),
+        }
+    }
+
+    pub fn build(&mut self, report: &mut Report) -> Result<()> {
+        self.settings(report);
+        self.providers(report);
+        self.strategies(report);
+        self.permissions(report);
+        self.rate_limits(report);
+        self.quotas(report);
+        self.prices(report)
+    }
+
+    fn settings(&mut self, report: &mut Report) {
+        let settings = &self.data.settings;
+        let seconds = |ms: i64| {
+            u32::try_from((ms + 999) / 1000)
+                .ok()
+                .and_then(NonZeroU32::new)
+        };
+        let execution = &mut self.document.execution;
+        if let Some(value) = seconds(settings.request_timeout_ms) {
+            execution.deadline_secs = value;
+        }
+        if let Some(value) = seconds(settings.stream_idle_timeout_ms) {
+            execution.stream_idle_secs = value;
+        }
+        if let Some(value) = u32::try_from(settings.max_attempts)
+            .ok()
+            .and_then(NonZeroU32::new)
+        {
+            execution.attempts = value;
+        }
+        self.document.capture.downstream.metadata = settings.enable_downstream_log;
+        self.document.capture.upstream.metadata = settings.enable_upstream_log;
+        if let Some(days) = settings.retention_days.and_then(|n| u64::try_from(n).ok()) {
+            self.document.retention.records_secs = Some(days * 86400);
+        }
+        if let Some(days) = settings.usage_retention_days {
+            report.warn(format!(
+                "settings: v4 kept usage for {days} days. v5 keeps all imported usage until \
+                 retention.usage_secs is set"
+            ));
+        }
+        report.migrated("settings");
+        report.warn(
+            "settings: only timeouts, attempts, log metadata, log retention and the public URL \
+             are carried over. Body logging, proxies, CORS, header rules, tokenizer and update \
+             settings are not",
+        );
+    }
+
+    fn providers(&mut self, report: &mut Report) {
+        let data = self.data;
+        for provider in &data.providers {
+            let name = &provider.name;
+            let mut models = BTreeMap::new();
+            for model in data
+                .provider_models
+                .iter()
+                .filter(|m| m.provider_id == provider.id)
+            {
+                if !enabled_or(report, "provider_models", model.enabled) {
+                    continue;
+                }
+                let metadata: Value = serde_json::from_str(&model.metadata).unwrap_or_default();
+                if metadata["variants"]
+                    .as_array()
+                    .is_some_and(|v| !v.is_empty())
+                {
+                    report.warn(format!(
+                        "model {name}/{}: its variants depended on rewrite rules and are gone",
+                        model.upstream_name
+                    ));
+                }
+                if metadata["expose_base"] == false {
+                    report.skipped("provider_models", "only its variants were public");
+                    continue;
+                }
+                models.insert(
+                    format!("{name}/{}", model.upstream_name),
+                    model.upstream_name.clone(),
+                );
+                report.migrated("provider_models");
+            }
+            // v4 also accepted names it had never been told about.
+            let listed = |used: &UsedModel| {
+                data.provider_models
+                    .iter()
+                    .any(|m| m.provider_id == provider.id && m.upstream_name == used.model)
+            };
+            for used in data
+                .used_models
+                .iter()
+                .filter(|m| m.provider_id == provider.id)
+            {
+                if !listed(used) {
+                    models.insert(format!("{name}/{}", used.model), used.model.clone());
+                    report.warn(format!(
+                        "model {name}/{}: not listed in v4 but used, so it is listed now",
+                        used.model
+                    ));
+                }
+            }
+            for route in data.routes.iter().filter(|route| route.enabled) {
+                let members = data.route_members.iter().filter(|m| {
+                    m.enabled && m.route_id == route.id && m.provider_id == provider.id
+                });
+                for member in members {
+                    if let Some(kept) = models.get(&route.name)
+                        && *kept != member.upstream_model
+                    {
+                        report.warn(format!(
+                            "route {}: provider {name} can serve one model per name, {} is left \
+                             out and {kept} kept",
+                            route.name, member.upstream_model
+                        ));
+                        continue;
+                    }
+                    models.insert(route.name.clone(), member.upstream_model.clone());
+                }
+            }
+
+            let credentials: Vec<_> = data
+                .credentials
+                .iter()
+                .filter(|credential| credential.provider_id == provider.id)
+                .map(|credential| routing::Credential {
+                    id: credential.id.clone(),
+                    weight: None,
+                    slots: None,
+                })
+                .collect();
+            let mut enabled = provider.enabled;
+            if enabled && credentials.is_empty() {
+                enabled = false;
+                report.warn(format!("provider {name}: disabled, it has no credentials"));
+            }
+            if provider.proxy.is_some() || provider.connection_profile_id.is_some() {
+                report.warn(format!(
+                    "provider {name}: its proxy or connection profile is not carried over"
+                ));
+            }
+            if provider.request_timeout_ms.is_some() || provider.stream_idle_timeout_ms.is_some() {
+                report.warn(format!(
+                    "provider {name}: its own timeouts are not carried over"
+                ));
+            }
+            report.providers.insert(provider.id.clone(), name.clone());
+            report.migrated("providers");
+            self.document.providers.push(config::Provider {
+                id: provider.id.clone(),
+                name: name.clone(),
+                enabled,
+                channel: provider.channel.clone(),
+                pool: POOL.into(),
+                weight: None,
+                credentials,
+                models,
+                profile: Some(name.clone()),
+            });
+        }
+        self.credentials(report);
+    }
+
+    fn credentials(&mut self, report: &mut Report) {
+        for credential in &self.data.credentials {
+            let id = &credential.id;
+            if credential.status != "active" || !credential.enabled {
+                let policy = CredentialPolicy {
+                    disabled: true,
+                    ..Default::default()
+                };
+                self.document
+                    .accounting
+                    .credentials
+                    .insert(id.clone(), policy);
+                report.warn(format!(
+                    "credential {id}: imported as disabled, as it was in v4"
+                ));
+            }
+            if credential.proxy.is_some() || credential.connection_profile_id.is_some() {
+                report.warn(format!(
+                    "credential {id}: its proxy or connection profile is not carried over"
+                ));
+            }
+            let audience = if let Some(user) = &credential.user_id {
+                Audience {
+                    scope: Scope::Any,
+                    users: only([user.clone()]),
+                }
+            } else if let Some(team) = &credential.team_id {
+                match self.teams.iter().position(|t| t.id == *team) {
+                    Some(index) => Audience {
+                        scope: Scope::Only(vec![self.teams[index].organization_id.clone()]),
+                        users: Selector {
+                            groups: Some(vec![team_group(index)]),
+                            ..Default::default()
+                        },
+                    },
+                    None => Audience {
+                        scope: Scope::Any,
+                        users: only([]),
+                    },
+                }
+            } else if let Some(organization) = &credential.organization_id {
+                Audience {
+                    scope: Scope::Only(vec![organization.clone()]),
+                    ..Default::default()
+                }
+            } else {
+                continue;
+            };
+            let visibility = &mut self.document.accounting.rules.visibility;
+            visibility.credentials.insert(id.clone(), audience);
+        }
+    }
+
+    /// Team members share a group, which the credentials of the team name.
+    pub fn team_groups(&mut self, members: &[BTreeSet<String>]) {
+        let groups = &mut self.document.accounting.rules.groups.users;
+        for (index, (team, members)) in self.teams.iter().zip(members).enumerate() {
+            groups.push(Group {
+                id: team_group(index),
+                name: team.name.clone(),
+                description: format!("v4 team {}", team.id),
+                members: members.iter().cloned().collect(),
+            });
+        }
+    }
+
+    fn strategies(&mut self, report: &mut Report) {
+        for route in &self.data.routes {
+            if !enabled_or(report, "routes", route.enabled) {
+                continue;
+            }
+            report.migrated("routes");
+            let members: Vec<_> = self
+                .data
+                .route_members
+                .iter()
+                .filter(|m| m.route_id == route.id && m.enabled)
+                .collect();
+            let providers: BTreeSet<_> = members.iter().map(|m| &m.provider_id).collect();
+            if providers.len() < 2 {
+                continue;
+            }
+            let mut strategy = self.document.default_strategy.default.clone();
+            strategy.on_failure = Fallback::NextProvider;
+            let name = serde_json::to_string(&route.name).expect("a string");
+            let when = format!("request.model == {name}");
+            match gpmux::expression::Expression::parse(&when) {
+                Ok(when) => self.document.default_strategy.rules.push(Choice {
+                    name: route.name.clone(),
+                    when,
+                    strategy,
+                }),
+                Err(_) => report.warn(format!(
+                    "route {}: its name cannot be used in a rule, so it does not fail over \
+                     between providers",
+                    route.name
+                )),
+            }
+            let uneven = members
+                .iter()
+                .any(|m| m.tier != members[0].tier || m.weight != members[0].weight);
+            if uneven || route.strategy != "round_robin" {
+                report.warn(format!(
+                    "route {}: strategy {}, tiers and weights of its members are replaced by a \
+                     random choice with failover. Set pools or provider weights to restore them",
+                    route.name, route.strategy
+                ));
+            }
+        }
+        for member in &self.data.route_members {
+            let route = self.data.routes.iter().find(|r| r.id == member.route_id);
+            if !member.enabled || !route.is_some_and(|r| r.enabled) {
+                report.skipped("route_members", "disabled in v4");
+            } else {
+                report.migrated("route_members");
+            }
+        }
+    }
+
+    /// Public models whose name matches. A prefix also covers later models.
+    fn public_models(&mut self, pattern: &str, owner: &str, report: &mut Report) -> Selector {
+        if matches_all(pattern) {
+            return Selector::default();
+        }
+        let prefix = pattern
+            .strip_suffix('*')
+            .filter(|p| !p.contains(['*', '?']));
+        if let Some(prefix) = prefix {
+            let groups = &mut self.document.accounting.rules.groups.public_models;
+            let member = ModelMember::Prefix(prefix.to_owned());
+            let id = match groups.iter().find(|g| g.members == [member.clone()]) {
+                Some(group) => group.id.clone(),
+                None => {
+                    let id = format!("models_{}", groups.len() + 1);
+                    groups.push(Group {
+                        id: id.clone(),
+                        name: pattern.to_owned(),
+                        description: String::new(),
+                        members: vec![member],
+                    });
+                    id
+                }
+            };
+            return Selector {
+                groups: Some(vec![id]),
+                ..Default::default()
+            };
+        }
+        let names: BTreeSet<_> = self
+            .document
+            .providers
+            .iter()
+            .flat_map(|provider| provider.models.keys())
+            .filter(|name| glob(pattern, name))
+            .cloned()
+            .collect();
+        if names.is_empty() {
+            report.warn(format!("{owner}: {pattern:?} matches no migrated model"));
+        } else if pattern.contains(['*', '?']) {
+            report.warn(format!(
+                "{owner}: {pattern:?} is now a fixed list of the {} models it matches",
+                names.len()
+            ));
+        }
+        only(names)
+    }
+
+    fn permissions(&mut self, report: &mut Report) {
+        let mut access = Vec::new();
+        let count = self.data.permissions.len();
+        for (index, row) in self.data.permissions.iter().enumerate() {
+            let owner = format!("permission {}", row.id);
+            let effect = match row.action.as_str() {
+                "allow" => Effect::Allow,
+                "deny" => Effect::Deny,
+                _ => {
+                    report.skipped("permissions", "unknown action, ignored by v4");
+                    continue;
+                }
+            };
+            if let Some(key) = &row.api_key_id {
+                self.suspended.insert(key.clone());
+                report.skipped("permissions", "bound to one key, which is suspended");
+                report.warn(format!(
+                    "{owner}: v5 rules cannot name a key. Key {key} is imported as expired until \
+                     its access is reviewed"
+                ));
+                continue;
+            }
+            if let Some(other) = other_mode(row.operation.as_deref()) {
+                let twin = self.data.permissions.iter().any(|twin| {
+                    twin.operation.as_deref().is_none_or(|op| op == other)
+                        && twin.api_key_id.is_none()
+                        && twin.user_id == row.user_id
+                        && twin.provider_id == row.provider_id
+                        && twin.model_pattern == row.model_pattern
+                        && twin.action == row.action
+                });
+                if !twin && effect == Effect::Allow {
+                    report.skipped("permissions", "allowed only one of streaming and buffered");
+                    report.warn(format!(
+                        "{owner}: left out, v5 cannot allow only {}",
+                        row.operation.as_deref().unwrap_or_default()
+                    ));
+                    continue;
+                }
+                if !twin {
+                    report.warn(format!("{owner}: now denies streaming and buffered calls"));
+                }
+            }
+            let when = Condition {
+                users: row.user_id.clone().map(|id| only([id])).unwrap_or_default(),
+                providers: row
+                    .provider_id
+                    .clone()
+                    .map(|id| only([id]))
+                    .unwrap_or_default(),
+                public_models: self.public_models(&row.model_pattern, &owner, report),
+                operations: operations(row.operation.as_deref()),
+                ..Default::default()
+            };
+            let access_rule = Access {
+                effect,
+                priority: (count - index) as i32,
+            };
+            access.push(rule(format!("v4-permission-{}", row.id), when, access_rule));
+            report.migrated("permissions");
+        }
+        self.document.accounting.rules.permissions.extend(access);
+    }
+
+    fn limit(&mut self, id: String, when: Condition, scope: quota::Scope, kind: Kind) {
+        let accounting = &mut self.document.accounting;
+        accounting
+            .rules
+            .limits
+            .push(rule(id.clone(), when, Side::Caller));
+        accounting
+            .constraints
+            .insert(id, Constraint { scope, kind });
+    }
+
+    fn rate_limits(&mut self, report: &mut Report) {
+        for row in &self.data.rate_limits {
+            if !enabled_or(report, "rate_limits", row.enabled) {
+                continue;
+            }
+            let owner = format!("rate limit {}", row.id);
+            let scope = match (row.scope.as_str(), &row.api_key_id, &row.user_id) {
+                ("key", ..) | ("shared", Some(_), _) => quota::Scope::Key,
+                ("user", ..) | ("shared", None, Some(_)) => quota::Scope::User,
+                _ => {
+                    report.warn(format!(
+                        "{owner}: was shared by all users, now each user has the full limit"
+                    ));
+                    quota::Scope::User
+                }
+            };
+            let maximum = u64::try_from(row.limit_value / ATOMS).unwrap_or(0);
+            let seconds = u32::try_from(row.period_seconds)
+                .ok()
+                .and_then(NonZeroU32::new);
+            let kind = if row.metric.eq_ignore_ascii_case("concurrency") {
+                match u32::try_from(maximum).ok().and_then(NonZeroU32::new) {
+                    Some(maximum) => Kind::Concurrent {
+                        maximum,
+                        ttl_secs: PERMIT_SECS,
+                    },
+                    None => Kind::Rate {
+                        maximum,
+                        seconds: NonZeroU32::MIN,
+                    },
+                }
+            } else {
+                Kind::Rate {
+                    maximum,
+                    seconds: seconds.unwrap_or(NonZeroU32::MIN),
+                }
+            };
+            let pattern = row.model_pattern.as_deref().unwrap_or_default();
+            let when = Condition {
+                users: row.user_id.clone().map(|id| only([id])).unwrap_or_default(),
+                keys: row.api_key_id.clone().map(|id| vec![id]),
+                public_models: self.public_models(pattern, &owner, report),
+                ..Default::default()
+            };
+            self.limit(format!("v4-rate-{}", row.id), when, scope, kind);
+            report.migrated("rate_limits");
+        }
+    }
+
+    fn quotas(&mut self, report: &mut Report) {
+        for row in &self.data.quotas {
+            if !enabled_or(report, "quotas", row.enabled) {
+                continue;
+            }
+            let owner = format!("quota {}", row.id);
+            let Some(period) = period(row) else {
+                report.skipped("quotas", "invalid, ignored by v4");
+                continue;
+            };
+            let id = &row.owner_id;
+            let organization_keys = |id: &str, team: Option<&str>| -> Vec<String> {
+                let keys = self.keys.iter().filter(|key| match team {
+                    Some(team) => key.team_id.as_deref() == Some(team),
+                    None => key.organization_id.as_deref() == Some(id),
+                });
+                keys.map(|key| key.id.clone()).collect()
+            };
+            let mut when = Condition::default();
+            let scope = match row.owner_kind.trim() {
+                "user" => {
+                    when.users = only([id.clone()]);
+                    quota::Scope::User
+                }
+                "api_key" => {
+                    when.keys = Some(vec![id.clone()]);
+                    quota::Scope::Key
+                }
+                "org" => {
+                    when.scope = Scope::Only(vec![id.clone()]);
+                    // Team keys now belong to the organization but never spent its budget.
+                    let teams = self.teams.iter().filter(|t| t.organization_id == *id);
+                    let shared = teams
+                        .into_iter()
+                        .any(|t| self.keys.iter().any(|k| k.team_id.as_ref() == Some(&t.id)));
+                    if shared {
+                        when.keys = Some(organization_keys(id, None));
+                        report.warn(format!(
+                            "{owner}: covers the organization's present keys only, add new ones"
+                        ));
+                    }
+                    quota::Scope::Organization
+                }
+                "team" => {
+                    let Some(team) = self.teams.iter().find(|t| t.id == *id) else {
+                        report.skipped("quotas", "its owner does not exist");
+                        continue;
+                    };
+                    when.scope = Scope::Only(vec![team.organization_id.clone()]);
+                    when.keys = Some(organization_keys("", Some(id)));
+                    report.warn(format!(
+                        "{owner}: covers the present keys of team {} only, add new ones",
+                        team.name
+                    ));
+                    quota::Scope::Organization
+                }
+                _ => {
+                    report.skipped("quotas", "unknown owner kind");
+                    continue;
+                }
+            };
+            let pattern = row.model_pattern.as_deref().unwrap_or_default().trim();
+            if !matches_all(pattern) {
+                let names: BTreeSet<_> = self
+                    .document
+                    .providers
+                    .iter()
+                    .flat_map(|provider| &provider.models)
+                    .filter(|(_, native)| glob(pattern, native))
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                report.warn(format!(
+                    "{owner}: {pattern:?} is now a fixed list of {} public models",
+                    names.len()
+                ));
+                when.public_models = only(names);
+            }
+            let kind = Kind::Budget {
+                measure: Measure::Money("USD".into()),
+                maximum: row.limit_value,
+                enforcement: Enforcement::Soft,
+                window: Window::Calendar(period),
+            };
+            self.limit(quota_rule(&row.id), when, scope, kind);
+            report.migrated("quotas");
+        }
+    }
+
+    fn prices(&mut self, report: &mut Report) -> Result<()> {
+        let data = self.data;
+        let mut converted: Vec<Option<std::result::Result<Vec<Price>, &'static str>>> = Vec::new();
+        for row in &data.price_rules {
+            let known = row.currency.eq_ignore_ascii_case("USD");
+            let rates: Vec<_> = data
+                .price_rates
+                .iter()
+                .filter(|r| r.price_rule_id == row.id)
+                .collect();
+            let tiers: Vec<_> = data
+                .price_tiers
+                .iter()
+                .filter(|t| t.price_rule_id == row.id)
+                .collect();
+            let reason = match (row.enabled, known) {
+                (false, _) => Some("disabled in v4"),
+                (_, false) => Some("not in USD, ignored by v4"),
+                _ => None,
+            };
+            for (table, count) in [
+                ("price_rules", 1),
+                ("price_rates", rates.len()),
+                ("price_tiers", tiers.len()),
+            ] {
+                for _ in 0..count {
+                    match reason {
+                        Some(reason) => report.skipped(table, reason),
+                        None => report.migrated(table),
+                    }
+                }
+            }
+            converted.push(reason.is_none().then(|| prices::convert(&rates, &tiers)));
+        }
+
+        let (mut sell, mut cost) = (Vec::new(), Vec::new());
+        for (row, prices) in data.price_rules.iter().zip(&converted) {
+            let Some(prices) = prices else { continue };
+            let owner = format!("price rule {}", row.id);
+            // One price for both modes is only right if both had it.
+            let split = other_mode(row.operation.as_deref()).is_some_and(|other| {
+                !data.price_rules.iter().zip(&converted).any(|(twin, same)| {
+                    twin.operation.as_deref() == Some(other)
+                        && twin.provider_id == row.provider_id
+                        && twin.model_pattern == row.model_pattern
+                        && same.as_ref() == Some(prices)
+                })
+            });
+            let prices = match prices {
+                _ if split => Err("a price for only one of streaming and buffered calls"),
+                Ok(prices) => Ok(prices),
+                Err(reason) => Err(*reason),
+            };
+            let plan = match prices {
+                Ok(prices) => {
+                    let mut unmeasured: Vec<_> = prices::unmeasured(prices).collect();
+                    unmeasured.dedup();
+                    if !unmeasured.is_empty() {
+                        report.warn(format!(
+                            "{owner}: v5 does not count {} and will not bill it",
+                            unmeasured.join(", ")
+                        ));
+                    }
+                    self.book(&row.id, prices.clone())
+                }
+                Err(reason) => {
+                    report.warn(format!(
+                        "{owner} ({}): has {reason}. Its calls are counted but not billed, and \
+                         refused where a budget applies, until it has a price",
+                        row.model_pattern
+                    ));
+                    UNPRICED.to_owned()
+                }
+            };
+            let operations = operations(row.operation.as_deref());
+            let mut matched = false;
+            for (index, provider) in self.document.providers.iter().enumerate() {
+                if row
+                    .provider_id
+                    .as_ref()
+                    .is_some_and(|id| *id != provider.id)
+                {
+                    continue;
+                }
+                let everything = matches_all(&row.model_pattern);
+                let served: Vec<_> = provider
+                    .models
+                    .iter()
+                    .filter(|(_, native)| glob(&row.model_pattern, native))
+                    .collect();
+                if served.is_empty() && !everything {
+                    continue;
+                }
+                matched = true;
+                let id = |side| format!("v4-{side}-{}-{}", row.id, index + 1);
+                let mut when = Condition {
+                    providers: only([provider.id.clone()]),
+                    operations: operations.clone(),
+                    ..Default::default()
+                };
+                let mut native = when.clone();
+                if !everything {
+                    when.public_models = only(served.iter().map(|(name, _)| (*name).clone()));
+                    let models: BTreeSet<_> = served.iter().map(|(_, native)| *native).collect();
+                    let models = models.into_iter().map(|model| UpstreamModel {
+                        provider: provider.id.clone(),
+                        model: model.clone(),
+                    });
+                    native.upstream_models = Selector {
+                        ids: Some(models.collect()),
+                        ..Default::default()
+                    };
+                }
+                sell.push(rule(id("sell"), when, plan.clone()));
+                cost.push(rule(id("cost"), native, plan.clone()));
+            }
+            if !matched {
+                report.warn(format!(
+                    "{owner}: {:?} matches no migrated model, its price is kept unused",
+                    row.model_pattern
+                ));
+            }
+        }
+        // v4 served unpriced models without charging and budgets let them pass.
+        let accounting = &mut self.document.accounting;
+        sell.append(&mut accounting.rules.sell);
+        accounting.rules.sell = sell;
+        cost.push(rule(
+            "v4-unpriced".into(),
+            Condition::default(),
+            UNPRICED.to_owned(),
+        ));
+        accounting.rules.cost = cost;
+        accounting
+            .plans
+            .push(edition(UNPRICED.to_owned(), Plan::StatisticsOnly));
+        Ok(())
+    }
+
+    fn book(&mut self, id: &str, prices: Vec<Price>) -> String {
+        let id = format!("v4-{id}");
+        let book = Book {
+            currency: "USD".into(),
+            settlement: Settlement {
+                quantum: NonZeroU32::MIN,
+                rounding: Rounding::HalfEven,
+            },
+            subscription: false,
+            cards: vec![Card {
+                models: None,
+                operations: None,
+                prices,
+                adjustments: Vec::new(),
+                minimum: 0,
+                context: vec![
+                    Metric::InputTokens,
+                    Metric::CacheReadTokens,
+                    Metric::CacheWriteTokens,
+                ],
+                mixed_cache: MixedCache::Total,
+            }],
+        };
+        let plan = Plan::Book {
+            book: id.clone(),
+            adjustments: Vec::new(),
+            overrides: Vec::new(),
+            minimum: None,
+        };
+        self.document
+            .accounting
+            .books
+            .push(edition(id.clone(), book));
+        self.document
+            .accounting
+            .plans
+            .push(edition(id.clone(), plan));
+        id
+    }
+}
+
+fn team_group(index: usize) -> String {
+    format!("v4_team_{}", index + 1)
+}
+
+fn edition<T>(id: String, terms: T) -> Edition<T> {
+    Edition {
+        id,
+        version: 1,
+        from_ms: 0,
+        until_ms: None,
+        terms,
+    }
+}
+
+pub fn quota_rule(id: &str) -> String {
+    format!("v4-quota-{id}")
+}
+
+/// None for the rows v4 skipped.
+pub fn period(row: &Quota) -> Option<quota::Period> {
+    if !row.metric.eq_ignore_ascii_case("cost") || row.limit_value < 0 {
+        return None;
+    }
+    let seconds = match row.period.trim().to_ascii_lowercase().as_str() {
+        "5h" => 5 * 3600,
+        "1d" => 86400,
+        "7d" => 7 * 86400,
+        "1m" => return serde_json::from_value(json!({"month": "UTC"})).ok(),
+        "total" => return Some(quota::Period::Total),
+        _ => u64::try_from(row.period_seconds?).ok()?,
+    };
+    Some(quota::Period::Fixed {
+        anchor_ms: row.anchor_at_ms.unwrap_or(0),
+        duration_ms: NonZeroU64::new(seconds.checked_mul(1000)?)?,
+    })
+}
+
+/// The connection of a provider, as the profile it has in `gpmux.toml`.
+pub fn profile(provider: &Provider, credentials: &[Credential]) -> Result<Value> {
+    let mut config: Value = serde_json::from_str(&provider.config)
+        .map_err(|_| format!("provider {}: malformed config", provider.name))?;
+    // TOML has no null, and v4 read a null like an absent key.
+    remove_nulls(&mut config);
+    let config = match config {
+        Value::Object(config) => config,
+        _ => Map::new(),
+    };
+    let ids: Vec<_> = credentials
+        .iter()
+        .filter(|credential| credential.provider_id == provider.id)
+        .map(|credential| &credential.id)
+        .collect();
+    Ok(json!({
+        "channel": provider.channel,
+        "base_url": provider.base_url.as_deref().unwrap_or_default(),
+        "credential_ids": ids,
+        "channel_config": config,
+    }))
+}
+
+fn remove_nulls(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.retain(|_, value| !value.is_null());
+            map.values_mut().for_each(remove_nulls);
+        }
+        Value::Array(list) => {
+            list.retain(|value| !value.is_null());
+            list.iter_mut().for_each(remove_nulls);
+        }
+        _ => {}
+    }
+}

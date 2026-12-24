@@ -1,0 +1,459 @@
+//! Read-only access to a v4 database.
+use super::report::Report;
+use crate::{Result, context};
+use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
+use base64::{Engine, prelude::BASE64_STANDARD};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, FromQueryResult,
+    Statement,
+};
+use serde::Serialize;
+use serde_json::Value;
+use std::{env, fs, path::Path};
+
+/// The last v4 migration this code was written against.
+const SCHEMA: &str = "m20261221_000001_public_base_url";
+
+/// Atoms per unit in a v4 fixed-point column.
+pub const ATOMS: i64 = 1_000_000_000;
+
+#[derive(FromQueryResult)]
+pub struct Settings {
+    pub public_base_url: Option<String>,
+    pub max_attempts: i64,
+    pub request_timeout_ms: i64,
+    pub stream_idle_timeout_ms: i64,
+    pub enable_downstream_log: bool,
+    pub enable_upstream_log: bool,
+    pub retention_days: Option<i64>,
+    pub usage_retention_days: Option<i64>,
+}
+
+#[derive(FromQueryResult)]
+pub struct User {
+    pub id: String,
+    pub name: String,
+    pub password_hash: Option<String>,
+    pub role: String,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct Organization {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(FromQueryResult)]
+pub struct Team {
+    pub id: String,
+    pub organization_id: String,
+    pub name: String,
+}
+
+#[derive(FromQueryResult)]
+pub struct Member {
+    pub owner_id: String,
+    pub user_id: String,
+    pub role: String,
+}
+
+#[derive(FromQueryResult)]
+pub struct ApiKey {
+    pub id: String,
+    pub user_id: String,
+    pub organization_id: Option<String>,
+    pub team_id: Option<String>,
+    pub name: String,
+    pub kind: String,
+    pub key_hash: String,
+    pub prefix: String,
+    pub secret: Option<Vec<u8>>,
+    pub expires_at_ms: Option<i64>,
+    pub enabled: bool,
+    pub management: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct Provider {
+    pub id: String,
+    pub name: String,
+    pub channel: String,
+    pub base_url: Option<String>,
+    pub connection_profile_id: Option<String>,
+    pub request_timeout_ms: Option<i64>,
+    pub stream_idle_timeout_ms: Option<i64>,
+    pub proxy: Option<String>,
+    pub config: String,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct Credential {
+    pub id: String,
+    pub provider_id: String,
+    pub organization_id: Option<String>,
+    pub team_id: Option<String>,
+    pub user_id: Option<String>,
+    pub auth_kind: String,
+    pub secret: Vec<u8>,
+    pub connection_profile_id: Option<String>,
+    pub proxy: Option<String>,
+    pub metadata: String,
+    pub expires_at_ms: Option<i64>,
+    pub status: String,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct ProviderModel {
+    pub provider_id: String,
+    pub upstream_name: String,
+    pub metadata: String,
+    pub enabled: bool,
+}
+
+/// A model that served requests, whether or not it was listed.
+#[derive(FromQueryResult)]
+pub struct UsedModel {
+    pub provider_id: String,
+    pub model: String,
+}
+
+#[derive(FromQueryResult)]
+pub struct Route {
+    pub id: String,
+    pub name: String,
+    pub strategy: String,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct RouteMember {
+    pub route_id: String,
+    pub provider_id: String,
+    pub upstream_model: String,
+    pub tier: i64,
+    pub weight: i64,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct Permission {
+    pub id: String,
+    pub user_id: Option<String>,
+    pub api_key_id: Option<String>,
+    pub provider_id: Option<String>,
+    pub model_pattern: String,
+    pub operation: Option<String>,
+    pub action: String,
+}
+
+#[derive(FromQueryResult)]
+pub struct RateLimit {
+    pub id: String,
+    pub user_id: Option<String>,
+    pub api_key_id: Option<String>,
+    pub metric: String,
+    pub limit_value: i64,
+    pub period_seconds: i64,
+    pub model_pattern: Option<String>,
+    pub scope: String,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct Quota {
+    pub id: String,
+    pub owner_kind: String,
+    pub owner_id: String,
+    pub metric: String,
+    pub limit_value: i64,
+    pub period: String,
+    pub period_seconds: Option<i64>,
+    pub anchor_at_ms: Option<i64>,
+    pub model_pattern: Option<String>,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct QuotaWindow {
+    pub id: String,
+    pub quota_id: String,
+    pub starts_at_ms: i64,
+    pub ends_at_ms: Option<i64>,
+    pub used: i64,
+}
+
+#[derive(FromQueryResult)]
+pub struct PriceRule {
+    pub id: String,
+    pub provider_id: Option<String>,
+    pub model_pattern: String,
+    pub operation: Option<String>,
+    pub currency: String,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult)]
+pub struct PriceRate {
+    pub price_rule_id: String,
+    pub metric: String,
+    pub unit_quantity: i64,
+    pub value: i64,
+    pub conditions: Option<String>,
+}
+
+#[derive(FromQueryResult)]
+pub struct PriceTier {
+    pub price_rule_id: String,
+    pub service_tier: Option<String>,
+    pub min_prompt_tokens: i64,
+    pub multiplier: Option<i64>,
+    pub input_per_million: Option<i64>,
+    pub output_per_million: Option<i64>,
+    pub cache_read_per_million: Option<i64>,
+    pub cache_creation_per_million: Option<String>,
+    pub reasoning_per_million: Option<i64>,
+    pub image_input_per_million: Option<i64>,
+    pub image_output_per_million: Option<i64>,
+    pub audio_input_per_million: Option<i64>,
+    pub cached_audio_input_per_million: Option<i64>,
+    pub audio_output_per_million: Option<i64>,
+    pub video_input_per_million: Option<i64>,
+    pub video_per_million: Option<i64>,
+}
+
+/// Serialized whole into the ledger as evidence, including what v5 cannot count.
+#[derive(FromQueryResult, Serialize)]
+pub struct Usage {
+    pub user_id: Option<String>,
+    pub started_at_ms: i64,
+    pub request_id: String,
+    pub api_key_id: Option<String>,
+    pub model: String,
+    pub operation: String,
+    pub provider_id: Option<String>,
+    pub credential_id: Option<String>,
+    pub attempt_id: Option<String>,
+    pub attempt_ordinal: Option<i64>,
+    pub input_tokens: Option<i64>,
+    pub output_tokens: Option<i64>,
+    pub cached_input_tokens: Option<i64>,
+    pub cache_creation: Option<String>,
+    pub reasoning_tokens: Option<i64>,
+    pub image_input_tokens: Option<i64>,
+    pub image_output_tokens: Option<i64>,
+    pub image_outputs: Option<i64>,
+    pub audio_input_tokens: Option<i64>,
+    pub cached_audio_input_tokens: Option<i64>,
+    pub audio_output_tokens: Option<i64>,
+    pub audio_seconds: Option<i64>,
+    pub audio_characters: Option<i64>,
+    pub video_input_tokens: Option<i64>,
+    pub video_tokens: Option<i64>,
+    pub video_seconds: Option<i64>,
+    pub video_outputs: Option<i64>,
+    pub search_units: Option<i64>,
+    pub web_searches: Option<i64>,
+    pub web_fetches: Option<i64>,
+    pub file_searches: Option<i64>,
+    pub code_interpreter_sessions: Option<i64>,
+    pub tool_calls: Option<i64>,
+    pub requests: Option<i64>,
+    pub state: Option<String>,
+    pub completeness: Option<String>,
+    pub actual_service_tier: Option<String>,
+    pub response_model: Option<String>,
+    pub metrics: String,
+    pub cost: Option<i64>,
+    pub ended_at_ms: Option<i64>,
+    pub duration_ms: Option<i64>,
+    pub ttft_ms: Option<i64>,
+}
+
+#[derive(FromQueryResult)]
+pub struct Totals {
+    pub records: i64,
+    pub unknown: i64,
+    pub nanos: i64,
+    pub with_user: i64,
+}
+
+#[derive(FromQueryResult)]
+struct Name {
+    name: String,
+}
+
+#[derive(FromQueryResult)]
+struct Count {
+    n: i64,
+}
+
+pub struct Source {
+    db: DatabaseConnection,
+    key: Option<[u8; 32]>,
+}
+
+pub fn sqlite_path(path: &Path) -> Result<String> {
+    let path = std::path::absolute(path).map_err(context("resolve path"))?;
+    let text = path.to_str().ok_or("paths must be valid UTF-8")?;
+    if text.contains(['?', '#', '%']) {
+        return Err("paths must not contain '?', '#' or '%'".into());
+    }
+    Ok(format!("sqlite://{text}"))
+}
+
+impl Source {
+    pub async fn open(path: &Path) -> Result<Self> {
+        // An immutable open ignores the write-ahead log, which would lose rows.
+        let mut wal = path.as_os_str().to_owned();
+        wal.push("-wal");
+        if fs::metadata(&wal).is_ok_and(|file| file.len() > 0) {
+            return Err(
+                "the v4 database has an unmerged -wal file: stop gproxy and run \
+                 `sqlite3 V4.db 'PRAGMA wal_checkpoint(TRUNCATE)'` on the copy"
+                    .into(),
+            );
+        }
+        let url = format!("{}?mode=ro&immutable=true", sqlite_path(path)?);
+        let mut options = ConnectOptions::new(url);
+        options.max_connections(1).sqlx_logging(false);
+        let db = Database::connect(options)
+            .await
+            .map_err(context("open the v4 database"))?;
+        let key = match env::var("GPROXY_MASTER_KEY") {
+            Ok(text) if !text.trim().is_empty() => Some(
+                BASE64_STANDARD
+                    .decode(text.trim())
+                    .ok()
+                    .and_then(|bytes| bytes.try_into().ok())
+                    .ok_or("GPROXY_MASTER_KEY must be 32 bytes in standard base64")?,
+            ),
+            _ => None,
+        };
+        Ok(Self { db, key })
+    }
+
+    pub async fn all<T: FromQueryResult>(&self, sql: &str) -> Result<Vec<T>> {
+        T::find_by_statement(Statement::from_string(DbBackend::Sqlite, sql))
+            .all(&self.db)
+            .await
+            .map_err(|error| {
+                format!(
+                    "cannot read the v4 database, start the latest v4 release once on \
+                     the copy to upgrade its schema: {error}"
+                )
+                .into()
+            })
+    }
+
+    pub async fn one<T: FromQueryResult>(&self, sql: &str) -> Result<T> {
+        let row = self.all(sql).await?.pop();
+        row.ok_or_else(|| "the v4 database is incomplete".into())
+    }
+
+    /// Records after this request ID, in its order.
+    pub async fn usage(&self, after: &str) -> Result<Vec<Usage>> {
+        Usage::find_by_statement(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT * FROM usage_records WHERE request_id > ? ORDER BY request_id LIMIT 500",
+            [after.into()],
+        ))
+        .all(&self.db)
+        .await
+        .map_err(context("read usage_records"))
+    }
+
+    /// Count every table, so that nothing is left out of the report.
+    pub async fn count(&self, report: &mut Report) -> Result<()> {
+        let applied: Vec<Name> = self
+            .all("SELECT version AS name FROM seaql_migrations ORDER BY version")
+            .await?;
+        match applied.last() {
+            Some(last) if last.name.as_str() < SCHEMA => {
+                return Err(
+                    "the v4 schema is too old: start the latest v4 release once on \
+                     the copy, then migrate"
+                        .into(),
+                );
+            }
+            Some(last) if last.name != SCHEMA => report.warn(format!(
+                "the v4 schema is newer than expected ({}), fields added since are not read",
+                last.name
+            )),
+            Some(_) => {}
+            None => return Err("not a v4 database".into()),
+        }
+        let tables: Vec<Name> = self
+            .all(
+                "SELECT name FROM sqlite_master WHERE type = 'table' \
+                 AND name NOT LIKE 'sqlite_%' AND name <> 'seaql_migrations' ORDER BY name",
+            )
+            .await?;
+        for Name { name } in tables {
+            let quoted = name.replace('"', "\"\"");
+            let count: Count = self
+                .one(&format!("SELECT COUNT(*) AS n FROM \"{quoted}\""))
+                .await?;
+            report.table(&name).rows = count.n as u64;
+        }
+        Ok(())
+    }
+
+    /// Open a v4 envelope. `id` is the row it belongs to.
+    pub fn unseal(&self, id: &str, sealed: &[u8]) -> Result<Value> {
+        let plain = match sealed.split_first() {
+            Some((0, json)) => json.to_vec(),
+            Some((1, body)) => {
+                let key = self
+                    .key
+                    .as_ref()
+                    .ok_or("the v4 secrets are encrypted: set GPROXY_MASTER_KEY")?;
+                open(key, id, body).ok_or_else(|| {
+                    format!("GPROXY_MASTER_KEY does not decrypt the secret of {id:?}")
+                })?
+            }
+            _ => return Err(format!("the secret of {id:?} has an unknown format").into()),
+        };
+        // The parser would quote the secret.
+        serde_json::from_slice(&plain)
+            .map_err(|_| format!("the secret of {id:?} is not valid JSON").into())
+    }
+
+    pub async fn close(self) -> Result<()> {
+        self.db.close().await.map_err(context("close v4 database"))
+    }
+}
+
+/// `payload nonce | key nonce | wrapped key length | wrapped key | payload`
+fn open(master: &[u8; 32], id: &str, body: &[u8]) -> Option<Vec<u8>> {
+    let (payload_nonce, body) = body.split_first_chunk::<12>()?;
+    let (key_nonce, body) = body.split_first_chunk::<12>()?;
+    let (length, body) = body.split_first_chunk::<2>()?;
+    let (wrapped, payload) = body.split_at_checked(u16::from_be_bytes(*length).into())?;
+    let decrypt = |key: &[u8], nonce: &[u8; 12], purpose: &str, sealed: &[u8]| {
+        let (body, tag) = sealed.split_last_chunk::<16>()?;
+        let mut plain = body.to_vec();
+        let aad = format!("gproxy:v4:credential:v1:{purpose}:{id}");
+        Aes256Gcm::new_from_slice(key)
+            .ok()?
+            .decrypt_inout_detached(
+                nonce.into(),
+                aad.as_bytes(),
+                plain.as_mut_slice().into(),
+                tag.into(),
+            )
+            .ok()?;
+        Some(plain)
+    };
+    let key = decrypt(master, key_nonce, "wrapped-dek", wrapped)?;
+    decrypt(&key, payload_nonce, "payload", payload)
+}
+
+pub async fn execute(db: &DatabaseConnection, statement: Statement) -> Result<()> {
+    db.execute_raw(statement)
+        .await
+        .map(drop)
+        .map_err(context("write the new database"))
+}

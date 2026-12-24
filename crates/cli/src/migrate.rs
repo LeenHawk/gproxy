@@ -1,0 +1,363 @@
+//! `gpmux migrate`: build a v5 data directory from an offline v4 database.
+//!
+//! The source is only read. Everything is written to a staging directory that
+//! takes its final name after the result has been checked.
+mod accounts;
+mod document;
+mod prices;
+mod report;
+mod source;
+mod usage;
+
+use crate::{Result, bootstrap, config::Config, context, secrets};
+use accounts::Accounts;
+use document::{Builder, Data};
+use gpmux::{
+    cache::MemoryCache,
+    channel::builtin::Material,
+    config::{EndpointFactory, Host, Logs, Manager},
+    engine::LogWriter,
+    file,
+    observability::Redactor,
+    standard::{Channels, Credentials, Profile},
+    store::{LogStore, Store},
+};
+use report::Report;
+use sea_orm::{ConnectOptions, Database, DbBackend, Statement};
+use serde_json::{Map, Value, json};
+use source::Source;
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    fs,
+    io::Write,
+    num::{NonZeroU64, NonZeroUsize},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+const HELP: &str = "\
+Usage: gpmux migrate --from V4.db --to NEW_DIR [--dry-run]
+
+Build a new data directory from an offline copy of a gproxy v4 SQLite database.
+
+Options:
+  --from FILE   The v4 database. It is opened read-only
+  --to DIR      Must not exist or must be empty
+  --dry-run     Do and check everything, then keep nothing
+  -h, --help    Print help
+
+Environment:
+  GPROXY_MASTER_KEY   The v4 master key, if v4 encrypted its secrets
+  GPMUX_MASTER_KEY, GPMUX_ADMIN_TOKEN   Used instead of generated ones
+";
+
+/// Tables without a v5 counterpart still hold rows someone may look for.
+const LEFT_BEHIND: &str = "not migrated, see migration.md";
+
+struct Options {
+    from: PathBuf,
+    to: PathBuf,
+    dry_run: bool,
+}
+
+/// `args` follow the command name.
+pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
+    let (mut from, mut to, mut dry_run) = (None, None, false);
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("-h" | "--help") => {
+                print!("{HELP}");
+                return Ok(());
+            }
+            Some("--from") => from = args.next(),
+            Some("--to") => to = args.next(),
+            Some("--dry-run") => dry_run = true,
+            _ => return Err("unknown argument, see gpmux migrate --help".into()),
+        }
+    }
+    let options = Options {
+        from: from.ok_or("--from needs the v4 database")?.into(),
+        to: to.ok_or("--to needs a new directory")?.into(),
+        dry_run,
+    };
+    let to = std::path::absolute(&options.to).map_err(context("resolve --to"))?;
+    let taken = match fs::read_dir(&to) {
+        Ok(mut entries) => entries.next().is_some(),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    };
+    if taken {
+        return Err(format!("{} exists and is not an empty directory", to.display()).into());
+    }
+
+    let staging = staging(&to)?;
+    let migrated = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(Into::into)
+        .and_then(|runtime| runtime.block_on(migrate(&options, &staging)));
+    let report = match migrated {
+        Ok(report) => report,
+        Err(error) => {
+            discard(&staging);
+            return Err(error);
+        }
+    };
+    print!("{}", report.summary());
+    if options.dry_run {
+        discard(&staging);
+        for warning in &report.warnings {
+            println!("- {warning}");
+        }
+        println!("dry run: nothing was kept");
+        return Ok(());
+    }
+    if to.exists() {
+        fs::remove_dir(&to).map_err(context("replace the empty directory"))?;
+    }
+    fs::rename(&staging, &to).map_err(|error| {
+        format!(
+            "cannot rename {} to {}: {error}",
+            staging.display(),
+            to.display()
+        )
+    })?;
+    let dir = to.display();
+    println!("read {dir}/migration-report.json, then start: gpmux serve -c {dir}/gpmux.toml");
+    Ok(())
+}
+
+/// A private directory next to the target, so that renaming it is atomic.
+fn staging(to: &Path) -> Result<PathBuf> {
+    let mut name = to
+        .file_name()
+        .ok_or("--to needs a directory name")?
+        .to_owned();
+    name.push(format!(".migrating-{}", std::process::id()));
+    let staging = to.with_file_name(name);
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent).map_err(context("create the parent of --to"))?;
+    }
+    private_dir(&staging)?;
+    Ok(staging)
+}
+
+fn private_dir(path: &Path) -> Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+        .create(path)
+        .map_err(|error| format!("cannot create {}: {error}", path.display()).into())
+}
+
+fn discard(staging: &Path) {
+    if let Err(error) = fs::remove_dir_all(staging) {
+        eprintln!("cannot remove {}: {error}", staging.display());
+    }
+}
+
+fn write(path: &Path, text: &str) -> Result<()> {
+    secrets::create(path)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        })
+        .map_err(|error| format!("cannot write {}: {error}", path.display()).into())
+}
+
+async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
+    let mut report = Report {
+        dry_run: options.dry_run,
+        ..Default::default()
+    };
+    let source = Source::open(&options.from).await?;
+    source.count(&mut report).await?;
+    let now = bootstrap::now_ms();
+    let data = Data::read(&source).await?;
+    let accounts = Accounts::read(&source).await?;
+
+    let database = dir.join("gpmux.db");
+    secrets::create(&database).map_err(context("create the new database"))?;
+    let url = source::sqlite_path(&database)?;
+    let store = Store::connect(&url)
+        .await
+        .map_err(context("open the new database"))?;
+    store
+        .sync_schema()
+        .await
+        .map_err(context("create schema"))?;
+    let vault = Credentials::new(store.clone(), secrets::master_key(dir, true)?);
+    secrets::admin_token(dir, true)?;
+    bootstrap::administrator(&store, dir).await?;
+
+    let config = configuration(&data, &mut report);
+    let mut builder = Builder::new(&data, &accounts.keys, &accounts.teams, &config);
+    builder.build(&mut report)?;
+    builder.team_groups(&accounts.team_users());
+
+    let ids = credentials(&source, &data, &vault, &mut report).await?;
+    let mut profiles = Map::new();
+    for provider in &mut builder.document.providers {
+        let row = data.providers.iter().find(|row| row.id == provider.id);
+        let profile = document::profile(row.expect("built from it"), &data.credentials)?;
+        match usable(&vault, provider, &profile).await {
+            Ok(()) => {
+                profiles.insert(provider.name.clone(), profile);
+            }
+            Err(reason) => {
+                provider.enabled = false;
+                provider.profile = None;
+                report.warn(format!(
+                    "provider {}: disabled and without a profile, v5 cannot use it: {reason}",
+                    provider.name
+                ));
+            }
+        }
+    }
+
+    let mut options = ConnectOptions::new(url);
+    options.max_connections(1).sqlx_logging(false);
+    let db = Database::connect(options)
+        .await
+        .map_err(context("open the new database"))?;
+    accounts
+        .import(&store, &db, &source, &builder.suspended, &mut report)
+        .await?;
+    usage::import(&source, &store, &accounts, &mut report).await?;
+    usage::windows(&source, &store, &data, &accounts, now, &mut report).await?;
+    usage::reconcile(&source, &db, &mut report).await?;
+    source.close().await?;
+
+    let mut file = json!({
+        "data_dir": ".",
+        "profiles": profiles,
+    });
+    if let Some(url) = &config.public_url {
+        file["public_url"] = json!(url);
+    }
+    let text = toml::to_string(&file).map_err(context("write gpmux.toml"))?;
+    publish(&text, dir, store, vault.clone(), builder.document).await?;
+    for id in ids {
+        vault
+            .verify(&id)
+            .await
+            .map_err(context("verify credential"))?;
+    }
+    write(&dir.join("gpmux.toml"), &text)?;
+
+    for table in report.tables.values_mut() {
+        if table.migrated == 0 && table.skipped.is_empty() && table.rows > 0 {
+            table.skipped.insert(LEFT_BEHIND.to_owned(), table.rows);
+        }
+    }
+    let open = report.unaccounted();
+    if !open.is_empty() {
+        return Err(format!("rows are unaccounted for in {}", open.join(", ")).into());
+    }
+    write(
+        &dir.join("migration-report.json"),
+        &serde_json::to_string_pretty(&report)?,
+    )?;
+    let checkpoint = Statement::from_string(DbBackend::Sqlite, "PRAGMA wal_checkpoint(TRUNCATE)");
+    source::execute(&db, checkpoint).await?;
+    db.close()
+        .await
+        .map_err(context("close the new database"))?;
+    Ok(report)
+}
+
+fn configuration(data: &Data, report: &mut Report) -> Config {
+    let mut config = Config::default();
+    let Some(url) = data.settings.public_base_url.as_deref() else {
+        return config;
+    };
+    let url = url.trim().trim_end_matches('/');
+    let url = url.strip_suffix("/v1").unwrap_or(url);
+    let plain = url::Url::parse(url).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    });
+    if plain {
+        config.public_url = Some(url.to_owned());
+    } else if !url.is_empty() {
+        report.warn("settings: the public URL is not a plain HTTP(S) URL and is left out");
+    }
+    config
+}
+
+/// Both versions keep the same credential JSON per channel.
+async fn credentials(
+    source: &Source,
+    data: &Data,
+    vault: &Credentials,
+    report: &mut Report,
+) -> Result<Vec<String>> {
+    let mut ids = Vec::new();
+    for row in &data.credentials {
+        let material = Material {
+            auth_kind: row.auth_kind.clone(),
+            secret: source.unseal(&row.id, &row.secret)?,
+            metadata: serde_json::from_str(&row.metadata)
+                .map_err(|_| format!("credential {}: malformed metadata", row.id))?,
+            expires_at_ms: row.expires_at_ms,
+        };
+        vault
+            .put(&row.id, &serde_json::to_string(&material)?, None)
+            .await
+            .map_err(|error| format!("cannot store credential {}: {error}", row.id))?;
+        report.migrated("credentials");
+        ids.push(row.id.clone());
+    }
+    Ok(ids)
+}
+
+async fn usable(
+    vault: &Credentials,
+    provider: &gpmux::config::Provider,
+    profile: &Value,
+) -> std::result::Result<(), String> {
+    let parsed: Profile = serde_json::from_value(profile.clone()).map_err(|e| e.to_string())?;
+    let profiles = BTreeMap::from([(provider.name.clone(), parsed)]);
+    let channels = Channels::new(vault.clone(), profiles).map_err(str::to_owned)?;
+    if provider.credentials.is_empty() {
+        return Ok(());
+    }
+    let built = channels.build(provider).await;
+    built.map(drop).map_err(|error| error.to_string())
+}
+
+/// Read the file back as the server will, build every channel from it and only
+/// then publish the configuration.
+async fn publish(
+    text: &str,
+    dir: &Path,
+    store: Store,
+    vault: Credentials,
+    document: gpmux::config::Document,
+) -> Result<()> {
+    let config: Config = toml::from_str(text).map_err(|_| "gpmux.toml cannot be read back")?;
+    let channels =
+        Channels::new(vault, config.profiles()).map_err(context("configure channels"))?;
+    let path = dir.join("logs");
+    private_dir(&path)?;
+    let storage = file::filesystem(path.to_str().ok_or("paths must be valid UTF-8")?)
+        .map_err(context("open log storage"))?;
+    let logs = LogStore::new(store.clone(), storage);
+    let (writer, _) = LogWriter::spawn(logs.clone(), NonZeroUsize::MIN, 1, 1);
+    let mut host = Host::new(store, Arc::new(MemoryCache::default()), Arc::new(channels));
+    // Nothing is logged here, but capture is refused without a log store.
+    host.logs = Some(Logs {
+        store: logs,
+        writer,
+        redactor: Redactor::default(),
+        maintenance_interval_secs: NonZeroU64::new(300).unwrap(),
+    });
+    Manager::open(host, document)
+        .await
+        .map(drop)
+        .map_err(context("the migrated configuration is not valid"))
+}

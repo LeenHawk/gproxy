@@ -936,11 +936,15 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 name = "cli"
 version = "5.0.0-alpha.0"
 dependencies = [
+ "aes-gcm",
+ "base64 0.22.1",
  "getrandom 0.4.4",
  "gpmux",
  "gpmux-axum",
+ "sea-orm",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "toml",
  "tracing",
