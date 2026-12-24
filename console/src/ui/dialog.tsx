@@ -1,0 +1,127 @@
+import { X } from "lucide-react"
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import { Button, CopyButton, IconButton } from "./controls"
+import { ErrorText } from "./states"
+
+interface DialogProps {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  footer?: ReactNode
+  /** Makes the dialog a form. Enter submits it. */
+  onSubmit?: () => void
+  /** Closing would lose something that cannot be shown again. */
+  sticky?: boolean
+  wide?: boolean
+}
+
+/** Mount it to open it. The native element traps focus and restores it. */
+export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wide }: DialogProps) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDialogElement>(null)
+  const heading = useId()
+  useEffect(() => {
+    const dialog = ref.current
+    const opener = document.activeElement
+    dialog?.showModal()
+    return () => {
+      dialog?.close()
+      if (opener instanceof HTMLElement) opener.focus()
+    }
+  }, [])
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    onSubmit?.()
+  }
+  const content = (
+    <>
+      <header>
+        <h2 id={heading}>{title}</h2>
+        {!sticky && <IconButton icon={X} label={t("action.close")} onClick={onClose} />}
+      </header>
+      <div className="dialog-body">{children}</div>
+      {footer && <footer>{footer}</footer>}
+    </>
+  )
+  return (
+    <dialog
+      ref={ref}
+      className={wide ? "wide" : undefined}
+      aria-labelledby={heading}
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!sticky) onClose()
+      }}
+      // Browsers close a dialog on a second Escape without asking.
+      onClose={() => (sticky ? ref.current?.showModal() : onClose())}
+    >
+      {onSubmit ? <form onSubmit={submit}>{content}</form> : <div>{content}</div>}
+    </dialog>
+  )
+}
+
+interface ConfirmProps {
+  title: string
+  /** What happens, and what stops working. */
+  children: ReactNode
+  action: string
+  danger?: boolean
+  run: () => Promise<unknown>
+  onClose: () => void
+}
+
+export function Confirm({ title, children, action, danger, run, onClose }: ConfirmProps) {
+  const { t } = useTranslation()
+  const { busy, error, submit } = useSubmit(run, onClose)
+  return (
+    <Dialog
+      title={title}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={<>
+        <Button onClick={onClose}>{t("action.cancel")}</Button>
+        <Button type="submit" variant={danger ? "danger" : "primary"} busy={busy}>{action}</Button>
+      </>}
+    >
+      <div className="prose">{children}</div>
+      <ErrorText error={error} />
+    </Dialog>
+  )
+}
+
+/** Run a request from a dialog, which stays open on an error. */
+export function useSubmit(run: () => Promise<unknown>, done: () => void) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await run()
+      done()
+    } catch (reason) {
+      setError(reason)
+      setBusy(false)
+    }
+  }
+  return { busy, error, submit: () => void submit() }
+}
+
+export function SecretDialog({ title, note, secret, onClose }: {
+  title: string
+  note: string
+  secret: string
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Dialog title={title} sticky onClose={onClose} footer={<>
+      <CopyButton value={secret} label={t("copy.action")} />
+      <Button variant="primary" onClick={onClose}>{t("action.stored")}</Button>
+    </>}>
+      <p>{note}</p>
+      <output className="secret">{secret}</output>
+    </Dialog>
+  )
+}

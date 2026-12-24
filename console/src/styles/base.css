@@ -1,0 +1,49 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+body, h1, h2, h3, h4, p, ul, ol, dl, dd, figure, fieldset, pre { margin: 0; padding: 0; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  background: var(--panel);
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  overflow-wrap: break-word;
+}
+
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1, h2, h3, h4 { font-weight: 650; line-height: 1.25; text-wrap: balance; }
+h1 { font-size: 22px; letter-spacing: -0.01em; }
+h2 { font-size: 16px; }
+h3, h4 { font-size: 14px; }
+small { font-size: 13px; }
+em { font-style: normal; }
+b { font-weight: inherit; }
+
+code, pre, .code { font-family: var(--mono); font-size: 0.93em; font-variant-ligatures: none; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+button:disabled, input:disabled, select:disabled { cursor: not-allowed; }
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+h1:focus, main:focus { outline: none; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.faint, .hint, .coverage { color: var(--ink-2); }
+.hint, .coverage { font-size: 13px; }
+.wrap { overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

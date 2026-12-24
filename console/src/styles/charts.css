@@ -1,0 +1,109 @@
+.plot { min-width: 0; }
+.plot svg { display: block; touch-action: pan-y; }
+.plot svg text { fill: var(--ink-2); font: 13px var(--narrow); font-variant-numeric: tabular-nums; }
+.plot .tick { text-anchor: middle; }
+.grid line { stroke: var(--rule); shape-rendering: crispEdges; }
+.brush, .band { fill: var(--hover); }
+.brush { stroke: var(--ink); }
+.chosen:is(circle) { fill: var(--set); stroke: var(--casing); }
+.column rect { transition: opacity 0.12s; }
+.column .faded { opacity: 0.25; }
+
+.dot { fill: var(--ink); fill-opacity: 0.6; }
+.dot.failed, .dot.cancelled, .dot.running { fill: none; stroke-width: 2; }
+.dot.failed { stroke: var(--fault); }
+.dot.cancelled { stroke: var(--caution); }
+.dot.running { stroke: var(--ink-2); }
+
+.reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-height: 26px; margin-top: 6px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.reading strong, .reading .link { color: var(--ink); }
+.reading span { overflow-wrap: anywhere; }
+.plot-key { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; }
+.plot-key b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.plot-key li { display: flex; align-items: center; gap: 6px; }
+
+.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 7px; }
+
+.meter { height: 8px; border: 1px solid var(--ink); background: var(--sheet); }
+.meter i { display: block; height: 100%; background: var(--ink); }
+.meter.spent { border-color: var(--fault); }
+.meter.spent i { background: var(--fault); }
+
+/* Track map */
+.tracks { display: grid; grid-template-columns: minmax(150px, 210px) minmax(60px, 1fr) minmax(150px, 210px) minmax(60px, 1fr) minmax(150px, 230px); }
+.stops { position: relative; min-width: 0; }
+.stops h3 { color: var(--ink-2); font: 600 13px/1.4 var(--narrow); }
+.stop {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin-top: 1px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  font: 15px/1.2 var(--narrow);
+  text-align: start;
+  transition: opacity 0.12s;
+}
+.stop span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stop b, .stop small { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.stop small { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stop.model { padding-left: 0; }
+.stop.credential { padding-right: 0; }
+.stop.provider { border-color: var(--ink); background: var(--sheet); }
+.stop .mark { translate: none; }
+.stop.set { padding-inline: 8px; border-color: var(--casing); background: var(--set); color: var(--on-set); }
+.stop.set :is(b, small) { color: inherit; }
+.stop.set .mark { fill: var(--on-set); }
+.stop.set .mark.idle { fill: none; stroke: var(--on-set); }
+.stop.faded { opacity: 0.4; }
+.lines { min-width: 0; overflow: hidden; }
+.lines svg { display: block; }
+.track, .casing { fill: none; stroke: var(--ink); stroke-linejoin: round; transition: opacity 0.12s; }
+.track.unused { stroke: var(--ink-2); }
+.track.broken { stroke-dasharray: 5 5; }
+.track.faded { opacity: 0.22; }
+.casing { stroke: var(--casing); }
+.track.lit { stroke: var(--set); }
+
+.track-list { display: grid; gap: 20px; }
+.track-list > li { position: relative; padding-left: 20px; }
+.track-list > li::before { content: ""; position: absolute; top: 8px; bottom: 6px; left: 4px; width: 4px; background: var(--ink); }
+.track-list > li.broken::before { background: repeating-linear-gradient(var(--ink-2) 0 5px, transparent 5px 10px); }
+.track-list h3 { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 16px; }
+.track-list h3::before { content: ""; position: absolute; top: 4px; left: -20px; width: 12px; height: 12px; border: 2px solid var(--ink); background: var(--sheet); }
+.track-list small { color: var(--ink-2); font-weight: 400; }
+.track-list ul li { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; min-height: var(--row); font: 15px/1.3 var(--narrow); }
+.track-list ul li::before { content: ""; position: absolute; left: -12px; width: 8px; height: 2px; background: var(--ink); }
+.track-list ul .link { flex: 1; min-width: 0; padding: 5px 0; overflow-wrap: anywhere; text-decoration: none; }
+.track-list ul b { font-variant-numeric: tabular-nums; }
+.track-list ul i { position: absolute; bottom: 1px; left: 0; height: 3px; background: var(--ink-2); }
+.track-list p { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font: 14px/1.4 var(--narrow); }
+.track-list p .link { display: inline-flex; align-items: center; gap: 6px; }
+.track-list p .mark { translate: none; }
+@media (pointer: coarse) { .track-list p .link { min-height: 32px; } }
+
+/* Request timeline */
+.waterfall { display: grid; gap: 8px; }
+.waterfall-row, .waterfall-axis { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr); gap: 16px; align-items: center; }
+.waterfall-axis > div, .waterfall-row > div { position: relative; margin-right: 44px; }
+.waterfall-axis > div { height: 18px; }
+.waterfall-axis i { position: absolute; color: var(--ink-2); font: 13px/1.3 var(--narrow); white-space: nowrap; }
+.waterfall-row > span { font-family: var(--narrow); font-size: 15px; overflow-wrap: anywhere; }
+.waterfall-row > div { height: 20px; border-left: 1px solid var(--rule); background: var(--sheet); }
+.phase { position: absolute; top: 3px; height: 14px; min-width: 1px; background: var(--ink); }
+.phase.prepare { background: var(--ink-2); }
+.phase.wait { top: 9px; height: 2px; background: var(--ink-2); }
+.phase.first { top: 7px; height: 6px; background: var(--ink-2); }
+.phase.finish { background: var(--series-0); }
+.waterfall figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.waterfall figcaption span { display: inline-flex; align-items: center; gap: 6px; }
+.waterfall figcaption .phase { position: static; width: 16px; }
+@media (max-width: 719px) {
+  .waterfall-row, .waterfall-axis { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .waterfall-axis > span { display: none; }
+}

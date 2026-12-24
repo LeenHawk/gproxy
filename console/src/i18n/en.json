@@ -1,0 +1,265 @@
+{
+  "account": {
+    "actAs": "Account", "ending": "Your session ends at {{time}}. Sign in again after that. Unpublished changes stay in this tab.",
+    "hosted": "The app signs in for you.", "language": "Language", "personal": "Personal ({{user}})",
+    "signOut": "Sign out", "signOutDiscard": "Discard changes and sign out",
+    "signOutOffline": "Signed out here, but the gateway did not confirm it. The session ends there when it expires.",
+    "signedInAs": "Signed in as {{user}}.", "theme": "Appearance", "title": "Account", "until": "This session ends at {{time}}."
+  },
+  "action": { "cancel": "Cancel", "close": "Close", "refresh": "Refresh", "retry": "Try again", "save": "Save", "stored": "I have stored it" },
+  "allowance": {
+    "empty": "No allowance reported", "emptyBody": "Vendors report subscription windows with their replies. They appear here after the first call.",
+    "note": "Used share, as last reported by the vendor", "resets": "resets {{time}}", "title": "Allowances"
+  },
+  "attention": {
+    "cost_one": "{{value}} upstream cost needs review", "cost_other": "{{value}} upstream costs need review",
+    "none": "No problems with configuration, credentials or billing",
+    "rejected": "Revision {{revision}} could not be applied. Revision {{active}} is still running.",
+    "sale_one": "{{value}} charge needs review", "sale_other": "{{value}} charges need review",
+    "skipped_one": "{{count}} check could not run. Your permissions may not cover it.",
+    "skipped_other": "{{count}} checks could not run. Your permissions may not cover them.",
+    "title": "Needs attention"
+  },
+  "billing": {
+    "charged": "Charged in {{currency}}", "cost": "Upstream costs", "empty": "No billed calls in this period",
+    "emptyBody": "Choose a longer period or another account.", "failed": "Failed",
+    "note": "Charges to your own account. Charges of other accounts are not included.",
+    "noteMembers": "Charges to all members of this organization.",
+    "opened": "Started", "pending": "Without a final amount", "pendingEmpty": "Nothing here", "reason": "Reason",
+    "sale": "Charges", "side": "Side", "state": "State",
+    "state_open": "Registered, but not known to be sent.", "state_sent": "Sent or partly settled. The final result is still expected.",
+    "state_unknown": "The gateway could not determine the amount. Reservations stay in place.",
+    "succeeded": "Succeeded", "units": "Calls", "unknown": "Unknown", "unpriced": "Without price"
+  },
+  "body": {
+    "closed": "Connection closed with code {{code}}.", "copy": "Copy JSON", "direction": "Direction", "media": "Media is not shown here.",
+    "none": "No content recorded", "noneBody": "Only metadata was logged for this exchange.", "pruned": "The retention period of this content has passed.",
+    "request": "Request", "response": "Response", "settings": "Logging settings", "showAll_one": "Show {{count}} more character",
+    "showAll_other": "Show {{count}} more characters", "title": "Content", "turn": "Turn",
+    "withheld": "The gateway did not understand the format, so it could not remove secrets and kept only the size.",
+    "withheldSize": "{{size}} withheld because the format was not understood."
+  },
+  "bodyState": { "complete": "Complete", "partial": "Incomplete", "pruned": "Removed", "withheld": "Withheld" },
+  "capability": {
+    "paidUsage": "Paid usage beyond the allowance", "quotaQuery": "Quota query", "quotaReset": "Quota reset", "refresh": "Token refresh",
+    "services": "Client services", "websocket": "WebSocket"
+  },
+  "changes": {
+    "absent": "not set", "added": "added", "after": "After", "before": "Before", "changed": "changed", "removed": "removed", "reordered": "reordered"
+  },
+  "channels": {
+    "abilities": "Abilities", "count_one": "{{count}} channel", "count_other": "{{count}} channels", "description": "Description", "key": "Setting",
+    "kind": "Type", "kinds": "Credential types", "login": "Sign-in", "none": "No such channel", "note": "Upstream vendors this gateway can talk to",
+    "optional": "optional", "profile": "Connection profile", "required": "required", "search": "Search", "settings": "Settings",
+    "settingsNote": "Read from channel_config of the profile. base_url is a field of the profile itself.", "used": "Used by"
+  },
+  "completeness": { "complete": "Complete", "missing": "Not reported", "partial": "Incomplete" },
+  "configuration": {
+    "active": "Revision {{revision}} is active", "behind": "Revision {{stored}} is published, {{active}} is still running",
+    "document": "Document", "history": "History", "refresh": "Load now", "settings": "Settings"
+  },
+  "copy": { "action": "Copy", "done": "Copied", "failed": "The browser refused to copy. Select the text instead." },
+  "coverage": {
+    "complete_one": "{{value}} record, the only one in this period", "complete_other": "All {{value}} records of this period, since {{since}}",
+    "more": "Load older records", "partial_one": "The newest {{value}} record, since {{since}}. Older ones are not included.",
+    "partial_other": "The newest {{value}} records, since {{since}}. Older ones are not included."
+  },
+  "credential": {
+    "disable": "Disable", "disableBody": "New requests use other credentials. Models without another credential stop working. This publishes a configuration revision at once.",
+    "disableTitle": "Disable {{id}}?", "disabled": "{{id}} is disabled", "enable": "Enable", "enabled": "{{id}} is enabled", "failedAt": "Last failure",
+    "failures": "Recent failures", "limits": "Reported limits", "limitsNote": "What the vendor said about this account in its replies",
+    "missing": "There is no such credential", "noLimits": "No limits reported",
+    "noLimitsBody": "They appear after the first call that reports one.", "noLimitsUnbound": "Assign the credential to a provider first.",
+    "openRequests": "Requests with this credential", "remove": "Delete", "removeBody": "The stored secret is deleted and cannot be restored. Providers that use it can no longer send requests with it.",
+    "removeTitle": "Delete {{id}}?", "removed": "{{id}} is deleted", "replace": "Replace secret",
+    "replaceBody": "New requests use the new secret at once. The old one is overwritten.", "replaceTitle": "Replace the secret of {{id}}",
+    "replaced": "The secret of {{id}} is replaced", "streak": "Failures in a row"
+  },
+  "credentials": {
+    "add": "Add credential", "bind": "Assign to provider", "bindHint": "Becomes part of your unpublished changes.", "bindNone": "Not yet",
+    "empty": "No credentials yet", "emptyBody": "Add an API key or sign in to a vendor account.", "id": "Credential ID",
+    "idHint": "A name of your choice, such as openai-main. The profile must list it.", "notStored": "No secret stored",
+    "note": "Vendor accounts and keys the gateway sends requests with", "state": "State", "store": "Store credential", "unbound": "Not assigned", "version": "Version"
+  },
+  "dimension": {
+    "key": "Key", "model": "Model", "operation": "Operation", "outcome": "Result", "price_rule": "Price rule", "provider": "Provider", "user": "User"
+  },
+  "document": {
+    "accounting_books": "Price books", "accounting_constraints": "Limits", "accounting_credentials": "Credential policies", "accounting_plans": "Price plans",
+    "accounting_rules": "Permissions and rules", "applied": "Added to your unpublished changes", "apply": "Apply to draft", "copyAll": "Copy whole document",
+    "default_strategy": "Default scheduling", "note": "For everything without a form. The review checks it before publication.", "offers": "Organization offers",
+    "providers": "Providers", "reset": "Reset", "rewrites": "Rewrites", "section": "Section",
+    "stale": "This section changed after you began to edit. Applying your text replaces that change.", "strategies": "Scheduling strategies",
+    "syntax": "This is not valid JSON: {{reason}}", "tokenizers": "Tokenizers"
+  },
+  "draft": {
+    "changes_one": "{{count}} unpublished change", "changes_other": "{{count}} unpublished changes",
+    "conflicts_one": "{{count}} conflict", "conflicts_other": "{{count}} conflicts", "discard": "Discard", "edited": "edited", "label": "Unpublished changes", "new": "new",
+    "readOnly": "This configuration has numbers a browser cannot represent exactly. Edit it through the API.", "review": "Review and publish"
+  },
+  "error": {
+    "conflict": "Something else changed in the meantime: {{reason}}", "disabled": "This account is disabled, or the browser sent the request from another site.",
+    "forbidden": "You do not have permission to do this.", "forbiddenBody": "Ask for this right in the management rules:", "forbiddenTitle": "You do not have access",
+    "invalid": "The gateway did not accept this: {{reason}}", "invalidField": "The gateway did not accept {{field}}: {{reason}}", "loadTitle": "This could not be loaded",
+    "network": "The gateway cannot be reached.", "notFound": "This does not exist, or no longer.", "session": "The gateway did not accept the sign-in.",
+    "unavailable": "The gateway cannot do this at the moment.", "unexpected": "Unexpected reply: {{reason}}"
+  },
+  "errorKind": {
+    "abnormal_close": "Connection lost", "authentication": "Credentials rejected", "cancelled": "Cancelled", "capacity": "No capacity", "client": "Invalid request",
+    "conversion": "Conversion failed", "forbidden": "Not permitted", "internal": "Internal error", "protocol": "Unexpected reply format",
+    "rate_limited": "Rate limited", "timeout": "Timed out", "transport": "Connection failed", "upstream": "Upstream error"
+  },
+  "filter": {
+    "active_one": "{{count}} filter", "active_other": "{{count}} filters", "any": "Any", "clear": "Clear filters", "credential_id": "Credential", "key_id": "Key ID",
+    "model": "Model", "more": "Filters", "operation": "Operation", "provider": "Provider", "status": "HTTP status", "user_id": "User"
+  },
+  "firstSteps": {
+    "channels": "See channels", "credential": "Store an API key or sign in to an account.", "profile": "Add a connection profile to gpmux.toml and restart the gateway.",
+    "provider": "Add a provider with its models and publish.", "title": "No routes yet. Three steps to the first call:"
+  },
+  "history": {
+    "active": "active", "author": "Author", "changes": "Changes from the previous revision", "first": "This is the initial configuration.", "number": "Revision",
+    "restore": "Restore", "restoreBody": "The content of revision {{revision}} is published as a new revision. Nothing is removed from the history.",
+    "restoreTitle": "Restore revision {{revision}}?", "revision": "Revision {{revision}}", "same": "No difference.", "time": "Published", "title": "History"
+  },
+  "keys": {
+    "actions": "Actions for {{name}}", "create": "Create key", "created": "Created", "edit": "Edit key", "empty": "No keys", "emptyBody": "Applications call the gateway with a key.",
+    "everyone": "All members", "expired": "Expired", "expires": "ends {{time}}", "expiry": "Valid until", "expiryHint": "In your local time. Leave empty for no end.",
+    "issued": "Key created", "name": "Name", "nameHint": "Name the application or person that uses it.", "noPolicy": "None", "note": "Keys for applications that call the gateway",
+    "policy": "Restriction", "policyHint": "A key policy from the configuration can narrow what the key may do.", "revoke": "Revoke",
+    "revokeBody": "Applications using this key are refused at once. This cannot be undone.", "revokeTitle": "Revoke {{name}}?", "revoked": "Revoked", "revokedDone": "{{name}} is revoked",
+    "rotate": "Replace secret", "rotateBody": "The old secret stops working at once. Update the applications that use it.", "rotateTitle": "Replace the secret of {{name}}?",
+    "rotated": "Secret replaced", "saved": "{{name}} is saved", "secret": "Secret", "secretNote": "Copy the key now. It cannot be shown again.", "showRevoked": "Show revoked",
+    "showUsage": "Show usage", "unlimited": "No end", "unnamed": "Unnamed", "validity": "Validity"
+  },
+  "limit": {
+    "allModels": "All", "except": "All except {{models}}", "kind": "Kind", "name": "Limit", "outdated": "over", "reported": "Reported", "reset": "Resets", "seen": "Seen",
+    "shared": "shared by account", "used": "Used"
+  },
+  "limitKind": { "allowance": "Allowance", "rate": "Rate limit" },
+  "login": {
+    "approve": "Sign in and approve. The vendor then opens an address that starts with", "callback": "Address after approval",
+    "callbackHint": "Copy the whole address from the browser, even if the page shows an error.", "chooseChannel": "Choose a channel", "copyCode": "Copy code", "copyLink": "Copy link",
+    "creates": "Stores a new credential.", "done": "Signed in. {{id}} is stored.", "enterCode": "Open the vendor's page and enter this code:", "expires": "The code expires {{time}}.",
+    "finish": "Finish sign-in", "method": "Method", "open": "Sign in to vendor", "openLink": "Open sign-in page", "openPage": "Open the vendor's sign-in page.",
+    "profileHint": "A profile of gpmux.toml that lists this credential.", "replaces": "Replaces version {{version}} of the stored secret.", "restart": "Start again", "show": "Show credential",
+    "start": "Continue", "title": "Sign in to vendor", "used": "Each sign-in can be tried only once. Start again to get a new link.", "variant": "Account types", "waiting": "Waiting for approval."
+  },
+  "loginMode": { "api_key": "API key", "authorization_code": "Browser", "device_code": "Device code", "import": "Import only" },
+  "metric": {
+    "audio_characters": "Audio characters", "audio_input_tokens": "Audio input tokens", "audio_milliseconds": "Audio (ms)", "audio_output_tokens": "Audio output tokens",
+    "cache_read_tokens": "Cache reads", "cache_write12h_tokens": "Cache writes, 12 h", "cache_write_1h_tokens": "Cache writes, 1 h", "cache_write_30m_tokens": "Cache writes, 30 min",
+    "cache_write5m_tokens": "Cache writes, 5 min", "cache_write_tokens": "Cache writes", "calls": "Calls", "image_input_tokens": "Image input tokens", "image_output_tokens": "Image output tokens",
+    "images": "Images", "input_tokens": "Input tokens", "live_milliseconds": "Live (ms)", "output_tokens": "Output tokens", "reasoning_tokens": "Reasoning tokens", "requests": "Requests",
+    "tool_input_tokens": "Tool input tokens", "video_input_tokens": "Video input tokens", "video_milliseconds": "Video (ms)", "video_output_tokens": "Video output tokens", "videos": "Videos",
+    "web_fetches": "Web fetches", "web_searches": "Web searches"
+  },
+  "nav": {
+    "access": "Access", "billing": "Billing", "channels": "Channels", "configuration": "Configuration", "credentials": "Credentials", "keys": "Keys", "label": "Navigation", "more": "More",
+    "organizations": "Organizations", "overview": "Overview", "providers": "Providers", "requests": "Requests", "route": "Routing", "skip": "Skip to content", "usage": "Usage", "watch": "Activity"
+  },
+  "notFound": { "body": "The address may be incomplete.", "title": "There is no such page" },
+  "organizations": {
+    "add": "Add member", "create": "Create organization", "created": "{{name}} is created", "disable": "Disable", "disableBody": "Keys and sessions of this organization are refused. Its data stays.",
+    "disableTitle": "Disable {{name}}?", "empty": "No organizations", "emptyBody": "An organization gives several users shared keys, limits and billing.", "enable": "Enable",
+    "idHint": "Used in rules and cannot be changed later.", "missing": "There is no such organization", "memberActions": "Actions for {{user}}", "members": "Members", "name": "Name", "note": "Shared accounts and their members",
+    "owner": "Owner", "ownerHint": "ID of an existing user.", "remove": "Remove from organization", "removeBody": "Their keys of this organization stop working.", "removeTitle": "Remove {{user}}?",
+    "rename": "Rename", "role": "Role", "roleOf": "Role of {{user}}", "userHint": "ID of an existing user."
+  },
+  "outcome": { "cancelled": "Cancelled", "failed": "Failed", "in_progress": "Running", "succeeded": "Succeeded" },
+  "overview": { "allRequests": "All requests" },
+  "pendingState": { "open": "Registered", "sent": "Sent", "unknown": "Needs review" },
+  "phase": { "finish": "Finish", "first": "Until first output", "output": "Output", "prepare": "Prepare", "wait": "Wait for reply" },
+  "plot": {
+    "hint": "Point at a request to read it, select it to open it.", "hintTouch": "Tap a request to open it.", "hintColumns": "Point at or tap a column to read it.", "hintRange": "Point at a request to read it. Drag across a period to zoom in.",
+    "label": "Requests by time and duration", "note": "By start time and duration", "role": "chart"
+  },
+  "policy": {
+    "ceiling": "Stop {{name}} at (%)", "ceilingHint": "Keeps the rest for your own use. Empty means no stop.", "note": "Takes effect after publication", "paid": "Allow paid usage",
+    "paidHint": "Continue after an exhausted allowance if the vendor charges for more.", "title": "Limits you set"
+  },
+  "problem": {
+    "exhausted": "{{name}} is used up", "exhaustedUntil": "{{name}} is used up, resets {{time}}", "failing_one": "{{count}} failure in a row: {{target}}", "failing_other": "{{count}} failures in a row: {{target}}",
+    "invalid": "The vendor rejects this credential: {{reason}}", "limited": "Refused by {{name}}", "limitedUntil": "Refused by {{name}}, next try {{time}}"
+  },
+  "provider": {
+    "addModel": "Add model", "attach": "Assign credential", "attachAction": "Assign", "attached": "Already assigned to a provider.", "basics": "General",
+    "credentialsNote": "Weight sets the share of requests, slots the parallel requests before others are preferred", "detach": "Unassign {{id}}", "duplicateModel": "This name exists twice. The first one counts.",
+    "enabled": "Provider enabled", "enabledHint": "A disabled provider gets no requests.", "missing": "There is no such provider",
+    "modelsNote": "Applications ask for the public name. The vendor receives its own.", "name": "Name", "noCredentials": "Without a credential this provider gets no requests.",
+    "noModels": "Without a model this provider gets no requests.", "note": "Edits take effect after review and publication", "paste": "Paste list", "pasteApply": "Take over",
+    "pasteLabel": "One model per line, as public-name = upstream-name", "poolHint": "Scheduling rules select providers by pool.",
+    "profileNote": "Belongs in gpmux.toml. The gateway reads it at the start.", "profileTitle": "Connection profile", "remove": "Remove provider", "removeModel": "Remove model {{name}}",
+    "slots": "Slots", "weightHint": "Share of requests among providers of one model."
+  },
+  "providers": {
+    "add": "Add provider", "channel": "Channel", "channelHint": "Compare channels", "continue": "Continue", "empty": "No providers", "emptyBody": "A provider connects public models to a vendor and its credentials.",
+    "id": "Provider ID", "idHint": "Rules and records refer to it. It cannot be changed later.", "models": "Models", "note": "Where requests can go", "nothing": "None", "others_one": "and {{count}} more",
+    "others_other": "and {{count}} more", "pool": "Pool", "profile": "Profile", "profileHint": "Name of a connection profile in gpmux.toml.", "state": "State", "taken": "This ID exists already.",
+    "visible": "Visible providers", "visibleNote": "You can see but not edit them. Editing takes view_configuration and manage_configuration.", "weight": "Weight"
+  },
+  "quota": {
+    "empty": "The vendor reported nothing.", "note": "Asks the vendor directly and changes nothing", "observed": "As of {{time}}", "query": "Ask now", "remaining": "{{amount}} left", "title": "Vendor quota", "unlimited": "Unlimited", "unsupported": "This profile has no quota query."
+  },
+  "request": {
+    "attempt": "Attempt {{number}}: {{provider}}", "copyId": "Copy ID", "exchange": "Show details of", "facts": "Details", "http": "HTTP", "linksMissing": "Some linked exchanges are no longer available.",
+    "noUsage": "The vendor reported no usage.", "omitted_one": "{{count}} more step was not recorded", "omitted_other": "{{count}} more steps were not recorded", "partialUsage": "The vendor's report was incomplete.",
+    "received": "Received", "requestHeaders": "Request headers", "responseHeaders": "Response headers", "sent": "Sent", "timeline": "Timeline", "timelineNote": "The client's request and each upstream attempt on one time axis",
+    "title": "Request", "trace": "Steps", "usageNote": "All attempts together"
+  },
+  "requests": {
+    "duration": "Duration", "empty": "No requests in this period", "emptyBody": "They appear here once an application calls the gateway.", "emptyFilter": "Choose a longer period or fewer filters.",
+    "firstOutput": "First output", "outcome": "Result", "side": "Side", "size": "Reply", "started": "Started", "unnamed": "Unknown operation"
+  },
+  "review": {
+    "base": "Based on revision {{revision}}", "changes_one": "{{count}} change", "changes_other": "{{count}} changes", "conflicts": "Changed by both",
+    "conflictsNote": "Another revision was published meanwhile. Choose which value to keep.", "effect": "Effect", "effectNote": "The gateway tried the configuration without using it", "empty": "Nothing to publish",
+    "emptyBody": "Changes to providers, models and settings are collected here.", "enabledProviders": "Enabled providers", "everyone": "Everyone", "keepMine": "Keep mine", "mine": "Your change",
+    "openDocument": "Open document", "openProvider": "Open {{name}}", "organizations": "Only {{list}}", "publish": "Publish", "published": "Revision {{revision}} is published", "reason": "Reason",
+    "reasonHint": "Shown in the history.", "resolveFirst": "Decide the conflicts first.", "scope": "Affects", "sections": "Sections", "theirs": "Published", "title": "Review changes",
+    "update": "Take over the newer revision", "useTheirs": "Use published", "valid": "The configuration is valid"
+  },
+  "role": { "admin": "Administrator", "billing": "Billing", "member": "Member", "owner": "Owner" },
+  "routes": {
+    "asMap": "Show as map", "asTable": "Show as table", "calls_one": "{{value}} call", "calls_other": "{{value}} calls", "credential": "Credential", "fewer": "Show fewer", "gone": "no longer configured",
+    "hint": "Point at a stop to light its route. Select it to keep it lit.", "model": "Public model", "more_one": "and {{count}} more", "more_other": "and {{count}} more", "moreModels_one": "Show {{count}} more model",
+    "moreModels_other": "Show {{count}} more models", "native": "Upstream model", "note": "Track width is the share of metered upstream calls", "openCredential": "Open credential", "openProvider": "Open provider",
+    "openRequests": "Open requests", "provider": "Provider", "title": "Routes", "unattributed_one": "{{count}} call has no record of its public model and is only counted at the provider.",
+    "unattributed_other": "{{count}} calls have no record of their public model and are only counted at the provider."
+  },
+  "secret": {
+    "format": "Format", "hint": "Stored encrypted. It cannot be shown again.", "label": "Key or JSON", "plain": "Plain text", "plainHint": "For the generic openai, claude and gemini profiles: an API key or OAuth JSON, stored as entered.",
+    "vendorHint": "Checked and completed by the channel. Accepts: {{kinds}}"
+  },
+  "settings": {
+    "attempts": "Attempts per request", "attemptsHint": "Including the first one.", "bodies_secs": "Keep content (days)", "body": "Content", "bodyHint": "Prompts and replies, with secrets removed.",
+    "capture": "Logging", "captureNote": "What is recorded of every request", "daysHint": "Empty keeps it without end.", "deadline_secs": "Time limit for a reply (s)", "document_limit": "Largest buffered body (MiB)",
+    "execution": "Requests", "max_body_bytes": "Space for content (MiB)", "metadata": "Metadata", "records_secs": "Keep request records (days)", "resource_ttl_secs": "Keep stored responses (h)",
+    "retention": "Retention", "retentionNote": "Older records are deleted", "sessionHint": "How long a conversation prefers its last credential.", "session_ttl_secs": "Session affinity (min)",
+    "stream_idle_secs": "Longest pause in a stream (s)", "trace": "Record steps", "traceHint": "Scheduling, conversion and rewriting steps of each request.", "unlimitedHint": "Empty means unlimited.",
+    "uploadHint": "Public address of the gateway for file uploads.", "upload_base_url": "Upload address", "usage_secs": "Keep usage (days)"
+  },
+  "side": { "client": "Client", "downstream": "Client requests", "upstream": "Upstream calls" },
+  "signIn": {
+    "action": "Sign in", "expired": "Your session has ended. Unpublished changes are kept.", "hint": "The gateway wrote it at its first start to", "rejected": "The gateway does not know this token.",
+    "storage": "The token is exchanged for a session of eight hours and is not kept.", "title": "Sign in to gpmux", "token": "Operator token"
+  },
+  "stage": {
+    "admission": "Admission", "authentication": "Authentication", "channel": "Channel", "connect": "Connect", "conversion": "Conversion", "download": "Download", "request_rewrite": "Request rewrite",
+    "response_head": "Reply headers", "response_rewrite": "Reply rewrite", "scheduling": "Scheduling", "settlement": "Settlement", "upload": "Upload", "web_socket": "WebSocket"
+  },
+  "state": { "disabled": "Disabled", "enabled": "Enabled", "loading": "Loading", "no": "No", "yes": "Yes" },
+  "table": { "actions": "Actions", "more": "Show more" },
+  "theme": { "dark": "Dark", "light": "Light", "system": "Same as system" },
+  "traceAction": { "authenticated": "authenticated", "completed": "completed", "converted": "converted", "failed": "failed", "retry": "retried after", "rewrite": "rewritten by", "selected": "target selected" },
+  "usage": {
+    "breakdown": "Breakdown", "completeness": "Report", "empty": "No usage in this period", "emptyBody": "Choose a longer period or fewer filters.", "ended": "Ended", "group": "By", "metric": "Quantity", "none": "Not known",
+    "note": "Metered upstream calls of all users", "records": "Calls", "rest": "Others", "share": "Share", "silent_one": "{{count}} call did not report {{metric}} and is not part of this chart.",
+    "silent_other": "{{count}} calls did not report {{metric}} and are not part of this chart."
+  },
+  "users": {
+    "disable": "Disable user", "disableBody": "All keys and sessions of this user are refused at once.", "disableTitle": "Disable {{user}}?", "disabled": "{{user}} is disabled", "enable": "Enable user", "enabled": "{{user}} is enabled",
+    "note": "Registered users can be switched by ID", "title": "User access"
+  },
+  "window": { "clear": "Back to a preset period", "label": "Period" }
+}

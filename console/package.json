@@ -1,0 +1,40 @@
+{
+  "name": "@gpmux/console",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@12.10.1",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build:app": "tsc -b && vite build --base ./ --outDir dist-app",
+    "check": "tsc -b && eslint . && node scripts/check-i18n.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/sofia-sans": "5.3.1",
+    "@fontsource-variable/sofia-sans-semi-condensed": "5.3.1",
+    "@tanstack/react-query": "^5.108.9",
+    "@tauri-apps/api": "^2.13.0",
+    "i18next": "^27.2.16",
+    "lucide-react": "^1.94.0",
+    "radix-ui": "^1.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5"
+  }
+}

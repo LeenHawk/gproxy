@@ -1,0 +1,221 @@
+import { Check, Copy, MoreHorizontal, type LucideIcon } from "lucide-react"
+import { DropdownMenu } from "radix-ui"
+import { useEffect, useId, useState, type ComponentProps, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import { toast } from "./toast"
+
+type Variant = "primary" | "outline" | "quiet" | "danger"
+
+interface ButtonProps extends ComponentProps<"button"> {
+  variant?: Variant
+  busy?: boolean
+}
+
+export function Button({ variant = "outline", busy, disabled, className = "", children, ...props }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`button ${variant} ${className}`}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+    >
+      {children}
+    </button>
+  )
+}
+
+export function Link({ to, className = "link", ...props }: { to: string } & Omit<ComponentProps<"a">, "href">) {
+  return <a {...props} className={className} href={`#${to}`} />
+}
+
+export function IconButton({ icon: Icon, label, ...props }: { icon: LucideIcon; label: string } & ComponentProps<"button">) {
+  return (
+    <button type="button" className="icon-button" aria-label={label} title={label} {...props}>
+      <Icon size={16} aria-hidden />
+    </button>
+  )
+}
+
+export function CopyButton({ value, label }: { value: string; label?: string }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+    } catch {
+      // Plain HTTP beyond loopback has no clipboard access.
+      toast(t("copy.failed"), "fault")
+    }
+  }
+  const Icon = copied ? Check : Copy
+  return label
+    ? <Button onClick={copy}><Icon size={14} aria-hidden />{copied ? t("copy.done") : label}</Button>
+    : <IconButton icon={Icon} label={copied ? t("copy.done") : t("copy.action")} onClick={copy} />
+}
+
+export interface MenuItem {
+  label: string
+  onSelect: () => void
+  danger?: boolean
+  disabled?: boolean
+}
+
+export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger className="icon-button" aria-label={label} title={label}>
+        <MoreHorizontal size={16} aria-hidden />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content className="menu" align="end" sideOffset={2} collisionPadding={8}>
+          {items.map(({ label, onSelect, danger, disabled }) => (
+            <DropdownMenu.Item key={label} className={danger ? "danger" : undefined} disabled={disabled} onSelect={onSelect}>
+              {label}
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+interface FieldProps {
+  label: string
+  hint?: ReactNode
+  error?: string
+  children: (props: { id: string; "aria-describedby"?: string; "aria-invalid"?: boolean }) => ReactNode
+}
+
+export function Field({ label, hint, error, children }: FieldProps) {
+  const id = useId()
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ")
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {children({ id, "aria-describedby": described || undefined, "aria-invalid": error ? true : undefined })}
+      {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
+      {error && <p id={`${id}-error`} className="error">{error}</p>}
+    </div>
+  )
+}
+
+interface TextFieldProps extends Omit<ComponentProps<"input">, "onChange" | "value"> {
+  label: string
+  hint?: ReactNode
+  error?: string
+  value: string
+  onChange: (value: string) => void
+  /** Identifiers use the monospaced face and no spelling help. */
+  code?: boolean
+  suggestions?: string[]
+}
+
+export function TextField({ label, hint, error, value, onChange, code, suggestions, ...props }: TextFieldProps) {
+  const list = useId()
+  return (
+    <Field label={label} hint={hint} error={error}>
+      {(field) => (
+        <>
+          <input
+            {...(code ? { spellCheck: false, autoCapitalize: "none", autoCorrect: "off", autoComplete: "off" } : {})}
+            {...props}
+            {...field}
+            className={code ? "code" : undefined}
+            list={suggestions ? list : undefined}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          {suggestions && <datalist id={list}>{suggestions.map((item) => <option key={item} value={item} />)}</datalist>}
+        </>
+      )}
+    </Field>
+  )
+}
+
+/** An empty input means "not set". */
+export function NumberField({ value, onChange, ...props }: Omit<TextFieldProps, "value" | "onChange" | "type"> & {
+  value: number | null
+  onChange: (value: number | null) => void
+}) {
+  const change = (text: string) => {
+    const number = Number(text)
+    onChange(text === "" || !Number.isSafeInteger(number) ? null : number)
+  }
+  return <TextField type="number" inputMode="numeric" min={0} step={1} {...props} value={value?.toString() ?? ""} onChange={change} />
+}
+
+export interface Option {
+  value: string
+  label: string
+}
+
+export function SelectField({ label, hint, value, options, onChange, ...props }: {
+  label: string
+  hint?: ReactNode
+  value: string
+  options: Option[]
+  onChange: (value: string) => void
+} & Omit<ComponentProps<"select">, "onChange" | "value">) {
+  return (
+    <Field label={label} hint={hint}>
+      {(field) => (
+        <select {...props} {...field} value={value} onChange={(event) => onChange(event.target.value)}>
+          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      )}
+    </Field>
+  )
+}
+
+export function Toggle({ label, hint, checked, onChange, disabled }: {
+  label: string
+  hint?: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+}) {
+  const id = useId()
+  return (
+    <div className="toggle">
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={hint && `${id}-hint`}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <label htmlFor={id}>{label}</label>
+      {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
+    </div>
+  )
+}
+
+/** One choice out of a few, all visible. */
+export function Segments<T extends string>({ label, value, options, onChange }: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  const name = useId()
+  return (
+    <fieldset className="segments">
+      <legend className="visually-hidden">{label}</legend>
+      {options.map((option) => (
+        <label key={option.value}>
+          <input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />
+          <span>{option.label}</span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}

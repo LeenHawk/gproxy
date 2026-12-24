@@ -1,0 +1,135 @@
+{
+  "account": {
+    "actAs": "帳戶", "ending": "工作階段將於 {{time}} 結束，之後請重新登入。未發布的變更會保留在此分頁中。", "hosted": "應用程式已自動登入。", "language": "語言", "personal": "個人（{{user}}）",
+    "signOut": "登出", "signOutDiscard": "捨棄變更並登出", "signOutOffline": "已在此處登出，但閘道未確認。該工作階段會在到期時失效。", "signedInAs": "目前使用者：{{user}}。", "theme": "外觀", "title": "帳戶", "until": "工作階段將於 {{time}} 結束。"
+  },
+  "action": { "cancel": "取消", "close": "關閉", "refresh": "重新整理", "retry": "重試", "save": "儲存", "stored": "我已妥善保存" },
+  "allowance": { "empty": "尚無額度資訊", "emptyBody": "廠商會隨回應傳回訂閱週期的用量，首次呼叫後顯示在這裡。", "note": "已用比例，以廠商最近一次回報為準", "resets": "{{time}}重設", "title": "額度" },
+  "attention": {
+    "cost_other": "{{value}} 筆上游成本待核對", "none": "設定、憑證和計費均無異常", "rejected": "修訂 {{revision}} 無法套用，仍在執行修訂 {{active}}。", "sale_other": "{{value}} 筆費用待核對",
+    "skipped_other": "{{count}} 項檢查未能完成，可能是權限不足。", "title": "需要處理"
+  },
+  "billing": {
+    "charged": "費用（{{currency}}）", "cost": "上游成本", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗", "note": "僅統計你自己帳戶的費用，不含其他帳戶。", "noteMembers": "統計該組織全部成員的費用。",
+    "opened": "開始時間", "pending": "金額未定", "pendingEmpty": "沒有紀錄", "reason": "原因", "sale": "費用", "side": "類別", "state": "狀態", "state_open": "已登記，不確定是否已送出。", "state_sent": "已送出或部分結算，仍在等待最終結果。",
+    "state_unknown": "閘道無法確定金額，預留額度維持不變。", "succeeded": "成功", "units": "呼叫", "unknown": "未知", "unpriced": "無價格"
+  },
+  "body": {
+    "closed": "連線已關閉，代碼 {{code}}。", "copy": "複製 JSON", "direction": "方向", "media": "此處不顯示媒體內容。", "none": "未記錄內容", "noneBody": "這次交換只記錄了中繼資料。", "pruned": "內容已超過保留期限。", "request": "請求", "response": "回應",
+    "settings": "日誌設定", "showAll_other": "顯示其餘 {{count}} 個字元", "title": "內容", "turn": "輪次", "withheld": "閘道無法辨識此格式，不能清除其中的金鑰，因此只保留了大小。", "withheldSize": "無法辨識格式，已隱去 {{size}}。"
+  },
+  "bodyState": { "complete": "完整", "partial": "不完整", "pruned": "已刪除", "withheld": "已隱去" },
+  "capability": { "paidUsage": "額度外付費用量", "quotaQuery": "額度查詢", "quotaReset": "額度重設", "refresh": "權杖更新", "services": "用戶端服務", "websocket": "WebSocket" },
+  "changes": { "absent": "未設定", "added": "新增", "after": "變更後", "before": "變更前", "changed": "修改", "removed": "刪除", "reordered": "調整順序" },
+  "channels": {
+    "abilities": "能力", "count_other": "{{count}} 個渠道", "description": "說明", "key": "設定項", "kind": "類型", "kinds": "憑證類型", "login": "登入方式", "none": "沒有此渠道", "note": "閘道可介接的上游廠商", "optional": "選填", "profile": "連線設定檔", "required": "必填",
+    "search": "搜尋", "settings": "設定項", "settingsNote": "寫在連線設定檔的 channel_config 中。base_url 是連線設定檔本身的欄位。", "used": "使用者"
+  },
+  "completeness": { "complete": "完整", "missing": "未回報", "partial": "不完整" },
+  "configuration": { "active": "修訂 {{revision}} 生效中", "behind": "已發布修訂 {{stored}}，仍在執行 {{active}}", "document": "文件", "history": "歷史", "refresh": "立即載入", "settings": "設定" },
+  "copy": { "action": "複製", "done": "已複製", "failed": "瀏覽器拒絕複製，請手動選取文字。" },
+  "coverage": { "complete_other": "此期間全部 {{value}} 筆紀錄，始於 {{since}}", "more": "載入更早的紀錄", "partial_other": "最近 {{value}} 筆紀錄，始於 {{since}}，不含更早的紀錄。" },
+  "credential": {
+    "disable": "停用", "disableBody": "新請求將使用其他憑證，沒有其他憑證的模型會停止服務。此操作會立即發布一個設定修訂。", "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "啟用", "enabled": "{{id}} 已啟用", "failedAt": "最近失敗", "failures": "近期失敗",
+    "limits": "廠商回報的限制", "limitsNote": "廠商在回應中提供的帳號限制", "missing": "沒有此憑證", "noLimits": "尚無限制資訊", "noLimitsBody": "首次收到包含限制的回應後顯示。", "noLimitsUnbound": "請先將憑證指派給供應商。", "openRequests": "使用此憑證的請求", "remove": "刪除",
+    "removeBody": "已儲存的金鑰將被刪除且無法復原，使用它的供應商不能再用它傳送請求。", "removeTitle": "刪除 {{id}}？", "removed": "{{id}} 已刪除", "replace": "更換金鑰", "replaceBody": "新請求立即使用新金鑰，舊金鑰會被覆寫。", "replaceTitle": "更換 {{id}} 的金鑰", "replaced": "{{id}} 的金鑰已更換", "streak": "連續失敗"
+  },
+  "credentials": {
+    "add": "新增憑證", "bind": "指派給供應商", "bindHint": "會加入未發布的變更。", "bindNone": "暫不指派", "empty": "還沒有憑證", "emptyBody": "新增 API 金鑰，或登入廠商帳號。", "id": "憑證 ID", "idHint": "自訂名稱，例如 openai-main。連線設定檔中須列出它。", "notStored": "未儲存金鑰",
+    "note": "閘道傳送請求所用的廠商帳號和金鑰", "state": "狀態", "store": "儲存憑證", "unbound": "未指派", "version": "版本"
+  },
+  "dimension": { "key": "金鑰", "model": "模型", "operation": "操作", "outcome": "結果", "price_rule": "價格規則", "provider": "供應商", "user": "使用者" },
+  "document": {
+    "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_plans": "價格方案", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "default_strategy": "預設排程",
+    "note": "用於編輯沒有表單的部分，發布前會在檢閱時檢查。", "offers": "組織可選項", "providers": "供應商", "reset": "還原", "rewrites": "改寫", "section": "部分", "stale": "你開始編輯後，此部分已有變動。套用你的文字會覆寫該變動。", "strategies": "排程策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "詞表"
+  },
+  "draft": {
+    "changes_other": "{{count}} 處未發布的變更", "conflicts_other": "{{count}} 處衝突", "discard": "捨棄", "edited": "已修改", "label": "未發布的變更", "new": "新增", "readOnly": "此設定包含瀏覽器無法精確表示的數字，請透過 API 編輯。", "review": "檢閱並發布"
+  },
+  "error": {
+    "conflict": "期間發生了其他變更：{{reason}}", "disabled": "此帳戶已停用，或請求來自其他網站。", "forbidden": "你沒有執行此操作的權限。", "forbiddenBody": "請在管理規則中申請此權限：", "forbiddenTitle": "沒有存取權限", "invalid": "閘道未接受：{{reason}}", "invalidField": "閘道未接受 {{field}}：{{reason}}",
+    "loadTitle": "無法載入", "network": "無法連線至閘道。", "notFound": "不存在或已被刪除。", "session": "閘道未接受登入資訊。", "unavailable": "閘道暫時無法執行此操作。", "unexpected": "非預期的回應：{{reason}}"
+  },
+  "errorKind": {
+    "abnormal_close": "連線中斷", "authentication": "憑證遭拒", "cancelled": "已取消", "capacity": "容量不足", "client": "請求無效", "conversion": "轉換失敗", "forbidden": "不允許", "internal": "內部錯誤", "protocol": "回應格式異常", "rate_limited": "觸發速率限制", "timeout": "逾時", "transport": "連線失敗", "upstream": "上游錯誤"
+  },
+  "filter": { "active_other": "{{count}} 個篩選條件", "any": "不限", "clear": "清除篩選", "credential_id": "憑證", "key_id": "金鑰 ID", "model": "模型", "more": "篩選", "operation": "操作", "provider": "供應商", "status": "HTTP 狀態", "user_id": "使用者" },
+  "firstSteps": { "channels": "檢視渠道", "credential": "儲存 API 金鑰，或登入帳號。", "profile": "在 gpmux.toml 中新增連線設定檔，然後重新啟動閘道。", "provider": "新增供應商及其模型，然後發布。", "title": "還沒有路由。完成三步即可開始呼叫：" },
+  "history": {
+    "active": "生效中", "author": "作者", "changes": "與上一修訂的差異", "first": "這是初始設定。", "number": "修訂", "restore": "還原", "restoreBody": "修訂 {{revision}} 的內容會作為新修訂發布，歷史紀錄不會減少。", "restoreTitle": "還原修訂 {{revision}}？", "revision": "修訂 {{revision}}", "same": "沒有差異。", "time": "發布時間", "title": "歷史"
+  },
+  "keys": {
+    "actions": "{{name}} 的操作", "create": "建立金鑰", "created": "建立時間", "edit": "編輯金鑰", "empty": "沒有金鑰", "emptyBody": "應用程式使用金鑰呼叫閘道。", "everyone": "全部成員", "expired": "已過期", "expires": "{{time}}到期", "expiry": "有效期至", "expiryHint": "依本地時間計算，留空表示不過期。", "issued": "金鑰已建立",
+    "name": "名稱", "nameHint": "填寫使用它的應用程式或人員。", "noPolicy": "無", "note": "供應用程式呼叫閘道的金鑰", "policy": "限制", "policyHint": "可用設定中的金鑰政策縮小其權限。", "revoke": "撤銷", "revokeBody": "使用此金鑰的應用程式會立即遭拒，且無法復原。", "revokeTitle": "撤銷 {{name}}？", "revoked": "已撤銷", "revokedDone": "{{name}} 已撤銷",
+    "rotate": "更換金鑰", "rotateBody": "舊金鑰立即失效，請更新使用它的應用程式。", "rotateTitle": "更換 {{name}} 的金鑰？", "rotated": "金鑰已更換", "saved": "{{name}} 已儲存", "secret": "金鑰", "secretNote": "請立即複製，之後無法再次檢視。", "showRevoked": "顯示已撤銷", "showUsage": "檢視用量", "unlimited": "不過期", "unnamed": "未命名", "validity": "有效期"
+  },
+  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "類別", "name": "限制", "outdated": "已結束", "reported": "回報值", "reset": "重設", "seen": "取得時間", "shared": "帳號共用", "used": "已用" },
+  "limitKind": { "allowance": "額度", "rate": "速率限制" },
+  "login": {
+    "approve": "登入並授權。隨後廠商會開啟以此開頭的網址：", "callback": "授權後的網址", "callbackHint": "即使頁面顯示錯誤，也請從瀏覽器複製完整網址。", "chooseChannel": "選擇渠道", "copyCode": "複製代碼", "copyLink": "複製連結", "creates": "將儲存為新憑證。", "done": "登入成功，{{id}} 已儲存。", "enterCode": "開啟廠商頁面並輸入此代碼：",
+    "expires": "代碼將於{{time}}失效。", "finish": "完成登入", "method": "方式", "open": "登入廠商帳號", "openLink": "開啟登入頁面", "openPage": "開啟廠商的登入頁面。", "profileHint": "gpmux.toml 中列出此憑證的連線設定檔。", "replaces": "將取代已儲存金鑰的版本 {{version}}。", "restart": "重新開始", "show": "檢視憑證", "start": "繼續",
+    "title": "登入廠商帳號", "used": "每次登入只能嘗試一次，請重新開始以取得新連結。", "variant": "帳號類型", "waiting": "等待授權。"
+  },
+  "loginMode": { "api_key": "API 金鑰", "authorization_code": "瀏覽器", "device_code": "裝置代碼", "import": "僅匯入" },
+  "metric": {
+    "audio_characters": "音訊字元", "audio_input_tokens": "音訊輸入 token", "audio_milliseconds": "音訊（毫秒）", "audio_output_tokens": "音訊輸出 token", "cache_read_tokens": "快取讀取", "cache_write12h_tokens": "快取寫入 12 小時", "cache_write_1h_tokens": "快取寫入 1 小時", "cache_write_30m_tokens": "快取寫入 30 分鐘",
+    "cache_write5m_tokens": "快取寫入 5 分鐘", "cache_write_tokens": "快取寫入", "calls": "呼叫", "image_input_tokens": "圖像輸入 token", "image_output_tokens": "圖像輸出 token", "images": "圖像", "input_tokens": "輸入 token", "live_milliseconds": "即時對話（毫秒）", "output_tokens": "輸出 token", "reasoning_tokens": "推理 token", "requests": "請求",
+    "tool_input_tokens": "工具輸入 token", "video_input_tokens": "影片輸入 token", "video_milliseconds": "影片（毫秒）", "video_output_tokens": "影片輸出 token", "videos": "影片", "web_fetches": "網頁擷取", "web_searches": "網頁搜尋"
+  },
+  "nav": { "access": "存取", "billing": "計費", "channels": "渠道", "configuration": "設定", "credentials": "憑證", "keys": "金鑰", "label": "導覽", "more": "更多", "organizations": "組織", "overview": "總覽", "providers": "供應商", "requests": "請求", "route": "路由", "skip": "跳至內容", "usage": "用量", "watch": "運作" },
+  "notFound": { "body": "網址可能不完整。", "title": "沒有此頁面" },
+  "organizations": {
+    "add": "新增成員", "create": "建立組織", "created": "{{name}} 已建立", "disable": "停用", "disableBody": "該組織的金鑰和工作階段會遭拒，資料保留。", "disableTitle": "停用 {{name}}？", "empty": "沒有組織", "emptyBody": "組織讓多位使用者共用金鑰、限額和計費。", "enable": "啟用", "idHint": "用於規則，之後不能修改。", "missing": "沒有此組織", "memberActions": "{{user}} 的操作",
+    "members": "成員", "name": "名稱", "note": "共用帳戶及其成員", "owner": "擁有者", "ownerHint": "現有使用者的 ID。", "remove": "移出組織", "removeBody": "該使用者在此組織中的金鑰會失效。", "removeTitle": "移除 {{user}}？", "rename": "重新命名", "role": "角色", "roleOf": "{{user}} 的角色", "userHint": "現有使用者的 ID。"
+  },
+  "outcome": { "cancelled": "已取消", "failed": "失敗", "in_progress": "進行中", "succeeded": "成功" },
+  "overview": { "allRequests": "全部請求" },
+  "pendingState": { "open": "已登記", "sent": "已送出", "unknown": "待核對" },
+  "phase": { "finish": "收尾", "first": "首次輸出前", "output": "輸出", "prepare": "準備", "wait": "等待回應" },
+  "plot": { "hint": "指向請求可檢視，選取可開啟。", "hintTouch": "點按請求可開啟。", "hintColumns": "指向或點按長條可檢視數值。", "hintRange": "指向請求可檢視，橫向拖曳可放大期間。", "label": "請求的時間與耗時", "note": "依開始時間和耗時", "role": "圖表" },
+  "policy": { "ceiling": "{{name}} 用到此比例時停止（%）", "ceilingHint": "其餘部分留作自用，留空表示不停止。", "note": "發布後生效", "paid": "允許付費用量", "paidHint": "額度用完後，如廠商支援付費，則繼續使用。", "title": "自訂限制" },
+  "problem": { "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重設", "failing_other": "連續失敗 {{count}} 次：{{target}}", "invalid": "廠商拒絕此憑證：{{reason}}", "limited": "遭 {{name}} 拒絕", "limitedUntil": "遭 {{name}} 拒絕，{{time}}重試" },
+  "provider": {
+    "addModel": "新增模型", "attach": "指派憑證", "attachAction": "指派", "attached": "已指派給某個供應商。", "basics": "基本資訊", "credentialsNote": "權重決定請求占比，並行數是優先選用其他憑證前的同時請求數", "detach": "取消指派 {{id}}", "duplicateModel": "名稱重複，以第一個為準。", "enabled": "啟用供應商", "enabledHint": "停用後不再接收請求。",
+    "missing": "沒有此供應商", "modelsNote": "應用程式使用公開名稱，廠商收到其自己的名稱。", "name": "名稱", "noCredentials": "沒有憑證時，此供應商不會收到請求。", "noModels": "沒有模型時，此供應商不會收到請求。", "note": "變更在檢閱並發布後生效", "paste": "貼上清單", "pasteApply": "採用", "pasteLabel": "每行一個模型，格式為 公開名稱 = 上游名稱",
+    "poolHint": "排程規則依集區選擇供應商。", "profileNote": "寫入 gpmux.toml，閘道啟動時讀取。", "profileTitle": "連線設定檔", "remove": "移除供應商", "removeModel": "移除模型 {{name}}", "slots": "並行數", "weightHint": "同一模型的多個供應商之間的請求占比。"
+  },
+  "providers": {
+    "add": "新增供應商", "channel": "渠道", "channelHint": "比較渠道", "continue": "繼續", "empty": "沒有供應商", "emptyBody": "供應商將公開模型連接到廠商及其憑證。", "id": "供應商 ID", "idHint": "規則和紀錄會引用它，之後不能修改。", "models": "模型", "note": "請求可以送往的目標", "nothing": "無", "others_other": "等 {{count}} 項", "pool": "集區", "profile": "連線設定檔",
+    "profileHint": "gpmux.toml 中連線設定檔的名稱。", "state": "狀態", "taken": "此 ID 已存在。", "visible": "可見的供應商", "visibleNote": "你只能檢視。編輯需要 view_configuration 和 manage_configuration 權限。", "weight": "權重"
+  },
+  "quota": { "empty": "廠商未回報資訊。", "note": "直接向廠商查詢，不改變任何狀態", "observed": "截至 {{time}}", "query": "立即查詢", "remaining": "剩餘 {{amount}}", "title": "廠商額度", "unlimited": "不限", "unsupported": "此連線設定檔不支援額度查詢。" },
+  "request": {
+    "attempt": "第 {{number}} 次嘗試：{{provider}}", "copyId": "複製 ID", "exchange": "顯示詳情", "facts": "詳情", "http": "HTTP", "linksMissing": "部分關聯紀錄已無法使用。", "noUsage": "廠商未回報用量。", "omitted_other": "另有 {{count}} 個步驟未記錄", "partialUsage": "廠商回報的用量不完整。", "received": "已接收", "requestHeaders": "請求標頭", "responseHeaders": "回應標頭",
+    "sent": "已傳送", "timeline": "時間軸", "timelineNote": "用戶端請求與每次上游嘗試共用一條時間軸", "title": "請求", "trace": "步驟", "usageNote": "所有嘗試合計"
+  },
+  "requests": { "duration": "耗時", "empty": "此期間沒有請求", "emptyBody": "應用程式呼叫閘道後會顯示在這裡。", "emptyFilter": "請選擇更長的期間或減少篩選條件。", "firstOutput": "首次輸出", "outcome": "結果", "side": "類別", "size": "回應大小", "started": "開始時間", "unnamed": "未知操作" },
+  "review": {
+    "base": "基於修訂 {{revision}}", "changes_other": "{{count}} 處變更", "conflicts": "雙方都有變更", "conflictsNote": "期間發布了新修訂，請選擇要保留的值。", "effect": "影響", "effectNote": "閘道已試行此設定，但未啟用", "empty": "沒有可發布的內容", "emptyBody": "對供應商、模型和設定的變更會彙整在這裡。", "enabledProviders": "已啟用的供應商", "everyone": "所有人",
+    "keepMine": "保留我的", "mine": "你的變更", "openDocument": "開啟文件", "openProvider": "開啟 {{name}}", "organizations": "僅 {{list}}", "publish": "發布", "published": "修訂 {{revision}} 已發布", "reason": "原因", "reasonHint": "顯示在歷史中。", "resolveFirst": "請先處理衝突。", "scope": "影響範圍", "sections": "涉及部分", "theirs": "已發布的值", "title": "檢閱變更",
+    "update": "合併較新的修訂", "useTheirs": "使用已發布的", "valid": "設定有效"
+  },
+  "role": { "admin": "管理員", "billing": "計費", "member": "成員", "owner": "擁有者" },
+  "routes": {
+    "asMap": "以路線圖顯示", "asTable": "以表格顯示", "calls_other": "{{value}} 次呼叫", "credential": "憑證", "fewer": "收合", "gone": "已不在設定中", "hint": "指向站點可點亮其路線，選取可保持點亮。", "model": "公開模型", "more_other": "等 {{count}} 項", "moreModels_other": "再顯示 {{count}} 個模型", "native": "上游模型", "note": "線寬表示已計量上游呼叫的占比",
+    "openCredential": "開啟憑證", "openProvider": "開啟供應商", "openRequests": "檢視請求", "provider": "供應商", "title": "路由", "unattributed_other": "{{count}} 次呼叫沒有公開模型紀錄，僅計入供應商。"
+  },
+  "secret": { "format": "格式", "hint": "加密儲存，之後無法檢視。", "label": "金鑰或 JSON", "plain": "純文字", "plainHint": "用於通用的 openai、claude 和 gemini 連線設定檔：API 金鑰或 OAuth JSON，依原樣儲存。", "vendorHint": "由渠道驗證並補全。支援：{{kinds}}" },
+  "settings": {
+    "attempts": "每個請求的嘗試次數", "attemptsHint": "包含第一次。", "bodies_secs": "內容保留（天）", "body": "內容", "bodyHint": "提示詞和回覆，已清除金鑰。", "capture": "日誌", "captureNote": "每個請求記錄的內容", "daysHint": "留空表示一直保留。", "deadline_secs": "回應時限（秒）", "document_limit": "最大緩衝本文（MiB）", "execution": "請求", "max_body_bytes": "內容占用空間（MiB）",
+    "metadata": "中繼資料", "records_secs": "請求紀錄保留（天）", "resource_ttl_secs": "已存回應保留（小時）", "retention": "保留期限", "retentionNote": "更早的紀錄會被刪除", "sessionHint": "對話在多長時間內優先使用上次的憑證。", "session_ttl_secs": "工作階段親和（分鐘）", "stream_idle_secs": "串流回應最長停頓（秒）", "trace": "記錄步驟", "traceHint": "每個請求的排程、轉換和改寫步驟。",
+    "unlimitedHint": "留空表示不限。", "uploadHint": "用於檔案上傳的閘道公開網址。", "upload_base_url": "上傳網址", "usage_secs": "用量保留（天）"
+  },
+  "side": { "client": "用戶端", "downstream": "用戶端請求", "upstream": "上游呼叫" },
+  "signIn": { "action": "登入", "expired": "工作階段已結束，未發布的變更仍保留。", "hint": "閘道首次啟動時已將它寫入", "rejected": "閘道不認得此權杖。", "storage": "權杖僅用於換取八小時的工作階段，不會保存。", "title": "登入 gpmux", "token": "管理權杖" },
+  "stage": { "admission": "准入", "authentication": "驗證", "channel": "渠道", "connect": "連線", "conversion": "轉換", "download": "下載", "request_rewrite": "請求改寫", "response_head": "回應標頭", "response_rewrite": "回應改寫", "scheduling": "排程", "settlement": "結算", "upload": "上傳", "web_socket": "WebSocket" },
+  "state": { "disabled": "已停用", "enabled": "已啟用", "loading": "載入中", "no": "否", "yes": "是" },
+  "table": { "actions": "操作", "more": "顯示更多" },
+  "theme": { "dark": "深色", "light": "淺色", "system": "跟隨系統" },
+  "traceAction": { "authenticated": "已驗證", "completed": "已完成", "converted": "已轉換", "failed": "失敗", "retry": "重試，原因", "rewrite": "已改寫，規則", "selected": "已選定目標" },
+  "usage": {
+    "breakdown": "明細", "completeness": "用量資訊", "empty": "此期間沒有用量", "emptyBody": "請選擇更長的期間或減少篩選條件。", "ended": "結束時間", "group": "分組", "metric": "指標", "none": "未知", "note": "所有使用者的已計量上游呼叫", "records": "呼叫", "rest": "其他", "share": "占比", "silent_other": "{{count}} 次呼叫未回報{{metric}}，未計入此圖。"
+  },
+  "users": { "disable": "停用使用者", "disableBody": "該使用者的所有金鑰和工作階段會立即遭拒。", "disableTitle": "停用 {{user}}？", "disabled": "{{user}} 已停用", "enable": "啟用使用者", "enabled": "{{user}} 已啟用", "note": "依 ID 啟用或停用已註冊的使用者", "title": "使用者存取" },
+  "window": { "clear": "恢復預設期間", "label": "期間" }
+}

@@ -1,0 +1,135 @@
+{
+  "account": {
+    "actAs": "账户", "ending": "会话将于 {{time}} 结束，之后请重新登录。未发布的更改会保留在此标签页中。", "hosted": "应用已自动登录。", "language": "语言", "personal": "个人（{{user}}）",
+    "signOut": "退出登录", "signOutDiscard": "放弃更改并退出", "signOutOffline": "已在此处退出，但网关未确认。该会话会在到期时失效。", "signedInAs": "当前用户：{{user}}。", "theme": "外观", "title": "账户", "until": "会话将于 {{time}} 结束。"
+  },
+  "action": { "cancel": "取消", "close": "关闭", "refresh": "刷新", "retry": "重试", "save": "保存", "stored": "我已妥善保存" },
+  "allowance": { "empty": "尚无额度信息", "emptyBody": "厂商会随响应返回订阅窗口的用量，首次调用后显示在这里。", "note": "已用比例，以厂商最近一次返回为准", "resets": "{{time}}重置", "title": "额度" },
+  "attention": {
+    "cost_other": "{{value}} 笔上游成本待核对", "none": "配置、凭证和计费均无异常", "rejected": "修订 {{revision}} 无法生效，仍在运行修订 {{active}}。", "sale_other": "{{value}} 笔费用待核对",
+    "skipped_other": "{{count}} 项检查未能完成，可能是权限不足。", "title": "需要处理"
+  },
+  "billing": {
+    "charged": "费用（{{currency}}）", "cost": "上游成本", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败", "note": "仅统计你自己账户的费用，不含其他账户。", "noteMembers": "统计该组织全部成员的费用。",
+    "opened": "开始时间", "pending": "金额未定", "pendingEmpty": "没有记录", "reason": "原因", "sale": "费用", "side": "类别", "state": "状态", "state_open": "已登记，不确定是否已发送。", "state_sent": "已发送或部分结算，仍在等待最终结果。",
+    "state_unknown": "网关无法确定金额，预留额度保持不变。", "succeeded": "成功", "units": "调用", "unknown": "未知", "unpriced": "无价格"
+  },
+  "body": {
+    "closed": "连接已关闭，代码 {{code}}。", "copy": "复制 JSON", "direction": "方向", "media": "此处不显示媒体内容。", "none": "未记录内容", "noneBody": "这次交换只记录了元数据。", "pruned": "内容已超过保留期限。", "request": "请求", "response": "响应",
+    "settings": "日志设置", "showAll_other": "显示其余 {{count}} 个字符", "title": "内容", "turn": "轮次", "withheld": "网关无法识别此格式，不能清除其中的密钥，因此只保留了大小。", "withheldSize": "无法识别格式，已隐去 {{size}}。"
+  },
+  "bodyState": { "complete": "完整", "partial": "不完整", "pruned": "已删除", "withheld": "已隐去" },
+  "capability": { "paidUsage": "额度外付费用量", "quotaQuery": "额度查询", "quotaReset": "额度重置", "refresh": "令牌刷新", "services": "客户端服务", "websocket": "WebSocket" },
+  "changes": { "absent": "未设置", "added": "新增", "after": "更改后", "before": "更改前", "changed": "修改", "removed": "删除", "reordered": "调整顺序" },
+  "channels": {
+    "abilities": "能力", "count_other": "{{count}} 个渠道", "description": "说明", "key": "设置项", "kind": "类型", "kinds": "凭证类型", "login": "登录方式", "none": "没有此渠道", "note": "网关可对接的上游厂商", "optional": "可选", "profile": "连接配置", "required": "必填",
+    "search": "搜索", "settings": "设置项", "settingsNote": "写在连接配置的 channel_config 中。base_url 是连接配置自身的字段。", "used": "使用者"
+  },
+  "completeness": { "complete": "完整", "missing": "未返回", "partial": "不完整" },
+  "configuration": { "active": "修订 {{revision}} 生效中", "behind": "已发布修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "history": "历史", "refresh": "立即加载", "settings": "设置" },
+  "copy": { "action": "复制", "done": "已复制", "failed": "浏览器拒绝复制，请手动选择文本。" },
+  "coverage": { "complete_other": "此时段全部 {{value}} 条记录，始于 {{since}}", "more": "加载更早的记录", "partial_other": "最近 {{value}} 条记录，始于 {{since}}，不含更早的记录。" },
+  "credential": {
+    "disable": "停用", "disableBody": "新请求将使用其他凭证，没有其他凭证的模型会停止服务。此操作会立即发布一个配置修订。", "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "启用", "enabled": "{{id}} 已启用", "failedAt": "最近失败", "failures": "近期失败",
+    "limits": "厂商返回的限制", "limitsNote": "厂商在响应中给出的账号限制", "missing": "没有此凭证", "noLimits": "尚无限制信息", "noLimitsBody": "首次收到包含限制的响应后显示。", "noLimitsUnbound": "请先将凭证分配给供应商。", "openRequests": "使用此凭证的请求", "remove": "删除",
+    "removeBody": "已保存的密钥将被删除且无法恢复，使用它的供应商不能再用它发送请求。", "removeTitle": "删除 {{id}}？", "removed": "{{id}} 已删除", "replace": "更换密钥", "replaceBody": "新请求立即使用新密钥，旧密钥会被覆盖。", "replaceTitle": "更换 {{id}} 的密钥", "replaced": "{{id}} 的密钥已更换", "streak": "连续失败"
+  },
+  "credentials": {
+    "add": "添加凭证", "bind": "分配给供应商", "bindHint": "会加入未发布的更改。", "bindNone": "暂不分配", "empty": "还没有凭证", "emptyBody": "添加 API 密钥，或登录厂商账号。", "id": "凭证 ID", "idHint": "自定名称，例如 openai-main。连接配置中须列出它。", "notStored": "未保存密钥",
+    "note": "网关发送请求所用的厂商账号和密钥", "state": "状态", "store": "保存凭证", "unbound": "未分配", "version": "版本"
+  },
+  "dimension": { "key": "密钥", "model": "模型", "operation": "操作", "outcome": "结果", "price_rule": "价格规则", "provider": "供应商", "user": "用户" },
+  "document": {
+    "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_plans": "价格方案", "accounting_rules": "权限与规则", "applied": "已加入未发布的更改", "apply": "应用到草稿", "copyAll": "复制整个文档", "default_strategy": "默认调度",
+    "note": "用于编辑没有表单的部分，发布前会在审阅时检查。", "offers": "组织可选项", "providers": "供应商", "reset": "还原", "rewrites": "改写", "section": "部分", "stale": "你开始编辑后，此部分已有改动。应用你的文本会覆盖该改动。", "strategies": "调度策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "词表"
+  },
+  "draft": {
+    "changes_other": "{{count}} 处未发布的更改", "conflicts_other": "{{count}} 处冲突", "discard": "放弃", "edited": "已修改", "label": "未发布的更改", "new": "新增", "readOnly": "此配置包含浏览器无法精确表示的数字，请通过 API 编辑。", "review": "审阅并发布"
+  },
+  "error": {
+    "conflict": "期间发生了其他更改：{{reason}}", "disabled": "此账户已停用，或请求来自其他站点。", "forbidden": "你没有执行此操作的权限。", "forbiddenBody": "请在管理规则中申请此权限：", "forbiddenTitle": "没有访问权限", "invalid": "网关未接受：{{reason}}", "invalidField": "网关未接受 {{field}}：{{reason}}",
+    "loadTitle": "无法加载", "network": "无法连接网关。", "notFound": "不存在或已被删除。", "session": "网关未接受登录信息。", "unavailable": "网关暂时无法执行此操作。", "unexpected": "意外响应：{{reason}}"
+  },
+  "errorKind": {
+    "abnormal_close": "连接中断", "authentication": "凭证被拒绝", "cancelled": "已取消", "capacity": "容量不足", "client": "请求无效", "conversion": "转换失败", "forbidden": "不允许", "internal": "内部错误", "protocol": "响应格式异常", "rate_limited": "触发限流", "timeout": "超时", "transport": "连接失败", "upstream": "上游错误"
+  },
+  "filter": { "active_other": "{{count}} 个筛选条件", "any": "不限", "clear": "清除筛选", "credential_id": "凭证", "key_id": "密钥 ID", "model": "模型", "more": "筛选", "operation": "操作", "provider": "供应商", "status": "HTTP 状态", "user_id": "用户" },
+  "firstSteps": { "channels": "查看渠道", "credential": "保存 API 密钥，或登录账号。", "profile": "在 gpmux.toml 中添加连接配置，然后重启网关。", "provider": "添加供应商及其模型，然后发布。", "title": "还没有路由。完成三步即可开始调用：" },
+  "history": {
+    "active": "生效中", "author": "作者", "changes": "与上一修订的差异", "first": "这是初始配置。", "number": "修订", "restore": "恢复", "restoreBody": "修订 {{revision}} 的内容会作为新修订发布，历史记录不会减少。", "restoreTitle": "恢复修订 {{revision}}？", "revision": "修订 {{revision}}", "same": "没有差异。", "time": "发布时间", "title": "历史"
+  },
+  "keys": {
+    "actions": "{{name}} 的操作", "create": "创建密钥", "created": "创建时间", "edit": "编辑密钥", "empty": "没有密钥", "emptyBody": "应用使用密钥调用网关。", "everyone": "全部成员", "expired": "已过期", "expires": "{{time}}到期", "expiry": "有效期至", "expiryHint": "按本地时间计算，留空表示不过期。", "issued": "密钥已创建",
+    "name": "名称", "nameHint": "填写使用它的应用或人员。", "noPolicy": "无", "note": "供应用调用网关的密钥", "policy": "限制", "policyHint": "可用配置中的密钥策略缩小其权限。", "revoke": "吊销", "revokeBody": "使用此密钥的应用会立即被拒绝，且无法撤销。", "revokeTitle": "吊销 {{name}}？", "revoked": "已吊销", "revokedDone": "{{name}} 已吊销",
+    "rotate": "更换密钥", "rotateBody": "旧密钥立即失效，请更新使用它的应用。", "rotateTitle": "更换 {{name}} 的密钥？", "rotated": "密钥已更换", "saved": "{{name}} 已保存", "secret": "密钥", "secretNote": "请立即复制，之后无法再次查看。", "showRevoked": "显示已吊销", "showUsage": "查看用量", "unlimited": "不过期", "unnamed": "未命名", "validity": "有效期"
+  },
+  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "类别", "name": "限制", "outdated": "已结束", "reported": "返回值", "reset": "重置", "seen": "获取时间", "shared": "账号共享", "used": "已用" },
+  "limitKind": { "allowance": "额度", "rate": "速率限制" },
+  "login": {
+    "approve": "登录并授权。随后厂商会打开以此开头的地址：", "callback": "授权后的地址", "callbackHint": "即使页面显示错误，也请从浏览器复制完整地址。", "chooseChannel": "选择渠道", "copyCode": "复制代码", "copyLink": "复制链接", "creates": "将保存为新凭证。", "done": "登录成功，{{id}} 已保存。", "enterCode": "打开厂商页面并输入此代码：",
+    "expires": "代码将于{{time}}失效。", "finish": "完成登录", "method": "方式", "open": "登录厂商账号", "openLink": "打开登录页面", "openPage": "打开厂商的登录页面。", "profileHint": "gpmux.toml 中列出此凭证的连接配置。", "replaces": "将替换已保存密钥的版本 {{version}}。", "restart": "重新开始", "show": "查看凭证", "start": "继续",
+    "title": "登录厂商账号", "used": "每次登录只能尝试一次，请重新开始以获取新链接。", "variant": "账号类型", "waiting": "等待授权。"
+  },
+  "loginMode": { "api_key": "API 密钥", "authorization_code": "浏览器", "device_code": "设备代码", "import": "仅导入" },
+  "metric": {
+    "audio_characters": "音频字符", "audio_input_tokens": "音频输入 token", "audio_milliseconds": "音频（毫秒）", "audio_output_tokens": "音频输出 token", "cache_read_tokens": "缓存读取", "cache_write12h_tokens": "缓存写入 12 小时", "cache_write_1h_tokens": "缓存写入 1 小时", "cache_write_30m_tokens": "缓存写入 30 分钟",
+    "cache_write5m_tokens": "缓存写入 5 分钟", "cache_write_tokens": "缓存写入", "calls": "调用", "image_input_tokens": "图像输入 token", "image_output_tokens": "图像输出 token", "images": "图像", "input_tokens": "输入 token", "live_milliseconds": "实时会话（毫秒）", "output_tokens": "输出 token", "reasoning_tokens": "推理 token", "requests": "请求",
+    "tool_input_tokens": "工具输入 token", "video_input_tokens": "视频输入 token", "video_milliseconds": "视频（毫秒）", "video_output_tokens": "视频输出 token", "videos": "视频", "web_fetches": "网页抓取", "web_searches": "网页搜索"
+  },
+  "nav": { "access": "访问", "billing": "计费", "channels": "渠道", "configuration": "配置", "credentials": "凭证", "keys": "密钥", "label": "导航", "more": "更多", "organizations": "组织", "overview": "概览", "providers": "供应商", "requests": "请求", "route": "路由", "skip": "跳到正文", "usage": "用量", "watch": "运行" },
+  "notFound": { "body": "地址可能不完整。", "title": "没有此页面" },
+  "organizations": {
+    "add": "添加成员", "create": "创建组织", "created": "{{name}} 已创建", "disable": "停用", "disableBody": "该组织的密钥和会话会被拒绝，数据保留。", "disableTitle": "停用 {{name}}？", "empty": "没有组织", "emptyBody": "组织让多个用户共用密钥、限额和计费。", "enable": "启用", "idHint": "用于规则，之后不能修改。", "missing": "没有此组织", "memberActions": "{{user}} 的操作",
+    "members": "成员", "name": "名称", "note": "共享账户及其成员", "owner": "所有者", "ownerHint": "已有用户的 ID。", "remove": "移出组织", "removeBody": "该用户在此组织中的密钥会失效。", "removeTitle": "移除 {{user}}？", "rename": "重命名", "role": "角色", "roleOf": "{{user}} 的角色", "userHint": "已有用户的 ID。"
+  },
+  "outcome": { "cancelled": "已取消", "failed": "失败", "in_progress": "进行中", "succeeded": "成功" },
+  "overview": { "allRequests": "全部请求" },
+  "pendingState": { "open": "已登记", "sent": "已发送", "unknown": "待核对" },
+  "phase": { "finish": "收尾", "first": "首次输出前", "output": "输出", "prepare": "准备", "wait": "等待响应" },
+  "plot": { "hint": "指向请求可查看，选中可打开。", "hintTouch": "点按请求可打开。", "hintColumns": "指向或点按柱形可查看数值。", "hintRange": "指向请求可查看，横向拖动可放大时段。", "label": "请求的时间与耗时", "note": "按开始时间和耗时", "role": "图表" },
+  "policy": { "ceiling": "{{name}} 用到此比例时停止（%）", "ceilingHint": "其余部分留作自用，留空表示不停止。", "note": "发布后生效", "paid": "允许付费用量", "paidHint": "额度用完后，如厂商支持付费，则继续使用。", "title": "自定限制" },
+  "problem": { "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重置", "failing_other": "连续失败 {{count}} 次：{{target}}", "invalid": "厂商拒绝此凭证：{{reason}}", "limited": "被 {{name}} 拒绝", "limitedUntil": "被 {{name}} 拒绝，{{time}}重试" },
+  "provider": {
+    "addModel": "添加模型", "attach": "分配凭证", "attachAction": "分配", "attached": "已分配给某个供应商。", "basics": "基本信息", "credentialsNote": "权重决定请求占比，并发数是优先选用其他凭证前的并行请求数", "detach": "取消分配 {{id}}", "duplicateModel": "名称重复，以第一个为准。", "enabled": "启用供应商", "enabledHint": "停用后不再接收请求。",
+    "missing": "没有此供应商", "modelsNote": "应用使用公开名称，厂商收到其自己的名称。", "name": "名称", "noCredentials": "没有凭证时，此供应商不会收到请求。", "noModels": "没有模型时，此供应商不会收到请求。", "note": "更改在审阅并发布后生效", "paste": "粘贴列表", "pasteApply": "采用", "pasteLabel": "每行一个模型，格式为 公开名称 = 上游名称",
+    "poolHint": "调度规则按池选择供应商。", "profileNote": "写入 gpmux.toml，网关启动时读取。", "profileTitle": "连接配置", "remove": "移除供应商", "removeModel": "移除模型 {{name}}", "slots": "并发数", "weightHint": "同一模型的多个供应商之间的请求占比。"
+  },
+  "providers": {
+    "add": "添加供应商", "channel": "渠道", "channelHint": "比较渠道", "continue": "继续", "empty": "没有供应商", "emptyBody": "供应商将公开模型连接到厂商及其凭证。", "id": "供应商 ID", "idHint": "规则和记录会引用它，之后不能修改。", "models": "模型", "note": "请求可以发往的目标", "nothing": "无", "others_other": "等 {{count}} 项", "pool": "池", "profile": "连接配置",
+    "profileHint": "gpmux.toml 中连接配置的名称。", "state": "状态", "taken": "此 ID 已存在。", "visible": "可见的供应商", "visibleNote": "你只能查看。编辑需要 view_configuration 和 manage_configuration 权限。", "weight": "权重"
+  },
+  "quota": { "empty": "厂商未返回信息。", "note": "直接向厂商查询，不改变任何状态", "observed": "截至 {{time}}", "query": "立即查询", "remaining": "剩余 {{amount}}", "title": "厂商额度", "unlimited": "不限", "unsupported": "此连接配置不支持额度查询。" },
+  "request": {
+    "attempt": "第 {{number}} 次尝试：{{provider}}", "copyId": "复制 ID", "exchange": "显示详情", "facts": "详情", "http": "HTTP", "linksMissing": "部分关联记录已不可用。", "noUsage": "厂商未返回用量。", "omitted_other": "另有 {{count}} 个步骤未记录", "partialUsage": "厂商返回的用量不完整。", "received": "已接收", "requestHeaders": "请求头", "responseHeaders": "响应头",
+    "sent": "已发送", "timeline": "时间线", "timelineNote": "客户端请求与每次上游尝试共用一条时间轴", "title": "请求", "trace": "步骤", "usageNote": "所有尝试合计"
+  },
+  "requests": { "duration": "耗时", "empty": "此时段没有请求", "emptyBody": "应用调用网关后会显示在这里。", "emptyFilter": "请选择更长的时段或减少筛选条件。", "firstOutput": "首次输出", "outcome": "结果", "side": "类别", "size": "响应大小", "started": "开始时间", "unnamed": "未知操作" },
+  "review": {
+    "base": "基于修订 {{revision}}", "changes_other": "{{count}} 处更改", "conflicts": "双方都有更改", "conflictsNote": "期间发布了新修订，请选择要保留的值。", "effect": "影响", "effectNote": "网关已试运行此配置，但未启用", "empty": "没有可发布的内容", "emptyBody": "对供应商、模型和设置的更改会汇总在这里。", "enabledProviders": "已启用的供应商", "everyone": "所有人",
+    "keepMine": "保留我的", "mine": "你的更改", "openDocument": "打开文档", "openProvider": "打开 {{name}}", "organizations": "仅 {{list}}", "publish": "发布", "published": "修订 {{revision}} 已发布", "reason": "原因", "reasonHint": "显示在历史中。", "resolveFirst": "请先处理冲突。", "scope": "影响范围", "sections": "涉及部分", "theirs": "已发布的值", "title": "审阅更改",
+    "update": "合并较新的修订", "useTheirs": "使用已发布的", "valid": "配置有效"
+  },
+  "role": { "admin": "管理员", "billing": "计费", "member": "成员", "owner": "所有者" },
+  "routes": {
+    "asMap": "以线路图显示", "asTable": "以表格显示", "calls_other": "{{value}} 次调用", "credential": "凭证", "fewer": "收起", "gone": "已不在配置中", "hint": "指向站点可点亮其路线，选中可保持点亮。", "model": "公开模型", "more_other": "等 {{count}} 项", "moreModels_other": "再显示 {{count}} 个模型", "native": "上游模型", "note": "线宽表示已计量上游调用的占比",
+    "openCredential": "打开凭证", "openProvider": "打开供应商", "openRequests": "查看请求", "provider": "供应商", "title": "路由", "unattributed_other": "{{count}} 次调用没有公开模型记录，仅计入供应商。"
+  },
+  "secret": { "format": "格式", "hint": "加密保存，之后无法查看。", "label": "密钥或 JSON", "plain": "纯文本", "plainHint": "用于通用的 openai、claude 和 gemini 连接配置：API 密钥或 OAuth JSON，按原样保存。", "vendorHint": "由渠道校验并补全。支持：{{kinds}}" },
+  "settings": {
+    "attempts": "每个请求的尝试次数", "attemptsHint": "包含第一次。", "bodies_secs": "内容保留（天）", "body": "内容", "bodyHint": "提示词和回复，已清除密钥。", "capture": "日志", "captureNote": "每个请求记录的内容", "daysHint": "留空表示一直保留。", "deadline_secs": "响应时限（秒）", "document_limit": "最大缓冲正文（MiB）", "execution": "请求", "max_body_bytes": "内容占用空间（MiB）",
+    "metadata": "元数据", "records_secs": "请求记录保留（天）", "resource_ttl_secs": "已存响应保留（小时）", "retention": "保留期限", "retentionNote": "更早的记录会被删除", "sessionHint": "对话在多长时间内优先使用上次的凭证。", "session_ttl_secs": "会话亲和（分钟）", "stream_idle_secs": "流式响应最长停顿（秒）", "trace": "记录步骤", "traceHint": "每个请求的调度、转换和改写步骤。",
+    "unlimitedHint": "留空表示不限。", "uploadHint": "用于文件上传的网关公开地址。", "upload_base_url": "上传地址", "usage_secs": "用量保留（天）"
+  },
+  "side": { "client": "客户端", "downstream": "客户端请求", "upstream": "上游调用" },
+  "signIn": { "action": "登录", "expired": "会话已结束，未发布的更改仍保留。", "hint": "网关首次启动时已将它写入", "rejected": "网关不认识此令牌。", "storage": "令牌仅用于换取八小时的会话，不会保存。", "title": "登录 gpmux", "token": "管理令牌" },
+  "stage": { "admission": "准入", "authentication": "认证", "channel": "渠道", "connect": "连接", "conversion": "转换", "download": "下载", "request_rewrite": "请求改写", "response_head": "响应头", "response_rewrite": "响应改写", "scheduling": "调度", "settlement": "结算", "upload": "上传", "web_socket": "WebSocket" },
+  "state": { "disabled": "已停用", "enabled": "已启用", "loading": "加载中", "no": "否", "yes": "是" },
+  "table": { "actions": "操作", "more": "显示更多" },
+  "theme": { "dark": "深色", "light": "浅色", "system": "跟随系统" },
+  "traceAction": { "authenticated": "已认证", "completed": "已完成", "converted": "已转换", "failed": "失败", "retry": "重试，原因", "rewrite": "已改写，规则", "selected": "已选定目标" },
+  "usage": {
+    "breakdown": "明细", "completeness": "用量信息", "empty": "此时段没有用量", "emptyBody": "请选择更长的时段或减少筛选条件。", "ended": "结束时间", "group": "分组", "metric": "指标", "none": "未知", "note": "所有用户的已计量上游调用", "records": "调用", "rest": "其他", "share": "占比", "silent_other": "{{count}} 次调用未返回{{metric}}，未计入此图。"
+  },
+  "users": { "disable": "停用用户", "disableBody": "该用户的所有密钥和会话会立即被拒绝。", "disableTitle": "停用 {{user}}？", "disabled": "{{user}} 已停用", "enable": "启用用户", "enabled": "{{user}} 已启用", "note": "按 ID 启用或停用已注册的用户", "title": "用户访问" },
+  "window": { "clear": "恢复预设时段", "label": "时段" }
+}

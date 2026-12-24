@@ -1,0 +1,72 @@
+/* One place for colour, type and spacing. See DESIGN.md. */
+:root {
+  color-scheme: light;
+  --panel: #e8ece7;
+  --sheet: #f8faf7;
+  --ink: #17201d;
+  --ink-2: #4c5953;
+  --rule: #c5cdc6;
+  --hover: #dce2dc;
+  --set: #ffd12e;
+  --on-set: #17201d;
+  --casing: #17201d;
+  --clear: #1b7350;
+  --caution: #9a5200;
+  --fault: #b3261e;
+  --focus: #1f5fc4;
+  --series-1: #2c62b4;
+  --series-2: #c0561b;
+  --series-3: #14816c;
+  --series-4: #9b4584;
+  --series-5: #7d7412;
+  --series-0: #8a958f;
+
+  --sans: "Sofia Sans Variable", var(--han), system-ui, sans-serif;
+  --narrow: "Sofia Sans Semi Condensed Variable", var(--han), system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, var(--han), monospace;
+  --han: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC";
+
+  --row: 34px;
+  --control: 32px;
+  --gutter: 28px;
+}
+
+:root:lang(zh-TW) {
+  --han: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC";
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --panel: #141a18;
+  --sheet: #1b2220;
+  --ink: #e3eae5;
+  --ink-2: #a0aea7;
+  --rule: #35403b;
+  --hover: #252e2a;
+  --set: #f2c22b;
+  --on-set: #141a18;
+  --casing: #141a18;
+  --clear: #5cc095;
+  --caution: #e79a4b;
+  --fault: #f2857b;
+  --focus: #8ab8ff;
+  --series-1: #6fa3ee;
+  --series-2: #e58850;
+  --series-3: #45b59c;
+  --series-4: #cf83ba;
+  --series-5: #b9ae45;
+  --series-0: #76827c;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --row: 44px;
+    --control: 44px;
+  }
+}
+
+@media (max-width: 719px) {
+  :root {
+    --gutter: 16px;
+  }
+}
