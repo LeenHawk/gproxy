@@ -1,6 +1,6 @@
 //! Whole native values are mapped by the response codecs, so streams and complete
 //! responses share one mapping for tools, signatures, citations, usage and endings.
-use super::{Options, Report, error, response};
+use super::{Options, Report, decode, encode, error, response};
 use crate::ConversionError;
 use gpmux_ir::generation::{Candidate, Finish, Item, Output};
 use gpmux_protocol::{
@@ -62,7 +62,24 @@ impl Context {
     }
 
     pub fn decode(&mut self, body: Value) -> Result<Output> {
-        response::decode(self.upstream, body, &mut self.report)
+        match self.options.wires.upstream {
+            Some(wire) => (wire.decode_response)(body, &mut self.report),
+            None => response::decode(self.upstream, body, &mut self.report),
+        }
+    }
+
+    pub fn decoder(&self) -> Result<Box<dyn decode::Decode>> {
+        match self.options.wires.upstream {
+            Some(wire) => Ok((wire.decoder)()),
+            None => decode::new(self.upstream),
+        }
+    }
+
+    pub fn encoder(&self) -> Result<Box<dyn encode::Encode>> {
+        match self.options.wires.client {
+            Some(wire) => Ok((wire.encoder)()),
+            None => encode::new(self.client),
+        }
     }
 
     /// Decode a Chat message, a Responses item, a Claude block or a Gemini part.
@@ -103,7 +120,10 @@ impl Context {
 
     /// Encode a response body under the client's ID and model.
     pub fn encode(&mut self, output: Output) -> Result<Value> {
-        response::encode(self.client, output, &self.options, &mut self.report)
+        match self.options.wires.client {
+            Some(wire) => (wire.encode_response)(output, &self.options, &mut self.report),
+            None => response::encode(self.client, output, &self.options, &mut self.report),
+        }
     }
 
     /// Encode items alone, as the native candidate that would contain them.

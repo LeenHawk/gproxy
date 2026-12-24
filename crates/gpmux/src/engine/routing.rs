@@ -152,10 +152,14 @@ impl Router {
         };
         let mut value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|_| Error::NoTarget)?;
-        let (key, field) = if value.get("models").is_some() {
-            ("models", "name")
+        let gemini = target.operation.dialect() == crate::protocol::Dialect::Gemini;
+        if gemini && value.is_object() && value["models"].is_null() {
+            value["models"] = serde_json::Value::Array(Vec::new());
+        }
+        let key = if value.get("models").is_some() {
+            "models"
         } else {
-            ("data", "id")
+            "data"
         };
         let list = value
             .get_mut(key)
@@ -176,12 +180,23 @@ impl Router {
                 continue;
             }
             if let Some(native) = list.iter().find(|v| {
-                v[field]
-                    .as_str()
+                let id = if gemini {
+                    &v["name"]
+                } else {
+                    v.get("id").unwrap_or(&v["slug"])
+                };
+                id.as_str()
                     .is_some_and(|s| s == model || s.strip_prefix("models/") == Some(model))
             }) {
                 let mut public = native.clone();
-                public[field] = if field == "name" {
+                let field = if gemini {
+                    "name"
+                } else if public.get("id").is_some() {
+                    "id"
+                } else {
+                    "slug"
+                };
+                public[field] = if gemini {
                     format!("models/{product}").into()
                 } else {
                     product.clone().into()
@@ -189,8 +204,15 @@ impl Router {
                 visible.push(public);
             }
         }
+        // Cursors remain valid only if the catalog kept every ID in order.
+        if *list == visible {
+            return Ok(());
+        }
         *list = visible;
         if let Some(map) = value.as_object_mut() {
+            if let Some(more) = map.get_mut("has_more") {
+                *more = false.into();
+            }
             for key in ["first_id", "last_id", "nextPageToken", "next_page_token"] {
                 map.remove(key);
             }

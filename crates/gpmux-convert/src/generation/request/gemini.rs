@@ -2,7 +2,7 @@
 //! so the caller reads and writes them.
 mod decode;
 mod encode;
-mod model;
+pub(crate) mod model;
 
 pub(super) fn accepts_count(name: &str) -> bool {
     model::Model::new(Some(name)).candidates

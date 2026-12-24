@@ -5,8 +5,10 @@ pub mod endpoint;
 mod exchange;
 mod history;
 mod resources;
+mod responses_socket;
 mod run;
 mod session;
+mod upload;
 
 pub use endpoint::Endpoint;
 pub use session::{Entrance, Session};
@@ -46,6 +48,8 @@ pub struct Config {
     pub deadline: Duration,
     /// How long native resource IDs and stored Responses turns stay usable.
     pub resource_ttl: Duration,
+    /// Gateway base URL with any mount prefix stripped by the host.
+    pub upload_base_url: Option<url::Url>,
     pub attempts: NonZeroU32,
     pub max_exchanges: NonZeroU32,
     /// Maximum bytes per framed record.
@@ -64,6 +68,7 @@ impl Config {
             rewrites: Rules::default(),
             deadline: Duration::from_secs(120),
             resource_ttl: Duration::from_secs(86400),
+            upload_base_url: None,
             attempts: NonZeroU32::new(3).unwrap(),
             max_exchanges: NonZeroU32::new(16).unwrap(),
             event_limit: 4 * 1024 * 1024,

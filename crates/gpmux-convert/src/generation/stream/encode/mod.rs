@@ -33,7 +33,7 @@ pub fn new(client: Dialect) -> Result<Box<dyn Encode>> {
     })
 }
 
-fn sse(event: Option<&str>, data: &Value, out: &mut Vec<u8>) {
+pub(crate) fn sse(event: Option<&str>, data: &Value, out: &mut Vec<u8>) {
     if let Some(event) = event {
         out.extend_from_slice(b"event: ");
         out.extend_from_slice(event.as_bytes());
@@ -54,13 +54,13 @@ fn seconds() -> u64 {
 /// Sources can send raw reasoning and a summary of it. Clients with one reasoning
 /// field get whichever starts first.
 #[derive(Default)]
-struct Visible {
+pub(crate) struct Visible {
     summary: Option<usize>,
     raw: bool,
 }
 
 impl Visible {
-    fn text(&mut self, delta: Delta, cx: &mut Context) -> Option<String> {
+    pub(crate) fn text(&mut self, delta: Delta, cx: &mut Context) -> Option<String> {
         match delta {
             Delta::Reasoning(text) if self.summary.is_none() => {
                 self.raw = true;
@@ -89,14 +89,14 @@ fn text_input(body: &ItemBody) -> bool {
 
 /// What a failure means to the client, whatever protocol it came from.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Class {
+pub(crate) enum Class {
     RateLimit,
     Overloaded,
     Invalid,
     Other,
 }
 
-fn classify(failure: &GenerationError) -> Class {
+pub(crate) fn classify(failure: &GenerationError) -> Class {
     match failure.code.as_deref().unwrap_or_default() {
         "429"
         | "rate_limit_error"

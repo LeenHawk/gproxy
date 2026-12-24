@@ -7,19 +7,19 @@ use gpmux_ir::{
 };
 
 /// The part said what kind of media it is, but not its exact type.
-pub(super) const ANY_IMAGE: &str = "image/*";
-pub(super) const ANY_AUDIO: &str = "audio/*";
-pub(super) const ANY_VIDEO: &str = "video/*";
+pub(crate) const ANY_IMAGE: &str = "image/*";
+pub(crate) const ANY_AUDIO: &str = "audio/*";
+pub(crate) const ANY_VIDEO: &str = "video/*";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     Image,
     Audio,
     Video,
     Document,
 }
 
-pub(super) fn kind(media: &Media) -> Kind {
+pub(crate) fn kind(media: &Media) -> Kind {
     let mime = media.content_type.as_deref().unwrap_or_default();
     match mime.split('/').next() {
         Some("image") => Kind::Image,
@@ -30,7 +30,7 @@ pub(super) fn kind(media: &Media) -> Kind {
 }
 
 /// Accepts remote and data URLs. A data URL's own type wins over the fallback.
-pub(super) fn from_url(url: String, fallback: Option<&str>, at: &Path<'_>) -> Result<Media> {
+pub(crate) fn from_url(url: String, fallback: Option<&str>, at: &Path<'_>) -> Result<Media> {
     let Some(rest) = url.strip_prefix("data:") else {
         return Ok(Media {
             content_type: fallback.map(Into::into),
@@ -45,7 +45,7 @@ pub(super) fn from_url(url: String, fallback: Option<&str>, at: &Path<'_>) -> Re
     from_base64(mime.map(Into::into), data, at)
 }
 
-pub(super) fn from_base64(mime: Option<String>, data: &str, at: &Path<'_>) -> Result<Media> {
+pub(crate) fn from_base64(mime: Option<String>, data: &str, at: &Path<'_>) -> Result<Media> {
     let data = base64::decode(data).ok_or_else(|| at.error("invalid base64 data"))?;
     Ok(Media {
         content_type: mime,
@@ -53,14 +53,14 @@ pub(super) fn from_base64(mime: Option<String>, data: &str, at: &Path<'_>) -> Re
     })
 }
 
-pub(super) fn file_id(id: String, mime: Option<&str>) -> Media {
+pub(crate) fn file_id(id: String, mime: Option<&str>) -> Media {
     Media {
         content_type: mime.map(Into::into),
         source: Source::FileId(id),
     }
 }
 
-pub(super) fn attachment(media: Media) -> Attachment {
+pub(crate) fn attachment(media: Media) -> Attachment {
     Attachment {
         media,
         filename: None,
@@ -73,7 +73,7 @@ pub(super) fn attachment(media: Media) -> Attachment {
 }
 
 /// File formats without a declared type are identified by the file name.
-pub(super) fn type_of_name(name: &str) -> Option<&'static str> {
+pub(crate) fn type_of_name(name: &str) -> Option<&'static str> {
     let (_, extension) = name.rsplit_once('.')?;
     Some(match extension.to_ascii_lowercase().as_str() {
         "pdf" => "application/pdf",
@@ -95,7 +95,7 @@ pub(super) fn type_of_name(name: &str) -> Option<&'static str> {
 }
 
 /// OpenAI requires a file name next to inline file data.
-pub(super) fn default_name(mime: &str) -> &'static str {
+pub(crate) fn default_name(mime: &str) -> &'static str {
     match essence(mime) {
         "application/pdf" => "document.pdf",
         "text/markdown" => "document.md",
@@ -107,19 +107,19 @@ pub(super) fn default_name(mime: &str) -> &'static str {
 }
 
 /// The type without parameters such as `charset`.
-pub(super) fn essence(mime: &str) -> &str {
+pub(crate) fn essence(mime: &str) -> &str {
     mime.split(';').next().unwrap_or(mime).trim()
 }
 
 /// What a target part can carry. File IDs must already belong to the target;
 /// the resource layer resolves them before the request is encoded.
-pub(super) enum Form {
+pub(crate) enum Form {
     Inline { mime: String, data: Bytes },
     Uri { uri: String, mime: Option<String> },
     File { id: String, mime: Option<String> },
 }
 
-pub(super) fn form(media: Media, field: &str) -> Result<Form> {
+pub(crate) fn form(media: Media, field: &str) -> Result<Form> {
     let mime = media.content_type.filter(|mime| !mime.ends_with("/*"));
     match media.source {
         Source::Inline(data) => {
@@ -137,7 +137,7 @@ pub(super) fn form(media: Media, field: &str) -> Result<Form> {
     }
 }
 
-pub(super) fn data_url(mime: &str, data: &[u8]) -> String {
+pub(crate) fn data_url(mime: &str, data: &[u8]) -> String {
     format!("data:{mime};base64,{}", base64::encode(data))
 }
 

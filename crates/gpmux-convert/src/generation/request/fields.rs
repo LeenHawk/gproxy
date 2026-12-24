@@ -9,7 +9,7 @@ use std::fmt;
 
 /// Location in the source body. Built on the stack, formatted only for errors and reports.
 #[derive(Clone, Copy)]
-pub(super) enum Path<'a> {
+pub(crate) enum Path<'a> {
     Root,
     Key(&'a Path<'a>, &'a str),
     Index(&'a Path<'a>, usize),
@@ -40,7 +40,7 @@ impl fmt::Display for Path<'_> {
     }
 }
 
-pub(super) struct Fields<'a> {
+pub(crate) struct Fields<'a> {
     map: Map<String, Value>,
     pub at: &'a Path<'a>,
 }
@@ -150,7 +150,7 @@ fn leaf(field: &str) -> &str {
 }
 
 /// The JSON error text can quote the value, so only the expected type is reported.
-pub(super) fn parse<T: DeserializeOwned>(value: Value, at: &Path<'_>) -> Result<T> {
+pub(crate) fn parse<T: DeserializeOwned>(value: Value, at: &Path<'_>) -> Result<T> {
     serde_json::from_value(value).map_err(|_| at.error(format!("expected {}", expected::<T>())))
 }
 
@@ -168,20 +168,20 @@ fn expected<T>() -> &'static str {
 }
 
 /// Writes only fields that have a value.
-pub(super) fn put<T: Into<Value>>(map: &mut Map<String, Value>, key: &str, value: Option<T>) {
+pub(crate) fn put<T: Into<Value>>(map: &mut Map<String, Value>, key: &str, value: Option<T>) {
     if let Some(value) = value {
         map.insert(key.into(), value.into());
     }
 }
 
 /// In every supported protocol an explicit null request control means its default.
-pub(super) fn value<T>(field: Field<T>) -> Option<T> {
+pub(crate) fn value<T>(field: Field<T>) -> Option<T> {
     match field {
         Field::Value(value) => Some(value),
         Field::Absent | Field::Null => None,
     }
 }
 
-pub(super) fn field<T>(value: Option<T>) -> Field<T> {
+pub(crate) fn field<T>(value: Option<T>) -> Field<T> {
     value.map_or(Field::Absent, Field::Value)
 }

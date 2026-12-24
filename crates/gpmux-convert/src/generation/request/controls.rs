@@ -16,12 +16,12 @@ use gpmux_protocol::Dialect;
 use serde_json::{Map, Value, json};
 
 /// The request-level marker that turns automatic prefix caching off.
-pub(super) const CACHE_OFF: &str = "off";
+pub(crate) const CACHE_OFF: &str = "off";
 /// Only the marked blocks are cached.
-pub(super) const CACHE_EXPLICIT: &str = "explicit";
-pub(super) const CACHE_EPHEMERAL: &str = "ephemeral";
+pub(crate) const CACHE_EXPLICIT: &str = "explicit";
+pub(crate) const CACHE_EPHEMERAL: &str = "ephemeral";
 
-pub(super) fn part(body: Content) -> Part {
+pub(crate) fn part(body: Content) -> Part {
     Part {
         body,
         signature: None,
@@ -30,19 +30,19 @@ pub(super) fn part(body: Content) -> Part {
     }
 }
 
-pub(super) fn text(text: impl Into<String>) -> Part {
+pub(crate) fn text(text: impl Into<String>) -> Part {
     part(Content::Text(text.into()))
 }
 
-pub(super) fn json_bytes(value: &Value) -> Json {
+pub(crate) fn json_bytes(value: &Value) -> Json {
     Json(Bytes::from(value.to_string()))
 }
 
-pub(super) fn open_json(json: &Json, field: &str) -> Result<Value> {
+pub(crate) fn open_json(json: &Json, field: &str) -> Result<Value> {
     serde_json::from_slice(&json.0).map_err(|_| error(field, "invalid JSON"))
 }
 
-pub(super) fn seal(dialect: Dialect, value: String) -> Sealed {
+pub(crate) fn seal(dialect: Dialect, value: String) -> Sealed {
     Sealed {
         source: Origin {
             format: dialect.as_str().into(),
@@ -54,18 +54,18 @@ pub(super) fn seal(dialect: Dialect, value: String) -> Sealed {
 }
 
 /// A credential is only usable by the format that issued it.
-pub(super) fn unseal(sealed: Option<Sealed>, dialect: Dialect) -> Option<String> {
+pub(crate) fn unseal(sealed: Option<Sealed>, dialect: Dialect) -> Option<String> {
     let sealed = sealed.filter(|sealed| sealed.source.format == dialect.as_str())?;
     String::from_utf8(sealed.value.into()).ok()
 }
 
-pub(super) fn lose(present: bool, field: &'static str, reason: &'static str, report: &mut Report) {
+pub(crate) fn lose(present: bool, field: &'static str, reason: &'static str, report: &mut Report) {
     if present {
         report.loss(field, reason);
     }
 }
 
-pub(super) fn ignore(
+pub(crate) fn ignore(
     present: bool,
     field: &'static str,
     reason: &'static str,
@@ -76,16 +76,16 @@ pub(super) fn ignore(
     }
 }
 
-pub(super) fn is_set<T>(field: &Field<T>) -> bool {
+pub(crate) fn is_set<T>(field: &Field<T>) -> bool {
     matches!(field, Field::Value(_))
 }
 
-pub(super) fn is_true(field: &Field<bool>) -> bool {
+pub(crate) fn is_true(field: &Field<bool>) -> bool {
     matches!(field, Field::Value(true))
 }
 
 /// History held by another upstream cannot be read by the target.
-pub(super) fn reject_continuation(continuation: Field<Continuation>) -> Result<()> {
+pub(crate) fn reject_continuation(continuation: Field<Continuation>) -> Result<()> {
     let field = match value(continuation) {
         None => return Ok(()),
         Some(Continuation::PreviousResponse(_)) => "previous_response_id",
@@ -100,7 +100,7 @@ pub(super) fn reject_continuation(continuation: Field<Continuation>) -> Result<(
 }
 
 /// Text output is always available. A request for only other media has no substitute.
-pub(super) fn text_output(modalities: Field<Vec<Modality>>, report: &mut Report) -> Result<()> {
+pub(crate) fn text_output(modalities: Field<Vec<Modality>>, report: &mut Report) -> Result<()> {
     let Some(modalities) = value(modalities).filter(|list| !list.is_empty()) else {
         return Ok(());
     };
@@ -117,7 +117,7 @@ pub(super) fn text_output(modalities: Field<Vec<Modality>>, report: &mut Report)
 }
 
 /// Chat has two historic limits. The newer one takes precedence.
-pub(super) fn output_limit(sampling: &Sampling, report: &mut Report) -> Option<u64> {
+pub(crate) fn output_limit(sampling: &Sampling, report: &mut Report) -> Option<u64> {
     match (&sampling.max_completion_tokens, &sampling.max_output_tokens) {
         (Field::Value(new), Field::Value(old)) => {
             lose(
@@ -135,7 +135,7 @@ pub(super) fn output_limit(sampling: &Sampling, report: &mut Report) -> Option<u
 
 // ---- Prompt caching ---------------------------------------------------------
 
-pub(super) fn decode_claude_cache(
+pub(crate) fn decode_claude_cache(
     fields: &mut Fields<'_>,
     report: &mut Report,
 ) -> Result<Option<CacheControl>> {
@@ -152,7 +152,7 @@ pub(super) fn decode_claude_cache(
     Ok(Some(out))
 }
 
-pub(super) fn decode_breakpoint(
+pub(crate) fn decode_breakpoint(
     fields: &mut Fields<'_>,
     report: &mut Report,
 ) -> Result<Option<CacheControl>> {
@@ -172,7 +172,7 @@ pub(super) fn decode_breakpoint(
 }
 
 /// OpenAI's request-level cache options.
-pub(super) fn decode_cache_options(
+pub(crate) fn decode_cache_options(
     fields: &mut Fields<'_>,
     report: &mut Report,
 ) -> Result<Field<CacheControl>> {
@@ -204,7 +204,7 @@ pub(super) fn decode_cache_options(
 }
 
 /// Claude and OpenAI each offer a short and a long lifetime.
-pub(super) fn claude_cache(cache: &CacheControl) -> Value {
+pub(crate) fn claude_cache(cache: &CacheControl) -> Value {
     let mut out = json!({ "type": "ephemeral" });
     if let Some(ttl) = &cache.ttl {
         out["ttl"] = match ttl.as_str() {
@@ -215,7 +215,7 @@ pub(super) fn claude_cache(cache: &CacheControl) -> Value {
     out
 }
 
-pub(super) fn breakpoint(cache: &CacheControl) -> Value {
+pub(crate) fn breakpoint(cache: &CacheControl) -> Value {
     let mut out = json!({ "mode": "explicit" });
     if let Some(ttl) = openai_ttl(cache) {
         out["ttl"] = ttl.into();
@@ -223,7 +223,7 @@ pub(super) fn breakpoint(cache: &CacheControl) -> Value {
     out
 }
 
-pub(super) fn openai_ttl(cache: &CacheControl) -> Option<&'static str> {
+pub(crate) fn openai_ttl(cache: &CacheControl) -> Option<&'static str> {
     cache.ttl.as_deref().map(|ttl| match ttl {
         "1h" | "12h" => "12h",
         _ => "30m",
@@ -232,7 +232,7 @@ pub(super) fn openai_ttl(cache: &CacheControl) -> Option<&'static str> {
 
 // ---- Service tier -----------------------------------------------------------
 
-pub(super) fn service_tier(
+pub(crate) fn service_tier(
     tier: Field<String>,
     target: Dialect,
     report: &mut Report,
@@ -267,7 +267,7 @@ pub(super) fn service_tier(
 // ---- Reasoning --------------------------------------------------------------
 
 /// Reads an effort level. `none` is a switch, not a level.
-pub(super) fn set_effort(
+pub(crate) fn set_effort(
     reasoning: &mut Reasoning,
     effort: Option<Value>,
     at: &Path<'_>,
@@ -287,7 +287,7 @@ pub(super) fn set_effort(
 
 /// Reasoning controls with nulls resolved.
 #[derive(Default)]
-pub(super) struct Thinking {
+pub(crate) struct Thinking {
     pub mode: Option<ThinkingMode>,
     pub budget: Option<ThinkingBudget>,
     pub effort: Option<String>,
@@ -366,7 +366,7 @@ impl Thinking {
 
 /// Nearest level by share of the output limit: low 20%, medium 50%, high 80%.
 /// A derived level never exceeds `high`, which every reasoning model accepts.
-pub(super) fn effort_of(budget: u64, limit: Option<u64>) -> &'static str {
+pub(crate) fn effort_of(budget: u64, limit: Option<u64>) -> &'static str {
     match limit.filter(|limit| *limit > 0) {
         Some(limit) => match budget as f64 / limit as f64 {
             ..0.35 => "low",
@@ -382,7 +382,7 @@ pub(super) fn effort_of(budget: u64, limit: Option<u64>) -> &'static str {
 }
 
 /// Reverse of `effort_of`. Custom levels have no known share.
-pub(super) fn budget_of(effort: &str, limit: Option<u64>) -> Option<u64> {
+pub(crate) fn budget_of(effort: &str, limit: Option<u64>) -> Option<u64> {
     let (percent, fixed) = match effort {
         "minimal" => (10, 1024),
         "low" => (20, 4096),
@@ -394,7 +394,7 @@ pub(super) fn budget_of(effort: &str, limit: Option<u64>) -> Option<u64> {
     Some(limit.map_or(fixed, |limit| limit.saturating_mul(percent) / 100))
 }
 
-pub(super) fn metadata(map: std::collections::BTreeMap<String, String>) -> Map<String, Value> {
+pub(crate) fn metadata(map: std::collections::BTreeMap<String, String>) -> Map<String, Value> {
     map.into_iter()
         .map(|(key, value)| (key, Value::String(value)))
         .collect()

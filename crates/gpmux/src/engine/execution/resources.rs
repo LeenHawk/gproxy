@@ -7,9 +7,41 @@ use crate::{
     cache::Cache,
     engine::{Target, routing},
     protocol::OperationKind as Kind,
-    transport::{Body, Response},
+    transport::{Body, Request, Response},
 };
 use serde_json::Value;
+
+/// Requests without a JSON body still need the path ID bound to this caller.
+pub(super) fn interaction_path(
+    kind: Kind,
+    resources: &mut Vec<Resource>,
+    request: &Request,
+) -> Result<(), Error> {
+    let path = match kind {
+        Kind::RetrieveInteraction | Kind::DeleteInteraction => request.path.as_str(),
+        Kind::CancelInteraction => request
+            .path
+            .strip_suffix("/cancel")
+            .ok_or_else(|| invalid("path", "expected interaction cancellation path"))?,
+        _ => return Ok(()),
+    };
+    let id = path
+        .rsplit_once("/interactions/")
+        .map(|(_, id)| id)
+        .filter(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'~'))
+                && !matches!(*id, "." | "..")
+        })
+        .ok_or_else(|| invalid("path", "invalid interaction ID"))?;
+    let resource = Resource::Interaction(id.into());
+    if !resources.contains(&resource) {
+        resources.push(resource)
+    }
+    Ok(())
+}
 
 pub(super) fn check(route: &Route) -> Result<(), Error> {
     let owned = route.resources.iter().any(|resource| {
@@ -74,6 +106,13 @@ pub(super) async fn filter(
     } else {
         kind
     };
+    // Empty Google collections may omit the repeated field entirely.
+    if target.operation.dialect() == crate::protocol::Dialect::Gemini
+        && value.is_object()
+        && value[key].is_null()
+    {
+        value[key] = Value::Array(Vec::new());
+    }
     let list = value
         .get_mut(key)
         .and_then(Value::as_array_mut)
@@ -95,25 +134,43 @@ pub(super) async fn filter(
         .await
         .map_err(|_| Error::Unavailable)?
         .into_iter();
+    let original_len = list.len();
     list.retain(|_| {
         keep.next()
             .flatten()
             .is_some_and(|v| v.value == target.credential_id.as_bytes())
     });
+    // Never expose cursors for hidden entries. OpenAI requires first_id
+    // and last_id even on a filtered page. Only use IDs the caller owns.
+    let filtered = list.len() != original_len;
+    let public_id = |item: Option<&Value>| {
+        item.and_then(|v| v.get("id"))
+            .cloned()
+            .unwrap_or_else(|| Value::String(String::new()))
+    };
+    let bounds = (target.operation.kind() == Kind::ListFiles
+        && target.operation.dialect() == crate::protocol::Dialect::OpenAi)
+        .then(|| (public_id(list.first()), public_id(list.last())));
     if let Some(object) = value.as_object_mut() {
-        // Native cursors and totals describe the provider's entire account.
-        for field in [
-            "first_id",
-            "last_id",
-            "nextPageToken",
-            "next_page_token",
-            "total",
-            "total_count",
-        ] {
-            object.remove(field);
+        object.remove("total");
+        object.remove("total_count");
+        if filtered {
+            for field in [
+                "first_id",
+                "last_id",
+                "nextPageToken",
+                "next_page_token",
+                "next_page",
+            ] {
+                object.remove(field);
+            }
+            if let Some(more) = object.get_mut("has_more") {
+                *more = Value::Bool(false);
+            }
         }
-        if let Some(more) = object.get_mut("has_more") {
-            *more = Value::Bool(false);
+        if let Some((first, last)) = bounds {
+            object.insert("first_id".into(), first);
+            object.insert("last_id".into(), last);
         }
     }
     *bytes = value.to_string().into();

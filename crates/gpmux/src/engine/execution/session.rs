@@ -101,6 +101,9 @@ impl Session {
     }
 }
 
+const LIVE: crate::protocol::Operation =
+    <crate::protocol::operation::gemini::Live as crate::protocol::DuplexOperation>::OPERATION;
+
 impl Gateway for Session {
     async fn execute(&self, call: Call) -> Result<Reply, Error> {
         let deadline = self.begin()?;
@@ -117,7 +120,8 @@ impl Session {
         manager: Option<crate::config::Manager>,
     ) -> Result<Connection, Error> {
         let deadline = self.begin()?;
-        if connect.route.model.is_none() && connect.route.operation == bridge::SOCKET {
+        if connect.route.model.is_none() && matches!(connect.route.operation, bridge::SOCKET | LIVE)
+        {
             timeout_at(deadline, self.entrance.verify(&self.runtime.store))
                 .await
                 .map_err(|_| Error::Limit)??;
@@ -170,7 +174,7 @@ impl Session {
 }
 
 impl Session {
-    /// Responses sends its routing metadata in response.create, after the
+    /// Responses and Gemini Live can send the model in the first frame after the
     /// downstream upgrade. Hand the two halves over without a forwarding task.
     fn deferred(&self, connect: Connect, manager: Option<crate::config::Manager>) -> Connection {
         use crate::transport::{Frame, Message, Socket, StreamError};
@@ -181,6 +185,14 @@ impl Session {
             kind: String,
             model: String,
             previous_response_id: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Setup {
+            setup: Model,
+        }
+        #[derive(serde::Deserialize)]
+        struct Model {
+            model: String,
         }
         let (notify, incoming) = tokio::sync::oneshot::channel();
         let start = Some((self.clone(), connect, notify, manager));
@@ -195,28 +207,46 @@ impl Session {
                         Frame::Data(Message::Binary(b)) => b.as_ref(),
                         Frame::Close(_) => return Err(StreamError::Cancelled),
                     };
-                    let first = serde_json::from_slice::<First>(bytes).map_err(|_| {
-                        StreamError::Client("expected response.create with model".into())
-                    })?;
-                    if first.kind != "response.create" || first.model.is_empty() {
+                    if bytes.len() > session.runtime.config.event_limit {
                         return Err(StreamError::Client(
-                            "expected response.create with model".into(),
+                            "first frame exceeds event limit".into(),
                         ));
                     }
-                    connect.route.model = Some(first.model);
-                    let held = crate::engine::routing::references(bytes)
-                        .map_err(|e| StreamError::Processing(Box::new(e)))?;
-                    connect.route.resources.extend(held);
-                    // No upstream can resolve an ID of the gateway.
-                    let stored = first
-                        .previous_response_id
-                        .as_deref()
-                        .is_some_and(|id| issued_at(id).is_some());
-                    if let Some(id) = first.previous_response_id
-                        && !stored
-                    {
-                        connect.route.resources.push(crate::Resource::Response(id));
-                    }
+                    let stored = if connect.route.operation == LIVE {
+                        let setup = serde_json::from_slice::<Setup>(bytes)
+                            .map_err(|_| StreamError::Client("expected setup.model".into()))?;
+                        let model = setup.setup.model;
+                        let id = model.strip_prefix("models/").unwrap_or(&model);
+                        if id.is_empty() {
+                            return Err(StreamError::Client("empty setup.model".into()));
+                        }
+                        connect.route.model = Some(id.to_owned());
+                        false
+                    } else {
+                        let first = serde_json::from_slice::<First>(bytes).map_err(|_| {
+                            StreamError::Client("expected response.create with model".into())
+                        })?;
+                        if first.kind != "response.create" || first.model.is_empty() {
+                            return Err(StreamError::Client(
+                                "expected response.create with model".into(),
+                            ));
+                        }
+                        connect.route.model = Some(first.model);
+                        let held = crate::engine::routing::references(bytes)
+                            .map_err(|e| StreamError::Processing(Box::new(e)))?;
+                        connect.route.resources.extend(held);
+                        // No upstream can resolve an ID of the gateway.
+                        let stored = first
+                            .previous_response_id
+                            .as_deref()
+                            .is_some_and(|id| issued_at(id).is_some());
+                        if let Some(id) = first.previous_response_id
+                            && !stored
+                        {
+                            connect.route.resources.push(crate::Resource::Response(id));
+                        }
+                        stored
+                    };
                     let deadline = session
                         .begin()
                         .map_err(|e| StreamError::Processing(Box::new(e)))?;

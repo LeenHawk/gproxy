@@ -10,7 +10,7 @@ use gpmux_ir::generation::{Execution, Field, Json, Tool, ToolChoice, ToolKind, T
 use gpmux_protocol::Dialect;
 use serde_json::{Map, Value, json};
 
-pub(super) fn tool(name: impl Into<String>, kind: ToolKind, execution: Execution) -> Tool {
+pub(crate) fn tool(name: impl Into<String>, kind: ToolKind, execution: Execution) -> Tool {
     Tool {
         name: name.into(),
         description: None,
@@ -21,7 +21,7 @@ pub(super) fn tool(name: impl Into<String>, kind: ToolKind, execution: Execution
     }
 }
 
-pub(super) fn web_search(context_size: Option<String>) -> ToolKind {
+pub(crate) fn web_search(context_size: Option<String>) -> ToolKind {
     ToolKind::WebSearch {
         allowed_domains: Vec::new(),
         blocked_domains: Vec::new(),
@@ -30,7 +30,7 @@ pub(super) fn web_search(context_size: Option<String>) -> ToolKind {
     }
 }
 
-pub(super) fn function(parameters: Option<Value>, strict: Field<bool>) -> ToolKind {
+pub(crate) fn function(parameters: Option<Value>, strict: Field<bool>) -> ToolKind {
     ToolKind::Function {
         parameters: parameters.map_or(Field::Absent, |value| Field::Value(json_bytes(&value))),
         strict,
@@ -39,7 +39,7 @@ pub(super) fn function(parameters: Option<Value>, strict: Field<bool>) -> ToolKi
     }
 }
 
-pub(super) fn tool_name(name: String) -> ToolName {
+pub(crate) fn tool_name(name: String) -> ToolName {
     ToolName {
         namespace: None,
         name,
@@ -48,7 +48,7 @@ pub(super) fn tool_name(name: String) -> ToolName {
 
 /// Reports the approximate location that search tools may carry. Search still works
 /// without it, only less locally.
-pub(super) fn drop_location(fields: &mut Fields<'_>, report: &mut Report) {
+pub(crate) fn drop_location(fields: &mut Fields<'_>, report: &mut Report) {
     fields.lost(
         &["tools.web_search.user_location"],
         "search location is not carried across protocols",
@@ -57,7 +57,7 @@ pub(super) fn drop_location(fields: &mut Fields<'_>, report: &mut Report) {
 }
 
 /// Member tools of a namespace, for targets with a flat tool list.
-pub(super) fn flatten(tools: Vec<Tool>, report: &mut Report) -> Vec<(ToolName, Tool)> {
+pub(crate) fn flatten(tools: Vec<Tool>, report: &mut Report) -> Vec<(ToolName, Tool)> {
     let mut out = Vec::with_capacity(tools.len());
     for mut tool in tools {
         let ToolKind::Namespace(members) = tool.kind else {
@@ -85,14 +85,14 @@ pub(super) fn flatten(tools: Vec<Tool>, report: &mut Report) -> Vec<(ToolName, T
 }
 
 /// A tool the target request declares, under its wire name.
-pub(super) struct Declared {
+pub(crate) struct Declared {
     pub name: String,
     /// The tool's `type` on the target's wire. A function may share a hosted tool's name.
     pub kind: String,
 }
 
 /// A tool choice whose names all refer to declared tools.
-pub(super) enum Choice {
+pub(crate) enum Choice {
     Auto,
     None,
     Required,
@@ -103,7 +103,7 @@ pub(super) enum Choice {
     },
 }
 
-pub(super) fn choice(
+pub(crate) fn choice(
     choice: Field<ToolChoice>,
     dialect: Dialect,
     declared: &[Declared],
@@ -156,7 +156,7 @@ pub(super) fn choice(
 }
 
 /// OpenAI's `{name, description, schema, strict}` object for structured output.
-pub(super) fn openai_schema(
+pub(crate) fn openai_schema(
     name: Option<String>,
     description: Option<String>,
     schema: &Json,
@@ -181,7 +181,7 @@ pub(super) fn openai_schema(
 }
 
 /// A strict schema outside OpenAI's subset would fail the whole request.
-pub(super) fn openai_strict(
+pub(crate) fn openai_strict(
     schema: &Value,
     strict: Field<bool>,
     field: &'static str,
@@ -196,7 +196,7 @@ pub(super) fn openai_strict(
 }
 
 /// The function that stands in for a free-text tool where only functions exist.
-pub(super) fn wrapped_schema() -> Value {
+pub(crate) fn wrapped_schema() -> Value {
     json!({
         "type": "object",
         "properties": { "input": { "type": "string" } },
@@ -205,7 +205,7 @@ pub(super) fn wrapped_schema() -> Value {
     })
 }
 
-pub(super) fn wrapped_description(tool: &Tool) -> String {
+pub(crate) fn wrapped_description(tool: &Tool) -> String {
     let mut out = tool.description.clone().unwrap_or_default();
     if !out.is_empty() {
         out.push_str("\n\n");

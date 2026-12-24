@@ -4,7 +4,7 @@ use gpmux_protocol::Dialect;
 
 /// The function name a tool has on the target's wire. Deterministic, so the reply
 /// side can rebuild the reverse table from the tools the client declared.
-pub(in crate::generation) fn wire(dialect: Dialect, tool: &ToolName) -> String {
+pub(crate) fn wire(dialect: Dialect, tool: &ToolName) -> String {
     let full = match &tool.namespace {
         Some(namespace) if dialect != Dialect::OpenAiResponses => {
             format!("{namespace}__{}", tool.name)
@@ -26,7 +26,7 @@ pub(in crate::generation) fn wire(dialect: Dialect, tool: &ToolName) -> String {
 }
 
 /// Call IDs only pair a call with its result, so a rewritten ID needs no way back.
-pub(super) fn call_id(dialect: Dialect, id: String) -> String {
+pub(crate) fn call_id(dialect: Dialect, id: String) -> String {
     match dialect {
         Dialect::OpenAiChat => fit(id, 40, |byte| byte.is_ascii_graphic()),
         Dialect::OpenAiResponses => fit(id, 64, |byte| byte.is_ascii_graphic()),

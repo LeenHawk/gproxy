@@ -1,16 +1,17 @@
 //! HTTP envelopes and state shared by the generation mappings. Native traffic
 //! never enters this module.
-mod base64;
-mod request;
-mod response;
-mod stream;
-mod tools;
+pub(crate) mod base64;
+pub(crate) mod request;
+pub(crate) mod response;
+pub(crate) mod stream;
+pub(crate) mod tools;
 
+pub(crate) use crate::Applied as Report;
 use crate::{
-    Applied as Report, ConversionError,
+    ConversionError,
     state::{Turn, response_id},
 };
-use gpmux_ir::generation::{Field, StreamOptions};
+use gpmux_ir::generation::{Field, Input, Output, StreamOptions};
 use gpmux_protocol::{
     Dialect::{self, *},
     Operation,
@@ -18,9 +19,9 @@ use gpmux_protocol::{
 };
 use http::{HeaderValue, Method, StatusCode, header::*};
 use serde_json::{Value, json};
-use stream::Options;
+pub(crate) use stream::Options;
 
-fn error(field: &str, reason: impl Into<String>) -> ConversionError {
+pub(crate) fn error(field: &str, reason: impl Into<String>) -> ConversionError {
     ConversionError {
         field: field.into(),
         reason: reason.into(),
@@ -28,8 +29,28 @@ fn error(field: &str, reason: impl Into<String>) -> ConversionError {
     }
 }
 
-fn id(prefix: &str) -> String {
+pub(crate) fn id(prefix: &str) -> String {
     format!("{prefix}{}", uuid::Uuid::new_v4().simple())
+}
+
+/// Codecs of an operation that shares its dialect with another one, but neither its
+/// documents nor its events.
+pub(crate) struct Wire {
+    pub path: &'static str,
+    pub response_id: &'static str,
+    pub decode_request: fn(Value, &mut Report) -> Result<Input, ConversionError>,
+    pub encode_request: fn(Input, &mut Report) -> Result<Value, ConversionError>,
+    pub decode_response: fn(Value, &mut Report) -> Result<Output, ConversionError>,
+    pub encode_response: fn(Output, &Options, &mut Report) -> Result<Value, ConversionError>,
+    pub decoder: fn() -> Box<dyn stream::decode::Decode>,
+    pub encoder: fn() -> Box<dyn stream::encode::Encode>,
+}
+
+/// Sides without a wire of their own use the codecs of their dialect.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Wires {
+    pub client: Option<&'static Wire>,
+    pub upstream: Option<&'static Wire>,
 }
 
 /// One reserved response and the receipt to close after consuming its body.
@@ -56,6 +77,16 @@ pub struct Reply {
 pub(crate) fn prepare(
     source: Operation,
     target: Operation,
+    request: Request,
+    turn: Turn,
+) -> Result<(Request, Reply), ConversionError> {
+    prepare_with(Wires::default(), source, target, request, turn)
+}
+
+pub(crate) fn prepare_with(
+    wires: Wires,
+    source: Operation,
+    target: Operation,
     mut request: Request,
     turn: Turn,
 ) -> Result<(Request, Reply), ConversionError> {
@@ -67,7 +98,10 @@ pub(crate) fn prepare(
     let body: Value =
         serde_json::from_slice(&bytes).map_err(|_| error("body", "invalid request JSON"))?;
     let mut report = turn.applied;
-    let mut input = request::decode(client, body, &mut report)?;
+    let mut input = match wires.client {
+        Some(wire) => (wire.decode_request)(body, &mut report)?,
+        None => request::decode(client, body, &mut report)?,
+    };
     let model = turn
         .client_model
         .or_else(|| input.model.take())
@@ -75,8 +109,17 @@ pub(crate) fn prepare(
         .ok_or_else(|| error("model", "missing model"))?;
     let native = turn.model.as_deref().unwrap_or(&model);
     input.model = Some(native.to_owned());
-    let streaming = if client == Gemini {
+    let generate_content = client == Gemini && wires.client.is_none();
+    let streaming = if generate_content {
         request.path.ends_with(":streamGenerateContent")
+    } else if wires.client.is_some() && !matches!(input.stream, Field::Value(_)) {
+        request.query.as_deref().is_some_and(|q| {
+            form_urlencoded::parse(q.as_bytes())
+                .any(|(name, value)| name == "stream" && value == "true")
+        }) || request
+            .headers
+            .get(ACCEPT)
+            .is_some_and(|v| v.as_bytes().windows(17).any(|s| s == b"text/event-stream"))
     } else {
         matches!(input.stream, Field::Value(true))
     };
@@ -87,7 +130,7 @@ pub(crate) fn prepare(
             ..
         })
     );
-    let array = client == Gemini
+    let array = generate_content
         && streaming
         && !request
             .query
@@ -95,7 +138,9 @@ pub(crate) fn prepare(
             .is_some_and(|q| q.split('&').any(|kv| kv == "alt=sse"));
     let calls = match input.sampling.candidates {
         Field::Value(0) => return Err(error("candidates", "expected a positive candidate count")),
-        Field::Value(n) if n > 1 && !request::accepts_count(upstream, native) => {
+        Field::Value(n)
+            if n > 1 && (wires.upstream.is_some() || !request::accepts_count(upstream, native)) =>
+        {
             input.sampling.candidates = Field::Absent;
             report.split("sampling.candidates", "one generation per candidate");
             n
@@ -120,7 +165,10 @@ pub(crate) fn prepare(
         tools::restore_history(&mut input, upstream, &turn.replay)?;
     }
     let tools = tools::Aliases::new(&input.tools, upstream)?;
-    let encoded = request::encode(upstream, input, &mut report)?;
+    let encoded = match wires.upstream {
+        Some(wire) => (wire.encode_request)(input, &mut report)?,
+        None => request::encode(upstream, input, &mut report)?,
+    };
     request.method = Method::POST;
     request.query = None;
     request.headers.clear();
@@ -136,6 +184,7 @@ pub(crate) fn prepare(
         }),
     );
     request.path = match upstream {
+        _ if let Some(wire) = wires.upstream => wire.path.into(),
         OpenAiChat => "/v1/chat/completions".into(),
         OpenAiResponses => "/v1/responses".into(),
         Claude => {
@@ -164,6 +213,7 @@ pub(crate) fn prepare(
     };
     request.body = Body::Complete(encoded.to_string().into());
     let response_id = match client {
+        _ if let Some(wire) = wires.client => id(wire.response_id),
         OpenAiChat => id("chatcmpl-"),
         Claude => id("msg_"),
         Gemini => id(""),
@@ -181,6 +231,7 @@ pub(crate) fn prepare(
         report,
         tools,
         array,
+        wires,
     };
     Ok((
         request,
@@ -230,7 +281,7 @@ impl Reply {
 
 /// HTTP failures have already gone through the executor's retry decision.
 /// Never expose a gateway credential failure as a bad client key.
-fn failure(client: Dialect, mut response: Response) -> Response {
+pub(crate) fn failure(client: Dialect, mut response: Response) -> Response {
     let code = response.status.as_u16();
     let (kind, google) = match code {
         400 | 422 => ("invalid_request_error", "INVALID_ARGUMENT"),

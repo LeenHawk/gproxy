@@ -45,3 +45,13 @@ pub enum Path {
     Native,
     Convert(Converter),
 }
+
+impl Path {
+    /// Responses over a different transport still uses native IDs and model names.
+    fn preserves_protocol(self) -> bool {
+        match self {
+            Self::Native => true,
+            Self::Convert(converter) => converter.same_protocol_socket(),
+        }
+    }
+}

@@ -2,13 +2,13 @@
 
 /// How a model is told how much to think.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Control {
+pub(crate) enum Control {
     Budget,
     Level,
     Both,
 }
 
-pub(super) struct Model {
+pub(crate) struct Model {
     /// Checks for its own signature on earlier calls.
     pub signed_calls: bool,
     pub control: Control,

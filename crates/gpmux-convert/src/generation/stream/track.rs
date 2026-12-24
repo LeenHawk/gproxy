@@ -295,7 +295,7 @@ impl Track {
         });
     }
 
-    fn whole(&mut self, item: Item, out: &mut Vec<EventBody>) {
+    pub(crate) fn whole(&mut self, item: Item, out: &mut Vec<EventBody>) {
         self.close(out);
         self.tools |= calls_client(&item);
         let number = self.allocate();
@@ -309,7 +309,17 @@ impl Track {
             ItemBody::Message(m) if matches!(m.role, Role::Assistant) => {
                 self.close(out);
                 let mut head = Some((id, m.phase));
-                for part in m.content {
+                let mut parts = m.content.into_iter().peekable();
+                while let Some(part) = parts.next() {
+                    // Clients can only show a hosted result together with its call.
+                    if parts.peek().is_some_and(is_result) && is_hosted_call(&part) {
+                        let mut run = vec![part];
+                        while let Some(result) = parts.next_if(is_result) {
+                            run.push(result);
+                        }
+                        self.whole(message(None, None, run), out);
+                        continue;
+                    }
                     self.content(part, &mut head, out);
                 }
             }
@@ -417,6 +427,8 @@ pub fn finish(mut output: Output, tracks: &mut Vec<Track>, out: &mut Vec<EventBo
     }
     for candidate in &mut output.candidates {
         let track = of(tracks, candidate.index);
+        // Citations of whole answers count bytes, and clients of a stream need characters.
+        track.text.get_or_insert_default();
         track.logprobs.append(&mut candidate.logprobs);
         for item in std::mem::take(&mut candidate.items) {
             track.item(item, out);
@@ -448,6 +460,21 @@ pub fn finish(mut output: Output, tracks: &mut Vec<Track>, out: &mut Vec<EventBo
     out.push(EventBody::Completed {
         snapshot: Some(Box::new(output)),
     });
+}
+
+fn is_hosted_call(part: &Part) -> bool {
+    match &part.body {
+        Content::ExecutableCode { .. } => true,
+        Content::ToolCall(call) => matches!(call.execution, Execution::Server),
+        _ => false,
+    }
+}
+
+fn is_result(part: &Part) -> bool {
+    matches!(
+        part.body,
+        Content::CodeResult { .. } | Content::ToolResult(_)
+    )
 }
 
 fn calls_client(item: &Item) -> bool {

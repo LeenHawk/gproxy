@@ -21,17 +21,20 @@ For example, a Claude block with two text fragments and one signature produces t
 
 For Responses, [replay](src/generation/response/replay.rs) keeps the original signed material behind the gateway response ID when allowed. Switching providers can preserve ordinary history while losing replay capability. Foreign web search results cannot supply Claude's original encrypted reference. Do not manufacture a signature or expose hidden text in an unencrypted wrapper.
 
-## Two WebSocket paths
+## Responses WebSockets
 
 [Connection setup](../gpmux/src/engine/execution/session.rs) prefers a native Responses socket. If model selection waits for the first `response.create`, a gateway-owned previous ID takes the HTTP bridge. If the handshake already selected a native connection, a later gateway ID cannot move the connection to a different upstream.
 
 The [HTTP bridge](../gpmux/src/engine/execution/bridge.rs) supports generation, connection-local warm-up, continuation and interruption with partial items discarded. One HTTP exchange drives an active response. The current queue serializes all streams on the connection. It echoes `stream_id` but does not provide concurrent execution across IDs. A warm-up cannot reference native conversations or items. Unsaved turns carrying such references cannot be continued from the bridge's local history.
+
+An [HTTP request on a Responses socket](../gpmux/src/engine/execution/responses_socket.rs) opens one upstream connection for one generation. The transport sends `response.create` and projects each server message into SSE. The engine meters the native events. A [Responses client](src/responses_socket.rs) receives the native events or the final response object. Other generation clients use the usual Responses decoder.
+
+[Realtime and Live](src/duplex) use separate duplex sessions with their own audio buffers and interruption handling.
 
 ### Recommended next changes
 
 1. Select the continuation owner before opening an upstream socket when the first turn can carry a gateway ID. Preserve native handshake behavior where a host requires early upstream acceptance.
 2. Give each `stream_id` a FIFO queue and one active turn. Let independent streams progress concurrently. Use `previous_response_id` for lineage, including cross-stream forks. Bound total buffered bytes and active turns per socket. Bind interrupts, cancellation and settlement to the correct response.
 3. Keep `response.steer`, `response.inject` and `content_part_buffer.*` native until the bridge can offer the corresponding semantics. An accepted steer may still be pending and can produce a successor response. An injection targets a waiting agent of an active response. Starting a new HTTP request cannot acknowledge either action on behalf of that response.
-4. Treat Realtime and Live as separate duplex sessions. Audio buffers, playback interruption and independent client/server events need their own state machines.
 
 References: [WebSocket mode](https://developers.openai.com/api/docs/guides/websocket-mode), [conversation state](https://developers.openai.com/api/docs/guides/conversation-state), [steering](https://developers.openai.com/api/docs/guides/steering), [native event types](../gpmux-protocol/src/wire/openai/responses/websocket.rs), [multi-agent injection](../gpmux-protocol/src/wire/openai/responses/multi_agent.rs).

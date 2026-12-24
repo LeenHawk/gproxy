@@ -94,14 +94,19 @@ fn native_key(identity: &Identity, resource: &Resource) -> Result<String, Error>
 
 /// None for a managed resource, which any target can receive.
 pub(crate) fn resource_key(owner: &str, resource: &Resource) -> Option<String> {
-    let (kind, id) = match resource {
+    let native;
+    let (kind, id): (&str, &str) = match resource {
         Resource::Managed(_) => return None,
         Resource::Response(id) => ("response", id),
+        Resource::Interaction(id) => ("interaction", id),
         Resource::Conversation(id) => ("conversation", id),
         Resource::Item(id) => ("item", id),
         Resource::Voice(id) => ("voice", id),
-        Resource::File(id) => ("file", id),
-        Resource::Job(id) => ("job", id),
+        Resource::File(id) => ("file", crate::convert::file_id(id)),
+        Resource::Job(id) => {
+            native = crate::convert::video_operation(id);
+            ("job", native.as_deref().unwrap_or(id))
+        }
         Resource::RealtimeCall(id) => ("realtime_call", id),
     };
     Some(key(&(kind, owner, id)))

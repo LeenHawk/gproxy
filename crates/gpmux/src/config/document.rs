@@ -72,6 +72,9 @@ fn enabled() -> bool {
 pub struct Execution {
     pub deadline_secs: NonZeroU32,
     pub resource_ttl_secs: NonZeroU32,
+    /// Public gateway URL including the mount prefix. Omit for relative upload URLs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upload_base_url: Option<String>,
     pub stream_idle_secs: NonZeroU32,
     pub attempts: NonZeroU32,
     pub max_exchanges: NonZeroU32,
@@ -127,6 +130,7 @@ impl Default for Execution {
         Self {
             deadline_secs: value(120),
             resource_ttl_secs: value(86400),
+            upload_base_url: None,
             stream_idle_secs: value(120),
             attempts: value(3),
             max_exchanges: value(16),
@@ -174,6 +178,30 @@ impl Document {
         let rewrites = Rules::new(self.rewrites.clone())
             .map_err(|e| invalid("rewrites", format_args!("{}: {}", e.rule, e.reason)))?;
         let limits = &self.execution;
+        let upload_base_url = limits
+            .upload_base_url
+            .as_deref()
+            .map(|base| {
+                // Clients send their credentials to the address returned by start.
+                // This origin must come exclusively from trusted configuration.
+                url::Url::parse(base)
+                    .ok()
+                    .filter(|url| {
+                        matches!(url.scheme(), "http" | "https")
+                            && url.has_host()
+                            && url.username().is_empty()
+                            && url.password().is_none()
+                            && url.query().is_none()
+                            && url.fragment().is_none()
+                    })
+                    .ok_or_else(|| {
+                        invalid(
+                            "execution.upload_base_url",
+                            "expected a public HTTP(S) gateway base URL",
+                        )
+                    })
+            })
+            .transpose()?;
         let secs = |n: NonZeroU32| Duration::from_secs(n.get().into());
         Ok(Compiled {
             router,
@@ -184,6 +212,7 @@ impl Document {
                 rewrites,
                 deadline: secs(limits.deadline_secs),
                 resource_ttl: secs(limits.resource_ttl_secs),
+                upload_base_url,
                 attempts: limits.attempts,
                 max_exchanges: limits.max_exchanges,
                 event_limit: limits.event_limit.get() as usize,

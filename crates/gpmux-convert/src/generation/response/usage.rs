@@ -5,7 +5,7 @@ use gpmux_ir::generation::{Modality, ModalityCount, Usage};
 use gpmux_protocol::Dialect::{self, *};
 use serde_json::{Value, json};
 
-pub(super) fn decode(
+pub(crate) fn decode(
     dialect: Dialect,
     usage: Option<Value>,
     report: &mut Report,
@@ -109,7 +109,7 @@ pub(super) fn decode(
 }
 
 /// Null when the client may go without counts and they are incomplete.
-pub(super) fn encode(dialect: Dialect, usage: Usage, report: &mut Report) -> Result<Value> {
+pub(crate) fn encode(dialect: Dialect, usage: Usage, report: &mut Report) -> Result<Value> {
     let input = sum(
         usage.input,
         [

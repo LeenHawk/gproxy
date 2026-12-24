@@ -484,6 +484,29 @@ pub mod gemini {
         interactions::InteractionStreamEvent,
         Infallible
     );
+    http!(
+        RetrieveInteraction,
+        Gemini,
+        RetrieveInteraction,
+        crate::WireRequest<()>,
+        interactions::InteractionResponse,
+        interactions::InteractionStreamEvent,
+        Infallible
+    );
+    http!(
+        CancelInteraction,
+        Gemini,
+        CancelInteraction,
+        crate::WireRequest<()>,
+        interactions::InteractionResponse
+    );
+    http!(
+        DeleteInteraction,
+        Gemini,
+        DeleteInteraction,
+        crate::WireRequest<()>,
+        crate::transport::Response
+    );
     duplex!(
         Live,
         Gemini,
@@ -528,5 +551,13 @@ pub mod gemini {
         RetrieveVideo,
         video::FetchVideoOperationRequest,
         video::FetchVideoOperationResponse
+    );
+    // The returned download URI is resolved on the owning channel.
+    http!(
+        DownloadVideoContent,
+        Gemini,
+        DownloadVideoContent,
+        crate::WireRequest<()>,
+        crate::transport::Response
     );
 }

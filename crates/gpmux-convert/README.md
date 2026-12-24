@@ -2,14 +2,14 @@
 
 ![Conversion and native traffic](ir.svg)
 
-A [Converter](src/lib.rs) turns a request of one operation into a request of another, and the response back. The engine uses it when a target does not support the operation the client called. Native calls never reach this crate.
+A [Converter](src/lib.rs) turns a request of one operation into a request of another, and the response back. The engine uses it when a target does not support the operation the client called. Native operations bypass conversion. See [operations and limits](operations.md) for the supported directions.
 
-`Converter::select` picks the upstream operation from the ones a target supports. The choice only depends on the two operations. The engine calls it while it builds the candidates and does not decode anything at this point. The [scheduler](../gpmux-scheduler/src/lib.rs) sees no conversion, path or loss.
+`Converter::select` checks native support and then picks an upstream operation. The engine calls `Converter::fallback` directly after the native check so it can exclude sockets on HTTP-only endpoints. Selection reads the operation list and transport availability without decoding the request. The [scheduler](../gpmux-scheduler/src/lib.rs) sees no conversion, path or loss.
 
-`Converter::convert` runs once per attempt, after a target has been selected. The engine passes a `Context`:
+For HTTP inputs, `Converter::convert` runs once per attempt after target selection. The engine supplies a `Context`.
 
-- `turn()` returns the [state](src/state.rs) of this attempt: upstream model, size limit, replay material and the list of applied mappings.
-- `exchange()` makes an additional upstream call under the same target, deadline and call budget.
+- `turn()` returns the [state](src/state.rs) of this attempt, including the upstream model, size limit, replay material and the list of applied mappings.
+- `exchange()` makes an additional upstream call under the same target, deadline and call budget. Each call incurs its own cost. A `Step::Part` also contributes usage to the caller’s single response. A `Step::Lookup` only supplies data for another call.
 
 The result is the upstream request and a `Reply`. `Reply::translate` converts the response, including error bodies and streams. It owns everything it needs, so a stream outlives the call that started it.
 

@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 /// Does nothing for content without a signature of Claude or Gemini. Return whether the
 /// credential is kept.
-pub(in crate::generation) fn keep(item: &Item, item_id: &str, replay: &Replay) -> Result<bool> {
+pub(crate) fn keep(item: &Item, item_id: &str, replay: &Replay) -> Result<bool> {
     let block = match &item.body {
         ItemBody::Reasoning(thought) => reasoning(thought),
         ItemBody::ToolCall(call) => tool_call(call),

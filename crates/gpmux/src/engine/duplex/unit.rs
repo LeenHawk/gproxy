@@ -399,7 +399,7 @@ impl Context {
             .caller(caller, self.grant.as_ref())
             .map_err(Error::Accounting)?;
         let request = caller
-            .request(target.operation.kind().as_str(), product)
+            .request(self.source.kind().as_str(), product)
             .map_err(|_| Error::Forbidden)?;
         let work = Work::First {
             id: &call,

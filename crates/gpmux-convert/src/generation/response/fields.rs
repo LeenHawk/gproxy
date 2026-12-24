@@ -2,7 +2,7 @@
 use super::{Report, Result, error};
 use serde_json::{Map, Value};
 
-pub(super) struct Fields {
+pub(crate) struct Fields {
     map: Map<String, Value>,
     /// The location without indices, as shown in errors and reports.
     pub at: &'static str,

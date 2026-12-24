@@ -181,7 +181,7 @@ fn decode_media(fields: &mut Fields<'_>, report: &mut Report) -> Result<Option<A
         let mut out = media::attachment(Media {
             content_type: mime,
             source: if native {
-                Source::FileId(uri)
+                Source::FileId(crate::file_id(&uri).to_owned())
             } else {
                 Source::Uri(uri)
             },
@@ -359,16 +359,27 @@ fn encode_media(attachment: Attachment, report: &mut Report) -> Result<Value> {
         "target has no image detail level",
         report,
     );
+    let file_data = |uri: String, mime: Option<String>| {
+        let mut file = json!({"fileUri":uri});
+        if let Some(mime) = mime {
+            file["mimeType"] = mime.into();
+        }
+        json!({"fileData":file})
+    };
     let mut out = match media::form(media, "items.media")? {
         Form::Inline { mime, data } => {
             json!({ "inlineData": { "mimeType": mime, "data": base64::encode(&data) } })
         }
-        Form::Uri { uri, mime } | Form::File { id: uri, mime } => {
-            let mut file = json!({ "fileUri": uri });
-            if let Some(mime) = mime {
-                file["mimeType"] = mime.into();
-            }
-            json!({ "fileData": file })
+        Form::Uri { uri, mime } => file_data(uri, mime),
+        Form::File { id, mime } => {
+            let uri = if id.starts_with("gs://")
+                || id.starts_with("https://generativelanguage.googleapis.com/")
+            {
+                id
+            } else {
+                crate::media::files::uri(crate::file_id(&id))
+            };
+            file_data(uri, mime)
         }
     };
     if let Some(VideoClip {

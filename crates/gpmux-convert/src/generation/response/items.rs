@@ -11,7 +11,7 @@ use gpmux_ir::{
 use gpmux_protocol::Dialect;
 use serde_json::{Value, json};
 
-pub(super) fn part(body: Content) -> Part {
+pub(crate) fn part(body: Content) -> Part {
     Part {
         body,
         signature: None,
@@ -20,11 +20,11 @@ pub(super) fn part(body: Content) -> Part {
     }
 }
 
-pub(super) fn text(text: impl Into<String>) -> Part {
+pub(crate) fn text(text: impl Into<String>) -> Part {
     part(Content::Text(text.into()))
 }
 
-pub(super) fn item(body: ItemBody) -> Item {
+pub(crate) fn item(body: ItemBody) -> Item {
     Item {
         id: None,
         status: None,
@@ -32,7 +32,7 @@ pub(super) fn item(body: ItemBody) -> Item {
     }
 }
 
-pub(super) fn message(content: Vec<Part>) -> Message {
+pub(crate) fn message(content: Vec<Part>) -> Message {
     Message {
         role: Role::Assistant,
         name: None,
@@ -41,7 +41,7 @@ pub(super) fn message(content: Vec<Part>) -> Message {
     }
 }
 
-pub(super) fn thought() -> Thought {
+pub(crate) fn thought() -> Thought {
     Thought {
         text: Vec::new(),
         summary: Vec::new(),
@@ -50,14 +50,14 @@ pub(super) fn thought() -> Thought {
     }
 }
 
-pub(super) fn name(name: impl Into<String>) -> ToolName {
+pub(crate) fn name(name: impl Into<String>) -> ToolName {
     ToolName {
         namespace: None,
         name: name.into(),
     }
 }
 
-pub(super) fn call(call_id: Option<String>, tool: ToolName, input: ToolInput) -> ToolCall {
+pub(crate) fn call(call_id: Option<String>, tool: ToolName, input: ToolInput) -> ToolCall {
     ToolCall {
         call_id: Some(call_id.unwrap_or_else(call_id_of_gateway)),
         tool,
@@ -68,14 +68,14 @@ pub(super) fn call(call_id: Option<String>, tool: ToolName, input: ToolInput) ->
 }
 
 /// Tools that the upstream already ran. A client must not run them again.
-pub(super) fn hosted(call_id: Option<String>, tool: ToolName, input: ToolInput) -> ToolCall {
+pub(crate) fn hosted(call_id: Option<String>, tool: ToolName, input: ToolInput) -> ToolCall {
     ToolCall {
         execution: Execution::Server,
         ..call(call_id, tool, input)
     }
 }
 
-pub(super) fn result(call_id: Option<String>, tool: ToolName, output: ToolOutput) -> ToolResult {
+pub(crate) fn result(call_id: Option<String>, tool: ToolName, output: ToolOutput) -> ToolResult {
     ToolResult {
         call_id,
         tool: Some(tool),
@@ -85,7 +85,7 @@ pub(super) fn result(call_id: Option<String>, tool: ToolName, output: ToolOutput
     }
 }
 
-pub(super) fn candidate(index: usize, items: Vec<Item>, finish: Finish) -> Candidate {
+pub(crate) fn candidate(index: usize, items: Vec<Item>, finish: Finish) -> Candidate {
     Candidate {
         index,
         items,
@@ -99,7 +99,7 @@ pub(super) fn candidate(index: usize, items: Vec<Item>, finish: Finish) -> Candi
 
 /// Neighboring content shares a message. Everything else is an item of its own.
 #[derive(Default)]
-pub(super) struct Items {
+pub(crate) struct Items {
     items: Vec<Item>,
     parts: Vec<Part>,
 }
@@ -132,17 +132,17 @@ impl Items {
 }
 
 /// Marks IDs of calls whose upstream sent none. They are not part of the native call.
-pub(super) const GATEWAY_CALL: &str = "call_gw_";
+pub(crate) const GATEWAY_CALL: &str = "call_gw_";
 
 fn call_id_of_gateway() -> String {
     super::id(GATEWAY_CALL)
 }
 
-pub(super) fn for_client(call: &ToolCall) -> bool {
+pub(crate) fn for_client(call: &ToolCall) -> bool {
     !matches!(call.execution, Execution::Server)
 }
 
-pub(super) fn calls_client(item: &Item) -> bool {
+pub(crate) fn calls_client(item: &Item) -> bool {
     match &item.body {
         ItemBody::ToolCall(call) => for_client(call),
         ItemBody::Message(message) => message
@@ -154,7 +154,7 @@ pub(super) fn calls_client(item: &Item) -> bool {
 }
 
 /// Calls, results and reasoning within a message become items of their own.
-pub(super) fn flatten(items: Vec<Item>) -> Vec<Item> {
+pub(crate) fn flatten(items: Vec<Item>) -> Vec<Item> {
     let mut out = Vec::with_capacity(items.len());
     for source in items {
         let Item {
@@ -211,7 +211,7 @@ pub(super) fn flatten(items: Vec<Item>) -> Vec<Item> {
 }
 
 /// The result of a hosted call, wherever it follows.
-pub(super) fn take_result(
+pub(crate) fn take_result(
     items: &mut [Option<Item>],
     call_id: Option<&String>,
 ) -> Option<ToolResult> {
@@ -226,7 +226,7 @@ pub(super) fn take_result(
 }
 
 /// Citations reported next to the answer belong to its last text.
-pub(super) fn ground(candidate: &mut Candidate) {
+pub(crate) fn ground(candidate: &mut Candidate) {
     if candidate.grounding.is_empty() {
         return;
     }
@@ -242,12 +242,12 @@ pub(super) fn ground(candidate: &mut Candidate) {
     }
 }
 
-pub(super) fn characters(text: &str) -> u64 {
+pub(crate) fn characters(text: &str) -> u64 {
     text.chars().count() as u64
 }
 
 /// Everything in this text is supported by the same sources.
-pub(super) fn whole(text: &str) -> Option<Span> {
+pub(crate) fn whole(text: &str) -> Option<Span> {
     (!text.is_empty()).then(|| Span {
         start: 0,
         end: characters(text),
@@ -255,7 +255,7 @@ pub(super) fn whole(text: &str) -> Option<Span> {
     })
 }
 
-pub(super) fn character_range(span: &Span, text: &str) -> Option<(u64, u64)> {
+pub(crate) fn character_range(span: &Span, text: &str) -> Option<(u64, u64)> {
     let characters = |end: u64| Some(characters(text.get(..usize::try_from(end).ok()?)?));
     match span.unit {
         Unit::Character => Some((span.start, span.end)),
@@ -264,7 +264,7 @@ pub(super) fn character_range(span: &Span, text: &str) -> Option<(u64, u64)> {
     }
 }
 
-pub(super) fn byte_range(span: &Span, text: &str) -> Option<(usize, usize)> {
+pub(crate) fn byte_range(span: &Span, text: &str) -> Option<(usize, usize)> {
     let offset = |character: u64| {
         let mut ends = text.char_indices().map(|(at, _)| at).chain([text.len()]);
         ends.nth(usize::try_from(character).ok()?)
@@ -279,13 +279,13 @@ pub(super) fn byte_range(span: &Span, text: &str) -> Option<(usize, usize)> {
 }
 
 /// The cited part of the answer.
-pub(super) fn cited<'a>(citation: &Citation, text: &'a str) -> Option<&'a str> {
+pub(crate) fn cited<'a>(citation: &Citation, text: &'a str) -> Option<&'a str> {
     let (start, end) = byte_range(citation.target.as_ref()?, text)?;
     text.get(start..end)
 }
 
 /// The link of a citation, for clients that only know web sources.
-pub(super) fn link(source: &CitationSource) -> Option<(&str, &str)> {
+pub(crate) fn link(source: &CitationSource) -> Option<(&str, &str)> {
     match source {
         CitationSource::Url { url, title } => Some((url, title.as_deref().unwrap_or_default())),
         CitationSource::SearchResult { source, .. } if source.starts_with("http") => {
@@ -295,7 +295,7 @@ pub(super) fn link(source: &CitationSource) -> Option<(&str, &str)> {
     }
 }
 
-pub(super) fn seal(dialect: Dialect, value: String) -> Option<Sealed> {
+pub(crate) fn seal(dialect: Dialect, value: String) -> Option<Sealed> {
     (!value.is_empty()).then(|| Sealed {
         source: Origin {
             format: dialect.as_str().into(),
@@ -307,7 +307,7 @@ pub(super) fn seal(dialect: Dialect, value: String) -> Option<Sealed> {
 }
 
 /// A credential is only usable by the format that issued it.
-pub(super) fn unseal(sealed: &Option<Sealed>, dialect: Dialect) -> Option<String> {
+pub(crate) fn unseal(sealed: &Option<Sealed>, dialect: Dialect) -> Option<String> {
     let sealed = sealed
         .as_ref()
         .filter(|sealed| sealed.source.format == dialect.as_str())?;
@@ -316,7 +316,7 @@ pub(super) fn unseal(sealed: &Option<Sealed>, dialect: Dialect) -> Option<String
 
 /// The readable text for clients with one reasoning field. Encrypted content has none.
 /// Raw text comes first, as it does in a stream.
-pub(super) fn visible(thought: &Thought, report: &mut Report) -> String {
+pub(crate) fn visible(thought: &Thought, report: &mut Report) -> String {
     let raw = thought.text.concat();
     if raw.is_empty() {
         return thought.summary.join("\n\n");
@@ -330,12 +330,12 @@ pub(super) fn visible(thought: &Thought, report: &mut Report) -> String {
     raw
 }
 
-pub(super) fn json_bytes(value: &Value) -> Json {
+pub(crate) fn json_bytes(value: &Value) -> Json {
     Json(value.to_string().into())
 }
 
 /// Namespaces only exist in Responses.
-pub(super) fn flat_name(tool: ToolName) -> String {
+pub(crate) fn flat_name(tool: ToolName) -> String {
     match tool.namespace {
         Some(namespace) => format!("{namespace}__{}", tool.name),
         None => tool.name,
@@ -343,7 +343,7 @@ pub(super) fn flat_name(tool: ToolName) -> String {
 }
 
 /// Tool input as JSON text. Invalid arguments stay exactly as the model wrote them.
-pub(super) fn arguments_text(input: ToolInput) -> Result<String> {
+pub(crate) fn arguments_text(input: ToolInput) -> Result<String> {
     let bytes = match input {
         ToolInput::Arguments(bytes) | ToolInput::Object(Json(bytes)) => bytes,
         other => return Ok(structured(other).to_string()),
@@ -355,7 +355,7 @@ pub(super) fn arguments_text(input: ToolInput) -> Result<String> {
 }
 
 /// Tool input as an object. Repairing what the model wrote would be a guess.
-pub(super) fn arguments_object(input: ToolInput) -> Result<Value> {
+pub(crate) fn arguments_object(input: ToolInput) -> Result<Value> {
     let bytes = match input {
         ToolInput::Arguments(bytes) | ToolInput::Object(Json(bytes)) => bytes,
         other => return Ok(structured(other)),
@@ -401,7 +401,7 @@ fn structured(input: ToolInput) -> Value {
 }
 
 /// The readable output of a hosted tool.
-pub(super) fn output_text(output: ToolOutput) -> String {
+pub(crate) fn output_text(output: ToolOutput) -> String {
     match output {
         ToolOutput::Text(text) => text,
         ToolOutput::Json(json) => String::from_utf8_lossy(&json.0).into_owned(),
@@ -418,7 +418,7 @@ pub(super) fn output_text(output: ToolOutput) -> String {
 }
 
 /// Every answer ends with a reason. Without one the response was cut off.
-pub(super) fn finish_of(candidate: &mut Candidate) -> Result<Finish> {
+pub(crate) fn finish_of(candidate: &mut Candidate) -> Result<Finish> {
     candidate
         .finish
         .take()
@@ -426,7 +426,7 @@ pub(super) fn finish_of(candidate: &mut Candidate) -> Result<Finish> {
 }
 
 /// Endings the client could only mistake for a normal one.
-pub(super) fn abnormal(finish: &Finish) -> crate::ConversionError {
+pub(crate) fn abnormal(finish: &Finish) -> crate::ConversionError {
     let reason = match finish {
         Finish::PauseTurn => "the upstream paused its turn, which the client cannot continue",
         Finish::Compacted => "the upstream stopped after compaction, which the client cannot show",
@@ -441,7 +441,7 @@ pub(super) fn abnormal(finish: &Finish) -> crate::ConversionError {
 }
 
 /// Seconds since the epoch, now when the upstream did not say.
-pub(super) fn created(at: Option<std::time::SystemTime>) -> u64 {
+pub(crate) fn created(at: Option<std::time::SystemTime>) -> u64 {
     match at.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()) {
         Some(elapsed) => elapsed.as_secs(),
         None => web_time::SystemTime::now()
@@ -450,13 +450,13 @@ pub(super) fn created(at: Option<std::time::SystemTime>) -> u64 {
     }
 }
 
-pub(super) fn created_at(seconds: Option<Value>) -> Option<std::time::SystemTime> {
+pub(crate) fn created_at(seconds: Option<Value>) -> Option<std::time::SystemTime> {
     let seconds = seconds?.as_u64().filter(|seconds| *seconds > 0)?;
     std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))
 }
 
 /// The tiers both OpenAI protocols declare. The IR uses their names.
-pub(super) fn openai_tier(tier: Option<String>, report: &mut Report) -> Option<String> {
+pub(crate) fn openai_tier(tier: Option<String>, report: &mut Report) -> Option<String> {
     let known = [
         "auto",
         "default",
@@ -475,7 +475,7 @@ pub(super) fn openai_tier(tier: Option<String>, report: &mut Report) -> Option<S
 }
 
 /// Claude and Gemini call the default tier `standard`.
-pub(super) fn decode_tier(tier: Option<String>) -> Option<String> {
+pub(crate) fn decode_tier(tier: Option<String>) -> Option<String> {
     tier.filter(|tier| tier != "unspecified")
         .map(|tier| match tier.as_str() {
             "standard" => "default".into(),
@@ -483,7 +483,7 @@ pub(super) fn decode_tier(tier: Option<String>) -> Option<String> {
         })
 }
 
-pub(super) fn encode_tier(
+pub(crate) fn encode_tier(
     tier: Option<String>,
     known: &[&str],
     report: &mut Report,

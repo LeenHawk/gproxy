@@ -45,6 +45,7 @@ pub(super) struct Duplex {
     pub caller: Caller,
     pub grant: Option<Ceiling>,
     pub target: Target,
+    pub source: Operation,
     pub channel: String,
     pub product: Option<String>,
     pub connection_id: String,

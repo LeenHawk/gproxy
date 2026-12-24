@@ -3,14 +3,14 @@
 //! Upstream records become IR events and client records one at a time, without
 //! collecting the response. `track` documents the order of the events in between.
 //! `fold` turns the events into a complete response, and `track::finish` expands one.
-mod decode;
-mod encode;
+pub(crate) mod decode;
+pub(crate) mod encode;
 pub(super) mod fanout;
-mod fold;
+pub(crate) mod fold;
 mod framing;
-mod native;
-mod order;
-mod track;
+pub(crate) mod native;
+pub(crate) mod order;
+pub(crate) mod track;
 
 use super::{Report, error, response};
 use crate::ConversionError;
@@ -36,7 +36,7 @@ use native::Context;
 use std::task::Poll;
 
 #[derive(Clone)]
-pub(super) struct Options {
+pub(crate) struct Options {
     /// The model name shown to the client.
     pub model: String,
     /// The client expects a stream.
@@ -53,11 +53,12 @@ pub(super) struct Options {
     pub replay: crate::state::Replay,
     pub tools: super::tools::Aliases,
     pub array: bool,
+    pub wires: super::Wires,
 }
 
 /// Convert a successful response. Failures before the first record return an error,
 /// later ones end a client stream with the protocol's error record.
-pub(super) async fn translate(
+pub(crate) async fn translate(
     upstream: Dialect,
     client: Dialect,
     response: Response,
@@ -96,11 +97,11 @@ pub(super) async fn translate(
             }
         }
         Source::Records(records) => {
-            let upstream = Upstream::new(records, upstream)?;
+            let upstream = Upstream::new(records, cx.decoder()?);
             match stream {
                 true => Body::Stream(deliver(Delivery {
                     upstream: Reader::Single(upstream),
-                    encoder: encode::new(client)?,
+                    encoder: cx.encoder()?,
                     cx,
                     events: Vec::new(),
                     ended: false,
@@ -127,7 +128,7 @@ fn complete(output: Output, cx: &mut Context) -> Result<Body, ConversionError> {
 
 /// Write a complete response as a stream.
 fn expand(mut output: Output, cx: &mut Context) -> Result<Bytes, ConversionError> {
-    let mut encoder = encode::new(cx.client)?;
+    let mut encoder = cx.encoder()?;
     let mut events = vec![EventBody::Started {
         id: output.id.take(),
         model: output.model.take(),
@@ -172,13 +173,13 @@ enum End {
 }
 
 impl Upstream {
-    fn new(records: Records, upstream: Dialect) -> Result<Self, ConversionError> {
-        Ok(Self {
+    fn new(records: Records, decoder: Box<dyn Decode>) -> Self {
+        Self {
             records,
-            decoder: decode::new(upstream)?,
+            decoder,
             end: None,
             wrapped: Vec::new(),
-        })
+        }
     }
     /// Only free-text tools wrapped as functions need their arguments buffered.
     fn restore_tools(

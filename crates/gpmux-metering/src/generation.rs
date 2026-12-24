@@ -71,7 +71,7 @@ impl Meter {
                     r.apply(self);
                 }
             }
-            (Dialect::OpenAiChat | Dialect::OpenAiResponses, _) => {
+            (Dialect::OpenAi | Dialect::OpenAiChat | Dialect::OpenAiResponses, _) => {
                 OpenAi::deserialize(de)?.apply(self)
             }
             (Dialect::Claude, Part::Event) => {
@@ -110,7 +110,6 @@ impl Meter {
                     usage.observe(self);
                 }
             }
-            _ => {}
         }
         Ok(())
     }

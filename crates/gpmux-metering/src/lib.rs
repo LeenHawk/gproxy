@@ -8,6 +8,7 @@ mod embeddings;
 mod generation;
 mod images;
 mod multipart;
+mod operations;
 mod request;
 mod socket;
 mod sse;
@@ -119,6 +120,11 @@ impl Meter {
         if !matches!(
             operation.kind(),
             GenerateContent
+                | CompactContent
+                | CountTokens
+                | CreateDecision
+                | CreateInteraction
+                | Rerank
                 | CreateImage
                 | EditImage
                 | CreateSpeech
@@ -182,7 +188,13 @@ impl Meter {
         }
         use OperationKind::*;
         match self.operation.kind() {
-            GenerateContent => self.generation(part, de),
+            GenerateContent | CompactContent | CountTokens => self.generation(part, de),
+            CreateDecision if self.operation.dialect() == gpmux_protocol::Dialect::Gemini => {
+                self.interaction(part, de, true)
+            }
+            CreateDecision => self.generation(part, de),
+            CreateInteraction => self.interaction(part, de, false),
+            Rerank => self.rerank(de),
             CreateImage | EditImage => self.image(part, de),
             CreateSpeech | CreateTranscription | CreateTranslation => self.audio(part, de),
             CreateVideo | RetrieveVideo => self.video(de),

@@ -91,8 +91,14 @@ impl Builder {
 
     pub fn finish(mut self, snapshot: Option<Box<Item>>) -> Item {
         match &mut self.item.body {
-            ItemBody::ToolCall(call) if matches!(call.input, ToolInput::Arguments(_)) => {
-                call.input = ToolInput::Arguments(Bytes::from(self.arguments));
+            ItemBody::ToolCall(call) => {
+                if matches!(call.input, ToolInput::Arguments(_)) {
+                    call.input = ToolInput::Arguments(Bytes::from(self.arguments));
+                }
+                // A signature may only be known after the arguments.
+                if let Some(ItemBody::ToolCall(last)) = snapshot.map(|s| s.body) {
+                    call.signature = last.signature.or(call.signature.take());
+                }
             }
             ItemBody::Reasoning(thought) => {
                 if let Some(ItemBody::Reasoning(last)) = snapshot.map(|s| s.body) {

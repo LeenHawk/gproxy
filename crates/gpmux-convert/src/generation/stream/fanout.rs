@@ -1,8 +1,8 @@
 //! Each child has its own decoder and bounded, backpressured stream. The
 //! shared encoder sees candidate indices assigned before dispatch.
 use super::{
-    Context, Delivery, Options, Reader, Source, Upstream, collect, complete, deliver, encode,
-    error, framing, headers_for, native, track, unreadable,
+    Context, Delivery, Options, Reader, Source, Upstream, collect, complete, deliver, error,
+    framing, headers_for, native, track, unreadable,
 };
 use crate::{
     ConversionError,
@@ -63,7 +63,7 @@ pub(in crate::generation) async fn translate(
     let body = if cx.options.stream {
         Body::Stream(deliver(Delivery {
             upstream: reader,
-            encoder: encode::new(client)?,
+            encoder: cx.encoder()?,
             cx,
             events: Vec::new(),
             ended: false,
@@ -135,7 +135,7 @@ fn lane(job: CandidateJob, mut cx: Context) -> Incoming<Part> {
                     )
                 }
                 Source::Records(records) => {
-                    let decoder = Upstream::new(records, cx.upstream).map_err(processing)?;
+                    let decoder = Upstream::new(records, cx.decoder().map_err(processing)?);
                     Ok(
                         stream::try_unfold((decoder, cx), |(mut decoder, mut cx)| async move {
                             let mut events = Vec::new();

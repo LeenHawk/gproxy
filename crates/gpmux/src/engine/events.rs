@@ -85,6 +85,7 @@ fn with_status<'a>(response: &Response, facts: &Facts<'a>) -> Facts<'a> {
 }
 
 pub(super) struct Continuation {
+    pub interaction: bool,
     pub cache: std::sync::Arc<dyn crate::cache::Cache>,
     pub identity: crate::billing::Identity,
     pub credential: String,
@@ -182,6 +183,31 @@ impl Edited {
         };
         let (name, data) = payload(Framing::Sse, record);
         if name.is_some_and(|name| name.ends_with(".delta")) {
+            return Ok(());
+        }
+        if owner.interaction {
+            #[derive(serde::Deserialize)]
+            struct Interaction {
+                id: String,
+            }
+            #[derive(serde::Deserialize)]
+            struct Event {
+                interaction: Option<Interaction>,
+                interaction_id: Option<String>,
+            }
+            if let Ok(event) = serde_json::from_slice::<Event>(&data)
+                && let Some(id) = event.interaction.map(|i| i.id).or(event.interaction_id)
+            {
+                routing::bind(
+                    &*owner.cache,
+                    &owner.identity,
+                    &crate::Resource::Interaction(id),
+                    &owner.credential,
+                    owner.ttl,
+                )
+                .await?;
+                self.owner = None;
+            }
             return Ok(());
         }
         let Some(mut response) = Issued::from_event(&data) else {

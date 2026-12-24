@@ -45,6 +45,7 @@ gpmux-store.workspace = true
 gpmux-observability = { workspace = true, features = ["full"] }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 reqwest.workspace = true
+url.workspace = true
 getrandom.workspace = true
 blake3.workspace = true
 tracing.workspace = true

@@ -6,11 +6,11 @@
 //! is reported when the client is not streaming.
 mod decode;
 mod encode;
-mod fields;
-mod items;
-mod media;
+pub(crate) mod fields;
+pub(crate) mod items;
+pub(crate) mod media;
 mod replay;
-mod usage;
+pub(crate) mod usage;
 
 use super::{Options, Report, error, id};
 use crate::ConversionError;
@@ -20,11 +20,11 @@ use serde_json::Value;
 
 /// Save an item's signed native content for later turns of a Responses client. Stream
 /// encoders call it once a tool call or a reasoning item is complete.
-pub(super) use replay::keep;
+pub(crate) use replay::keep;
 
-type Result<T> = std::result::Result<T, ConversionError>;
+pub(crate) type Result<T> = std::result::Result<T, ConversionError>;
 
-pub(super) fn decode(dialect: Dialect, body: Value, report: &mut Report) -> Result<Output> {
+pub(crate) fn decode(dialect: Dialect, body: Value, report: &mut Report) -> Result<Output> {
     if let Some(failure) = decode::failure(&body) {
         return Ok(Output {
             status: Some(Status::Failed(failure)),
@@ -49,7 +49,7 @@ pub(super) fn decode(dialect: Dialect, body: Value, report: &mut Report) -> Resu
     Ok(output)
 }
 
-pub(super) fn encode(
+pub(crate) fn encode(
     dialect: Dialect,
     mut output: Output,
     options: &Options,

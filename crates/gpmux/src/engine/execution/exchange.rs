@@ -132,14 +132,20 @@ pub(super) fn edit(
         let mut value: Value =
             serde_json::from_slice(bytes).map_err(|_| invalid("body", "invalid JSON"))?;
         let mut changed = false;
+        let selector =
+            if facts.operation == Some("create_interaction") && value.get("agent").is_some() {
+                "agent"
+            } else {
+                "model"
+            };
         if alias
             && let Some(native) = facts.model
-            && let Some(field) = value.get_mut("model")
+            && let Some(field) = value.get_mut(selector)
         {
             *field = Value::String(native.to_owned());
             changed = true;
         }
-        let had_model = value.get("model").is_some();
+        let had_model = value.get(selector).is_some();
         if json
             && context.apply_with(
                 direction,
@@ -151,9 +157,9 @@ pub(super) fn edit(
             )
         {
             changed = true;
-            if had_model || value.get("model").is_some() {
+            if had_model || value.get(selector).is_some() {
                 let id = value
-                    .get("model")
+                    .get(selector)
                     .and_then(Value::as_str)
                     .ok_or_else(|| invalid("model", "model edit removed the target"))?;
                 if Some(id) != facts.model {
@@ -209,9 +215,12 @@ impl Outgoing<'_> {
             log.upstream(self.target);
             log.rewrites(self.context.changed());
         }
-        let send = endpoint
-            .prepare(self.target, self.request, self.log)
-            .map_err(Error::Upstream)?;
+        let send = if self.target.operation.transport() == crate::protocol::Transport::WebSocket {
+            super::responses_socket::prepare(endpoint, self.target, self.request, self.log, limit)
+        } else {
+            endpoint.prepare(self.target, self.request, self.log)
+        }
+        .map_err(Error::Upstream)?;
         Ok(Prepared {
             send,
             tap,

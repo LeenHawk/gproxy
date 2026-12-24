@@ -27,6 +27,7 @@ pub enum Resource {
     Job(String),
     Voice(String),
     Response(String),
+    Interaction(String),
     /// Created by CreateConversation, or named by a response that belongs to it.
     Conversation(String),
     /// An output item of a stored response, for `item_reference`.
@@ -60,7 +61,7 @@ pub struct Reply {
 
 /// Reconnect is client-driven. Closing a control socket does not hang up a WebRTC call.
 pub struct Connection {
-    /// None when a Responses socket must wait for the first model before routing.
+    /// None until the first Responses or Gemini Live frame supplies a model.
     pub target: Option<Target>,
     pub subprotocol: Option<String>,
     pub socket: Socket,

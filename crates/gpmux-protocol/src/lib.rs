@@ -108,6 +108,9 @@ pub enum OperationKind {
     CreateModeration,
     Rerank,
     CreateInteraction,
+    RetrieveInteraction,
+    CancelInteraction,
+    DeleteInteraction,
     CreateDecision,
     WebSearch,
 }
@@ -172,6 +175,9 @@ impl OperationKind {
             Self::CreateModeration => "create_moderation",
             Self::Rerank => "rerank",
             Self::CreateInteraction => "create_interaction",
+            Self::RetrieveInteraction => "retrieve_interaction",
+            Self::CancelInteraction => "cancel_interaction",
+            Self::DeleteInteraction => "delete_interaction",
             Self::CreateDecision => "create_decision",
             Self::WebSearch => "web_search",
         }

@@ -180,7 +180,7 @@ impl Bridge {
                     }
                     None => self.closed = true,
                 },
-                part = part, if running => self.deliver(part),
+                part = part, if running => self.deliver(part).await,
             }
             if self.closed {
                 self.current = None;
@@ -344,7 +344,7 @@ impl Bridge {
         });
     }
 
-    fn deliver(&mut self, part: Option<Part>) {
+    async fn deliver(&mut self, part: Option<Part>) {
         let Some(mut current) = self.current.take() else {
             return;
         };
@@ -352,26 +352,30 @@ impl Bridge {
         let stream_id = stream_id.as_deref();
         match part {
             Some(Part::Event(event)) => {
-                current.observe(&event);
-                let text = match (stream_id, std::str::from_utf8(&event.data)) {
-                    (None, Ok(text)) => text.to_owned(),
-                    _ => match serde_json::from_slice::<Value>(&event.data) {
-                        Ok(event) => {
-                            self.emit(stream_id, event);
-                            self.current = Some(current);
-                            return;
-                        }
-                        Err(_) => {
-                            self.reject(stream_id, &Error::Unavailable);
-                            return;
-                        }
-                    },
-                };
-                // Some upstreams still end their streams with [DONE].
-                if text != "[DONE]" {
-                    self.ready.push_back(Frame::Data(Message::Text(text)));
+                if event.data == "[DONE]" {
+                    self.current = Some(current);
+                    return;
                 }
-                self.current = Some(current);
+                current.observe(&event);
+                if current.ended {
+                    // Reading through HTTP EOF closes the meter and releases
+                    // the leases. The client can stop polling after this frame.
+                    let idle = self.session.runtime.config.stream_idle;
+                    let tail =
+                        async { while let Some(Part::Event(_)) = current.parts.next().await {} };
+                    let _ = tokio::time::timeout(idle, tail).await;
+                } else {
+                    self.current = Some(current);
+                }
+                if let (None, Ok(text)) = (stream_id, std::str::from_utf8(&event.data)) {
+                    self.ready
+                        .push_back(Frame::Data(Message::Text(text.to_owned())));
+                } else {
+                    match serde_json::from_slice::<Value>(&event.data) {
+                        Ok(event) => self.emit(stream_id, event),
+                        Err(_) => self.reject(stream_id, &Error::Unavailable),
+                    }
+                }
             }
             Some(Part::Refused(status, body)) => {
                 self.forget(&current);
@@ -383,7 +387,6 @@ impl Bridge {
                     );
                 self.refuse(stream_id, status, error);
             }
-            Some(Part::Failed(_)) if current.ended => {}
             Some(Part::Failed(error)) => {
                 self.forget(&current);
                 // The client then sends its whole input, without the reference.
@@ -395,7 +398,6 @@ impl Bridge {
                 };
                 self.reject(stream_id, &error);
             }
-            None if current.ended => {}
             None => {
                 let detail = json!({
                     "type": "server_error",
