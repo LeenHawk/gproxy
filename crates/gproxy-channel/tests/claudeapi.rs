@@ -155,6 +155,33 @@ fn shaped(request: http::Request<HttpBody>) -> Value {
     serde_json::from_slice(&bytes).unwrap()
 }
 
+#[test]
+fn auto_search_only_shapes_messages_and_only_when_enabled() {
+    let body = json!({"model":"claude-sonnet-4-6", "tools":[
+        {"name":"lookup", "input_schema":{"type":"object"}}
+    ]});
+    let send = |config: &Value, dialect| {
+        shaped(
+            prepare(
+                config,
+                None,
+                &json!({"api_key":"k"}),
+                Operation::GenerateContent,
+                dialect,
+                request("/v1/messages", None, body.to_string().as_bytes()),
+                None,
+            )
+            .unwrap(),
+        )
+    };
+    let on = json!({"auto_tool_search":true,"tool_search_threshold":1});
+    assert_eq!(send(&json!({}), Dialect::Claude)["tools"], body["tools"]);
+    assert_eq!(send(&on, Dialect::OpenAiChat)["tools"], body["tools"]);
+    let sent = send(&on, Dialect::Claude);
+    assert_eq!(sent["tools"][0]["defer_loading"], true);
+    assert_eq!(sent["tools"][1]["name"], "tool_search_tool_bm25");
+}
+
 // ------------------------------------------------------------------- routes
 
 #[test]

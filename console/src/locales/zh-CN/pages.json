@@ -172,6 +172,8 @@
     "device_name": "设备名称",
     "dialects": "支持的协议",
     "enable_claude_magic_cache": "Claude 魔法缓存",
+    "auto_tool_search": "Claude 自动工具搜索",
+    "tool_search_threshold": "启用搜索的最少工具数（默认 30）",
     "enable_gemini_magic_tool_delivery": "Gemini 魔法工具交付",
     "enable_openai_magic_cache": "OpenAI 魔法缓存",
     "endpoints": "端点地址映射",

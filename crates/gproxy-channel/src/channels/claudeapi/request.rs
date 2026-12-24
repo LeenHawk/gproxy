@@ -8,7 +8,7 @@ use crate::channel::{
     BaseChannel, ChannelCapabilities, ChannelDescriptor, ChannelHeaders, HOST_CONFIG_KEYS,
     HeaderAllowlist, PrepareContext, QuotaHeaders, QuotaQuery, forwardable,
 };
-use crate::channels::shared::{cache, claude_images};
+use crate::channels::shared::{cache, claude_images, claude_tool_search};
 use gproxy_protocol::connection::Bytes;
 use gproxy_protocol::{Dialect, HttpBody, Operation, OperationKey, WireFamily, WireRequest};
 use gproxy_upstream::{
@@ -190,6 +190,16 @@ impl BaseChannel for Claudeapi {
                     "Turn a client's magic cache string in a Messages or count_tokens body into cache_control. The strings are stripped either way.",
                 ),
                 ConfigKey::optional(
+                    "auto_tool_search",
+                    ConfigKeyKind::Bool,
+                    "Opt into BM25 discovery for large Messages tool catalogs on supported Claude models.",
+                ),
+                ConfigKey::optional(
+                    "tool_search_threshold",
+                    ConfigKeyKind::Integer,
+                    "Minimum number of tools for automatic search (default 30).",
+                ),
+                ConfigKey::optional(
                     "fallback_mode",
                     ConfigKeyKind::String,
                     "Server-side fallback for Messages requests that name none: off (default), default, or models.",
@@ -288,6 +298,9 @@ impl BaseChannel for Claudeapi {
             }
             HttpBody::Bytes(bytes) if messages => match hygiene::json_object(&bytes) {
                 Some(mut value) => {
+                    if config.auto_tool_search {
+                        claude_tool_search::apply(&mut value, config.tool_search_threshold);
+                    }
                     claude_images::fit(&mut value, false);
                     hygiene::messages(
                         &mut value,

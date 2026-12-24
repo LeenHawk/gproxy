@@ -172,6 +172,8 @@
     "device_name": "Имя устройства",
     "dialects": "Протоколы",
     "enable_claude_magic_cache": "Включить magic cache для Claude",
+    "auto_tool_search": "Автоматический поиск инструментов Claude",
+    "tool_search_threshold": "Минимум инструментов для поиска (по умолчанию 30)",
     "enable_gemini_magic_tool_delivery": "Включить magic tool delivery для Gemini",
     "enable_openai_magic_cache": "Включить magic cache для OpenAI",
     "endpoints": "Конечные точки",

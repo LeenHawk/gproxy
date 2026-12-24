@@ -137,6 +137,8 @@ pub(crate) mod claude_hygiene;
     feature = "vertex"
 ))]
 pub(crate) mod claude_images;
+#[cfg(any(feature = "claudeapi", feature = "claudecode"))]
+pub(crate) mod claude_tool_search;
 
 /// Vertex's full resource names and publisher-qualified ids.
 #[cfg(any(feature = "vertex", feature = "vertexexpress"))]

@@ -32,7 +32,7 @@ use crate::channel::{
     QuotaQuery, QuotaReset, forwardable,
 };
 pub use crate::channels::shared::claude_fallback::FallbackMode;
-use crate::channels::shared::{cache, claude_fallback, claude_images};
+use crate::channels::shared::{cache, claude_fallback, claude_images, claude_tool_search};
 use gproxy_client::{Backend, ConnectionConfig};
 use gproxy_protocol::{
     Dialect, HttpBody, Operation, OperationKey, WireRequest, WireResponse, capability::StateWrite,
@@ -135,6 +135,10 @@ pub struct ClaudecodeConfig {
     /// Messages and count_tokens bodies (`channels::shared::cache`). Off by
     /// default; the strings are stripped either way.
     pub enable_claude_magic_cache: bool,
+    /// Offer BM25 search for large Messages tool catalogs. Off by default.
+    pub auto_tool_search: bool,
+    /// Minimum catalog size for automatic search (default 30).
+    pub tool_search_threshold: Option<usize>,
     /// Server-side fallback when a Messages request supplies none.
     pub fallback_mode: FallbackMode,
     /// Ordered fallback models; at most three are sent.
@@ -211,6 +215,8 @@ impl Default for ClaudecodeConfig {
             token_url: DEFAULT_TOKEN_URL.into(),
             headers: BTreeMap::new(),
             enable_claude_magic_cache: false,
+            auto_tool_search: false,
+            tool_search_threshold: None,
             fallback_mode: FallbackMode::Off,
             fallback_models: Vec::new(),
             client_identity: ClientIdentity::Cli,
@@ -837,6 +843,16 @@ impl BaseChannel for Claudecode {
                     "Turn a client's magic cache string in a Messages or count_tokens body into cache_control.",
                 ),
                 ConfigKey::optional(
+                    "auto_tool_search",
+                    ConfigKeyKind::Bool,
+                    "Opt into BM25 discovery for large Messages tool catalogs on supported Claude models.",
+                ),
+                ConfigKey::optional(
+                    "tool_search_threshold",
+                    ConfigKeyKind::Integer,
+                    "Minimum number of tools for automatic search (default 30).",
+                ),
+                ConfigKey::optional(
                     "client_identity",
                     ConfigKeyKind::String,
                     "Client to present as: cli (default, interactive Claude Code) or agent_sdk (Claude Agent SDK: an sdk-* user agent and SDK billing turn fields).",
@@ -990,6 +1006,9 @@ impl Claudecode {
             HttpBody::Bytes(bytes) if is_messages(operation) => {
                 match hygiene::json_object(&bytes) {
                     Some(mut value) => {
+                        if config.auto_tool_search {
+                            claude_tool_search::apply(&mut value, config.tool_search_threshold);
+                        }
                         claude_images::fit(&mut value, false);
                         hygiene::messages(
                             &mut value,

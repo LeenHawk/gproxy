@@ -172,6 +172,8 @@
     "device_name": "裝置名稱",
     "dialects": "支持的協定",
     "enable_claude_magic_cache": "Claude 魔法快取",
+    "auto_tool_search": "Claude 自動工具搜尋",
+    "tool_search_threshold": "啟用搜尋的最少工具數（預設 30）",
     "enable_gemini_magic_tool_delivery": "Gemini 魔法工具交付",
     "enable_openai_magic_cache": "OpenAI 魔法快取",
     "endpoints": "端點位址對應",
