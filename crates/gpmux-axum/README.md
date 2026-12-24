@@ -12,8 +12,9 @@ A registered path can still have no eligible provider.
 
 ## Mounting the API
 
-[`cli::server`](../cli/src/lib.rs) and [`app::Desktop::new`](../app/src/lib.rs)
-both take an `Api` and a `Management` on one listener.
+The [CLI](../cli/src/lib.rs) and [desktop](../app/src/main.rs) share
+[`cli::host::start`](../cli/src/host.rs). Both mount the API and management
+router on one listener. The desktop window calls management over local IPC.
 For a configured host with a `config::Manager` and an interactive sign-in
 authenticator, the wiring is
 

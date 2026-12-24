@@ -1,0 +1,6 @@
+{
+  "identifier": "console",
+  "description": "The local console page in the main window",
+  "windows": ["main"],
+  "permissions": ["allow-desktop-console-request", "core:webview:allow-set-webview-zoom"]
+}

@@ -1,0 +1,23 @@
+{
+  "productName": "gpmux",
+  "mainBinaryName": "gpmux-desktop",
+  "identifier": "com.leenhawk.gpmux.desktop",
+  "build": {
+    "frontendDist": "../../console/dist-app",
+    "features": ["desktop"]
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": ["console"],
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage", "app", "dmg", "nsis"],
+    "category": "DeveloperTool",
+    "shortDescription": "LLM gateway",
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

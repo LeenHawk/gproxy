@@ -5,14 +5,37 @@ use axum::{
 };
 use gpmux_axum::Management;
 use serde::{Deserialize, Serialize};
+use std::sync::{Mutex, PoisonError};
 
-pub(super) struct Console {
+#[derive(Clone)]
+pub struct Access {
     pub routes: Management,
     pub authorization: HeaderValue,
 }
 
+/// Empty once the gateway stops. The routes keep its log writer open.
+pub struct Console(Mutex<Option<Access>>);
+
+impl Console {
+    pub fn new(access: Access) -> Self {
+        Self(Mutex::new(Some(access)))
+    }
+
+    pub fn close(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+    }
+
+    fn access(&self) -> Result<Access, String> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .ok_or_else(|| "the gateway is stopping".into())
+    }
+}
+
 #[derive(Deserialize)]
-struct ConsoleRequest {
+pub struct ConsoleRequest {
     method: String,
     path: String,
     #[serde(default)]
@@ -21,22 +44,33 @@ struct ConsoleRequest {
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ConsoleResponse {
+pub struct ConsoleResponse {
     status: u16,
-    content_type: Option<String>,
     body: String,
 }
 
+/// `capabilities/console.json` limits this command to the main window.
 #[tauri::command]
-async fn desktop_console_request(
+pub async fn desktop_console_request(
     console: tauri::State<'_, Console>,
     request: ConsoleRequest,
 ) -> Result<ConsoleResponse, String> {
+    let access = console.access()?;
+    let request = authorize(access.authorization, request)?;
+    let response = access.routes.dispatch(request).await;
+    let status = response.status().as_u16();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .map_err(|error| error.to_string())?;
+    let body = String::from_utf8(bytes.into()).map_err(|error| error.to_string())?;
+    Ok(ConsoleResponse { status, body })
+}
+
+fn authorize(authorization: HeaderValue, request: ConsoleRequest) -> Result<Request<Body>, String> {
     let mut builder = Request::builder()
         .method(request.method.as_str())
         .uri(request.path)
-        .header(header::AUTHORIZATION, console.authorization.clone());
+        .header(header::AUTHORIZATION, authorization);
     for (name, value) in request.headers {
         if name.eq_ignore_ascii_case("accept")
             || name.eq_ignore_ascii_case("content-type")
@@ -48,29 +82,10 @@ async fn desktop_console_request(
     let request = builder
         .body(Body::from(request.body.unwrap_or_default()))
         .map_err(|error| error.to_string())?;
-    let response = console.routes.dispatch(request).await;
-    let status = response.status().as_u16();
-    let content_type = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    let bytes = to_bytes(response.into_body(), usize::MAX)
-        .await
-        .map_err(|error| error.to_string())?;
-    let body = String::from_utf8(bytes.into()).map_err(|error| error.to_string())?;
-    Ok(ConsoleResponse {
-        status,
-        content_type,
-        body,
-    })
-}
-
-pub(super) fn install<R: tauri::Runtime>(
-    builder: tauri::Builder<R>,
-    console: Console,
-) -> tauri::Builder<R> {
-    builder
-        .manage(console)
-        .invoke_handler(tauri::generate_handler![desktop_console_request])
+    // Login would hand the window a session token.
+    let path = request.uri().path();
+    if !path.starts_with("/admin/api/") || path == "/admin/api/operator/login" {
+        return Err("this path is not available to the window".into());
+    }
+    Ok(request)
 }
