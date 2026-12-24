@@ -37,6 +37,9 @@ use std::{
 
 const POOL: &str = "default";
 const UNPRICED: &str = "unpriced";
+/// Owners of the quotas that limit supply. All others limit callers.
+const CREDENTIAL: &str = "credential";
+const PROVIDER: &str = "provider";
 /// A crashed instance frees its concurrency permits after this long.
 const PERMIT_SECS: NonZeroU32 = NonZeroU32::new(120).unwrap();
 
@@ -45,16 +48,16 @@ pub struct Data {
     pub settings: Settings,
     pub providers: Vec<Provider>,
     pub credentials: Vec<Credential>,
-    provider_models: Vec<ProviderModel>,
-    used_models: Vec<UsedModel>,
-    routes: Vec<Route>,
-    route_members: Vec<RouteMember>,
-    permissions: Vec<Permission>,
-    rate_limits: Vec<RateLimit>,
+    pub provider_models: Vec<ProviderModel>,
+    pub used_models: Vec<UsedModel>,
+    pub routes: Vec<Route>,
+    pub route_members: Vec<RouteMember>,
+    pub permissions: Vec<Permission>,
+    pub rate_limits: Vec<RateLimit>,
     pub quotas: Vec<Quota>,
-    price_rules: Vec<PriceRule>,
-    price_rates: Vec<PriceRate>,
-    price_tiers: Vec<PriceTier>,
+    pub price_rules: Vec<PriceRule>,
+    pub price_rates: Vec<PriceRate>,
+    pub price_tiers: Vec<PriceTier>,
 }
 
 impl Data {
@@ -334,6 +337,13 @@ impl<'a> Builder<'a> {
             if enabled && credentials.is_empty() {
                 enabled = false;
                 report.warn(format!("provider {name}: disabled, it has no credentials"));
+            }
+            let locked = |c: &Credential| c.provider_id == provider.id && c.secret.is_empty();
+            if enabled && data.credentials.iter().any(locked) {
+                enabled = false;
+                report.warn(format!(
+                    "provider {name}: disabled until its credentials have secrets"
+                ));
             }
             if provider.proxy.is_some() || provider.connection_profile_id.is_some() {
                 report.warn(format!(
@@ -659,6 +669,10 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let owner = format!("quota {}", row.id);
+            if matches!(row.owner_kind.as_str(), CREDENTIAL | PROVIDER) {
+                self.supply_limit(row, &owner, report);
+                continue;
+            }
             let Some(period) = period(row) else {
                 report.skipped("quotas", "invalid, ignored by v4");
                 continue;
@@ -678,6 +692,11 @@ impl<'a> Builder<'a> {
                     quota::Scope::User
                 }
                 "api_key" => {
+                    if !self.keys.iter().any(|key| key.id == *id) {
+                        report.skipped("quotas", "its owner does not exist");
+                        report.warn(format!("{owner}: left out, there is no key {id}"));
+                        continue;
+                    }
                     when.keys = Some(vec![id.clone()]);
                     quota::Scope::Key
                 }
@@ -699,6 +718,7 @@ impl<'a> Builder<'a> {
                 "team" => {
                     let Some(team) = self.teams.iter().find(|t| t.id == *id) else {
                         report.skipped("quotas", "its owner does not exist");
+                        report.warn(format!("{owner}: left out, there is no team {id}"));
                         continue;
                     };
                     when.scope = Scope::Only(vec![team.organization_id.clone()]);
@@ -739,6 +759,88 @@ impl<'a> Builder<'a> {
             self.limit(quota_rule(&row.id), when, scope, kind);
             report.migrated("quotas");
         }
+    }
+
+    /// An operator limit, counted for every credential on its own.
+    fn supply_limit(&mut self, row: &Quota, owner: &str, report: &mut Report) {
+        let measure = match row.metric.trim().to_ascii_lowercase().as_str() {
+            "cost" => Some((Measure::Money("USD".into()), row.limit_value)),
+            "requests" => Some((Measure::Quantity(Metric::Requests), row.limit_value / ATOMS)),
+            _ => None,
+        };
+        let (Some((measure, maximum @ 0..)), Some(period)) = (measure, calendar(row)) else {
+            report.skipped("quotas", "invalid, ignored by v4");
+            return;
+        };
+        let id = &row.owner_id;
+        let mut when = Condition::default();
+        if row.owner_kind == CREDENTIAL {
+            when.credentials = Some(vec![id.clone()]);
+        } else {
+            when.providers = only([id.clone()]);
+            // A credential's own limit of the same name replaced this one.
+            let replaced = |credential: &Credential| {
+                self.data.quotas.iter().any(|own| {
+                    own.enabled
+                        && own.owner_kind == CREDENTIAL
+                        && own.owner_id == credential.id
+                        && own.window_key == row.window_key
+                })
+            };
+            let (own, covered): (Vec<_>, Vec<_>) = self
+                .data
+                .credentials
+                .iter()
+                .filter(|c| c.provider_id == *id)
+                .partition(|c| replaced(c));
+            if !own.is_empty() {
+                when.credentials = Some(covered.iter().map(|c| c.id.clone()).collect());
+                report.warn(format!(
+                    "{owner}: covers the provider's present credentials without a limit of \
+                     their own, add new ones"
+                ));
+            }
+        }
+        let pattern = row.model_pattern.as_deref().unwrap_or_default().trim();
+        if !matches_all(pattern) {
+            let served = self.document.providers.iter().flat_map(|provider| {
+                let names = provider.models.values();
+                names.map(|model| (provider.id.clone(), model.clone()))
+            });
+            let models: BTreeSet<_> = served.filter(|(_, model)| glob(pattern, model)).collect();
+            report.warn(format!(
+                "{owner}: {pattern:?} is now a fixed list of {} upstream models",
+                models.len()
+            ));
+            let models = models
+                .into_iter()
+                .map(|(provider, model)| UpstreamModel { provider, model });
+            when.upstream_models = Selector {
+                ids: Some(models.collect()),
+                ..Default::default()
+            };
+        }
+        report.warn(format!(
+            "{owner}: limits a {}, what its present window has used is not carried over",
+            row.owner_kind
+        ));
+        let id = quota_rule(&row.id);
+        let accounting = &mut self.document.accounting;
+        accounting
+            .rules
+            .limits
+            .push(rule(id.clone(), when, Side::Upstream));
+        let kind = Kind::Budget {
+            measure,
+            maximum,
+            enforcement: Enforcement::Soft,
+            window: Window::Calendar(period),
+        };
+        let scope = quota::Scope::Credential;
+        accounting
+            .constraints
+            .insert(id, Constraint { scope, kind });
+        report.migrated("quotas");
     }
 
     fn prices(&mut self, report: &mut Report) -> Result<()> {
@@ -944,6 +1046,10 @@ pub fn period(row: &Quota) -> Option<quota::Period> {
     if !row.metric.eq_ignore_ascii_case("cost") || row.limit_value < 0 {
         return None;
     }
+    calendar(row)
+}
+
+fn calendar(row: &Quota) -> Option<quota::Period> {
     let seconds = match row.period.trim().to_ascii_lowercase().as_str() {
         "5h" => 5 * 3600,
         "1d" => 86400,

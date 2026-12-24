@@ -1,9 +1,11 @@
-//! `gpmux migrate`: build a v5 data directory from an offline v4 database.
+//! `gpmux migrate`: build a v5 data directory from an offline v4 database or a v4
+//! configuration export.
 //!
 //! The source is only read. Everything is written to a staging directory that
 //! takes its final name after the result has been checked.
 mod accounts;
 mod document;
+mod export;
 mod prices;
 mod report;
 mod source;
@@ -25,7 +27,7 @@ use gpmux::{
 use report::Report;
 use sea_orm::{ConnectOptions, Database, DbBackend, Statement};
 use serde_json::{Map, Value, json};
-use source::Source;
+use source::{MasterKey, Source};
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -37,12 +39,14 @@ use std::{
 };
 
 const HELP: &str = "\
-Usage: gpmux migrate --from V4.db --to NEW_DIR [--dry-run]
+Usage: gpmux migrate --from FILE --to NEW_DIR [--dry-run]
 
-Build a new data directory from an offline copy of a gproxy v4 SQLite database.
+Build a new data directory from an offline copy of a gproxy v4 SQLite database,
+or from the JSON of `gproxy export`. An export has the configuration only, no
+users, keys, permissions or usage.
 
 Options:
-  --from FILE   The v4 database. It is opened read-only
+  --from FILE   The v4 database or export. It is only read
   --to DIR      Must not exist or must be empty
   --dry-run     Do and check everything, then keep nothing
   -h, --help    Print help
@@ -77,7 +81,7 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
         }
     }
     let options = Options {
-        from: from.ok_or("--from needs the v4 database")?.into(),
+        from: from.ok_or("--from needs a v4 database or export")?.into(),
         to: to.ok_or("--to needs a new directory")?.into(),
         dry_run,
     };
@@ -171,11 +175,19 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         dry_run: options.dry_run,
         ..Default::default()
     };
-    let source = Source::open(&options.from).await?;
-    source.count(&mut report).await?;
+    let master = MasterKey::from_env()?;
     let now = bootstrap::now_ms();
-    let data = Data::read(&source).await?;
-    let accounts = Accounts::read(&source).await?;
+    let (source, data, accounts) = if export::is_database(&options.from)? {
+        let source = Source::open(&options.from).await?;
+        report.source = "v4 database";
+        source.count(&mut report).await?;
+        let data = Data::read(&source).await?;
+        let accounts = Accounts::read(&source).await?;
+        (Some(source), data, accounts)
+    } else {
+        let data = export::read(&options.from, &mut report)?;
+        (None, data, Accounts::default())
+    };
 
     let database = dir.join("gpmux.db");
     secrets::create(&database).map_err(context("create the new database"))?;
@@ -196,7 +208,7 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     builder.build(&mut report)?;
     builder.team_groups(&accounts.team_users());
 
-    let ids = credentials(&source, &data, &vault, &mut report).await?;
+    let ids = credentials(&master, &data, &vault, &mut report).await?;
     let mut profiles = Map::new();
     for provider in &mut builder.document.providers {
         let row = data.providers.iter().find(|row| row.id == provider.id);
@@ -222,12 +234,14 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         .await
         .map_err(context("open the new database"))?;
     accounts
-        .import(&store, &db, &source, &builder.suspended, &mut report)
+        .import(&store, &db, &master, &builder.suspended, &mut report)
         .await?;
-    usage::import(&source, &store, &accounts, &mut report).await?;
-    usage::windows(&source, &store, &data, &accounts, now, &mut report).await?;
-    usage::reconcile(&source, &db, &mut report).await?;
-    source.close().await?;
+    if let Some(source) = source {
+        usage::import(&source, &store, &accounts, &mut report).await?;
+        usage::windows(&source, &store, &data, &accounts, now, &mut report).await?;
+        usage::reconcile(&source, &db, &mut report).await?;
+        source.close().await?;
+    }
 
     let mut file = json!({
         "data_dir": ".",
@@ -291,16 +305,24 @@ fn configuration(data: &Data, report: &mut Report) -> Config {
 
 /// Both versions keep the same credential JSON per channel.
 async fn credentials(
-    source: &Source,
+    master: &MasterKey,
     data: &Data,
     vault: &Credentials,
     report: &mut Report,
 ) -> Result<Vec<String>> {
     let mut ids = Vec::new();
     for row in &data.credentials {
+        if row.secret.is_empty() {
+            report.skipped("credentials", "the source has no secret for it");
+            report.warn(format!(
+                "credential {}: has no secret. Store one under this ID, then enable its provider",
+                row.id
+            ));
+            continue;
+        }
         let material = Material {
             auth_kind: row.auth_kind.clone(),
-            secret: source.unseal(&row.id, &row.secret)?,
+            secret: master.unseal(&row.id, &row.secret)?,
             metadata: serde_json::from_str(&row.metadata)
                 .map_err(|_| format!("credential {}: malformed metadata", row.id))?,
             expires_at_ms: row.expires_at_ms,

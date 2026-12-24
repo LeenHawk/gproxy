@@ -10,7 +10,7 @@ Usage: gpmux [COMMAND] [-c FILE]
 Commands:
   serve   Initialize if needed, then serve (default)
   init    Create the data directory, keys and initial configuration
-  migrate   Import an offline v4 SQLite database into a new data directory
+  migrate   Import a v4 SQLite database or v4 JSON export into a new directory
   channels  Print the built-in channel catalog as JSON
   check   Validate the configuration without writing anything
 

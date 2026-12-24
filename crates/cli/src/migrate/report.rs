@@ -27,6 +27,10 @@ pub struct Billing {
 #[derive(Default, Serialize)]
 pub struct Report {
     pub dry_run: bool,
+    pub source: &'static str,
+    /// What this kind of source never contains.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub not_in_source: &'static [&'static str],
     pub tables: BTreeMap<String, Table>,
     pub billing: Billing,
     /// v5 has no names for users. ID to v4 name.
@@ -77,11 +81,18 @@ impl Report {
                 table.rows, table.migrated
             );
         }
-        let _ = writeln!(
-            text,
-            "usage cost: {} nanoUSD in the source, {} in the new ledger",
-            self.billing.source_nanos, self.billing.cost_nanos
-        );
+        if self.not_in_source.is_empty() {
+            let _ = writeln!(
+                text,
+                "usage cost: {} nanoUSD in the source, {} in the new ledger",
+                self.billing.source_nanos, self.billing.cost_nanos
+            );
+        } else {
+            let _ = writeln!(text, "a {} does not contain:", self.source);
+            for missing in self.not_in_source {
+                let _ = writeln!(text, "- {missing}");
+            }
+        }
         let _ = writeln!(text, "warnings: {}", self.warnings.len());
         text
     }

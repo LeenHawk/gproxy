@@ -1,7 +1,7 @@
 //! Users, organizations and gateway keys.
 use super::{
     report::Report,
-    source::{ApiKey, Member, Organization, Source, Team, User, execute},
+    source::{ApiKey, MasterKey, Member, Organization, Source, Team, User, execute, hex},
 };
 use crate::{Result, bootstrap::ADMIN, context};
 use gpmux::store::{
@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// An expiry in the past stops a key and can be lifted again.
 const SUSPENDED: i64 = 1;
 
+/// Empty for a configuration export.
+#[derive(Default)]
 pub struct Accounts {
     pub users: Vec<User>,
     pub organizations: Vec<Organization>,
@@ -86,7 +88,7 @@ impl Accounts {
         &self,
         store: &Store,
         db: &DatabaseConnection,
-        source: &Source,
+        master: &MasterKey,
         suspended: &BTreeSet<String>,
         report: &mut Report,
     ) -> Result<()> {
@@ -110,7 +112,7 @@ impl Accounts {
             report.warn("users: passwords are not carried over, v5 has no password sign-in");
         }
         self.organizations(store, report).await?;
-        self.keys(db, source, suspended, report).await
+        self.keys(db, master, suspended, report).await
     }
 
     async fn organizations(&self, store: &Store, report: &mut Report) -> Result<()> {
@@ -188,7 +190,7 @@ impl Accounts {
     async fn keys(
         &self,
         db: &DatabaseConnection,
-        source: &Source,
+        master: &MasterKey,
         suspended: &BTreeSet<String>,
         report: &mut Report,
     ) -> Result<()> {
@@ -200,7 +202,7 @@ impl Accounts {
                 continue;
             }
             let secret = match &key.secret {
-                Some(sealed) => source.unseal(&key.id, sealed)?.as_str().map(str::to_owned),
+                Some(sealed) => master.unseal(&key.id, sealed)?.as_str().map(str::to_owned),
                 None => None,
             };
             let digest = match digest(key, secret.as_deref())? {
@@ -262,17 +264,6 @@ impl Accounts {
         }
         Ok(())
     }
-}
-
-fn hex(text: &str) -> Option<[u8; 32]> {
-    let mut bytes = [0; 32];
-    if text.len() != 64 || !text.is_ascii() {
-        return None;
-    }
-    for (i, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
-    }
-    Some(bytes)
 }
 
 /// v5 hashes the key as it is presented. v3 left out the prefix, so its keys

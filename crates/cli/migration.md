@@ -3,6 +3,10 @@
 `gpmux migrate` builds a new v5 data directory from an offline v4 SQLite
 database. The v4 database is opened read-only and stays usable.
 
+With PostgreSQL or MySQL, or without access to the database, use a
+[configuration export](#from-a-configuration-export). It has no accounts and no
+usage.
+
 ## Steps
 
 1. Upgrade v4 to its latest release and start it once, so that its schema is
@@ -23,10 +27,44 @@ database. The v4 database is opened read-only and stays usable.
        gpmux serve -c gpmux-data/gpmux.toml
 
 `GPROXY_MASTER_KEY` is the v4 key and is only needed if v4 encrypted its secrets.
-It is read from the environment and never printed.
+It is read from the environment and never printed. As in v4, it is 64 hexadecimal
+digits or base64.
 
 Do not run v4 again after v5 has served requests with the same OAuth credentials.
 Refresh tokens rotate, and the older copy stops working.
+
+## From a configuration export
+
+Export with the latest v4 release, on any of its databases, and pass the file to
+`--from`:
+
+    gproxy export --include-secrets --out v4.json
+    GPROXY_MASTER_KEY=... gpmux migrate --from v4.json --to gpmux-data --dry-run
+
+Only format version 6 is read. With `--include-secrets` the file is as sensitive
+as the database. If v4 did not encrypt its secrets, they are readable in it.
+
+Settings, providers, credentials, models, routes, quotas and prices are converted
+as from a database. An export does not contain:
+
+- Users, organizations, teams, members, passwords and API keys. Only the new user
+  `admin` exists, and clients need new keys.
+- Permissions. Only `admin` may call until you add rules.
+- Rate limits of users and keys.
+- Usage, and what budgets have already spent. Every budget starts at zero.
+- Models that were used but never listed. Only listed models are served.
+- OAuth clients and grants, files, captures and audit events.
+
+The run prints this list and writes it to the report. As a result:
+
+- A credential that belonged to a user or an organization stays visible to that ID
+  only. One that belonged to a team is visible to nobody. Change
+  `accounting.rules.visibility` to share it.
+- Budgets of users and organizations are kept and apply once the owner exists with
+  the same ID. Budgets of teams and API keys are left out.
+- Without `--include-secrets` no credential is stored, and providers that have
+  credentials are disabled. Credential IDs, visibility and limits are kept. Store
+  the secrets under the same IDs, then enable the providers.
 
 ## Output
 
@@ -60,6 +98,7 @@ skipped. The run fails if they do not add up.
 | API keys | Same ID and secret, clients keep working |
 | Permissions | Allow and deny rules in the same order |
 | Rate limits, budgets | Limits, with the amount already spent in the present window |
+| Limits of credentials and providers | Limits on each credential, for cost or requests. They start at zero |
 | Price rules | One price book and plan each, for sale and cost |
 | Usage records | Usage, and a settled cost and sale in the ledger. The v4 row is kept as evidence |
 
@@ -108,8 +147,7 @@ rules and the model variants built on them, operation rules and endpoints,
 proxies, connection profiles, captured requests, audit events, credential quota
 history, MCP settings, files, tokenizer settings and other instance settings.
 
-PostgreSQL databases and the JSON of `gproxy export` are not read. That export has
-no users, keys or usage.
+PostgreSQL and MySQL databases are not read, only their configuration export.
 
 ## Duration
 

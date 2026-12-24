@@ -1,13 +1,16 @@
 //! Read-only access to a v4 database.
-use super::report::Report;
+use super::{export, report::Report};
 use crate::{Result, context};
 use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
-use base64::{Engine, prelude::BASE64_STANDARD};
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD},
+};
 use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, FromQueryResult,
     Statement,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{env, fs, path::Path};
 
@@ -17,7 +20,8 @@ const SCHEMA: &str = "m20261221_000001_public_base_url";
 /// Atoms per unit in a v4 fixed-point column.
 pub const ATOMS: i64 = 1_000_000_000;
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub public_base_url: Option<String>,
     pub max_attempts: i64,
@@ -74,7 +78,8 @@ pub struct ApiKey {
     pub management: bool,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Provider {
     pub id: String,
     pub name: String,
@@ -83,12 +88,15 @@ pub struct Provider {
     pub connection_profile_id: Option<String>,
     pub request_timeout_ms: Option<i64>,
     pub stream_idle_timeout_ms: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_json")]
     pub proxy: Option<String>,
+    #[serde(deserialize_with = "export::json")]
     pub config: String,
     pub enabled: bool,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Credential {
     pub id: String,
     pub provider_id: String,
@@ -96,19 +104,25 @@ pub struct Credential {
     pub team_id: Option<String>,
     pub user_id: Option<String>,
     pub auth_kind: String,
+    /// Sealed. Empty if a configuration export left it out.
+    #[serde(default, deserialize_with = "export::secret")]
     pub secret: Vec<u8>,
     pub connection_profile_id: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
     pub proxy: Option<String>,
+    #[serde(deserialize_with = "export::json")]
     pub metadata: String,
     pub expires_at_ms: Option<i64>,
     pub status: String,
     pub enabled: bool,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProviderModel {
     pub provider_id: String,
     pub upstream_name: String,
+    #[serde(deserialize_with = "export::json")]
     pub metadata: String,
     pub enabled: bool,
 }
@@ -120,7 +134,8 @@ pub struct UsedModel {
     pub model: String,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Route {
     pub id: String,
     pub name: String,
@@ -128,7 +143,8 @@ pub struct Route {
     pub enabled: bool,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RouteMember {
     pub route_id: String,
     pub provider_id: String,
@@ -162,12 +178,15 @@ pub struct RateLimit {
     pub enabled: bool,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Quota {
     pub id: String,
     pub owner_kind: String,
     pub owner_id: String,
+    pub window_key: String,
     pub metric: String,
+    #[serde(deserialize_with = "export::decimal")]
     pub limit_value: i64,
     pub period: String,
     pub period_seconds: Option<i64>,
@@ -185,7 +204,8 @@ pub struct QuotaWindow {
     pub used: i64,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PriceRule {
     pub id: String,
     pub provider_id: Option<String>,
@@ -195,32 +215,50 @@ pub struct PriceRule {
     pub enabled: bool,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PriceRate {
     pub price_rule_id: String,
     pub metric: String,
+    #[serde(deserialize_with = "export::decimal")]
     pub unit_quantity: i64,
+    #[serde(deserialize_with = "export::decimal")]
     pub value: i64,
+    #[serde(default, deserialize_with = "export::optional_json")]
     pub conditions: Option<String>,
 }
 
-#[derive(FromQueryResult)]
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PriceTier {
     pub price_rule_id: String,
     pub service_tier: Option<String>,
     pub min_prompt_tokens: i64,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub multiplier: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub input_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub output_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub cache_read_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::cache_prices")]
     pub cache_creation_per_million: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub reasoning_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub image_input_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub image_output_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub audio_input_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub cached_audio_input_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub audio_output_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub video_input_per_million: Option<i64>,
+    #[serde(default, deserialize_with = "export::optional_decimal")]
     pub video_per_million: Option<i64>,
 }
 
@@ -290,9 +328,62 @@ struct Count {
     n: i64,
 }
 
+/// The v4 master key, if there is one.
+pub struct MasterKey(Option<[u8; 32]>);
+
+impl MasterKey {
+    /// v4 took 64 hexadecimal digits or 32 bytes in any base64 alphabet.
+    pub fn from_env() -> Result<Self> {
+        let text = env::var("GPROXY_MASTER_KEY").unwrap_or_default();
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(Self(None));
+        }
+        let key = hex(text).or_else(|| {
+            [STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD]
+                .iter()
+                .find_map(|alphabet| alphabet.decode(text).ok())?
+                .try_into()
+                .ok()
+        });
+        key.map(|key| Self(Some(key)))
+            .ok_or_else(|| "GPROXY_MASTER_KEY must be 32 bytes in hexadecimal or base64".into())
+    }
+
+    /// Open a v4 envelope. `id` is the row it belongs to.
+    pub fn unseal(&self, id: &str, sealed: &[u8]) -> Result<Value> {
+        let plain = match sealed.split_first() {
+            Some((0, json)) => json.to_vec(),
+            Some((1, body)) => {
+                let key = self
+                    .0
+                    .as_ref()
+                    .ok_or("the v4 secrets are encrypted: set GPROXY_MASTER_KEY")?;
+                open(key, id, body).ok_or_else(|| {
+                    format!("GPROXY_MASTER_KEY does not decrypt the secret of {id:?}")
+                })?
+            }
+            _ => return Err(format!("the secret of {id:?} has an unknown format").into()),
+        };
+        // The parser would quote the secret.
+        serde_json::from_slice(&plain)
+            .map_err(|_| format!("the secret of {id:?} is not valid JSON").into())
+    }
+}
+
+pub fn hex(text: &str) -> Option<[u8; 32]> {
+    let mut bytes = [0; 32];
+    if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(bytes)
+}
+
 pub struct Source {
     db: DatabaseConnection,
-    key: Option<[u8; 32]>,
 }
 
 pub fn sqlite_path(path: &Path) -> Result<String> {
@@ -322,17 +413,7 @@ impl Source {
         let db = Database::connect(options)
             .await
             .map_err(context("open the v4 database"))?;
-        let key = match env::var("GPROXY_MASTER_KEY") {
-            Ok(text) if !text.trim().is_empty() => Some(
-                BASE64_STANDARD
-                    .decode(text.trim())
-                    .ok()
-                    .and_then(|bytes| bytes.try_into().ok())
-                    .ok_or("GPROXY_MASTER_KEY must be 32 bytes in standard base64")?,
-            ),
-            _ => None,
-        };
-        Ok(Self { db, key })
+        Ok(Self { db })
     }
 
     pub async fn all<T: FromQueryResult>(&self, sql: &str) -> Result<Vec<T>> {
@@ -399,26 +480,6 @@ impl Source {
             report.table(&name).rows = count.n as u64;
         }
         Ok(())
-    }
-
-    /// Open a v4 envelope. `id` is the row it belongs to.
-    pub fn unseal(&self, id: &str, sealed: &[u8]) -> Result<Value> {
-        let plain = match sealed.split_first() {
-            Some((0, json)) => json.to_vec(),
-            Some((1, body)) => {
-                let key = self
-                    .key
-                    .as_ref()
-                    .ok_or("the v4 secrets are encrypted: set GPROXY_MASTER_KEY")?;
-                open(key, id, body).ok_or_else(|| {
-                    format!("GPROXY_MASTER_KEY does not decrypt the secret of {id:?}")
-                })?
-            }
-            _ => return Err(format!("the secret of {id:?} has an unknown format").into()),
-        };
-        // The parser would quote the secret.
-        serde_json::from_slice(&plain)
-            .map_err(|_| format!("the secret of {id:?} is not valid JSON").into())
     }
 
     pub async fn close(self) -> Result<()> {
