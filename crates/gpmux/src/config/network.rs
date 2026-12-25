@@ -16,6 +16,9 @@ pub struct NetworkSettings {
     pub max_clients: NonZeroU32,
     pub client_idle_secs: NonZeroU32,
     pub defaults: NetworkBinding,
+    /// Read only when importing split network settings.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub proxies: BTreeMap<String, ProxyRef>,
     pub profiles: BTreeMap<String, ClientProfile>,
 }
@@ -37,6 +40,7 @@ impl Default for NetworkSettings {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct NetworkBinding {
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub proxy: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
@@ -62,10 +66,21 @@ pub struct ProxyRef {
     pub address: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum ClientProxy {
+    Direct,
+    System,
+    Explicit(ProxyRef),
+}
+
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct ClientProfile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<ClientProxy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backend: Option<Backend>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -158,8 +173,7 @@ pub(crate) fn proxy_address(url: &str) -> Result<String> {
 pub struct Network {
     pub(crate) clients: ClientPool,
     defaults: NetworkBinding,
-    proxies: BTreeMap<String, ProxyConfig>,
-    profiles: BTreeMap<String, ClientProfile>,
+    profiles: BTreeMap<String, (ClientProfile, Option<ProxyConfig>)>,
 }
 
 impl Network {
@@ -171,12 +185,6 @@ impl Network {
         let settings = &doc.network;
         let valid = |id: &str| !id.is_empty() && id.trim() == id;
         let check = |binding: &NetworkBinding| {
-            if let Some(name) = &binding.proxy
-                && !matches!(name.as_str(), "direct" | "system")
-                && !settings.proxies.contains_key(name)
-            {
-                return Err(invalid("network.proxy", "unknown proxy"));
-            }
             if let Some(name) = &binding.profile
                 && name != "channel"
                 && !settings.profiles.contains_key(name)
@@ -213,14 +221,7 @@ impl Network {
             )
             .map_err(|_| invalid("network", "invalid pool limits"))?,
         };
-        let mut proxies = BTreeMap::new();
-        for (name, reference) in &settings.proxies {
-            if !valid(name) || matches!(name.as_str(), "direct" | "system") {
-                return Err(invalid("network.proxies", "invalid or reserved proxy name"));
-            }
-            let url = vault.proxy_url(reference).await?;
-            proxies.insert(name.clone(), ProxyConfig::Explicit { url });
-        }
+        let mut profiles = BTreeMap::new();
         for (name, profile) in &settings.profiles {
             if !valid(name) || name == "channel" {
                 return Err(invalid(
@@ -228,7 +229,18 @@ impl Network {
                     "invalid or reserved client profile name",
                 ));
             }
+            let proxy = match &profile.proxy {
+                None => None,
+                Some(ClientProxy::Direct) => Some(ProxyConfig::Direct),
+                Some(ClientProxy::System) => Some(ProxyConfig::System),
+                Some(ClientProxy::Explicit(reference)) => Some(ProxyConfig::Explicit {
+                    url: vault.proxy_url(reference).await?,
+                }),
+            };
             let mut config = ConnectionConfig::default();
+            if let Some(value) = &proxy {
+                config.proxy = value.clone();
+            }
             profile.apply(&mut config)?;
             clients.get(&config).await.map_err(|_| {
                 invalid(
@@ -236,12 +248,12 @@ impl Network {
                     "could not construct HTTP client",
                 )
             })?;
+            profiles.insert(name.clone(), (profile.clone(), proxy));
         }
         Ok(Arc::new(Self {
             clients,
             defaults: settings.defaults.clone(),
-            proxies,
-            profiles: settings.profiles.clone(),
+            profiles,
         }))
     }
 
@@ -260,21 +272,14 @@ impl Network {
         if let Some(name) = bindings.iter().flatten().find_map(|b| b.profile.as_deref())
             && name != "channel"
         {
-            self.profiles
+            let (profile, proxy) = self
+                .profiles
                 .get(name)
-                .ok_or_else(|| invalid("network.profile", "unknown client profile"))?
-                .apply(&mut config)?;
-        }
-        if let Some(proxy) = bindings.iter().flatten().find_map(|b| b.proxy.as_deref()) {
-            config.proxy = match proxy {
-                "direct" => ProxyConfig::Direct,
-                "system" => ProxyConfig::System,
-                name => self
-                    .proxies
-                    .get(name)
-                    .ok_or_else(|| invalid("network.proxy", "unknown proxy"))?
-                    .clone(),
-            };
+                .ok_or_else(|| invalid("network.profile", "unknown client profile"))?;
+            profile.apply(&mut config)?;
+            if let Some(value) = proxy {
+                config.proxy = value.clone();
+            }
         }
         Ok(config)
     }
@@ -298,5 +303,104 @@ impl Snapshot {
             None => setup,
         };
         self.network.connection(base, provider, binding)
+    }
+}
+
+impl Document {
+    /// v4 imports and older revisions chose the two settings independently.
+    /// Preserve each effective pair as one client before publishing or displaying it.
+    pub(crate) fn merge_network_bindings(&mut self) -> Result<()> {
+        let network = &mut self.network;
+        if network.proxies.is_empty()
+            && network.defaults.proxy.is_none()
+            && self.providers.iter().all(|p| {
+                p.network
+                    .iter()
+                    .chain(p.credentials.iter().filter_map(|c| c.network.as_ref()))
+                    .all(|b| b.proxy.is_none())
+            })
+        {
+            return Ok(());
+        }
+        let proxies = std::mem::take(&mut network.proxies);
+        let mut clients = BTreeMap::new();
+        let mut combine = |binding: &mut NetworkBinding, parent: &NetworkBinding| -> Result<()> {
+            let base = binding.profile.as_ref().or(parent.profile.as_ref());
+            let Some(proxy) = binding.proxy.as_ref().or(parent.proxy.as_ref()) else {
+                return Ok(());
+            };
+            let key = (base.cloned(), proxy.clone());
+            let name = if let Some(name) = clients.get(&key) {
+                String::clone(name)
+            } else {
+                let mut profile = match base.map(String::as_str) {
+                    None | Some("channel") => ClientProfile::default(),
+                    Some(name) => network
+                        .profiles
+                        .get(name)
+                        .ok_or_else(|| invalid("network.profile", "unknown client profile"))?
+                        .clone(),
+                };
+                profile.proxy = Some(match proxy.as_str() {
+                    "direct" => ClientProxy::Direct,
+                    "system" => ClientProxy::System,
+                    name => ClientProxy::Explicit(
+                        proxies
+                            .get(name)
+                            .ok_or_else(|| invalid("network.proxy", "unknown proxy"))?
+                            .clone(),
+                    ),
+                });
+                let label = base.map_or_else(|| proxy.clone(), |name| format!("{name} · {proxy}"));
+                let mut name = label.clone();
+                let mut i = 2;
+                while name == "channel" || network.profiles.contains_key(&name) {
+                    name = format!("{label} {i}");
+                    i += 1;
+                }
+                network.profiles.insert(name.clone(), profile);
+                clients.insert(key, name.clone());
+                name
+            };
+            binding.profile = Some(name);
+            binding.proxy = None;
+            Ok(())
+        };
+        let defaults = network.defaults.clone();
+        combine(&mut network.defaults, &NetworkBinding::default())?;
+        for provider in &mut self.providers {
+            let mut inherited = defaults.clone();
+            if let Some(binding) = &mut provider.network {
+                inherited.profile = binding.profile.clone().or(inherited.profile);
+                inherited.proxy = binding.proxy.clone().or(inherited.proxy);
+                combine(binding, &defaults)?;
+            }
+            for binding in provider
+                .credentials
+                .iter_mut()
+                .filter_map(|c| c.network.as_mut())
+            {
+                combine(binding, &inherited)?;
+            }
+        }
+        // Keep saved proxies that did not have any consumers yet.
+        for (name, reference) in proxies {
+            if !clients.keys().any(|(_, proxy)| proxy == &name) {
+                let mut label = name.clone();
+                let mut suffix = 2;
+                while network.profiles.contains_key(&label) || label == "channel" {
+                    label = format!("{name} {suffix}");
+                    suffix += 1;
+                }
+                network.profiles.insert(
+                    label,
+                    ClientProfile {
+                        proxy: Some(ClientProxy::Explicit(reference)),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        Ok(())
     }
 }

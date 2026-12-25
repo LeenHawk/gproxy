@@ -83,18 +83,18 @@ credential IDs. Select a different channel by adding another provider.
 
 ## Outbound connections
 
-Open **System → Network and clients** to manage the proxy list, HTTP client
-profiles, gateway defaults and client cache. Proxy URLs can use HTTP, HTTPS,
+Open **System → Network and clients** to create a client profile and choose
+the default client. Set the proxy inside the profile. Proxy URLs can use HTTP, HTTPS,
 SOCKS5 or SOCKS5 with remote DNS. The database encrypts each URL under the
 master key. Configuration history contains the public address and a revision
 number. Replacing the URL creates a new revision and requires re-entering its
 login. Never put credentials in the fingerprint editor.
 
-Under **Providers → Network**, choose a proxy and a client profile separately.
-Each setting follows the same order. A credential overrides its provider,
-which overrides the gateway default. Unset fields inherit the channel defaults.
-Choose **No proxy** to override an inherited proxy, or **System proxy** to use
-the transport's system settings. The network selector in **Add provider** uses
+Under **Providers → Network**, choose one client profile. A credential can
+override its provider, which can override the gateway default. The whole
+profile is selected together, including its proxy. Unset fields use the
+channel defaults. In the profile, choose **No proxy** for direct access or
+**System proxy** to use the system settings. The network selector in **Add provider** uses
 published entries for the first sign-in and model lookup. Review and publish
 draft changes before expecting them to affect live traffic.
 

@@ -1374,11 +1374,13 @@ export const ChargeSourceValues = ["contract", "subscription", "resale", "provid
 export type ChargeStatus = "free" | "statistics_only" | "final" | "partial" | "unknown";
 export const ChargeStatusValues = ["free", "statistics_only", "final", "partial", "unknown"] as const
 
-export type ClientProfile = { backend?: Backend, retry?: RetryPolicy, connect_timeout_ms?: number, pool_idle_timeout_ms?: number, pool_max_idle_per_host?: number, gzip?: boolean, brotli?: boolean, deflate?: boolean, zstd?: boolean,
+export type ClientProfile = { proxy?: ClientProxy, backend?: Backend, retry?: RetryPolicy, connect_timeout_ms?: number, pool_idle_timeout_ms?: number, pool_max_idle_per_host?: number, gzip?: boolean, brotli?: boolean, deflate?: boolean, zstd?: boolean,
 /**
  * JSON null disables the channel identity. An absent field inherits it.
  */
 emulation?: string, };
+
+export type ClientProxy = "direct" | "system" | { "explicit": ProxyRef };
 
 export type Completeness = "missing" | "partial" | "complete";
 export const CompletenessValues = ["missing", "partial", "complete"] as const
@@ -1832,9 +1834,9 @@ export type ModelScope = "all" | { "only": Array<string> } | { "except": Array<s
  */
 export type Money = { currency: string, nanos: number, };
 
-export type NetworkBinding = { proxy?: string, profile?: string, };
+export type NetworkBinding = { profile?: string, };
 
-export type NetworkSettings = { max_clients: number, client_idle_secs: number, defaults: NetworkBinding, proxies: { [key in string]: ProxyRef }, profiles: { [key in string]: ClientProfile }, };
+export type NetworkSettings = { max_clients: number, client_idle_secs: number, defaults: NetworkBinding, profiles: { [key in string]: ClientProfile }, };
 
 export type NewPassword = { password: string, };
 

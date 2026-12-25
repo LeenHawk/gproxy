@@ -151,6 +151,7 @@ impl Host {
         previous: Option<&Snapshot>,
         publishing: bool,
     ) -> Result<Snapshot> {
+        document.merge_network_bindings()?;
         document.accounting.rules.revision = revision as u64;
         let compiled = document.compile(revision, previous.map(|s| s.runtime.router()))?;
         let enabled = || document.providers.iter().filter(|p| p.enabled);

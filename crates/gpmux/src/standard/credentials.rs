@@ -449,7 +449,7 @@ impl Credentials {
     ) -> std::result::Result<String, crate::management::ManagementError> {
         use crate::{config::proxy_address, management::ManagementError as Error};
         let invalid = || Error::InvalidField {
-            field: "network.proxies".into(),
+            field: "network.profiles.proxy".into(),
             reason: "unknown proxy revision or address".into(),
         };
         let ciphertext = self

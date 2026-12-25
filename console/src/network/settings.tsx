@@ -1,101 +1,79 @@
-import { Plus } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { Pencil, Plus, Trash2 } from "lucide-react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { ConfigDocument } from "@/api/types"
 import { useDraft, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
-import { Button, Link, Menu, NumberField } from "@/ui/controls"
+import { Button, IconButton, Link, NumberField } from "@/ui/controls"
 import { Confirm, Dialog } from "@/ui/dialog"
-import { Section } from "@/ui/page"
+import { Panel } from "@/ui/provider-parts"
 import { Quantity } from "@/ui/quantity"
 import { Loaded } from "@/ui/states"
-import { Table } from "@/ui/table"
-import { BindingField } from "./binding-field"
-import { defined, describeProfile, editNetwork, entriesOf, references, sortedNames, type Axis } from "./model"
+import { describeProfile, editNetwork, references, sortedNames } from "./model"
 import { ProfileDialog } from "./profile-dialog"
-import { ProxyDialog } from "./proxy-dialog"
 import { useSay } from "./text"
 
 export function Settings() {
   const { config, document, edit, readOnly } = useDraft()
   const say = useSay()
   const format = useFormat()
-  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
+  const [dialog, setDialog] = useState<{ name?: string } | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={6}>{() => null}</Loaded>
   const { network } = document
-  const shared = { document, edit, readOnly }
+  const selected = network.defaults.profile ?? "channel"
+  const choose = (name: string) => editNetwork(edit, current => ({
+    ...current, defaults: name === "channel" ? {} : { profile: name },
+  }))
   return (
-    <fieldset className="plain" disabled={readOnly}>
-      <Section title={say("defaults")}>
-        <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
-          {(["proxy", "profile"] as const).map((axis) => (
-            <BindingField key={axis} axis={axis} network={network} binding={network.defaults} onChange={(value) =>
-              editNetwork(edit, (current) => ({ ...current, defaults: defined({ ...current.defaults, [axis]: value }) }))} />
-          ))}
-        </div>
-      </Section>
-      <Entries {...shared} axis="proxy" title={say("proxies")} add={say("add_proxy")} empty={say("no_proxies")} detail={say("address")}
-        cell={(name) => <code>{network.proxies[name]?.address}</code>} />
-      <Entries {...shared} axis="profile" title={say("profiles")} add={say("add_profile")} empty={say("no_profiles")} detail={say("settings")}
-        cell={(name) => <span className="wrap">{describeProfile(network.profiles[name] ?? {}, say, format)}</span>} />
-      <Section title={say("cache")}>
-        <div className="form-grid">
+    <fieldset className="plain max-w-5xl" disabled={readOnly}>
+      <Panel title={say("profiles")} tools={
+        <Button onClick={() => setDialog({})}><Plus aria-hidden data-icon="inline-start" />{say("add_profile")}</Button>
+      }>
+        <fieldset className="border-t border-border">
+          <legend className="sr-only">{say("defaults")}</legend>
+          {["channel", ...sortedNames(network.profiles)].map(name => {
+            const builtIn = name === "channel"
+            const profile = network.profiles[name]
+            return (
+              <div key={name} className="flex min-h-14 items-center gap-2 border-b border-border py-2">
+                <label className="flex min-w-0 cursor-pointer items-center gap-3 py-1">
+                  <input type="radio" name="default-client" className="size-4 shrink-0 accent-primary"
+                    checked={name === selected} onChange={() => choose(name)} />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <span className="font-medium">{builtIn ? say("channel_default") : name}</span>
+                    {name === selected && <span className="ml-2 text-sm text-muted-foreground">{say("defaults")}</span>}
+                    {profile && <span className="block text-sm text-muted-foreground">{describeProfile(profile, say, format)}</span>}
+                  </span>
+                </label>
+                {!builtIn && <div className="ml-auto flex shrink-0">
+                  <IconButton icon={Pencil} label={say("edit_named", { name })} onClick={() => setDialog({ name })} />
+                  <IconButton icon={Trash2} label={say("remove_title", { name })} onClick={() => setRemoving(name)} />
+                </div>}
+              </div>
+            )
+          })}
+        </fieldset>
+      </Panel>
+      <details className="fold mt-5">
+        <summary>{say("cache")}</summary>
+        <div className="form-grid pt-2">
           <NumberField min={1} label={say("max_clients")} value={network.max_clients}
-            onChange={(value) => { if (value) editNetwork(edit, (current) => ({ ...current, max_clients: value })) }} />
+            onChange={value => { if (value) editNetwork(edit, current => ({ ...current, max_clients: value })) }} />
           <Quantity kind="time" label={say("client_idle")} value={network.client_idle_secs}
-            onChange={(value) => { if (value) editNetwork(edit, (current) => ({ ...current, client_idle_secs: value })) }} />
+            onChange={value => { if (value) editNetwork(edit, current => ({ ...current, client_idle_secs: value })) }} />
         </div>
-      </Section>
+      </details>
+      {dialog && <ProfileDialog name={dialog.name} onClose={() => setDialog(null)} />}
+      {removing && <Remove name={removing} document={document} edit={edit} onClose={() => setRemoving(null)} />}
     </fieldset>
   )
 }
 
-interface EntriesProps {
-  axis: Axis
-  document: ConfigDocument
-  edit: Edit
-  readOnly: boolean
-  title: string
-  add: string
-  empty: string
-  /** Heads the column of `cell`. */
-  detail: string
-  cell: (name: string) => ReactNode
-}
-
-function Entries({ axis, document, edit, readOnly, title, add, empty, detail, cell }: EntriesProps) {
-  const say = useSay()
-  const format = useFormat()
-  const [dialog, setDialog] = useState<{ name?: string } | null>(null)
-  const [removing, setRemoving] = useState<string | null>(null)
-  const names = sortedNames(entriesOf(document.network, axis))
-  const Editor = axis === "proxy" ? ProxyDialog : ProfileDialog
-  return (
-    <Section title={title} tools={<Button onClick={() => setDialog({})}><Plus size={16} aria-hidden data-icon="inline-start" />{add}</Button>}>
-      {names.length === 0 ? <p className="text-muted-foreground">{empty}</p> : (
-        <Table label={title} rows={names} rowKey={(name) => name} columns={[
-          { id: "name", label: say("name"), primary: true, cell: (name) => <button type="button" className="link font-medium" onClick={() => setDialog({ name })}>{name}</button> },
-          { id: "detail", label: detail, cell },
-          { id: "used", label: say("used"), numeric: true, cell: (name) => format.number(references(document, axis, name, say).length) },
-          {
-            id: "actions", label: "", aside: true,
-            cell: (name) => <Menu label={say("actions", { name })} items={[
-              { label: say("edit"), disabled: readOnly, onSelect: () => setDialog({ name }) },
-              { label: say("remove"), danger: true, disabled: readOnly, onSelect: () => setRemoving(name) },
-            ]} />,
-          },
-        ]} />
-      )}
-      {dialog && <Editor name={dialog.name} onClose={() => setDialog(null)} />}
-      {removing !== null && <Remove axis={axis} name={removing} document={document} edit={edit} onClose={() => setRemoving(null)} />}
-    </Section>
-  )
-}
-
-/** An entry in use stays, because removing it could send requests another way. */
-function Remove({ axis, name, document, edit, onClose }: { axis: Axis; name: string; document: ConfigDocument; edit: Edit; onClose: () => void }) {
+function Remove({ name, document, edit, onClose }: { name: string; document: ConfigDocument; edit: Edit; onClose: () => void }) {
   const { t } = useTranslation()
   const say = useSay()
-  const used = references(document, axis, name, say)
+  const used = references(document, name, say)
   if (used.length) {
     return (
       <Dialog alert title={say("in_use_title", { name })} onClose={onClose} footer={<Button onClick={onClose}>{t("action.close")}</Button>}>
@@ -108,10 +86,9 @@ function Remove({ axis, name, document, edit, onClose }: { axis: Axis; name: str
       </Dialog>
     )
   }
-  const remove = async () => editNetwork(edit, (network) => {
-    const key = axis === "proxy" ? "proxies" : "profiles"
-    const { [name]: _, ...rest } = network[key]
-    return { ...network, [key]: rest }
+  const remove = async () => editNetwork(edit, current => {
+    const { [name]: _, ...profiles } = current.profiles
+    return { ...current, profiles }
   })
   return (
     <Confirm danger title={say("remove_title", { name })} action={say("remove")} run={remove} onClose={onClose}>

@@ -141,9 +141,9 @@ side. The import menu combines upstream selection and bulk paste on narrow
 screens. Settings stay mounted across tab switches to preserve edits.
 The provider list also links to the shared credential index.
 
-Keep routing pools separate from the network client pool. Choose a proxy and
-client profile independently at each level. Show the inherited name beside
-each selector. A provider can use a published route during setup. After setup,
+Keep routing pools separate from the network client pool. A client profile owns its
+proxy. Show one selector per provider or credential with the inherited name
+and the public address of the effective proxy. A provider can use a published route during setup. After setup,
 create or edit shared entries in a dialog next to the selector. Only the
 public proxy address and an opaque revision belong in the draft.
 

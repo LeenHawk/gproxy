@@ -90,7 +90,7 @@ skipped. The run fails if they do not add up.
 | --- | --- |
 | Providers | Providers and their encrypted channel settings |
 | Credentials | Same ID and content, encrypted with the v5 key. Dead and disabled ones stay disabled |
-| Proxies of the instance, providers and credentials | Same order of precedence. The URLs are encrypted, the configuration only has their address |
+| Proxies of the instance, providers and credentials | Each effective proxy and transport pair becomes a client profile. The URL is encrypted |
 | Connection profiles | Client profiles with the same name, selected in the same places |
 | Timeouts of providers | Timeouts of the provider, in whole seconds |
 | Credential owners | Visible to the user, organization or team that owned them |
@@ -143,8 +143,8 @@ The report has a warning for each case it finds.
 - Tiers and weights of routes are lost, and a provider serves one model per route.
 - v5 has HTTP, HTTPS and SOCKS5 proxies. A provider is disabled and has no profile if
   it or one of its credentials used another kind, such as SOCKS4, or a connection
-  profile that v5 cannot build. Select a proxy or client profile for it before you
-  enable it again, or it uses the global ones. If the global proxy or profile is the
+  profile that v5 cannot build. Select a client profile with the appropriate proxy before
+  enabling it again. If the global proxy or profile is the
   problem, the run fails: change it in v4 first.
 - Default headers in the fingerprint of a connection profile are left out. Set them
   in the encrypted settings of the provider. Redirects are no longer followed.

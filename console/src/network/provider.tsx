@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import type { Execution, NetworkBinding, Provider } from "@/api/types"
+import type { Execution, Provider } from "@/api/types"
 import { editProvider, useDraft } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { NumberField } from "@/ui/controls"
@@ -7,7 +7,7 @@ import { FormSection } from "@/ui/provider-parts"
 import { Quantity } from "@/ui/quantity"
 import { Loaded } from "@/ui/states"
 import { BindingField } from "./binding-field"
-import { withBinding, type Axis } from "./model"
+import { withBinding } from "./model"
 import { useSay } from "./text"
 
 export interface ProviderNetworkProps {
@@ -16,7 +16,6 @@ export interface ProviderNetworkProps {
 }
 
 type Timeouts = NonNullable<Provider["timeouts"]>
-const AXES: Axis[] = ["proxy", "profile"]
 
 export function ProviderConnection({ provider, change }: ProviderNetworkProps) {
   const { config, document, edit, readOnly } = useDraft()
@@ -25,16 +24,11 @@ export function ProviderConnection({ provider, change }: ProviderNetworkProps) {
   const { network, execution } = document
   // A patch cannot remove `network` or `timeouts` once they are empty.
   const update = (next: (current: Provider) => Provider) => editProvider(edit, provider.id, next)
-  const above: NetworkBinding[] = [provider.network ?? {}, network.defaults]
   return (
     <fieldset disabled={readOnly}>
       <FormSection title={say("connection")} className="border-t-0 pt-0">
-        <div className="grid gap-x-6 gap-y-4 @xl:grid-cols-2">
-          {AXES.map((axis) => (
-            <BindingField key={axis} axis={axis} network={network} binding={provider.network} above={[network.defaults]}
-              onChange={(value) => update((current) => withBinding(current, axis, value))} />
-          ))}
-        </div>
+        <BindingField network={network} value={provider.network?.profile} inherited={network.defaults.profile}
+          onChange={value => update(current => withBinding(current, value))} />
       </FormSection>
       <FormSection title={say("limits")}>
         <Limits timeouts={provider.timeouts ?? {}} execution={execution} onChange={(timeouts) => {
@@ -43,21 +37,15 @@ export function ProviderConnection({ provider, change }: ProviderNetworkProps) {
         }} />
       </FormSection>
       {provider.credentials.length > 0 && <FormSection title={say("credentials")}>
-        <div aria-hidden className="hidden gap-x-4 border-b border-border pb-2 text-[13px] text-muted-foreground @4xl:grid @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,3fr)]">
-          <span>{say("credential")}</span><span>{say("proxy")}</span><span>{say("profile")}</span>
-        </div>
         <ul>
-          {provider.credentials.map((credential) => (
-            <li key={credential.id} aria-label={credential.id}
-              className="relative grid gap-x-4 gap-y-3 border-b border-border py-3 @lg:grid-cols-2 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,3fr)]">
-              <span className="flex items-center font-medium [overflow-wrap:anywhere] @lg:col-span-full @4xl:col-span-1 @4xl:min-h-(--control)">{credential.id}</span>
-              {AXES.map((axis) => (
-                <BindingField key={axis} axis={axis} network={network} binding={credential.network} above={above} labelClass="@4xl:[&_label]:sr-only"
-                  onChange={(value) => update((current) => ({
-                    ...current,
-                    credentials: current.credentials.map((item) => (item.id === credential.id ? withBinding(item, axis, value) : item)),
-                  }))} />
-              ))}
+          {provider.credentials.map(credential => (
+            <li key={credential.id} className="border-b border-border py-3 first:pt-0">
+              <BindingField label={credential.id} network={network} value={credential.network?.profile}
+                inherited={provider.network?.profile ?? network.defaults.profile}
+                onChange={value => update(current => ({
+                  ...current,
+                  credentials: current.credentials.map(item => item.id === credential.id ? withBinding(item, value) : item),
+                }))} />
             </li>
           ))}
         </ul>

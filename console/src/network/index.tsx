@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next"
 import type { NetworkBinding } from "@/api/types"
 import { useDraft } from "@/lib/draft"
 import { BindingField } from "./binding-field"
-import { defined } from "./model"
 import { Loading } from "@/ui/states"
 import { ProviderConnection, type ProviderNetworkProps } from "./provider"
 import { Settings } from "./settings"
@@ -35,12 +34,8 @@ export function SetupNetwork({ value, onChange }: { value?: NetworkBinding; onCh
   if (!network) return null
   return (
     <Localized>
-      <div className="form-grid">
-        {(["proxy", "profile"] as const).map(axis => (
-          <BindingField key={axis} publishedOnly axis={axis} network={network} binding={value} above={[network.defaults]}
-            onChange={next => onChange(defined({ ...value, [axis]: next }))} />
-        ))}
-      </div>
+      <BindingField publishedOnly network={network} value={value?.profile} inherited={network.defaults.profile}
+        onChange={profile => onChange(profile ? { profile } : {})} />
     </Localized>
   )
 }

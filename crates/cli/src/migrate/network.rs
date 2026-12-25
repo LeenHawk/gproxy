@@ -204,6 +204,7 @@ async fn client_profile(
         .await
         .map_err(|_| "v5 cannot build a client from it")?;
     Ok(ClientProfile {
+        proxy: None,
         backend: Some(backend),
         retry: Some(retry),
         connect_timeout_ms: Some(connect_timeout_ms),
