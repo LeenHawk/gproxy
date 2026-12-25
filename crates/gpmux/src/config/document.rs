@@ -183,8 +183,8 @@ impl Default for Execution {
             stream_idle_secs: value(120),
             attempts: value(3),
             max_exchanges: value(16),
-            event_limit: value(4 << 20),
-            document_limit: value(32 << 20),
+            event_limit: value(32 << 20),
+            document_limit: value(50 << 20),
         }
     }
 }

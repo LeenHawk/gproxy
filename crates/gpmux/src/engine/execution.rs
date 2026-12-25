@@ -112,8 +112,8 @@ impl Config {
             attempts: NonZeroU32::new(3).unwrap(),
             provider_limits: HashMap::new(),
             max_exchanges: NonZeroU32::new(16).unwrap(),
-            event_limit: 4 * 1024 * 1024,
-            document_limit: 32 * 1024 * 1024,
+            event_limit: 32 * 1024 * 1024,
+            document_limit: 50 * 1024 * 1024,
             stream_idle: Duration::from_secs(120),
         }
     }
