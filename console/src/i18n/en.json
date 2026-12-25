@@ -255,7 +255,7 @@
     "fileHint_service_account": "Read in this browser. Only the fields below are sent.",
     "fileHint_tokens": "Read in this browser. Only the fields below are sent.", "fileRead": "{{file}} filled in: {{fields}}",
     "file_cookies": "Cookie export (optional)", "file_service_account": "Key file", "file_tokens": "Token file (optional)",
-    "method": "How to connect the account", "none": "This vendor only offers sign-in, which needs a provider.",
+    "method": "How to add the credential", "none": "This vendor only offers sign-in, which needs a provider.",
     "optional": "{{name}} (optional)", "raw": "JSON or text",
     "rawHint": "Stored encrypted. It cannot be shown again.", "vendor": "Channel"
   },
@@ -380,7 +380,7 @@
     "claudeweb_session_key": "The value of the sessionKey cookie. It starts with sk-ant-sid. Not needed with all cookies.",
     "cloudflare_ai_gateway_quota_account_id": "If it differs from the account for requests.",
     "cloudflare_ai_gateway_quota_api_key": "If the API key may not read the usage.",
-    "device_seed": "Any text. The same text keeps the device identity when the account is added again.",
+    "device_seed": "Any text. The same text keeps the device identity when the credential is added again.",
     "fingerprint": "430 or 732 hexadecimal characters. Generated if empty.",
     "quota_api_key": "An admin key of the organization. Keys for requests cannot read the costs."
   },
@@ -577,14 +577,14 @@
     "sort_throughput": "Highest throughput", "zdr": "Only without data retention"
   },
   "scheduling": {
-    "capacity_stop": "Reject the request", "capacity_wait": "Wait for a free slot", "choice": "Choice of account",
+    "capacity_stop": "Reject the request", "capacity_wait": "Wait for a free slot", "choice": "Choice of credential",
     "choiceNote": "Applies when several providers or credentials can serve a model", "credentials": "Among credentials",
     "credentialsHint": "Within the chosen provider.", "failure_NextCredential": "Try the next credential",
     "failure_NextCandidate": "Try the next credential, then other providers", "failure_NextProvider": "Try the next provider", "failure_SameCredential": "Try the same credential again",
     "failure_Stop": "Return the error", "on_capacity": "If all slots are taken", "on_failure": "After a failed attempt",
     "on_failureHint": "The number of attempts is set under Settings.", "poolOrder": "Order of pools", "pools": "Pools",
     "poolsHint": "The next pool is used when the one before has no usable provider. Empty uses all pools together. Existing: {{list}}",
-    "poolsNote": "Groups of providers, set at each provider", "prefer_session": "Keep conversations on one account",
+    "poolsNote": "Groups of providers, set at each provider", "prefer_session": "Keep conversations on one credential",
     "prefer_sessionHint": "Uses the vendor's prompt cache better.", "providers": "Among providers",
     "providersHint": "Weights are set at the providers.",
     "refined": "The document also has scheduling rules or filters. They stay as they are and may take precedence.",
@@ -667,13 +667,13 @@
     "usage_secs": "Keep usage"
   },
   "setup": {
-    "account": "Account", "add": "Add provider", "addAndSignIn": "Add and sign in",
+    "account": "Credential", "add": "Add provider", "addAndSignIn": "Add and sign in",
     "custom": "OpenAI, Claude or Gemini compatible API",
     "done": "Added to the draft. Publish to use it.",
     "title": "Add provider",
     "titleFor": "Add {{name}}",
     "types": "Channels",
-    "storeForModels": "Store account to load models",
+    "storeForModels": "Store credential to load models",
     "signInForModels": "Sign in to load models",
     "category_subscription": "Subscriptions",
     "category_api": "Vendor APIs",

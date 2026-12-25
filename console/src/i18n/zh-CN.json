@@ -188,7 +188,7 @@
     "choose": "选择文件", "extra": "用于额度查询", "extraHint": "可选", "fileFailed": "{{file}} 中没有这些字段。",
     "fileHint_cookies": "来自 Cookie-Editor 等扩展的 JSON，仅采用 Google 的 Cookie。", "fileHint_service_account": "文件仅在浏览器中读取，只发送下方字段。",
     "fileHint_tokens": "文件仅在浏览器中读取，只发送下方字段。", "fileRead": "已从 {{file}} 填写：{{fields}}", "file_cookies": "Cookie 导出文件（可选）",
-    "file_service_account": "密钥文件", "file_tokens": "令牌文件（可选）", "method": "账号接入方式", "none": "此厂商仅支持登录，需要先有供应商。", "optional": "{{name}}（可选）",
+    "file_service_account": "密钥文件", "file_tokens": "令牌文件（可选）", "method": "凭证添加方式", "none": "此厂商仅支持登录，需要先有供应商。", "optional": "{{name}}（可选）",
     "raw": "JSON 或文本", "rawHint": "加密保存，之后无法再次查看。", "vendor": "渠道"
   },
   "metric": {
@@ -305,7 +305,7 @@
     "claudeweb_session_key": "名为 sessionKey 的 Cookie 的值，以 sk-ant-sid 开头。已填写全部 Cookie 时不需要。",
     "cloudflare_ai_gateway_quota_account_id": "与请求所用账号不同时填写。",
     "cloudflare_ai_gateway_quota_api_key": "API 密钥无权读取用量时填写。",
-    "device_seed": "任意文本。重新添加账号时填写相同文本，可保持设备身份不变。",
+    "device_seed": "任意文本。重新添加凭证时填写相同文本，可保持设备身份不变。",
     "fingerprint": "430 或 732 个十六进制字符，留空则自动生成。",
     "quota_api_key": "组织的管理员密钥。请求密钥无法读取费用。"
   },
@@ -482,11 +482,11 @@
     "sort_price": "价格最低", "sort_throughput": "吞吐量最高", "zdr": "仅限零数据保留"
   },
   "scheduling": {
-    "capacity_stop": "拒绝请求", "capacity_wait": "等待空闲", "choice": "账号选择", "choiceNote": "多个供应商或凭证可用于同一模型时适用", "credentials": "凭证之间",
+    "capacity_stop": "拒绝请求", "capacity_wait": "等待空闲", "choice": "凭证选择", "choiceNote": "多个供应商或凭证可用于同一模型时适用", "credentials": "凭证之间",
     "credentialsHint": "在选定的供应商内。", "failure_NextCredential": "尝试下一个凭证", "failure_NextCandidate": "先尝试下一个凭证，再尝试其他供应商", "failure_NextProvider": "尝试下一个供应商",
     "failure_SameCredential": "用同一凭证重试", "failure_Stop": "返回错误", "on_capacity": "并发数已满时", "on_failure": "请求失败后",
     "on_failureHint": "尝试次数在“设置”中指定。", "poolOrder": "池的顺序", "pools": "池", "poolsHint": "前一个池没有可用供应商时使用下一个。留空则同时使用全部池。现有：{{list}}",
-    "poolsNote": "供应商的分组，在各供应商页面设置", "prefer_session": "同一对话使用同一账号", "prefer_sessionHint": "可更好地利用厂商的提示缓存。", "providers": "供应商之间",
+    "poolsNote": "供应商的分组，在各供应商页面设置", "prefer_session": "同一对话使用同一凭证", "prefer_sessionHint": "可更好地利用厂商的提示缓存。", "providers": "供应商之间",
     "providersHint": "权重在供应商页面设置。", "refined": "文档中还有调度规则或筛选条件。它们保持不变，且可能优先生效。", "select_first": "始终用第一个可用项", "select_random": "随机",
     "select_round_robin": "轮流使用", "select_weighted_random": "按权重随机", "trouble": "故障与满载", "wait": "最长等待（毫秒）"
   },
@@ -550,12 +550,12 @@
     "usage_secs": "用量保留"
   },
   "setup": {
-    "account": "账号", "add": "添加供应商", "addAndSignIn": "添加并登录",
+    "account": "凭证", "add": "添加供应商", "addAndSignIn": "添加并登录",
     "custom": "兼容 OpenAI、Claude 或 Gemini 的 API",
     "done": "已加入草稿，发布后生效。",
     "title": "添加供应商", "titleFor": "添加 {{name}}",
     "types": "渠道",
-    "storeForModels": "保存账号以加载模型",
+    "storeForModels": "保存凭证以加载模型",
     "signInForModels": "登录以加载模型",
     "category_subscription": "订阅账号",
     "category_api": "厂商 API",

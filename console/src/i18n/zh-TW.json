@@ -188,7 +188,7 @@
     "choose": "選擇檔案", "extra": "用於額度查詢", "extraHint": "選填", "fileFailed": "{{file}} 中沒有這些欄位。",
     "fileHint_cookies": "來自 Cookie-Editor 等擴充功能的 JSON，僅採用 Google 的 Cookie。", "fileHint_service_account": "檔案僅在瀏覽器中讀取，只傳送下方欄位。",
     "fileHint_tokens": "檔案僅在瀏覽器中讀取，只傳送下方欄位。", "fileRead": "已從 {{file}} 填入：{{fields}}", "file_cookies": "Cookie 匯出檔案（選填）",
-    "file_service_account": "金鑰檔案", "file_tokens": "權杖檔案（選填）", "method": "帳號接入方式", "none": "此廠商僅支援登入，需要先有供應商。", "optional": "{{name}}（選填）",
+    "file_service_account": "金鑰檔案", "file_tokens": "權杖檔案（選填）", "method": "憑證新增方式", "none": "此廠商僅支援登入，需要先有供應商。", "optional": "{{name}}（選填）",
     "raw": "JSON 或文字", "rawHint": "加密儲存，之後無法再次檢視。", "vendor": "渠道"
   },
   "metric": {
@@ -305,7 +305,7 @@
     "claudeweb_session_key": "名為 sessionKey 的 Cookie 的值，以 sk-ant-sid 開頭。已填寫全部 Cookie 時不需要。",
     "cloudflare_ai_gateway_quota_account_id": "與請求所用帳號不同時填寫。",
     "cloudflare_ai_gateway_quota_api_key": "API 金鑰無權讀取用量時填寫。",
-    "device_seed": "任意文字。重新新增帳號時填寫相同文字，可保持裝置身分不變。",
+    "device_seed": "任意文字。重新新增憑證時填寫相同文字，可保持裝置身分不變。",
     "fingerprint": "430 或 732 個十六進位字元，留空則自動產生。",
     "quota_api_key": "組織的管理員金鑰。請求金鑰無法讀取費用。"
   },
@@ -472,11 +472,11 @@
     "sort_price": "價格最低", "sort_throughput": "吞吐量最高", "zdr": "僅限零資料保留"
   },
   "scheduling": {
-    "capacity_stop": "拒絕請求", "capacity_wait": "等待空閒", "choice": "帳號選擇", "choiceNote": "多個供應商或憑證可用於同一模型時適用", "credentials": "憑證之間",
+    "capacity_stop": "拒絕請求", "capacity_wait": "等待空閒", "choice": "憑證選擇", "choiceNote": "多個供應商或憑證可用於同一模型時適用", "credentials": "憑證之間",
     "credentialsHint": "在選定的供應商內。", "failure_NextCredential": "嘗試下一個憑證", "failure_NextCandidate": "先嘗試下一個憑證，再嘗試其他供應商", "failure_NextProvider": "嘗試下一個供應商",
     "failure_SameCredential": "用同一憑證重試", "failure_Stop": "傳回錯誤", "on_capacity": "並行數已滿時", "on_failure": "請求失敗後",
     "on_failureHint": "嘗試次數在「設定」中指定。", "poolOrder": "集區的順序", "pools": "集區", "poolsHint": "前一個集區沒有可用供應商時使用下一個。留空則同時使用全部集區。現有：{{list}}",
-    "poolsNote": "供應商的分組，在各供應商頁面設定", "prefer_session": "同一對話使用同一帳號", "prefer_sessionHint": "可更好地利用廠商的提示快取。", "providers": "供應商之間",
+    "poolsNote": "供應商的分組，在各供應商頁面設定", "prefer_session": "同一對話使用同一憑證", "prefer_sessionHint": "可更好地利用廠商的提示快取。", "providers": "供應商之間",
     "providersHint": "權重在供應商頁面設定。", "refined": "文件中還有排程規則或篩選條件。它們保持不變，且可能優先生效。", "select_first": "一律用第一個可用項", "select_random": "隨機",
     "select_round_robin": "輪流使用", "select_weighted_random": "依權重隨機", "trouble": "故障與滿載", "wait": "最長等待（毫秒）"
   },
@@ -540,12 +540,12 @@
     "usage_secs": "用量保留"
   },
   "setup": {
-    "account": "帳號", "add": "新增供應商", "addAndSignIn": "新增並登入",
+    "account": "憑證", "add": "新增供應商", "addAndSignIn": "新增並登入",
     "custom": "相容 OpenAI、Claude 或 Gemini 的 API",
     "done": "已加入草稿，發布後生效。",
     "title": "新增供應商", "titleFor": "新增 {{name}}",
     "types": "渠道",
-    "storeForModels": "儲存帳號以載入模型",
+    "storeForModels": "儲存憑證以載入模型",
     "signInForModels": "登入以載入模型",
     "category_subscription": "訂閱帳號",
     "category_api": "廠商 API",
