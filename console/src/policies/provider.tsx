@@ -7,14 +7,15 @@ import { Input } from "@/components/ui/input"
 import { editProvider, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { isOutdated, resetsAt, usedShare } from "@/lib/upstream"
-import { Limits as ReportedLimits, Policy as CredentialPolicyForm } from "@/pages/credential"
+import { Limits as ReportedLimits, Policy as CredentialPolicyForm, withoutAccount } from "@/pages/credential"
 import { Button } from "@/ui/controls"
 import { Dialog } from "@/ui/dialog"
 import { Section } from "@/ui/page"
 import { Panel } from "@/ui/provider-parts"
 import { Loaded } from "@/ui/states"
+import { Status } from "@/ui/status"
 import { limitsOf } from "./applies"
-import { AddButton, Rows } from "./fields"
+import { AddButton, Notice, Rows } from "./fields"
 import { LimitForm, newLimit, useLimitRows, type Editing } from "./limits"
 import { useText } from "./text"
 
@@ -22,15 +23,19 @@ interface Props { document: ConfigDocument; edit: Edit; readOnly: boolean; provi
 
 /** The limits that reach one provider. New ones never leave it. */
 export function ProviderRules({ document, edit, readOnly, provider }: Props) {
+  const { t } = useTranslation()
   const { say } = useText()
+  const upstreams = useUpstreams()
   const [editing, setEditing] = useState<Editing | null>(null)
   const row = useLimitRows({ document, edit }, setEditing, provider)
   const { own, broader } = limitsOf(document, provider)
+  const unknown = withoutAccount(document, provider, upstreams.data)
   const isBroader = editing !== null && broader.some(({ id }) => id === editing.rule.id)
   return (
     <Panel title={say("limits_provider")} count={own.length} tools={
       <AddButton disabled={readOnly} onClick={() => setEditing(newLimit(document, "upstream", provider))}>{say("limit_add")}</AddButton>
     }>
+      {unknown.length > 0 && <Notice>{t("policy.accountMissing", { list: unknown.join(", ") })}</Notice>}
       <fieldset disabled={readOnly}>
         {own.length
           ? <Rows label={say("limits_provider")} rows={own.map((rule) => row(rule, rule.then === "upstream" ? provider : undefined))} />
@@ -52,6 +57,7 @@ export function ProviderAccounts({ document, edit, readOnly, provider }: Props) 
   const upstreams = useUpstreams()
   const [opened, setOpened] = useState<string | null>(null)
   const { credentials } = provider
+  const unknown = withoutAccount(document, provider, upstreams.data)
   const set = (id: string, next: Partial<CredentialRef>) => editProvider(edit, provider.id, (current) => ({
     ...current, credentials: current.credentials.map((item) => (item.id === id ? { ...item, ...next } : item)),
   }))
@@ -69,6 +75,7 @@ export function ProviderAccounts({ document, edit, readOnly, provider }: Props) 
                 <li key={id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 border-b border-border py-3 last:border-b-0 @2xl:grid-cols-[minmax(0,1fr)_auto_auto]">
                   <div className="min-w-0">
                     <h3 className="[overflow-wrap:anywhere]">{id}</h3>
+                    <Account id={document.accounting.credentials[id]?.account} missing={unknown.includes(id)} />
                     <Allowances id={id} document={document} upstream={upstreams.data?.find((item) => item.credential_id === id)} now={upstreams.dataUpdatedAt} />
                   </div>
                   <fieldset disabled={readOnly} className="col-span-2 row-start-2 flex flex-wrap gap-x-4 gap-y-2 @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">
@@ -85,6 +92,12 @@ export function ProviderAccounts({ document, edit, readOnly, provider }: Props) 
       {opened !== null && <AllowanceDialog id={opened} provider={provider} onClose={() => setOpened(null)} />}
     </Panel>
   )
+}
+
+function Account({ id, missing }: { id?: string; missing: boolean }) {
+  const { t } = useTranslation()
+  if (missing) return <Status tone="caution">{t("policy.accountUnknown")}</Status>
+  return id ? <p className="text-[13px] text-muted-foreground">{t("policy.account")}: <code className="[overflow-wrap:anywhere]">{id}</code></p> : null
 }
 
 /** An empty one is not set. */

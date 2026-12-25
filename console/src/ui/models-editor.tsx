@@ -1,21 +1,26 @@
-import { ArrowRight, ClipboardPaste, ListPlus, Pencil, Plus, Trash2 } from "lucide-react"
+import { ArrowRight, ClipboardPaste, Layers2, ListPlus, Pencil, Plus, Trash2 } from "lucide-react"
 import { useId, useRef, useState, type KeyboardEvent } from "react"
 import { useTranslation } from "react-i18next"
-import type { Provider } from "@/api/types"
+import type { ModelRoute, Provider } from "@/api/types"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { equal } from "@/lib/document"
 import { invalidRows, pendingRows, type ModelRow } from "@/lib/model-rows"
 import { cn } from "@/lib/utils"
 import { Button, Field, IconButton, Menu, type MenuItem } from "./controls"
 import { Dialog } from "./dialog"
+import { ModelRouting, RouteSummary } from "./model-routing"
 import { Panel, SearchBox } from "./provider-parts"
 import { ErrorText } from "./states"
 import { VendorModels } from "./vendor-models"
 
+type Routes = Record<string, ModelRoute>
+
 interface Props {
   models: Record<string, string>
+  /** Settings by public model. Without them only the names can be edited. */
+  routes?: Routes
   provider?: Provider
-  onChange: (models: Record<string, string>) => void
+  onChange: (models: Record<string, string>, routes: Routes) => void
   onInvalid?: (invalid: boolean) => void
   /** Stores the account of a new provider, so that its vendor can be asked. */
   connect?: { label: string; busy: boolean; error: unknown; run: () => Promise<boolean> }
@@ -30,14 +35,26 @@ const isBlank = ([name, native]: ModelRow) => !name.trim() && !native.trim()
 /** Only complete, distinct names fit the map that the document stores. */
 function collect(rows: ModelRow[]) {
   const filled = new Map<string, string>()
+  const routes = new Map<string, ModelRoute>()
   let invalid = false
-  for (const [name, native] of rows) {
+  for (const row of rows) {
+    const [name, native, route] = row
     const id = name.trim()
-    if (id && !filled.has(id)) filled.set(id, native.trim() || id)
-    else if (id || native.trim()) invalid = true
+    if (id && !filled.has(id)) {
+      filled.set(id, native.trim() || id)
+      if (route) routes.set(id, route)
+      if (repeats(row)) invalid = true
+    } else if (id || native.trim()) invalid = true
   }
-  return { models: Object.fromEntries(filled), invalid }
+  return { models: Object.fromEntries(filled), routes: Object.fromEntries(routes), invalid }
 }
+
+/** The routing already lists this upstream model. */
+const repeats = ([name, native, route]: ModelRow) =>
+  !!route?.alternatives?.some(({ model }) => model === (native.trim() || name.trim()))
+
+const rowsOf = (models: Record<string, string>, routes?: Routes) =>
+  Object.entries(models).map(([name, native]): ModelRow => [name, native, routes?.[name]])
 
 function parse(text: string): ModelRow[] {
   return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line): ModelRow => {
@@ -47,11 +64,12 @@ function parse(text: string): ModelRow[] {
 }
 
 /** Rows keep their place while a name is typed. */
-export function ModelsEditor({ models, provider, onChange, onInvalid, connect }: Props) {
+export function ModelsEditor({ models, routes, provider, onChange, onInvalid, connect }: Props) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<ModelRow[]>(() =>
-    (provider && invalidRows.get()[provider.id]) || Object.entries(models))
-  const [seen, setSeen] = useState(models)
+    (provider && invalidRows.get()[provider.id]) || rowsOf(models, routes))
+  const [seen, setSeen] = useState({ models, routes })
+  const [routing, setRouting] = useState<number | null>(null)
   const [dialog, setDialog] = useState<"pick" | "paste" | null>(null)
   const [bulk, setBulk] = useState("")
   const [search, setSearch] = useState("")
@@ -62,18 +80,18 @@ export function ModelsEditor({ models, provider, onChange, onInvalid, connect }:
   const words = search.toLowerCase().trim()
 
   // Discarding or merging the draft replaces the models from outside.
-  if (models !== seen) {
-    setSeen(models)
+  if (models !== seen.models || routes !== seen.routes) {
+    setSeen({ models, routes })
     const own = collect(rows)
-    if (!own.invalid && !equal(own.models, models)) setRows(Object.entries(models))
+    if (!own.invalid && !(equal(own.models, models) && equal(own.routes, routes ?? {}))) setRows(rowsOf(models, routes))
   }
 
   const apply = (next: ModelRow[]) => {
     setRows(next)
-    const { models: filled, invalid } = collect(next)
+    const { models: filled, routes: kept, invalid } = collect(next)
     onInvalid?.(invalid)
     if (provider) pendingRows(provider.id, invalid ? next : undefined)
-    if (!invalid) onChange(filled)
+    if (!invalid) onChange(filled, kept)
   }
   const set = (index: number, row: ModelRow) => apply(rows.map((item, i) => (i === index ? row : item)))
   const add = () => {
@@ -93,9 +111,9 @@ export function ModelsEditor({ models, provider, onChange, onInvalid, connect }:
   /** A pasted name that exists already gets the new target. */
   const paste = () => {
     const known = new Set(rows.map(([name]) => name.trim()))
-    const targets = new Map(pasted)
+    const targets = new Map(pasted.map(([name, native]) => [name, native]))
     apply([
-      ...rows.filter((row) => !isBlank(row)).map(([name, native]): ModelRow => [name, targets.get(name.trim()) ?? native]),
+      ...rows.filter((row) => !isBlank(row)).map(([name, native, route]): ModelRow => [name, targets.get(name.trim()) ?? native, route]),
       ...pasted.filter(([name]) => !known.has(name)),
     ])
     setBulk("")
@@ -111,18 +129,20 @@ export function ModelsEditor({ models, provider, onChange, onInvalid, connect }:
     else if (!words) add()
   }
 
+  const routed = routing === null ? undefined : rows[routing]
   const names = new Set<string>()
   const listed = rows.map((row, index) => {
     const name = row[0].trim()
     const error = name && names.has(name) ? t("provider.duplicateModel")
       : !name && row[1].trim() ? t("issue.required") : undefined
     names.add(name)
-    return { row, index, error }
+    return { row, index, error, repeated: repeats(row) ? t("provider.repeatedNative") : undefined }
   })
-  const found = words ? listed.filter(({ row, index, error }) => editing === index || error || isBlank(row) || row.join("\n").toLowerCase().includes(words)) : listed
+  const found = words ? listed.filter(({ row, index, error, repeated }) => editing === index || error || repeated || isBlank(row)
+    || [row[0], row[1], ...(row[2]?.alternatives ?? []).map(({ model }) => model)].join("\n").toLowerCase().includes(words)) : listed
   const folded = !words && !unfolded && found.length > FOLDED
   // A row with a mistake is never folded away.
-  const shown = folded ? found.filter(({ error }, i) => i < FOLDED || error) : found
+  const shown = folded ? found.filter(({ error, repeated }, i) => i < FOLDED || error || repeated) : found
 
   const credentials = provider?.profile ? provider.credentials.map(({ id }) => id) : []
   const pick = async () => {
@@ -166,25 +186,27 @@ export function ModelsEditor({ models, provider, onChange, onInvalid, connect }:
                 <TableHead scope="col" className="h-8 pl-0 text-xs text-muted-foreground">{t("routes.model")}</TableHead>
                 <TableHead aria-hidden className="w-6 p-0" />
                 <TableHead scope="col" className="h-8 text-xs text-muted-foreground">{t("routes.native")}</TableHead>
-                <TableHead scope="col" className="w-[calc(var(--control)*2)] p-0"><span className="sr-only">{t("provider.actions")}</span></TableHead>
+                <TableHead scope="col" className={cn("p-0", routes ? "w-[calc(var(--control)*3)]" : "w-[calc(var(--control)*2)]")}><span className="sr-only">{t("provider.actions")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody ref={body}>
-              {shown.map(({ row: [name, native], index, error }) => (
+              {shown.map(({ row: [name, native, route], index, error, repeated }) => (
                 <TableRow key={index} data-index={index} className="border-border align-top hover:bg-transparent"
                   onFocus={() => setEditing(index)}>
                   <TableCell className="p-0 py-0.5 align-top whitespace-normal">
-                    <NameCell label={`${t("routes.model")} ${index + 1}`} value={name} error={error} onKeyDown={walk} onChange={(value) => set(index, [value, native])} />
+                    <NameCell label={`${t("routes.model")} ${index + 1}`} value={name} error={error} onKeyDown={walk} onChange={(value) => set(index, [value, native, route])} />
                   </TableCell>
                   <TableCell aria-hidden className="p-0 py-0.5 align-top text-muted-foreground">
                     <span className="grid h-(--control) place-items-center"><ArrowRight size={14} /></span>
                   </TableCell>
                   <TableCell className="p-0 py-0.5 align-top whitespace-normal">
-                    <NameCell label={`${t("routes.native")} ${index + 1}`} value={native} placeholder={name} plain={native.trim() === name.trim()}
-                      onKeyDown={walk} onChange={(value) => set(index, [name, value])} />
+                    <NameCell label={`${t("routes.native")} ${index + 1}`} value={native} placeholder={name} plain={native.trim() === name.trim()} error={repeated}
+                      onKeyDown={walk} onChange={(value) => set(index, [name, value, route])} />
+                    {route && <RouteSummary route={route} />}
                   </TableCell>
                   <TableCell className="p-0 py-0.5 text-right align-top text-muted-foreground">
                     <div className="flex justify-end">
+                      {routes && <IconButton icon={Layers2} label={t("provider.routeModel", { name })} disabled={!name.trim() || !!error} onClick={() => setRouting(index)} />}
                       <IconButton icon={Pencil} label={t("provider.editModel", { name })} onClick={() => edit(index)} />
                       <IconButton icon={Trash2} label={t("provider.removeModel", { name })} onClick={() => remove(index)} />
                     </div>
@@ -204,6 +226,10 @@ export function ModelsEditor({ models, provider, onChange, onInvalid, connect }:
             setUnfolded(true)
             apply([...rows.filter((row) => !isBlank(row)), ...ids.map((id): ModelRow => [id, id])])
           }} />
+      )}
+      {provider && routing !== null && routed && (
+        <ModelRouting provider={provider} name={routed[0].trim()} native={routed[1].trim() || routed[0].trim()} route={routed[2]}
+          onSave={(native, route) => set(routing, [routed[0], native, route])} onClose={() => setRouting(null)} />
       )}
       {dialog === "paste" && (
         <Dialog title={t("provider.paste")} onClose={() => setDialog(null)} footer={<>

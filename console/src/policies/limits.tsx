@@ -108,7 +108,8 @@ export function useLimitRows({ document, edit }: Props, open: (limit: Editing) =
         [
           ...(constraint ? [within && isUpstream(constraint.scope)
             ? say(`share_${constraint.scope}`)
-            : say("counted_text", { subject: say(`counted_${constraint.scope}`) })] : []),
+            : constraint.scope === "shared" ? say("counted_shared")
+              : say("counted_text", { subject: say(`counted_${constraint.scope}`) })] : []),
           ...(budget ? [say(`enforcement_${budget.enforcement}`)] : []),
         ].join(" · "),
         describe.all(rule.when).join(" · ") || (within ? null : say("every_request")),
@@ -211,7 +212,7 @@ export function LimitForm({ document, edit, isNew, provider, notice, onClose, ..
       {provider
         ? <RadioEntries label={say("share")} value={scope} onChange={(next) => setScope(next as QuotaScope)}
             options={UPSTREAM_SCOPES.map((value) => ({ value, label: say(`share_${value}`), hint: say(`counted_${value}_hint`) }))} />
-        : <SelectField label={say("counted")} hint={say(`counted_${scope}_hint`)} value={scope} onChange={(next) => setScope(next as QuotaScope)}
+        : <SelectField label={say("share")} hint={say(`counted_${scope}_hint`)} value={scope} onChange={(next) => setScope(next as QuotaScope)}
             options={(side === "upstream" ? UPSTREAM_SCOPES : CALLER_SCOPES).map((value) => ({ value, label: say(`counted_${value}`) }))} />}
       <h3>{say("applies_to")}</h3>
       <ConditionFields document={document} provider={provider} value={rule.when} onChange={(when) => setValue({ constraint, rule: { ...rule, when } })} scopes={scopesFor(scope)}

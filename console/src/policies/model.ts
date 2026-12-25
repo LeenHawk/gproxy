@@ -2,6 +2,7 @@ import type {
   AccountScope, Condition, ConfigDocument, Edition, JsonValue, LimitSide, PolicyRules, PriceCondition, PriceSettlement, RewriteEdit, RewriteRule, Selector,
 } from "@/api/types"
 import type { Edit } from "@/lib/draft"
+import { upstreamModels } from "@/lib/model-routes"
 
 // Reading and changing the policy parts of a configuration document.
 
@@ -85,7 +86,7 @@ export const idTaken = (document: ConfigDocument, id: string) => ruleIds(documen
 
 const unique = (values: string[]) => [...new Set(values)].sort()
 export const publicModels = ({ providers }: ConfigDocument) => unique(providers.flatMap(({ models }) => Object.keys(models)))
-export const nativeModels = ({ providers }: ConfigDocument) => unique(providers.flatMap(({ models }) => Object.values(models)))
+export const nativeModels = ({ providers }: ConfigDocument) => unique(providers.flatMap(upstreamModels))
 
 // Money, in billionths of the main unit
 

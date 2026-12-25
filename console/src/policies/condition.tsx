@@ -2,6 +2,7 @@ import { useState } from "react"
 import type { AccountScope, Condition, ConfigDocument, Provider, Selector, UpstreamModel } from "@/api/types"
 import { useOrganizations } from "@/api/queries"
 import { spoken } from "@/lib/label"
+import { upstreamModels } from "@/lib/model-routes"
 import { SelectField, type Option } from "@/ui/controls"
 import { namesOnly } from "./applies"
 import { Kept, Picks } from "./fields"
@@ -193,7 +194,7 @@ export function ConditionFields({ document, provider, value, onChange, parts, sc
     else others[part] = selectAll()
   }
   const providers = provider ? [provider] : document.providers
-  const upstream = providers.flatMap(({ id, models }) => [...new Set(Object.values(models))].map((model) => ({ provider: id, model })))
+  const upstream = providers.flatMap((item) => upstreamModels(item).map((model) => ({ provider: item.id, model })))
   return (
     <>
       <div className="form-grid">

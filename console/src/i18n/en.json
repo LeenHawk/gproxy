@@ -7,10 +7,7 @@
     "signedInAs": "Signed in as {{user}}.", "theme": "Appearance", "title": "Account", "until": "This session ends at {{time}}."
   },
   "action": { "cancel": "Cancel", "close": "Close", "refresh": "Refresh", "retry": "Try again", "save": "Save", "stored": "I have stored it" },
-  "advanced": {
-    "apply": "Take over", "mode": "Advanced", "only": "Set. Switch on Advanced to edit it.", "pending": "Not taken over yet",
-    "unset": "Not set. Switch on Advanced to edit it."
-  },
+  "advanced": { "mode": "Advanced" },
   "allowance": {
     "empty": "No allowance reported",
     "resets": "resets {{time}}",
@@ -56,6 +53,7 @@
   "completeness": { "complete": "Complete", "missing": "Not reported", "partial": "Incomplete" },
   "network": {"proxy": "Proxy", "profile": "Client profile", "proxies": "Proxies", "profiles": "Client profiles", "defaults": "Default connection", "address": "Address", "max_clients": "Cached clients", "client_idle_secs": "Close unused clients after"},
   "configuration": {
+    "rules": "Rule sets",
     "pricing": "Pricing and billing", "logs": "Logs and storage",
     "network": "Network and clients", "limits": "Limits and budgets", "oauth": "OAuth apps",
     "policies": "Access and policies",
@@ -63,10 +61,11 @@
     "document": "Document", "history": "History", "refresh": "Load now", "scheduling": "Scheduling", "settings": "General"
   },
   "connect": {
+    "operation_endpoints": "Operation endpoints",
     "default": "Vendor's default", "defaultIs": "{{value}} (default)",
-    "openai_api": "OpenAI API", "openai_api_both": "Chat and Responses",
-    "openai_api_chat": "Only Chat", "openai_api_responses": "Only Responses", "raw": "All settings as JSON",
-    "rawHint": "Hidden values are not listed.",
+    "raw": "All settings as JSON",
+    "rawHint": "Hidden values are not listed. Leaving one out keeps it.", "rawLocked": "Correct the JSON to edit the other settings again.",
+    "undeclared": "This channel has no such setting. Enter a new value as JSON, with text in double quotes.",
     "services": "Account services for client programs",
     "servicesFull": "Everyone with access to this provider can change the vendor account.",
     "services_full": "Read and change",
@@ -124,6 +123,7 @@
     "key": "Key", "model": "Model", "operation": "Operation", "outcome": "Result", "price_rule": "Price rule", "provider": "Provider", "user": "User"
   },
   "document": {
+    "rule_sets": "Rule sets", "provider_rule_sets": "Provider rule sets",
     "accounting_books": "Price books", "accounting_constraints": "Limits", "accounting_credentials": "Credential policies", "accounting_plans": "Price plans",
     "accounting_rules": "Permissions and rules", "applied": "Added to your unpublished changes", "apply": "Apply to draft", "copyAll": "Copy whole document",
     "default_strategy": "Default scheduling", "note": "For everything without a form. The review checks it before publication.", "offers": "Organization offers",
@@ -178,6 +178,7 @@
     "restoreTitle": "Restore revision {{revision}}?", "revision": "Revision {{revision}}", "same": "No difference.", "time": "Published", "title": "History"
   },
   "issue": {
+    "json": "Enter valid JSON.",
     "apiVersion": "A deployment needs an API version.", "fallbackEmpty": "Add at least one model.",
     "header": "A header name has only letters, digits and hyphens.",
     "headerValue": "A header value cannot have line breaks or characters beyond ASCII.",
@@ -398,6 +399,8 @@
     "role": "chart"
   },
   "policy": {
+    "account": "Upstream account", "accountHint": "Credentials of the same channel with the same ID share limits counted per upstream account. A new ID starts new counts.",
+    "accountNeeded": "A limit is counted per upstream account. Without an account, this credential cannot be used.", "accountMissing": "A limit is counted per upstream account. These credentials have no account and cannot be used: {{list}}", "accountUnknown": "Upstream account not set",
     "threshold": "Failures before cooldown", "step_secs": "Seconds per failure", "maximum_secs": "Maximum cooldown (seconds)",
     "ceiling": "Stop {{name}} at (%)",
     "paid": "Allow paid usage",
@@ -406,11 +409,22 @@
     "paidTitle": "Allow paid usage of {{id}}?", "title": "Limits you set"
   },
   "problem": {
-    "exhausted": "{{name}} is used up", "exhaustedUntil": "{{name}} is used up, resets {{time}}", "failing_one": "{{count}} failure in a row: {{target}}", "failing_other": "{{count}} failures in a row: {{target}}",
+    "ceiling": "Stopped at your limit for {{name}}", "ceilingUntil": "Stopped at your limit for {{name}}, resets {{time}}", "exhausted": "{{name}} is used up", "exhaustedUntil": "{{name}} is used up, resets {{time}}", "failing_one": "{{count}} failure in a row: {{target}}", "failing_other": "{{count}} failures in a row: {{target}}",
     "invalid": "The vendor rejects this credential: {{reason}}", "limited": "Refused by {{name}}", "limitedUntil": "Refused by {{name}}, next try {{time}}"
   },
   "picker": {"selected": "Selected", "choose": "Choose…", "search": "Search", "empty": "No matches", "clear": "Clear", "done": "Done"},
   "provider": {
+    "credentialStrategy": "Choice of credential",
+    "strategy_policy": "Follow the scheduling policy",
+    "strategy_round_robin": "In turn",
+    "strategy_earliest_reset": "Earliest quota reset",
+    "strategy_sticky": "By session, fixed",
+    "strategy_round_robin_affinity": "In turn, kept for the session",
+    "credentialStrategyHint": "Applies after the filters and order of the policy.",
+    "forwardThinking": "Forward earlier thinking",
+    "forwardThinkingHint": "If disabled, thinking blocks and signatures of earlier turns are removed before sending. New answers can still think.",
+    "operation_routes": "Operation routes", "route_native": "Native", "route_disabled": "Disabled",
+    "routing": "Routing table", "rules": "Rules",
     "network": "Network", "limits": "Upstream limits", "tokenUrl": "OAuth token endpoint",
     "import": "Import", "editModel": "Edit {{name}}",
     "logs": "Request log",
@@ -418,6 +432,8 @@
     "attach": "Assign {{id}}",
     "basics": "General",
     "detach": "Unassign",
+    "routeModel": "Tiers and further models of {{name}}",
+    "repeatedNative": "The routing of this model already lists this upstream model.",
     "duplicateModel": "This name exists twice. Change one of them.",
     "enabled": "Enabled",
     "missing": "There is no such provider",
@@ -564,7 +580,7 @@
     "capacity_stop": "Reject the request", "capacity_wait": "Wait for a free slot", "choice": "Choice of account",
     "choiceNote": "Applies when several providers or credentials can serve a model", "credentials": "Among credentials",
     "credentialsHint": "Within the chosen provider.", "failure_NextCredential": "Try the next credential",
-    "failure_NextProvider": "Try the next provider", "failure_SameCredential": "Try the same credential again",
+    "failure_NextCandidate": "Try the next credential, then other providers", "failure_NextProvider": "Try the next provider", "failure_SameCredential": "Try the same credential again",
     "failure_Stop": "Return the error", "on_capacity": "If all slots are taken", "on_failure": "After a failed attempt",
     "on_failureHint": "The number of attempts is set under Settings.", "poolOrder": "Order of pools", "pools": "Pools",
     "poolsHint": "The next pool is used when the one before has no usable provider. Empty uses all pools together. Existing: {{list}}",

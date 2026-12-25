@@ -52,6 +52,7 @@ export interface Api {
   "GET /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; status: 200; response: Resets }
   "POST /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; body: Redeem; status: 200; response: Redeemed }
   "POST /operator/proxies": { body: SaveProxy; status: 201; response: ProxyRef }
+  "POST /operator/routing": { body: OperationRouting; status: 200; response: Array<OperationRouteRow> }
   "GET /operator/setup": { status: 200; response: boolean }
   "POST /operator/setup": { body: NewPassword; status: 200; response: Session }
   "GET /operator/upstreams": { status: 200; response: Array<Upstream> }
@@ -1398,7 +1399,11 @@ session_ttl_secs: number,
 /**
  * The revision in its rules is replaced by the published one.
  */
-accounting: Accounting, default_strategy: SchedulingPolicy, strategies: { [key in string]: SchedulingPolicy }, rewrites: Array<RewriteRule>, execution: Execution, capture: CaptureConfig, trace: boolean, retention: Retention, tokenizers: TokenizerConfig, };
+accounting: Accounting, default_strategy: SchedulingPolicy, strategies: { [key in string]: SchedulingPolicy }, rewrites: Array<RewriteRule>, rule_sets: Array<RuleSet>,
+/**
+ * Rule sets by provider ID, in execution order.
+ */
+provider_rule_sets: { [key in string]: Array<RuleSetBinding> }, execution: Execution, capture: CaptureConfig, trace: boolean, retention: Retention, tokenizers: TokenizerConfig, };
 
 /**
  * One entry of a provider's configuration. Unless noted, the name is a key of
@@ -1464,7 +1469,13 @@ export type CredentialForm = { id: string, parts: Array<CredentialField>, file?:
 /**
  * What the operator decides for one credential.
  */
-export type CredentialPolicy = { cooldown?: FailureCooldown, disabled: boolean,
+export type CredentialPolicy = { cooldown?: FailureCooldown,
+/**
+ * The upstream account behind this credential. Credentials of the same
+ * channel with the same ID share the limits counted per account. None
+ * falls back to the account that the channel reported, if any.
+ */
+account?: string, disabled: boolean,
 /**
  * Continue past exhausted limits that the channel reports as extendable.
  * Ceilings, other limits and refusals still apply.
@@ -1481,6 +1492,13 @@ export type CredentialRef = { id: string, weight: number | null,
  * credential as full. Use a concurrent constraint for a shared hard limit.
  */
 slots: number | null, network?: NetworkBinding, };
+
+/**
+ * How one provider picks among its credentials that are tied after the filter
+ * and order of the policy. It takes the place of the policy's `select`.
+ */
+export type CredentialStrategy = "round_robin" | "earliest_reset" | "sticky" | "round_robin_affinity";
+export const CredentialStrategyValues = ["round_robin", "earliest_reset", "sticky", "round_robin_affinity"] as const
 
 export type CredentialVersion = { id: string, version: number, };
 
@@ -1567,8 +1585,8 @@ export type FailureCooldown = { threshold: number, step_secs: number, maximum_se
 /**
  * Applies only to upstream failures already cleared for replay by the engine.
  */
-export type Fallback = "Stop" | "SameCredential" | "NextCredential" | "NextProvider";
-export const FallbackValues = ["Stop", "SameCredential", "NextCredential", "NextProvider"] as const
+export type Fallback = "Stop" | "SameCredential" | "NextCredential" | "NextProvider" | "NextCandidate";
+export const FallbackValues = ["Stop", "SameCredential", "NextCredential", "NextProvider", "NextCandidate"] as const
 
 export type FinishLogin = { session: string, callback_url?: string | null, };
 
@@ -1684,6 +1702,15 @@ model: string | null, operation: string, groups: LedgerGroups, quote: LedgerQuot
  * Quantities are in millionths of `unit`.
  */
 export type Level = "unknown" | { "used": number } | { "quota": { unit: string, remaining: number, limit: number, } } | { "balance": { unit: string, remaining: number, } };
+
+export type LimitBlock = { reason: LimitBlockReason,
+/**
+ * None if only a later reading or an operator can lift it.
+ */
+until_ms: number | null, };
+
+export type LimitBlockReason = "exhausted" | "ceiling" | "limited";
+export const LimitBlockReasonValues = ["exhausted", "ceiling", "limited"] as const
 
 export type LimitEnd = { "resets": number } | { "expires": number };
 
@@ -1825,7 +1852,27 @@ export type Metric = "input_tokens" | "output_tokens" | "cache_read_tokens" | "c
 export type MixedCache = "review" | "total";
 export const MixedCacheValues = ["review", "total"] as const
 
-export type ModelMember = { "id": string } | { "prefix": string };
+export type ModelAlternative = { model: string, tier?: number, weight?: number, };
+
+export type ModelMember = { "id": string } | { "prefix": string } | { "glob": string };
+
+/**
+ * How a provider takes part in serving one public model.
+ */
+export type ModelRoute = {
+/**
+ * Tier of the model named in `models`. The lowest tier with an eligible
+ * candidate serves, over all providers of the public model.
+ */
+tier?: number,
+/**
+ * Share within the tier. The provider's weight if omitted.
+ */
+weight?: number,
+/**
+ * More native models of this provider for the same public model.
+ */
+alternatives?: Array<ModelAlternative>, };
 
 export type ModelScope = "all" | { "only": Array<string> } | { "except": Array<string> } | { "families": Array<string> };
 
@@ -1878,8 +1925,44 @@ export type Offers = {
  */
 before_sell: string | null, before_strategy: string | null, before_rewrite: string | null, sell: Array<string>, strategies: Array<string>, rewrites: Array<string>, };
 
-export type OpenAiApi = "both" | "chat" | "responses";
-export const OpenAiApiValues = ["both", "chat", "responses"] as const
+/**
+ * Applies to the operation the client calls. Without one the provider uses
+ * its native operation, or else the converter's preferred target.
+ */
+export type OperationRoute = "native" | "disabled" | { "convert": string };
+
+export type OperationRouteRow = { key: string, operation: string, dialect: string, transport: string, stream: boolean,
+/**
+ * The gateway answers from its own model catalog. This is the default of
+ * model lists, where `default_route` is `native` without an upstream.
+ */
+local: boolean,
+/**
+ * Whether restoring this entry would select a gateway-local operation.
+ */
+default_local: boolean,
+/**
+ * The provider can serve the operation without a conversion.
+ */
+native: boolean,
+/**
+ * Keys accepted by `convert`.
+ */
+targets: Array<string>,
+/**
+ * Used without a route of its own.
+ */
+default_route: OperationRoute,
+/**
+ * `disabled` also if the configured route has no upstream for the model.
+ */
+effective: OperationRoute, };
+
+export type OperationRouting = { provider: Provider,
+/**
+ * An upstream model name. Omit to preview the channel without a model.
+ */
+model?: string | null, };
 
 /**
  * Missing measurements sort after known values in either direction.
@@ -2047,13 +2130,36 @@ export type PriceSpecs = { service_tier: PriceFact | null, size: PriceFact | nul
 
 export type PriceVersion = { id: string, version: number, };
 
-export type ProfileView = { provider_id: string, name: string, channel: string, credential_ids: Array<string>, base_url: string | null, token_url: string | null, setup_network: NetworkBinding | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue }, redacted: Array<string>, };
+export type ProfileView = { provider_id: string, name: string, channel: string, credential_ids: Array<string>, base_url: string | null, endpoints: { [key in string]: string }, token_url: string | null,
+/**
+ * Credentials are plain keys or OAuth JSON instead of vendor accounts.
+ */
+generic: boolean, setup_network: NetworkBinding | null, websocket: boolean, services: Services, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue }, redacted: Array<string>, };
 
-export type Provider = { id: string, name: string, enabled: boolean, channel: string, pool: string, network?: NetworkBinding, timeouts?: ProviderTimeouts, weight: number | null, credentials: Array<CredentialRef>,
+export type Provider = { id: string, name: string, enabled: boolean, channel: string, pool: string, network?: NetworkBinding, timeouts?: ProviderTimeouts, weight: number | null,
+/**
+ * How a credential is picked. Follows the scheduling policy if omitted.
+ */
+credential_strategy?: CredentialStrategy,
+/**
+ * Send the reasoning of earlier turns that a request carries. Enabled if
+ * omitted.
+ */
+forward_thinking?: boolean, credentials: Array<CredentialRef>,
 /**
  * Native model by public product. Other products never reach this provider.
  */
 models: { [key in string]: string },
+/**
+ * Tiers, weights and further native models, by public product in `models`.
+ */
+model_routes?: { [key in string]: ModelRoute },
+/**
+ * How client operations are served, by operation key. An empty map uses
+ * every default. Only a provider without the map takes over the routing
+ * of a connection from before it existed.
+ */
+operation_routes?: { [key in string]: OperationRoute },
 /**
  * Connection and channel parameters registered by the host under this
  * name. Secrets belong to the credential store, never to this document.
@@ -2085,8 +2191,8 @@ export type QuotaModels = "all" | { "models": Array<string> } | { "except_models
 export type QuotaResetBehavior = "periodic" | "recovering" | "expiring" | "unknown";
 export const QuotaResetBehaviorValues = ["periodic", "recovering", "expiring", "unknown"] as const
 
-export type QuotaScope = "personal" | "organization" | "member" | "user" | "key" | "provider" | "credential" | "account";
-export const QuotaScopeValues = ["personal", "organization", "member", "user", "key", "provider", "credential", "account"] as const
+export type QuotaScope = "shared" | "personal" | "organization" | "member" | "user" | "key" | "provider" | "credential" | "account";
+export const QuotaScopeValues = ["shared", "personal", "organization", "member", "user", "key", "provider", "credential", "account"] as const
 
 /**
  * What the vendor reports, in its own units. Quantities are decimal strings,
@@ -2205,7 +2311,23 @@ export const RuleKindValues = ["permission", "strategy", "rewrite", "sell", "cos
 
 export type RulePlan = { rule: string, plan: string, };
 
-export type SaveProfile = { provider_id: string, source?: string | null, channel: string, credential_ids: Array<string>, base_url?: string | null, token_url?: string | null, setup_network?: NetworkBinding | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue },
+export type RuleSet = { id: string, name: string, enabled: boolean,
+/**
+ * Rewrite names in execution order.
+ */
+rewrites: Array<string>, };
+
+export type RuleSetBinding = { rule_set: string, enabled: boolean, };
+
+export type SaveProfile = { provider_id: string, source?: string | null, channel: string, credential_ids: Array<string>, base_url?: string | null,
+/**
+ * Full URLs by operation key. Omitted URLs keep the previous ones.
+ */
+endpoints?: { [key in string]: string } | null,
+/**
+ * Omitted keeps the previous URL, null removes it.
+ */
+token_url?: string | null, setup_network?: NetworkBinding | null, websocket: boolean, services: Services, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue },
 /**
  * Masked values survive an edit unless explicitly removed here.
  */
@@ -2325,7 +2447,11 @@ export type UpstreamLimit = {
 /**
  * The limit belongs to an account that credentials may share.
  */
-shared: boolean, reading: Reading, conflict: boolean, check_at_ms: number | null, };
+shared: boolean, reading: Reading,
+/**
+ * Set while the limit stops requests in its scope under the active policy.
+ */
+block: LimitBlock | null, conflict: boolean, check_at_ms: number | null, };
 
 export type UpstreamMember = { provider: string, model: ModelMember, };
 

@@ -4,7 +4,7 @@
     "signOut": "登出", "signOutDiscard": "捨棄變更並登出", "signOutOffline": "已在此處登出，但閘道未確認。該工作階段會在到期時失效。", "signedInAs": "目前使用者：{{user}}。", "theme": "外觀", "title": "帳戶", "until": "工作階段將於 {{time}} 結束。"
   },
   "action": { "cancel": "取消", "close": "關閉", "refresh": "重新整理", "retry": "重試", "save": "儲存", "stored": "我已妥善保存" },
-  "advanced": { "apply": "採用", "mode": "進階模式", "only": "已設定。開啟進階模式後可編輯。", "pending": "尚未採用", "unset": "未設定。開啟進階模式後可編輯。" },
+  "advanced": { "mode": "進階模式" },
   "allowance": {
     "empty": "尚無額度資訊",
     "resets": "{{time}}重設",
@@ -35,6 +35,7 @@
   "completeness": { "complete": "完整", "missing": "未回報", "partial": "不完整" },
   "network": {"proxy": "代理伺服器", "profile": "用戶端設定檔", "proxies": "代理伺服器", "profiles": "用戶端設定檔", "defaults": "預設連線", "address": "位址", "max_clients": "快取的用戶端數量", "client_idle_secs": "閒置多久後關閉用戶端"},
   "configuration": {
+    "rules": "規則集",
     "pricing": "價格與計費", "logs": "日誌與儲存",
     "network": "網路與用戶端", "limits": "限制與預算", "oauth": "OAuth 應用程式",
     "policies": "權限與策略",
@@ -42,9 +43,10 @@
     "scheduling": "排程", "settings": "基本設定"
   },
   "connect": {
-    "default": "廠商預設", "defaultIs": "{{value}}（預設）", "openai_api": "OpenAI API",
-    "openai_api_both": "Chat 和 Responses", "openai_api_chat": "僅 Chat",
-    "openai_api_responses": "僅 Responses", "raw": "全部設定（JSON）", "rawHint": "不列出隱藏的值。", "services": "用戶端程式的帳號服務",
+    "operation_endpoints": "操作位址",
+    "default": "廠商預設", "defaultIs": "{{value}}（預設）",
+    "raw": "全部設定（JSON）", "rawHint": "不列出隱藏的值，這些值會保留。", "rawLocked": "請先改正 JSON，再編輯其他設定。",
+    "undeclared": "此渠道沒有這項設定。請以 JSON 輸入新值，文字需加雙引號。", "services": "用戶端程式的帳號服務",
     "servicesFull": "能使用此供應商的人都可以更改廠商帳號。", "services_full": "讀取和變更", "services_off": "關閉",
     "services_read": "唯讀", "set_other": "已設定 {{count}} 項", "websocket": "WebSocket",
     "otherAddress": "其他位址",
@@ -89,6 +91,7 @@
   },
   "dimension": { "key": "金鑰", "model": "模型", "operation": "操作", "outcome": "結果", "price_rule": "價格規則", "provider": "供應商", "user": "使用者" },
   "document": {
+    "rule_sets": "規則集", "provider_rule_sets": "供應商規則集",
     "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_plans": "價格方案", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "default_strategy": "預設排程",
     "note": "用於編輯沒有表單的部分，發布前會在檢閱時檢查。", "offers": "組織可選項", "providers": "供應商", "reset": "還原", "rewrites": "改寫", "section": "部分", "stale": "你開始編輯後，此部分已有變動。套用你的文字會覆寫該變動。", "strategies": "排程策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "詞表"
   },
@@ -118,6 +121,7 @@
     "active": "生效中", "author": "作者", "changes": "與上一修訂的差異", "first": "這是初始設定。", "number": "修訂", "restore": "還原", "restoreBody": "修訂 {{revision}} 的內容會作為新修訂發布，歷史紀錄不會減少。", "restoreTitle": "還原修訂 {{revision}}？", "revision": "修訂 {{revision}}", "same": "沒有差異。", "time": "發布時間", "title": "歷史"
   },
   "issue": {
+    "json": "請輸入有效的 JSON。",
     "apiVersion": "填寫部署名稱時需要 API 版本。", "fallbackEmpty": "請至少新增一個模型。", "header": "標頭名稱只能包含字母、數字和連字號。",
     "headerValue": "標頭的值不能包含換行或非 ASCII 字元。", "https": "請使用 https://，http:// 僅允許用於本機。", "integer": "請輸入整數。", "required": "此項必填。",
     "resourceOrAddress": "請填寫資源名稱或位址。", "segment": "只能使用小寫字母、數字和連字號。", "tooMany": "數量過多。", "url": "請輸入以 https:// 開頭的完整位址，不含查詢參數或密碼。"
@@ -320,14 +324,27 @@
     "role": "圖表"
   },
   "policy": {
+    "account": "上游帳戶", "accountHint": "同一渠道中填寫相同 ID 的憑證共用按上游帳戶計數的限制。更換 ID 後重新計數。",
+    "accountNeeded": "有限制按上游帳戶計數。未填寫帳戶時，此憑證無法使用。", "accountMissing": "有限制按上游帳戶計數。以下憑證未填寫帳戶，無法使用：{{list}}", "accountUnknown": "未設定上游帳戶",
     "threshold": "連續失敗次數", "step_secs": "每次失敗冷卻（秒）", "maximum_secs": "最長冷卻（秒）",
     "ceiling": "{{name}} 用到此比例時停止（%）", "paid": "允許付費用量",
     "paidBody": "額度用完後請求仍會繼續，廠商將向該帳號收費。發布後生效。", "paidConfirm": "允許", "paidHint": "額度用完後，如廠商支援付費，則繼續使用。", "paidTitle": "允許 {{id}} 產生付費用量？",
     "title": "自訂限制"
   },
-  "problem": { "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重設", "failing_other": "連續失敗 {{count}} 次：{{target}}", "invalid": "廠商拒絕此憑證：{{reason}}", "limited": "遭 {{name}} 拒絕", "limitedUntil": "遭 {{name}} 拒絕，{{time}}重試" },
+  "problem": { "ceiling": "{{name}} 已達到設定上限", "ceilingUntil": "{{name}} 已達到設定上限，{{time}}重設", "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重設", "failing_other": "連續失敗 {{count}} 次：{{target}}", "invalid": "廠商拒絕此憑證：{{reason}}", "limited": "遭 {{name}} 拒絕", "limitedUntil": "遭 {{name}} 拒絕，{{time}}重試" },
   "picker": {"selected": "已選", "choose": "請選擇", "search": "搜尋", "empty": "沒有符合的項目", "clear": "清空", "done": "完成"},
   "provider": {
+    "credentialStrategy": "憑證選擇",
+    "strategy_policy": "依照排程策略",
+    "strategy_round_robin": "輪流使用",
+    "strategy_earliest_reset": "額度最早重設者優先",
+    "strategy_sticky": "依工作階段固定",
+    "strategy_round_robin_affinity": "輪流分配，工作階段內保持",
+    "credentialStrategyHint": "在排程策略的篩選與排序之後生效。",
+    "forwardThinking": "轉送先前的思考",
+    "forwardThinkingHint": "關閉後，傳送前會移除先前輪次的思考區塊與簽章。新回覆仍可思考。",
+    "operation_routes": "操作路由", "route_native": "原生", "route_disabled": "已停用",
+    "routing": "路由表", "rules": "規則",
     "network": "網路", "limits": "上游限制", "tokenUrl": "OAuth 權杖更新網址",
     "import": "匯入", "editModel": "編輯 {{name}}",
     "logs": "請求記錄",
@@ -335,6 +352,8 @@
     "attach": "指派 {{id}}",
     "basics": "基本資訊",
     "detach": "取消指派",
+    "routeModel": "{{name}} 的層級與備選模型",
+    "repeatedNative": "此模型的路由中已列出該上游模型。",
     "duplicateModel": "名稱重複，請修改其中一個。",
     "enabled": "啟用",
     "missing": "沒有此供應商",
@@ -454,7 +473,7 @@
   },
   "scheduling": {
     "capacity_stop": "拒絕請求", "capacity_wait": "等待空閒", "choice": "帳號選擇", "choiceNote": "多個供應商或憑證可用於同一模型時適用", "credentials": "憑證之間",
-    "credentialsHint": "在選定的供應商內。", "failure_NextCredential": "嘗試下一個憑證", "failure_NextProvider": "嘗試下一個供應商",
+    "credentialsHint": "在選定的供應商內。", "failure_NextCredential": "嘗試下一個憑證", "failure_NextCandidate": "先嘗試下一個憑證，再嘗試其他供應商", "failure_NextProvider": "嘗試下一個供應商",
     "failure_SameCredential": "用同一憑證重試", "failure_Stop": "傳回錯誤", "on_capacity": "並行數已滿時", "on_failure": "請求失敗後",
     "on_failureHint": "嘗試次數在「設定」中指定。", "poolOrder": "集區的順序", "pools": "集區", "poolsHint": "前一個集區沒有可用供應商時使用下一個。留空則同時使用全部集區。現有：{{list}}",
     "poolsNote": "供應商的分組，在各供應商頁面設定", "prefer_session": "同一對話使用同一帳號", "prefer_sessionHint": "可更好地利用廠商的提示快取。", "providers": "供應商之間",

@@ -7,10 +7,12 @@ import { NumberField, SelectField } from "@/ui/controls"
 import { FieldSet, ListEntries, RadioEntries } from "@/ui/entries"
 import { Section } from "@/ui/page"
 import { Status } from "@/ui/status"
+import { KeyRestrictions } from "./ceilings"
 import { ConditionFields, ScopeField, useConditionText, UsersField } from "./condition"
 import { AddButton, Form, IdField, Kept, Notice, Picks, Rows, type Row } from "./fields"
 import { anyRequest, editRules, freeId, idTaken, neverMatches, nothingSelected, put, scopeEmpty, selectAll } from "./model"
 import { useText } from "./text"
+import { RestrictedObjects } from "./visibility"
 
 type CallRule = PolicyRules["permissions"][number]
 type ManageRule = PolicyRules["management"][number]
@@ -42,7 +44,7 @@ export function Permissions({ document, edit }: Props) {
   const { say } = useText()
   const describe = useConditionText(document)
   const [editing, setEditing] = useState<{ rule: CallRule; isNew: boolean } | null>(null)
-  const { permissions, visibility, ceilings, delegations } = document.accounting.rules
+  const { permissions, delegations } = document.accounting.rules
   const rows = inOrder(permissions).map((rule): Row => ({
     id: rule.id,
     title: <EffectText effect={rule.then.effect} />,
@@ -60,21 +62,19 @@ export function Permissions({ document, edit }: Props) {
       run: () => editRules(edit, "permissions", (rules) => rules.filter(({ id }) => id !== rule.id)),
     },
   }))
-  const restricted = [visibility.public_models, visibility.providers, visibility.credentials].flatMap(Object.keys)
-  const kept = [
-    ...(restricted.length ? [say("restricted_objects", { list: restricted.join(", ") })] : []),
-    ...(Object.keys(ceilings).length ? [say("key_policies", { list: Object.keys(ceilings).join(", ") })] : []),
-    ...(delegations.length ? [say("delegations", { list: delegations.map(({ organization }) => organization).join(", ") })] : []),
-  ]
   return (
-    <Section title={say("permissions")} note={say("permissions_note")} tools={<AddButton onClick={() => setEditing({
-      isNew: true, rule: { id: freeId(document, "access"), disabled: false, when: anyRequest(), then: { effect: "allow", priority: 0 } },
-    })}>{say("permission_add")}</AddButton>}>
-      {!permissions.some(({ disabled, then }) => !disabled && then.effect === "allow") && <Notice tone="fault">{say("permissions_none")}</Notice>}
-      <Rows numbered label={say("permissions")} rows={rows} />
-      <Kept items={kept} />
-      {editing && <PermissionForm {...editing} document={document} edit={edit} onClose={() => setEditing(null)} />}
-    </Section>
+    <>
+      <Section title={say("permissions")} note={say("permissions_note")} tools={<AddButton onClick={() => setEditing({
+        isNew: true, rule: { id: freeId(document, "access"), disabled: false, when: anyRequest(), then: { effect: "allow", priority: 0 } },
+      })}>{say("permission_add")}</AddButton>}>
+        {!permissions.some(({ disabled, then }) => !disabled && then.effect === "allow") && <Notice tone="fault">{say("permissions_none")}</Notice>}
+        <Rows numbered label={say("permissions")} rows={rows} />
+        <Kept items={delegations.length ? [say("delegations", { list: delegations.map(({ organization }) => organization).join(", ") })] : []} />
+        {editing && <PermissionForm {...editing} document={document} edit={edit} onClose={() => setEditing(null)} />}
+      </Section>
+      <KeyRestrictions document={document} edit={edit} />
+      <RestrictedObjects document={document} edit={edit} />
+    </>
   )
 }
 

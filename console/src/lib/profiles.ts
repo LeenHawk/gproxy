@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { call, session } from "@/api/client"
 import { queryClient } from "@/api/queries"
-import type { Channel, CredentialVersion, NetworkBinding, ProfileView, SaveProfile } from "@/api/types"
+import type { Channel, CredentialVersion, NetworkBinding, ProfileView, Provider, SaveProfile } from "@/api/types"
 import { equal } from "./document"
 import type { Connection, Values } from "./settings"
 import { createStore } from "./store"
@@ -20,10 +20,16 @@ export interface Edits {
   token_url?: string
   websocket?: boolean
   services?: Connection["services"]
-  openai_api?: Connection["openai_api"]
+  /** Upstream addresses by operation key. Undefined removes one. */
+  endpoints?: Record<string, string | undefined>
   /** Undefined removes the setting. */
   values: Values
+  /** Typed JSON that cannot be read yet, by setting. It keeps the connection from being saved. */
+  unparsed?: Record<string, string>
 }
+
+/** The place in `unparsed` of the JSON of all settings. */
+export const ALL_SETTINGS = ""
 
 export const NO_EDITS: Edits = { values: {} }
 
@@ -43,24 +49,28 @@ export function setConnectionEdits(provider: string, edits: Edits): void {
 
 export const isEdited = ({ values, ...edits }: Edits) => Object.keys(edits).length > 0 || Object.keys(values).length > 0
 
-export function applyEdits(view: ProfileView | null, { values, ...edits }: Edits): Connection {
-  const merged: Values = { ...view?.settings, ...view?.advanced, ...values }
+const defined = <T>(record: Record<string, T | undefined>) =>
+  Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as Record<string, T>
+
+export function applyEdits(view: ProfileView | null, { values, endpoints, ...edits }: Edits): Connection {
   return {
+    generic: view?.generic ?? false,
+    unparsed: {},
     token_url: view?.token_url ?? "",
     base_url: view?.base_url ?? "",
     websocket: view?.websocket ?? false,
     services: view?.services ?? "read",
-    openai_api: view?.openai_api ?? "both",
     ...edits,
-    values: Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)),
+    endpoints: defined({ ...view?.endpoints, ...endpoints }),
+    values: defined<unknown>({ ...view?.settings, ...view?.advanced, ...values }),
   }
 }
 
 /** An edit back to the stored value is no edit. */
-export function editConnection(view: ProfileView | null, edits: Edits, change: Omit<Edits, "values">): Edits {
+export function editConnection(view: ProfileView | null, edits: Edits, change: Omit<Edits, "values" | "endpoints" | "unparsed">): Edits {
   const stored = applyEdits(view, NO_EDITS)
   const next: Edits = { ...edits, ...change }
-  for (const name of ["base_url", "token_url", "websocket", "services", "openai_api"] as const) if (next[name] === stored[name]) delete next[name]
+  for (const name of ["base_url", "token_url", "websocket", "services"] as const) if (next[name] === stored[name]) delete next[name]
   return next
 }
 
@@ -69,6 +79,19 @@ export function editValue(view: ProfileView | null, edits: Edits, name: string, 
   const { [name]: _, ...others } = edits.values
   const same = !view?.redacted.includes(name) && equal(stored, value)
   return { ...edits, values: same ? others : { ...others, [name]: value } }
+}
+
+/** Without a text, the JSON of this setting can be read again. */
+export function editUnparsed({ unparsed, ...edits }: Edits, name: string, text?: string): Edits {
+  const { [name]: _, ...others } = unparsed ?? {}
+  const next = text === undefined ? others : { ...others, [name]: text }
+  return Object.keys(next).length ? { ...edits, unparsed: next } : edits
+}
+
+/** Goes back to the stored value. */
+export function keepValue(edits: Edits, name: string): Edits {
+  const { [name]: _, ...values } = edits.values
+  return editUnparsed({ ...edits, values }, name)
 }
 
 /** Masked settings nobody touched. They are kept by not sending them. */
@@ -91,7 +114,7 @@ function isFlat(value: unknown): boolean {
  */
 export async function saveProfile(provider_id: string, channel: Channel, view: ProfileView | null, edits: Edits, credentials: string[],
   source: ProfileView | null = view, setup_network?: NetworkBinding): Promise<ProfileView> {
-  const { values, base_url, ...connection } = applyEdits(view, edits)
+  const { values, base_url, generic: _, unparsed: __, ...connection } = applyEdits(view, edits)
   const kept = keptSecrets(view, edits)
   const settings: Values = {}
   const advanced: Values = {}
@@ -100,7 +123,7 @@ export async function saveProfile(provider_id: string, channel: Channel, view: P
   }
   const body = {
     ...connection,
-    setup_network,
+    setup_network: setup_network ?? source?.setup_network ?? null,
     token_url: connection.token_url.trim() || null,
     provider_id,
     source: source?.name ?? null,
@@ -114,6 +137,17 @@ export async function saveProfile(provider_id: string, channel: Channel, view: P
   const saved = await call("POST /operator/profiles", { body })
   queryClient.setQueryData<ProfileView[]>(["profiles"], (list) => [...(list ?? []).filter((item) => item.name !== saved.name), saved])
   return saved
+}
+
+/** Saves `patch` alone. Other unsaved edits stay, as they also apply to the new snapshot. */
+export async function savePatch(provider: Provider, channel: Channel, view: ProfileView, patch: Edits): Promise<string> {
+  const saved = await saveProfile(provider.id, channel, view, patch, ownedCredentials(view, provider.credentials.map(({ id }) => id)))
+  const pending = connectionEdits.get()[provider.id]
+  if (pending) {
+    const rest = (all: object, used: object) => Object.fromEntries(Object.entries(all).filter(([name]) => !(name in used)))
+    setConnectionEdits(provider.id, { ...rest(pending, patch), values: rest(pending.values, patch.values) })
+  }
+  return saved.name
 }
 
 /** A credential belongs to one provider for good, so unassigned ones stay listed. */

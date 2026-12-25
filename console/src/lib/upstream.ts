@@ -1,7 +1,8 @@
-import type { Reading, Upstream } from "@/api/types"
+import type { LimitBlockReason, Reading, Upstream } from "@/api/types"
 import type { Tone } from "@/ui/status"
 
-// The same reading rules as gpmux-store/src/supply/state.rs.
+// How to read a limit, as in gpmux-store/src/supply/state.rs. Whether it stops
+// requests depends on the active policy, so the gateway decides that.
 
 const FULL = 1_000_000
 const THROTTLE_MS = 30_000
@@ -38,15 +39,15 @@ export function isOutdated(reading: Reading, now: number): boolean {
 
 export type Problem =
   | { kind: "invalid"; reason: string }
-  | { kind: "exhausted" | "limited"; reading: Reading }
+  | { kind: LimitBlockReason; reading: Reading; until: number | null }
   | { kind: "failing"; operation: string; model: string | null; streak: number }
 
 export function problems(upstream: Upstream, now: number): Problem[] {
   const found: Problem[] = []
   if (upstream.invalid !== null) found.push({ kind: "invalid", reason: upstream.invalid })
-  for (const { reading } of upstream.limits) {
-    if (isExhausted(reading) && !isOutdated(reading, now)) {
-      found.push({ kind: reading.kind === "allowance" ? "exhausted" : "limited", reading })
+  for (const { block, reading } of upstream.limits) {
+    if (block && (block.until_ms === null || block.until_ms > now)) {
+      found.push({ kind: block.reason, reading, until: block.until_ms })
     }
   }
   for (const { operation, model, streak, retry_at_ms } of upstream.failures) {
@@ -63,3 +64,7 @@ export function health(upstream: Upstream, now: number): Tone {
   if (found.some((problem) => problem.kind === "invalid")) return "fault"
   return found.length ? "caution" : "clear"
 }
+
+/** A custom upstream has sockets only if its formats include them. */
+export const declaresSocket = (dialects: unknown): boolean =>
+  Array.isArray(dialects) && dialects.includes("openai_responses_websocket")

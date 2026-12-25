@@ -1,7 +1,9 @@
+import type { ModelRoute } from "@/api/types"
 import { createStore } from "./store"
 import { draft } from "./draft"
 
-export type ModelRow = [string, string]
+/** The settings stay with their row while its names are edited. */
+export type ModelRow = [name: string, native: string, route?: ModelRoute | null]
 
 /** A map cannot represent duplicate rows. Keep them until the operator
  * resolves the conflict instead of publishing the first row silently. */

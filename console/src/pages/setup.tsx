@@ -148,7 +148,7 @@ function Form({ channel, document, edit, stored, taken }: {
   const flows = useFlows(channel)
   const id = state.saved?.provider_id ?? (state.id ?? freeProviderId(channel.id, others)).trim()
   const idIssue = !id ? t("issue.required") : others.includes(id) ? t("providers.taken") : undefined
-  const material = (state.edits.token_url ?? state.saved?.token_url) ? null : channel
+  const material = state.saved?.generic || state.edits.token_url?.trim() ? null : channel
   const ready = readyMaterial(material, state.entered, flows[0]?.value ?? "")
   const flow = ready && "flow" in ready ? ready.flow : null
   const credentialId = state.saved?.credential_ids[0]

@@ -4,12 +4,14 @@ import { useStore } from "@/lib/store"
 import { useTranslation } from "react-i18next"
 import { diff, type Change, type Path } from "@/lib/document"
 import { useProfiles } from "@/lib/profiles"
-import type { ProfileView } from "@/api/types"
+import { operationName } from "@/routing/model"
+import type { OperationRoute, ProfileView } from "@/api/types"
 
 function connection(profile: ProfileView) {
   return {
-    base_url: profile.base_url, openai_api: profile.openai_api, token_url: profile.token_url,
+    base_url: profile.base_url, token_url: profile.token_url,
     services: profile.services, websocket: profile.websocket,
+    operation_endpoints: Object.fromEntries(Object.entries(profile.endpoints ?? {}).map(([key, url]) => [operationName(key), url])),
     ...profile.settings, ...profile.advanced,
     ...Object.fromEntries(profile.redacted.map(key => [key, "••••"])),
   }
@@ -51,6 +53,17 @@ export function ChangeList({ changes }: { changes: Change[] }) {
     if (path[2] === "network" || path[2] === "timeouts") {
       path[2] = t("provider.network")
       return [{ ...change, path }]
+    }
+    if (path[2] === "operation_routes") {
+      const head = [path[0], path[1], label("provider.operation_routes", "Operation routes")]
+      const text = (route?: OperationRoute) => route === undefined ? undefined
+        : typeof route === "object" ? `→ ${operationName(route.convert)}` : label(`provider.route_${route}`, spoken(route))
+      const [, , , key, target] = change.path
+      const side = (value: unknown) => (key === undefined ? value ?? {}
+        : { [key]: target === undefined ? value : { convert: value } }) as Record<string, OperationRoute | undefined>
+      const [before, after] = [side(change.before), side(change.after)]
+      return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+        .map(name => ({ path: [...head, operationName(name)], before: text(before[name]), after: text(after[name]) }))
     }
     const snapshot = (name: unknown) => profiles.data?.find(profile => profile.name === name)
     if (path[2] === "profile") {

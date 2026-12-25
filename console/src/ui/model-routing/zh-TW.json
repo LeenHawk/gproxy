@@ -1,0 +1,19 @@
+{
+  "title": "{{name}} 的路由",
+  "own": "此供應商的模型",
+  "own_hint": "由層級數字最小且可用的模型提供服務，數字較大的層級作為備援。同一層級內由排程策略選擇，預設依權重隨機。",
+  "native": "上游模型",
+  "tier": "層級",
+  "weight": "權重",
+  "weight_default": "{{weight}}（供應商）",
+  "add": "新增上游模型",
+  "remove": "移除 {{name}}",
+  "required": "請輸入模型名稱。",
+  "repeated": "此模型重複列出。",
+  "all": "提供 {{name}} 的所有供應商",
+  "provider": "供應商",
+  "this_provider": "此供應商",
+  "off": "已停用",
+  "summary_tier": "層級 {{tier}}",
+  "summary_weight": "權重 {{weight}}"
+}

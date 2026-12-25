@@ -1,19 +1,27 @@
 import { useTranslation } from "react-i18next"
 import { spoken, useLabel } from "@/lib/label"
 import type { Issue, Setting } from "@/lib/settings"
+import { JsonField } from "./advanced"
 import { Button, NumberField, SelectField, TextField, Toggle, Field } from "./controls"
 import { SearchableSelect } from "./searchable-select"
 import { FieldSet, ListEntries, PairEntries, SecretField } from "./entries"
 import { ModelRouting, RoutingEntries, type Routing } from "./routing"
 
 /** Shapes that need the whole width. */
-export const isWide = ({ shape }: Setting) => ["long", "list", "pairs", "headers", "routing", "modelRouting"].includes(shape)
+export const isWide = ({ shape }: Setting) => ["long", "list", "pairs", "headers", "routing", "modelRouting", "json"].includes(shape)
 
 /** The control for one channel setting. Undefined means that the vendor's default applies. */
-export function SettingField({ setting, value, onChange, issue, stored, onStored, placeholder }: {
+export function SettingField({ setting, value, onChange, unparsed, onUnparsed, issue, stored, onStored, placeholder, ...texts }: {
   setting: Setting
+  /** Replaces the name of the setting. */
+  label?: string
+  hint?: string
   value: unknown
   onChange: (value: unknown) => void
+  /** Typed JSON that cannot be read yet. */
+  unparsed?: string
+  /** Needed for settings of the shape `json`. */
+  onUnparsed?: (text: string) => void
   issue?: Issue
   /** A value exists that the gateway does not show, and what happens to it. */
   stored?: "keep" | "replace" | "remove"
@@ -24,8 +32,8 @@ export function SettingField({ setting, value, onChange, issue, stored, onStored
   const text = useLabel()
   const { name, shape, required, initial, options = [] } = setting
   const known = text(`setting.${name}`, "")
-  const label = known || spoken(name)
-  const hint = text(`settingHint.${name}`, "") || (known ? undefined : <span lang="en">{setting.description}</span>)
+  const label = texts.label ?? (known || spoken(name))
+  const hint = texts.hint ?? (text(`settingHint.${name}`, "") || (known ? undefined : <span lang="en">{setting.description}</span>))
   const error = issue && t(`issue.${issue}`)
   const option = (item: string) => text(`option.${name}_${item}`, item)
 
@@ -81,7 +89,12 @@ export function SettingField({ setting, value, onChange, issue, stored, onStored
     case "modelRouting":
       return <FieldSet {...common}><ModelRouting value={(value as Record<string, Routing> | undefined) ?? {}} onChange={onChange} /></FieldSet>
     case "json":
-      return <FieldSet {...common}><p className="hint">{t(value === undefined ? "advanced.unset" : "advanced.only")}</p></FieldSet>
+      return (
+        <div className="stack">
+          <JsonField {...common} optional={!stored} value={value} unparsed={unparsed} onChange={onChange} onUnparsed={(next) => onUnparsed?.(next)} />
+          {keep}
+        </div>
+      )
     default:
       return <TextField {...common} code type={shape === "url" ? "url" : "text"} required={required} placeholder={placeholder}
         value={String(value ?? "")} onChange={optional} />

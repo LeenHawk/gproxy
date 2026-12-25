@@ -2,14 +2,15 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { useAction, useChannels, useConfig, useCredentials, useUpstreams } from "@/api/queries"
-import type { CredentialPolicy, CredentialView, Upstream, UpstreamFailure, UpstreamLimit } from "@/api/types"
+import type { ConfigDocument, CredentialPolicy, CredentialView, Provider, Upstream, UpstreamFailure, UpstreamLimit } from "@/api/types"
 import { Meter } from "@/charts/meter"
 import { useDraft } from "@/lib/draft"
 import { useFormat, type Format } from "@/lib/format"
 import { accountPath } from "@/lib/login"
 import { navigate, to } from "@/lib/router"
 import { health, problems, isOutdated, resetsAt, usedShare } from "@/lib/upstream"
-import { Button, Link, NumberField, Toggle } from "@/ui/controls"
+import { limitsOf } from "@/policies/applies"
+import { Button, Link, NumberField, TextField, Toggle } from "@/ui/controls"
 import { Confirm, Dialog } from "@/ui/dialog"
 import { Facts, Page, Section } from "@/ui/page"
 import { ProblemText } from "@/ui/problem"
@@ -221,26 +222,52 @@ function Quota({ id, profile }: { id: string; profile: string }) {
 
 const NO_POLICY: CredentialPolicy = { disabled: false, allow_paid_usage: false, max_used: {} }
 
+/** Credentials that a limit per upstream account would refuse, because theirs is not known. */
+export function withoutAccount(document: ConfigDocument, provider: Provider, upstreams: Upstream[] = []): string[] {
+  const { constraints, credentials } = document.accounting
+  const { own, broader } = limitsOf(document, provider)
+  const rules = [...own, ...broader].filter((rule) => !rule.disabled && constraints[rule.id]?.scope === "account")
+  return provider.credentials.map(({ id }) => id).filter((id) =>
+    !credentials[id]?.account && !credentials[id]?.disabled
+    && rules.some(({ when }) => !when.credentials || when.credentials.includes(id))
+    // The channel reported the account itself.
+    && !upstreams.find((item) => item.credential_id === id)?.limits.some(({ shared }) => shared))
+}
+
 export function Policy({ id, dimensions, paid }: { id: string; dimensions: string[]; paid: boolean }) {
   const { t } = useTranslation()
   const { document, edit, readOnly } = useDraft()
   const [asking, setAsking] = useState(false)
+  const upstreams = useUpstreams()
   // A policy may only name credentials of a configured provider.
-  const bound = document?.providers.some((provider) => provider.credentials.some((item) => item.id === id))
-  if (!document || !bound) return null
+  const provider = document?.providers.find((entry) => entry.credentials.some((item) => item.id === id))
+  if (!document || !provider) return null
   const policy = document.accounting.credentials[id] ?? NO_POLICY
-  const change = (next: Partial<CredentialPolicy>) => edit((current) => ({
-    ...current,
-    accounting: {
-      ...current.accounting,
-      credentials: { ...current.accounting.credentials, [id]: { ...(current.accounting.credentials[id] ?? NO_POLICY), ...next } },
-    },
-  }))
+  const change = (next: Partial<CredentialPolicy>) => edit((current) => {
+    const { credentials } = current.accounting
+    const { account, ...others } = { ...(credentials[id] ?? NO_POLICY), ...next }
+    return {
+      ...current,
+      accounting: { ...current.accounting, credentials: { ...credentials, [id]: account ? { ...others, account } : others } },
+    }
+  })
+  // Accounts are told apart within a channel.
+  const accounts = document.providers.filter(({ channel }) => channel === provider.channel)
+    .flatMap(({ credentials }) => credentials.flatMap((item) => document.accounting.credentials[item.id]?.account ?? []))
   const names = [...new Set([...dimensions, ...Object.keys(policy.max_used)])]
   const cooldown = policy.cooldown ?? { threshold: 3, step_secs: 30, maximum_secs: 600 }
   return (
     <Section title={t("policy.title")}>
       <fieldset className="plain" disabled={readOnly}>
+        <div className="mb-4">
+          <TextField code maxLength={128} label={t("policy.account")} hint={t("policy.accountHint")} suggestions={[...new Set(accounts)]}
+            error={withoutAccount(document, provider, upstreams.data).includes(id) ? t("policy.accountNeeded") : undefined}
+            value={policy.account ?? ""} onChange={(account) => change({ account })}
+            onBlur={() => {
+              const account = policy.account?.trim()
+              if (account !== policy.account) change({ account })
+            }} />
+        </div>
         <div className="form-grid mb-4">
           {(["threshold", "step_secs", "maximum_secs"] as const).map(key =>
             <NumberField key={key} label={t(`policy.${key}`)} value={cooldown[key]} min={key === "threshold" ? 1 : 0}

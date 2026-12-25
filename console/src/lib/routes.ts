@@ -1,4 +1,5 @@
 import type { LogRecord, Provider, UsageRecord } from "@/api/types"
+import { membersOf } from "./model-routes"
 
 // Which public models reach which providers and credentials, and how many
 // metered calls took each way.
@@ -58,10 +59,12 @@ export function buildRoutes(configured: Provider[], usage: UsageRecord[], reques
     return found
   }
 
-  for (const { id, name, channel, enabled, credentials: list, models: names } of configured) {
+  for (const { id, name, channel, enabled, credentials: list, models: names, model_routes } of configured) {
     providers.set(id, { id, name, channel, enabled, gone: false, calls: 0 })
     for (const item of list) credential(item.id, id)
-    for (const [model, native] of Object.entries(names)) link(model, id).native.push(native)
+    for (const [model, native] of Object.entries(names)) {
+      link(model, id).native.push(...membersOf(native, model_routes?.[model]).map((member) => member.model))
+    }
   }
   for (const record of usage) {
     const id = record.provider

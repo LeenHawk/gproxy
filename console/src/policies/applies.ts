@@ -1,4 +1,5 @@
-import type { Condition, ConfigDocument, PolicyRules, Provider, QuotaScope, Selector } from "@/api/types"
+import type { Condition, ConfigDocument, ModelMember, PolicyRules, Provider, QuotaScope, Selector } from "@/api/types"
+import { upstreamModels } from "@/lib/model-routes"
 
 // Which limits reach a provider. The same rules as gpmux-billing/src/policy/condition.rs.
 
@@ -13,22 +14,32 @@ function selects<T>(selector: Selector<T>, same: (id: T) => boolean, groups: str
   return ((!selector.ids && !selector.groups) || any(selector.ids, selector.groups)) && !any(selector.exclude.ids, selector.exclude.groups)
 }
 
-function allows({ accounting }: ConfigDocument, { providers }: Condition, { id, channel }: Provider): boolean {
+export function allows({ accounting }: ConfigDocument, { providers }: Condition, { id, channel }: Provider): boolean {
   const groups = accounting.rules.groups.providers.filter(({ members }) => members.some((item) => ("id" in item ? item.id === id : item.channel === channel)))
   return selects(providers, (item) => item === id, groups.map((group) => group.id))
 }
 
+function modelTest(member: ModelMember): (model: string) => boolean {
+  if ("id" in member) return (model) => model === member.id
+  if ("prefix" in member) return (model) => model.startsWith(member.prefix)
+  const pattern = member.glob.replace(/[\\^$.+()[\]{}|]/g, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")
+  const whole = new RegExp(`^${pattern}$`, "su")
+  return (model) => whole.test(model)
+}
+
 function reaches(document: ConfigDocument, when: Condition, provider: Provider): boolean {
-  const { id, models, credentials } = provider
+  const { id, credentials } = provider
   if (!allows(document, when, provider)) return false
   if (when.credentials && !credentials.some((item) => when.credentials?.includes(item.id))) return false
   const { ids, groups, exclude } = when.upstream_models
   if (!ids && !groups && !exclude.ids.length && !exclude.groups.length) return true
-  return Object.values(models).some((model) => selects(
+  const tests = document.accounting.rules.groups.upstream_models.map((group) => ({
+    id: group.id, tests: group.members.filter((item) => item.provider === id).map((item) => modelTest(item.model)),
+  }))
+  return upstreamModels(provider).some((model) => selects(
     when.upstream_models,
     (item) => item.provider === id && item.model === model,
-    document.accounting.rules.groups.upstream_models.filter(({ members }) => members.some((item) =>
-      item.provider === id && ("id" in item.model ? item.model.id === model : model.startsWith(item.model.prefix)))).map((group) => group.id),
+    tests.filter((group) => group.tests.some((test) => test(model))).map((group) => group.id),
   ))
 }
 

@@ -8,6 +8,7 @@ import { Management, Permissions } from "./permissions"
 import { Prices } from "./prices"
 import { ProviderAccounts, ProviderRules } from "./provider"
 import { Rewrites } from "./rewrites"
+import { ProviderSets, RuleSets } from "./rule-sets"
 import { loadTexts, TextContext } from "./text"
 import "./policies.css"
 
@@ -20,7 +21,7 @@ function Translated({ language, children }: { language: string; children: ReactN
   return <TextContext value={use(loadTexts(language))}>{children}</TextContext>
 }
 
-/** Forms for who may call what, with which changes and at which price. */
+/** Forms for who may call what, and at which price. */
 export function PolicySections({ pricing, ...props }: { document: ConfigDocument; edit: Edit; pricing: boolean }) {
   return (
     <Texts>
@@ -28,7 +29,6 @@ export function PolicySections({ pricing, ...props }: { document: ConfigDocument
         {pricing ? <Prices {...props} /> : <>
           <Permissions {...props} />
           <Management {...props} />
-          <Rewrites {...props} />
         </>}
       </div>
     </Texts>
@@ -57,6 +57,31 @@ export function ProviderLimits({ provider }: { provider: Provider }) {
         <ProviderRules {...props} />
         <ProviderAccounts {...props} />
       </div>
+    </Texts>
+  )
+}
+
+/** Every rule set, the rewrites they are made of, and where rewrites apply without a set. */
+export function RulesPage() {
+  const { config, document, edit, readOnly } = useDraft()
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
+  return (
+    <Texts>
+      <div className="policies grid grid-cols-[minmax(0,1fr)] gap-10">
+        <RuleSets document={document} edit={edit} readOnly={readOnly} />
+        <fieldset className="plain" disabled={readOnly}><Rewrites document={document} edit={edit} /></fieldset>
+      </div>
+    </Texts>
+  )
+}
+
+/** The rule sets one provider uses, in order. */
+export function ProviderRulesTab({ provider }: { provider: Provider }) {
+  const { config, document, edit, readOnly } = useDraft()
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
+  return (
+    <Texts>
+      <div className="policies"><ProviderSets key={provider.id} document={document} edit={edit} readOnly={readOnly} provider={provider} /></div>
     </Texts>
   )
 }

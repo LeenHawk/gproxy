@@ -190,7 +190,7 @@ export function placeholderOf(template: string | null, values: Values, settings:
 
 export type Issue =
   | "required" | "url" | "https" | "integer" | "header" | "headerValue" | "tooMany"
-  | "resourceOrAddress" | "apiVersion" | "fallbackEmpty" | "segment"
+  | "resourceOrAddress" | "apiVersion" | "fallbackEmpty" | "segment" | "json"
 
 const HEADER = /^[!#$%&'*+.^`|~\w-]+$/
 
@@ -213,6 +213,10 @@ export function addressIssue(text: string): Issue | null {
   const loopback = /^(localhost|127(\.\d+){3}|\[::1\])$/.test(url.hostname)
   return url.protocol === "https:" || loopback ? null : "https"
 }
+
+/** An address of one operation. Sockets have their own schemes. */
+export const isEndpoint = (text: string, websocket: boolean): boolean =>
+  websocket ? /^wss?:/.test(text) && !addressIssue(text.replace(/^ws/, "http")) : !addressIssue(text)
 
 function issueOf({ name, shape, required, max }: Setting, value: unknown): Issue | null {
   if (value === undefined) return required ? "required" : null
@@ -237,11 +241,16 @@ function issueOf({ name, shape, required, max }: Setting, value: unknown): Issue
 }
 
 export interface Connection {
+  /** Takes plain keys and OAuth JSON, with or without a token address. */
+  generic: boolean
+  /** Typed JSON that cannot be read yet, by setting. */
+  unparsed: Record<string, string>
   token_url: string
   base_url: string
   websocket: boolean
   services: "off" | "read" | "full"
-  openai_api: "both" | "chat" | "responses"
+  /** Upstream addresses by operation key. */
+  endpoints: Record<string, string>
   values: Values
 }
 
@@ -253,7 +262,7 @@ export function issues(channel: Channel, connection: Connection, masked: string[
     if (issue) found[name] = issue
   }
   const key = channel.configKeys.find((item) => item.name === "base_url")
-  add("base_url", address ? addressIssue(address) : key?.required || connection.token_url ? "required" : null)
+  add("base_url", address ? addressIssue(address) : key?.required || connection.generic || connection.token_url ? "required" : null)
   if (connection.token_url) add("token_url", addressIssue(connection.token_url))
   for (const setting of settingsOf(channel)) {
     if (!masked.includes(setting.name)) add(setting.name, issueOf(setting, values[setting.name]))
@@ -263,5 +272,6 @@ export function issues(channel: Channel, connection: Connection, masked: string[
     if (values.deployment && !values.api_version) add("api_version", "apiVersion")
   }
   if (values.fallback_mode === "models" && !(values.fallback_models as string[] | undefined)?.length) add("fallback_models", "fallbackEmpty")
+  for (const name of Object.keys(connection.unparsed)) add(name, "json")
   return found
 }

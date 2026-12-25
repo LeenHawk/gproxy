@@ -20,11 +20,12 @@ import { toast } from "@/ui/toast"
 import { Quantity } from "@/ui/quantity"
 
 const Policies = lazy(() => import("@/policies").then(({ PolicySections }) => ({ default: PolicySections })))
+const Rules = lazy(() => import("@/policies").then(({ RulesPage }) => ({ default: RulesPage })))
 const Network = lazy(() => import("@/network").then(({ NetworkSettings }) => ({ default: NetworkSettings })))
 const Limits = lazy(() => import("@/policies").then(({ LimitSettings }) => ({ default: LimitSettings })))
 const OAuth = lazy(() => import("@/oauth").then(({ OAuthApps }) => ({ default: OAuthApps })))
-const TABS = ["settings", "network", "scheduling", "limits", "policies", "pricing", "oauth", "logs", "document", "history"] as const
-const sections = { network: Network, limits: Limits, oauth: OAuth }
+const TABS = ["settings", "network", "scheduling", "limits", "rules", "policies", "pricing", "oauth", "logs", "document", "history"] as const
+const sections = { rules: Rules, network: Network, limits: Limits, oauth: OAuth }
 
 export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const { t } = useTranslation()
@@ -34,7 +35,7 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const tab = tabs.find((name) => name === asked) ?? "settings"
   const page = () => {
     if (tab === "history") return <History />
-    if (tab === "network" || tab === "limits" || tab === "oauth") {
+    if (tab === "rules" || tab === "network" || tab === "limits" || tab === "oauth") {
       const SectionPage = sections[tab]
       return <SectionPage />
     }
@@ -152,7 +153,7 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
 /** Sections without a form, by path. The gateway checks them in the review. */
 const SECTIONS = [
   "accounting.rules", "accounting.constraints", "accounting.books", "accounting.plans", "accounting.credentials",
-  "default_strategy", "strategies", "rewrites", "offers", "providers", "tokenizers",
+  "default_strategy", "strategies", "rewrites", "rule_sets", "provider_rule_sets", "offers", "providers", "tokenizers",
 ] as const
 
 function readSection(document: ConfigDocument, section: string): unknown {
