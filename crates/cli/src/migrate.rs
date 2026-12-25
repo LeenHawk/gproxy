@@ -6,6 +6,7 @@
 mod accounts;
 mod document;
 mod export;
+mod network;
 mod prices;
 mod report;
 mod source;
@@ -24,6 +25,7 @@ use gpmux::{
     standard::{Channels, Credentials, Profile},
     store::{LogStore, Store},
 };
+use network::Network;
 use report::Report;
 use sea_orm::{ConnectOptions, Database, DbBackend, Statement};
 use serde_json::{Value, json};
@@ -209,11 +211,16 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     builder.team_groups(&accounts.team_users());
 
     let ids = credentials(&master, &data, &vault, &mut report).await?;
+    let network = Network::convert(&data, &vault, &mut report).await?;
     let mut profiles = BTreeMap::new();
     for provider in &mut builder.document.providers {
         let row = data.providers.iter().find(|row| row.id == provider.id);
         let profile = document::profile(row.expect("built from it"), &data.credentials)?;
-        match usable(&vault, provider, &profile).await {
+        let usable = match network.refused.get(&provider.id) {
+            Some(reason) => Err(reason.clone()),
+            None => usable(&vault, provider, &profile).await,
+        };
+        match usable {
             Ok(()) => {
                 profiles.insert(provider.id.clone(), serde_json::from_value(profile)?);
             }
@@ -227,6 +234,7 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
             }
         }
     }
+    network.apply(&mut builder.document);
 
     let mut options = ConnectOptions::new(url);
     options.max_connections(1).sqlx_logging(false);

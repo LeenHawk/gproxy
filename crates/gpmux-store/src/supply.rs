@@ -238,6 +238,7 @@ impl Store {
         target: Target<'_>,
         sent_at_ms: i64,
         failed_at_ms: i64,
+        policy: &CredentialPolicy,
     ) -> Result<()> {
         use failure::Column::*;
         use sea_orm::ExprTrait;
@@ -255,7 +256,13 @@ impl Store {
                 OnConflict::columns([CredentialId, Operation, Model])
                     .value(Streak, streak.clone().add(1))
                     .update_column(FailedAtMs)
-                    .action_and_where(streak.lt(FAILURE_THRESHOLD).or(last.lte(sent_at_ms)))
+                    .action_and_where(
+                        streak
+                            .lt(i32::from(
+                                policy.cooldown.unwrap_or_default().threshold.get(),
+                            ))
+                            .or(last.lte(sent_at_ms)),
+                    )
                     .to_owned(),
             )
             .exec_without_returning(&self.db)

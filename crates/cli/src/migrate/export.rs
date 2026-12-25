@@ -67,6 +67,7 @@ pub fn read(path: &Path, report: &mut Report) -> Result<Data> {
     let sections = &mut sections;
     let data = Data {
         settings: settings(sections)?,
+        connection_profiles: rows(sections, "connectionProfiles", id)?,
         providers: rows(sections, "providers", |row| text_of(row, "name"))?,
         credentials: rows(sections, "credentials", id)?,
         provider_models: rows(sections, "providerModels", id)?,

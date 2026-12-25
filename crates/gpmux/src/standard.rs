@@ -1,5 +1,6 @@
 mod credentials;
 mod model;
+mod network;
 mod profiles;
 pub use profiles::{ProfileView, SaveProfile, SettingValue};
 mod vendor;
@@ -13,7 +14,7 @@ use crate::{
     Connection,
     channel::{Failure, Target, builtin},
     client::{self, ClientPool, ConnectionConfig, OutboundClient},
-    config::{EndpointFactory, Provider},
+    config::{EndpointFactory, Network, Provider, Snapshot},
     engine::{Capture, execution::Endpoint},
     management::ManagementError,
     protocol::Operation,
@@ -76,6 +77,7 @@ pub struct Profile {
     pub openai_api: OpenAiApi,
     pub websocket: bool,
     pub token_url: Option<String>,
+    pub setup_network: Option<crate::config::NetworkBinding>,
     pub credential_ids: Vec<String>,
     pub services: Services,
 }
@@ -91,7 +93,7 @@ pub struct Channels {
     cache: Arc<dyn crate::cache::Cache>,
     credentials: Credentials,
     profiles: profiles::Registry,
-    clients: ClientPool,
+    defaults: Network,
     observer: Arc<Observer>,
 }
 
@@ -132,6 +134,7 @@ struct Bound {
     openai_api: OpenAiApi,
     websocket: bool,
     token_url: Option<String>,
+    setup_network: Option<crate::config::NetworkBinding>,
     credential_ids: HashSet<String>,
     services: Services,
 }
@@ -141,6 +144,7 @@ impl Channels {
     /// profile and a credential ID that the host bound to that profile.
     pub async fn account_provider(
         &self,
+        snapshot: &Snapshot,
         name: &str,
         id: &str,
     ) -> Result<builtin::Provider, ManagementError> {
@@ -148,7 +152,14 @@ impl Channels {
         if !profile.credential_ids.contains(id) {
             return Err(ManagementError::Forbidden);
         }
-        self.vendor_profile(name, &profile).await
+        let connection = snapshot.connection(
+            &profile.connection,
+            &profile.provider_id,
+            id,
+            profile.setup_network.as_ref(),
+        )?;
+        self.vendor_profile(name, &profile, &snapshot.network.clients, &connection)
+            .await
     }
 
     /// The pinned Playground implementation requests periodic renewal even
@@ -159,20 +170,37 @@ impl Channels {
             .is_some_and(|p| p.token_url.is_some() || p.channel == "playground")
     }
 
-    pub async fn refresh_due(&self, name: &str, id: &str) -> Result<(), ManagementError> {
+    pub async fn refresh_due(
+        &self,
+        snapshot: &Snapshot,
+        name: &str,
+        id: &str,
+    ) -> Result<(), ManagementError> {
         let profile = self.profile(name).await?;
         if !profile.credential_ids.contains(id) {
             return Err(ManagementError::Forbidden);
         }
         if let Some(url) = &profile.token_url {
+            let config = snapshot.connection(
+                &profile.connection,
+                &profile.provider_id,
+                id,
+                profile.setup_network.as_ref(),
+            )?;
+            let client = snapshot
+                .network
+                .clients
+                .get(&config)
+                .await
+                .map_err(|_| ManagementError::Unavailable)?;
             return self
                 .credentials
-                .refresh_due(id, url)
+                .refresh_due(id, url, client)
                 .await
                 .map_err(|_| ManagementError::Unavailable);
         }
         if profile.channel == "playground" {
-            let provider = Arc::new(self.vendor_profile(name, &profile).await?);
+            let provider = Arc::new(self.account_provider(snapshot, name, id).await?);
             self.credentials
                 .vendor(id, &provider)
                 .await
@@ -185,16 +213,17 @@ impl Channels {
         &self,
         profile: &Bound,
         channel: &str,
+        clients: &ClientPool,
+        connection: &ConnectionConfig,
     ) -> Result<(Arc<dyn OutboundClient>, Option<Arc<dyn OutboundClient>>), ManagementError> {
-        let client = self
-            .clients
-            .get(&profile.connection)
+        let client = clients
+            .get(connection)
             .await
             .map_err(|_| ManagementError::Unavailable)?;
         let socket: Option<Arc<dyn OutboundClient>> = if profile.websocket && channel != "claude" {
             Some(
-                self.clients
-                    .get_websocket(&profile.connection)
+                clients
+                    .get_websocket(connection)
                     .await
                     .map_err(|_| ManagementError::Unavailable)?,
             )
@@ -208,10 +237,14 @@ impl Channels {
         &self,
         id: &str,
         profile: &Bound,
+        clients: &ClientPool,
+        connection: &ConnectionConfig,
     ) -> Result<builtin::Provider, ManagementError> {
         let channel = profile.channel.as_str();
         let settings = profile.vendor.as_ref().ok_or(ManagementError::NotFound)?;
-        let (client, socket) = self.clients_for(profile, channel).await?;
+        let (client, socket) = self
+            .clients_for(profile, channel, clients, connection)
+            .await?;
         let host = builtin::Host {
             http: Arc::new(crate::engine::vendor::Client(client)),
             socket,
@@ -261,7 +294,7 @@ impl Channels {
         Ok(Self {
             credentials,
             profiles: profiles::Registry::new(bound),
-            clients: ClientPool::default(),
+            defaults: Network::default(),
             observer: Default::default(),
             cache: Arc::new(crate::cache::MemoryCache::default()),
         })
@@ -316,6 +349,7 @@ impl Bound {
             openai_api: profile.openai_api,
             websocket: profile.websocket,
             token_url: profile.token_url,
+            setup_network: profile.setup_network,
             credential_ids,
             services: profile.services,
         };
@@ -324,9 +358,25 @@ impl Bound {
 }
 
 impl EndpointFactory for Channels {
+    fn network<'a>(
+        &'a self,
+        document: &'a crate::config::Document,
+        previous: Option<&'a Snapshot>,
+    ) -> BoxFuture<'a, Result<Arc<Network>, ManagementError>> {
+        Box::pin(Network::compile(document, previous, &self.credentials))
+    }
+
     fn build<'a>(
         &'a self,
         provider: &'a Provider,
+    ) -> BoxFuture<'a, Result<Arc<dyn Endpoint>, ManagementError>> {
+        self.configured(provider, &self.defaults)
+    }
+
+    fn configured<'a>(
+        &'a self,
+        provider: &'a Provider,
+        network: &'a Network,
     ) -> BoxFuture<'a, Result<Arc<dyn Endpoint>, ManagementError>> {
         Box::pin(async move {
             let invalid = |field: &str, reason: &str| ManagementError::InvalidField {
@@ -367,31 +417,7 @@ impl EndpointFactory for Channels {
                     "credential is not permitted for this profile",
                 ));
             }
-            if profile.vendor.is_some() {
-                let bound = self.vendor_profile(&provider.id, &profile).await?;
-                let auth = Auth {
-                    credentials: self.credentials.clone(),
-                    profile: profile.clone(),
-                };
-                let endpoint: Arc<dyn Endpoint> = Arc::new(vendor::Vendor::new(
-                    bound,
-                    provider,
-                    auth,
-                    self.observer.clone(),
-                ));
-                return Ok(endpoint);
-            }
-            let (client, socket) = self.clients_for(&profile, channel).await?;
-            let endpoint: Arc<dyn Endpoint> = Arc::new(Standard {
-                operations: wire::operations(channel, socket.is_some(), profile.openai_api),
-                auth: Auth {
-                    credentials: self.credentials.clone(),
-                    profile: profile.clone(),
-                },
-                client,
-                socket,
-            });
-            Ok(endpoint)
+            self.bind_network(provider, profile, network).await
         })
     }
 }
@@ -403,12 +429,16 @@ struct Auth {
 }
 
 impl Auth {
-    async fn resolve(&self, credential_id: &str) -> Result<(String, bool), Failure> {
+    async fn resolve(
+        &self,
+        credential_id: &str,
+        client: &Arc<dyn OutboundClient>,
+    ) -> Result<(String, bool), Failure> {
         if !self.profile.credential_ids.contains(credential_id) {
             return Err(Failure::Transport("credential not permitted".into()));
         }
         self.credentials
-            .resolve(credential_id, self.profile.token_url.as_deref())
+            .resolve(credential_id, self.profile.token_url.as_deref(), client)
             .await
             .map_err(|_| Failure::Transport("credential unavailable".into()))
     }
@@ -434,7 +464,7 @@ impl Endpoint for Standard {
     ) -> Result<BoxFuture<'static, Result<Response, Failure>>, Failure> {
         let (auth, client, target) = (self.auth.clone(), self.client.clone(), target.clone());
         Ok(Box::pin(async move {
-            let (secret, oauth) = auth.resolve(&target.credential_id).await?;
+            let (secret, oauth) = auth.resolve(&target.credential_id, &client).await?;
             wire::prepare(&target, &mut request, &secret, oauth).await?;
             let base = &auth.profile.base;
             if let Some(c) = &log {
@@ -475,7 +505,7 @@ impl Endpoint for Standard {
             .ok_or_else(|| Failure::InvalidResponse("websocket unavailable".into()))?;
         let (auth, target) = (self.auth.clone(), target.clone());
         Ok(Box::pin(async move {
-            let (secret, oauth) = auth.resolve(&target.credential_id).await?;
+            let (secret, oauth) = auth.resolve(&target.credential_id, &client).await?;
             wire::handshake(&target, &mut request, &secret, oauth)?;
             let base = &auth.profile.base;
             if let Some(c) = &log {

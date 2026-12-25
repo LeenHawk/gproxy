@@ -31,6 +31,28 @@ pub struct Settings {
     pub enable_upstream_log: bool,
     pub retention_days: Option<i64>,
     pub usage_retention_days: Option<i64>,
+    pub connection_profile_id: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub proxy: Option<String>,
+}
+
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionProfile {
+    pub id: String,
+    pub name: String,
+    pub backend: String,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub emulation: Option<String>,
+    pub gzip: bool,
+    pub brotli: bool,
+    pub deflate: bool,
+    pub zstd: bool,
+    pub redirect_max_hops: u32,
+    pub retry: String,
+    pub connect_timeout_ms: u32,
+    pub pool_idle_timeout_ms: u32,
+    pub pool_max_idle_per_host: u32,
 }
 
 #[derive(FromQueryResult)]

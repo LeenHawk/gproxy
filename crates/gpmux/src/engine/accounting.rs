@@ -114,7 +114,7 @@ impl Config {
             let limit = self.constraints.get(&rule.id).ok_or_else(fail)?;
             let supply = matches!(
                 limit.scope,
-                quota::Scope::Account | quota::Scope::Credential
+                quota::Scope::Account | quota::Scope::Credential | quota::Scope::Provider
             );
             if supply != (rule.then == policy::Side::Upstream)
                 || matches!(limit.kind, Kind::Budget {maximum, ..} if maximum < 0)

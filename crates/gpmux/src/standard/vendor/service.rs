@@ -8,7 +8,7 @@ use crate::{
     cache::{Cache, CasOutcome, Replacement},
     channel::{
         Failure,
-        builtin::{self, Account, Binding, Caller, CallerTotals, HostError, Reach},
+        builtin::{self, Binding, Caller, CallerTotals, HostError, Reach},
     },
     config::{Manager, Provider, Snapshot},
     engine::execution::Entrance,
@@ -70,25 +70,31 @@ impl Channels {
             return Err(Error::Forbidden);
         }
 
-        let bound = Arc::new(
-            self.vendor_profile(&target.provider.id, &target.profile)
-                .await
-                .map_err(|_| Error::Unavailable)?,
-        );
         let ids = usable(manager.store(), &snapshot, &caller, target.provider).await?;
-        let mut accounts: Vec<Arc<Account>> = Vec::new();
+        let mut accounts = Vec::new();
         for id in ids {
             // An existing resource needs the credential that created it.
             if !accounts.is_empty() && !matches!(target.reach, Reach::Owned | Reach::Change) {
                 break;
             }
+            let connection = snapshot
+                .connection(&target.profile.connection, &target.provider.id, id, None)
+                .map_err(|_| Error::Unavailable)?;
+            let bound = Arc::new(
+                self.vendor_profile(
+                    &target.provider.id,
+                    &target.profile,
+                    &snapshot.network.clients,
+                    &connection,
+                )
+                .await
+                .map_err(|_| Error::Unavailable)?,
+            );
             if let Ok(account) = self.credentials.vendor(id, &bound).await {
-                accounts.push(account);
+                accounts.push((bound, account));
             }
         }
-        if accounts.is_empty() {
-            return Err(Error::NoTarget);
-        }
+        let (bound, _) = accounts.first().ok_or(Error::NoTarget)?;
 
         sanitize(&mut request);
         request.query = without_key(request.query.as_deref());

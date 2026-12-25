@@ -9,9 +9,25 @@ pub const FULL: u32 = 1_000_000;
 const HEARTBEAT_MS: i64 = 300_000;
 const THROTTLE_MS: i64 = 30_000;
 const CHECK_DELAY_MS: i64 = 30_000;
-const FAILURE_COOLDOWN_MS: i64 = 30_000;
-const MAX_FAILURE_COOLDOWN_MS: i64 = 600_000;
-pub(super) const FAILURE_THRESHOLD: i32 = 3;
+/// Failures count per credential, operation and upstream model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct FailureCooldown {
+    pub threshold: std::num::NonZeroU16,
+    pub step_secs: u32,
+    pub maximum_secs: u32,
+}
+
+impl Default for FailureCooldown {
+    fn default() -> Self {
+        Self {
+            threshold: std::num::NonZeroU16::new(3).unwrap(),
+            step_secs: 30,
+            maximum_secs: 600,
+        }
+    }
+}
 
 /// Who a limit belongs to upstream.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -373,10 +389,16 @@ pub struct Failure {
 }
 
 impl Failure {
-    fn block(&self, now_ms: i64) -> Option<Block<'_>> {
-        let cooldown = i64::from(self.streak) * FAILURE_COOLDOWN_MS;
-        let until_ms = self.failed_at_ms + cooldown.min(MAX_FAILURE_COOLDOWN_MS);
-        (self.streak >= FAILURE_THRESHOLD && until_ms > now_ms).then_some(Block {
+    pub fn retry_at(&self, policy: &CredentialPolicy) -> Option<i64> {
+        let cap = policy.cooldown.unwrap_or_default();
+        let secs =
+            (i64::from(self.streak) * i64::from(cap.step_secs)).min(i64::from(cap.maximum_secs));
+        (self.streak >= i32::from(cap.threshold.get()) && secs > 0)
+            .then(|| self.failed_at_ms.saturating_add(secs * 1000))
+    }
+    fn block(&self, policy: &CredentialPolicy, now_ms: i64) -> Option<Block<'_>> {
+        let until_ms = self.retry_at(policy)?;
+        (until_ms > now_ms).then_some(Block {
             cause: Cause::Failing(self),
             until_ms: Some(until_ms),
         })
@@ -388,6 +410,9 @@ impl Failure {
 #[serde(default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CredentialPolicy {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub cooldown: Option<FailureCooldown>,
     pub disabled: bool,
     /// Continue past exhausted limits that the channel reports as extendable.
     /// Ceilings, other limits and refusals still apply.
@@ -493,7 +518,10 @@ impl<'a> TargetSupply<'a> {
         }
         self.limits()
             .filter_map(|state| state.reading.block(policy, now_ms))
-            .chain(self.failure().and_then(|failure| failure.block(now_ms)))
+            .chain(
+                self.failure()
+                    .and_then(|failure| failure.block(policy, now_ms)),
+            )
             .max_by_key(|block| block.until_ms.unwrap_or(i64::MAX))
     }
 

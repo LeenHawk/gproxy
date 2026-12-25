@@ -67,10 +67,11 @@ async fn query(
 impl Channels {
     async fn held(
         &self,
+        manager: &Manager,
         name: &str,
         id: &str,
     ) -> Result<(Arc<Provider>, Arc<Account>), ManagementError> {
-        let provider = Arc::new(self.account_provider(name, id).await?);
+        let provider = Arc::new(self.account_provider(&manager.snapshot(), name, id).await?);
         let account = self
             .credentials
             .vendor(id, &provider)
@@ -85,7 +86,7 @@ impl Channels {
         name: &str,
         id: &str,
     ) -> Result<QuotaReport, ManagementError> {
-        let (provider, account) = self.held(name, id).await?;
+        let (provider, account) = self.held(manager, name, id).await?;
         query(
             &provider,
             &account,
@@ -96,8 +97,13 @@ impl Channels {
     }
 
     /// Lists reset credits without spending any.
-    pub async fn resets(&self, name: &str, id: &str) -> Result<Resets, ManagementError> {
-        let (provider, account) = self.held(name, id).await?;
+    pub async fn resets(
+        &self,
+        manager: &Manager,
+        name: &str,
+        id: &str,
+    ) -> Result<Resets, ManagementError> {
+        let (provider, account) = self.held(manager, name, id).await?;
         provider
             .resets(&account)
             .await
@@ -124,7 +130,7 @@ impl Channels {
                 reason: "expected 1 to 128 printable ASCII characters".into(),
             });
         }
-        let (provider, account) = self.held(name, id).await?;
+        let (provider, account) = self.held(manager, name, id).await?;
         let redemption = Redemption {
             key: format!("vendor-reset:{}:{id}:{}", id.len(), request.request_id),
             cache: self.cache.clone(),

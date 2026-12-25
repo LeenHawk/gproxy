@@ -41,7 +41,7 @@ use crate::{
 };
 use http::{Method, StatusCode};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
@@ -544,14 +544,14 @@ impl Session {
             let sent = logical.call().is_some();
             let result = match executed {
                 Ok((target, None, response)) => logical
-                    .deliver_group(response, rt.config.stream_idle)
+                    .deliver_group(response, rt.config.idle_for(&target.provider))
                     .await
                     .map(|response| Reply {
                         target: Some(target),
                         response,
                     }),
                 Ok((target, Some(physical), response)) => physical
-                    .respond(logical, response, rt.config.stream_idle)
+                    .respond(logical, response, rt.config.idle_for(&target.provider))
                     .await
                     .map(|response| Reply {
                         target: Some(target),
@@ -707,6 +707,7 @@ fn record_failure(log: Capture, e: &Error) {
 
 struct Decisions {
     remaining: u32,
+    failures: HashMap<String, u32>,
     failed: Option<(CandidateId, Option<u16>)>,
     excluded: HashSet<u64>,
     busy: HashSet<u64>,
@@ -733,6 +734,7 @@ impl Run<'_> {
     fn decisions(&self) -> Decisions {
         Decisions {
             remaining: self.runtime().config.attempts.get(),
+            failures: HashMap::new(),
             failed: None,
             excluded: HashSet::new(),
             busy: HashSet::new(),
@@ -757,13 +759,24 @@ impl Run<'_> {
             });
         }
         let fallback = &self.strategy().on_failure;
-        if matches!(fallback, Fallback::NextProvider)
-            && let Some(choice) = self.plan.get(id)
-        {
-            self.plan
-                .exclude_provider(&choice.target.provider, &mut state.excluded);
-        } else if !matches!(fallback, Fallback::SameCredential) {
-            state.excluded.insert(id.0);
+        if let Some(choice) = self.plan.get(id) {
+            let provider = &choice.target.provider;
+            let exhausted = self
+                .runtime()
+                .config
+                .provider_limits
+                .get(provider)
+                .and_then(|cap| cap.attempts)
+                .is_some_and(|cap| {
+                    let count = state.failures.entry(provider.clone()).or_default();
+                    *count += 1;
+                    *count >= cap.get()
+                });
+            if exhausted || matches!(fallback, Fallback::NextProvider) {
+                self.plan.exclude_provider(provider, &mut state.excluded);
+            } else if !matches!(fallback, Fallback::SameCredential) {
+                state.excluded.insert(id.0);
+            }
         }
         state.failed = Some((id, status));
         state.last = Some(Error::Upstream(failure));
@@ -1135,17 +1148,21 @@ impl Steps<'_, '_> {
         let facts = exchange::facts(run.access, &selected, &target, run.streaming)?;
         let context;
         let sent = now_ms();
-        let mut reply = match outgoing
-            .send(
-                physical.metering(if run.streaming {
-                    rt.config.event_limit
-                } else {
-                    rt.config.document_limit
-                }),
-                rt.config.event_limit,
-                rt.config.document_limit,
-                facts,
-            )
+        let call = outgoing.send(
+            physical.metering(if run.streaming {
+                rt.config.event_limit
+            } else {
+                rt.config.document_limit
+            }),
+            rt.config.event_limit,
+            rt.config.document_limit,
+            facts,
+        );
+        let mut reply = match rt
+            .config
+            .dispatch(&target.provider, call, || {
+                Error::Upstream(Failure::Transport("provider response timeout".into()))
+            })
             .await
         {
             Ok(result) => {
@@ -1406,7 +1423,16 @@ impl Runtime {
                 | StatusCode::SERVICE_UNAVAILABLE
                 | StatusCode::GATEWAY_TIMEOUT
                 | StatusCode::INTERNAL_SERVER_ERROR,
-            ) => self.store.record_failure(current, sent, now_ms()).await,
+            ) => {
+                self.store
+                    .record_failure(
+                        current,
+                        sent,
+                        now_ms(),
+                        self.accounting.credential_policy(&target.credential_id),
+                    )
+                    .await
+            }
             Some(code)
                 if code.is_success()
                     && supply
@@ -1750,7 +1776,13 @@ impl Run<'_> {
                 .map_err(Error::Upstream)?;
             let flight = self.plan.begin(id).ok_or(Error::NoTarget)?;
             state.remaining -= 1;
-            let mut connection = match connect.await {
+            let mut connection = match rt
+                .config
+                .dispatch(&target.provider, connect, || {
+                    Failure::Transport("provider handshake timeout".into())
+                })
+                .await
+            {
                 Ok(c) => c,
                 Err(failure)
                     if state.remaining > 0

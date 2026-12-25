@@ -83,21 +83,37 @@ impl Channels {
             });
         }
         let channel = profile.channel.as_str();
-        tokio::time::timeout(TIMEOUT, self.list(&profile, channel, name, id, cursor))
-            .await
-            .map_err(|_| ManagementError::Unavailable)?
+        tokio::time::timeout(
+            TIMEOUT,
+            self.list(&snapshot, &profile, channel, name, id, cursor),
+        )
+        .await
+        .map_err(|_| ManagementError::Unavailable)?
     }
 
     async fn list(
         &self,
+        snapshot: &crate::config::Snapshot,
         profile: &Arc<Bound>,
         channel: &str,
         name: &str,
         id: &str,
         cursor: Option<&str>,
     ) -> Result<VendorModels, ManagementError> {
-        let (client, _) = self.clients_for(profile, channel).await?;
-        let client = Arc::new(Bounded(client));
+        let (client, _) = self
+            .clients_for(
+                profile,
+                channel,
+                &snapshot.network.clients,
+                &snapshot.connection(
+                    &profile.connection,
+                    &profile.provider_id,
+                    id,
+                    profile.setup_network.as_ref(),
+                )?,
+            )
+            .await?;
+        let client: Arc<dyn OutboundClient> = Arc::new(Bounded(client));
         let auth = Auth {
             credentials: self.credentials.clone(),
             profile: profile.clone(),
@@ -134,7 +150,7 @@ impl Channels {
                 "gemini" => gemini::ListModels::OPERATION,
                 _ => openai::ListModels::OPERATION,
             };
-            let (secret, oauth) = auth.resolve(id).await.map_err(failed)?;
+            let (secret, oauth) = auth.resolve(id, &client).await.map_err(failed)?;
             let mut request = request(operation.dialect(), channel, cursor);
             wire::prepare(&target(operation), &mut request, &secret, oauth)
                 .await

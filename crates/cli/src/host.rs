@@ -222,23 +222,24 @@ async fn verify_key(store: &Store, credentials: &Credentials) -> Result<()> {
     Ok(())
 }
 
-fn oauth(
+/// The issuer needs a public URL without a path. Other gateways run without
+/// OAuth, unless the file lists clients.
+async fn oauth(
     config: &Config,
     manager: &Manager,
     operator: &Operator,
     base: &str,
 ) -> Result<Option<OAuth>> {
-    if config.oauth_clients.is_empty() {
-        return Ok(None);
-    }
-    OAuth::new(
-        manager.clone(),
-        operator.clone(),
-        format!("{base}/v1"),
-        config.oauth_clients.clone(),
-    )
-    .map(Some)
-    .map_err(context("configure OAuth"))
+    let oauth = match OAuth::new(manager.clone(), operator.clone(), format!("{base}/v1")) {
+        Ok(oauth) => oauth,
+        Err(_) if config.oauth_clients.is_empty() => return Ok(None),
+        Err(error) => return Err(context("configure OAuth")(error)),
+    };
+    oauth
+        .seed(&config.oauth_clients)
+        .await
+        .map_err(context("import OAuth clients"))?;
+    Ok(Some(oauth))
 }
 
 fn base_url(config: &Config, address: SocketAddr) -> String {
@@ -313,7 +314,8 @@ pub async fn check(config: Config) -> Result<()> {
         &manager,
         &operator,
         &base_url(&config, config.listen),
-    )?;
+    )
+    .await?;
     document
         .compile(1, None)
         .map_err(context("configuration"))?;
@@ -456,8 +458,9 @@ async fn refresh(manager: Manager, channels: Arc<Channels>, mut stop: oneshot::R
                 running.join_next().await;
             }
             let (channels, id, name) = (channels.clone(), id.to_owned(), name.to_owned());
+            let snapshot = snapshot.clone();
             running.spawn(async move {
-                if let Err(error) = channels.refresh_due(&name, &id).await {
+                if let Err(error) = channels.refresh_due(&snapshot, &name, &id).await {
                     tracing::warn!(credential = %id, %error, "token refresh failed");
                 }
             });
@@ -512,7 +515,7 @@ pub async fn start(config: Config) -> Result<Instance> {
     } = open(&config).await?;
 
     let authorization = format!("Bearer {admin_token}");
-    let operator = Operator::new(
+    let mut operator = Operator::new(
         manager.clone(),
         credentials,
         bootstrap::ADMIN.into(),
@@ -521,7 +524,8 @@ pub async fn start(config: Config) -> Result<Instance> {
     .with_channels(channels.clone())
     .with_logs(logs);
     let mut api = Api::configured(manager.clone()).with_services(manager.clone(), channels.clone());
-    if let Some(oauth) = oauth(&config, &manager, &operator, &base)? {
+    if let Some(oauth) = oauth(&config, &manager, &operator, &base).await? {
+        operator = operator.with_issuer(oauth.issuer());
         api = oauth.install(api);
     }
     let store = manager.store().clone();

@@ -10,6 +10,7 @@ use crate::{
         Failure,
         builtin::{Account, Material, Provider, Save},
     },
+    client::OutboundClient,
     store::{Error, Store},
 };
 
@@ -200,6 +201,7 @@ impl Credentials {
         &self,
         id: &str,
         token_url: Option<&str>,
+        client: &Arc<dyn OutboundClient>,
     ) -> Result<(String, bool)> {
         let oauth = match self.load(id).await?.0 {
             Secret::Vendor(_) => return Err(CredentialError::Invalid),
@@ -210,7 +212,7 @@ impl Credentials {
             return Ok((oauth.access_token, true));
         }
         let refreshed = match token_url {
-            Some(url) => self.refresh_due(id, url).await,
+            Some(url) => self.refresh_due(id, url, client.clone()).await,
             None => Err(CredentialError::Unrefreshable),
         };
         match self.load(id).await?.0 {
@@ -221,16 +223,26 @@ impl Credentials {
         }
     }
 
-    pub async fn refresh_due(&self, id: &str, token_url: &str) -> Result<()> {
+    pub async fn refresh_due(
+        &self,
+        id: &str,
+        token_url: &str,
+        client: Arc<dyn OutboundClient>,
+    ) -> Result<()> {
         let this = self.clone();
         let (id, url) = (id.to_owned(), token_url.to_owned());
         // A dropped request must not lose a rotated refresh token before it is stored.
-        tokio::spawn(async move { this.refresh_locked(&id, &url).await })
+        tokio::spawn(async move { this.refresh_locked(&id, &url, client.as_ref()).await })
             .await
             .map_err(|_| CredentialError::Refresh)?
     }
 
-    async fn refresh_locked(&self, id: &str, token_url: &str) -> Result<()> {
+    async fn refresh_locked(
+        &self,
+        id: &str,
+        token_url: &str,
+        client: &dyn OutboundClient,
+    ) -> Result<()> {
         let stripe = usize::from(blake3::hash(id.as_bytes()).as_bytes()[0]) % STRIPES;
         let _guard = self.0.refreshes[stripe].lock().await;
         let (secret, version) = self.load(id).await?;
@@ -240,7 +252,12 @@ impl Credentials {
         if !oauth.expires_within(SKEW_MS) {
             return Ok(());
         }
-        let response = request_token(token_url, &oauth).await?;
+        let response = tokio::time::timeout(
+            Duration::from_secs(10),
+            request_token(token_url, &oauth, client),
+        )
+        .await
+        .map_err(|_| CredentialError::Refresh)??;
         let lifetime = response.expires_in.unwrap_or(3600);
         if response.access_token.is_empty() || lifetime == 0 {
             return Err(CredentialError::Refresh);
@@ -321,7 +338,11 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-async fn request_token(token_url: &str, oauth: &OAuth) -> Result<TokenResponse> {
+async fn request_token(
+    token_url: &str,
+    oauth: &OAuth,
+    client: &dyn OutboundClient,
+) -> Result<TokenResponse> {
     super::trusted(token_url).map_err(|_| CredentialError::Url)?;
     let rt = oauth.refresh_token.as_deref().unwrap_or("");
     if rt.is_empty() {
@@ -339,27 +360,45 @@ async fn request_token(token_url: &str, oauth: &OAuth) -> Result<TokenResponse> 
         }
         enc.finish()
     };
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|_| CredentialError::Refresh)?;
-    let mut resp = client
-        .post(token_url)
-        .header("content-type", "application/x-www-form-urlencoded")
-        .body(body)
-        .send()
+    use crate::transport::{Body, Request};
+    use futures_util::TryStreamExt;
+    let url = url::Url::parse(token_url).map_err(|_| CredentialError::Url)?;
+    let request = Request {
+        method: http::Method::POST,
+        path: url.path().to_owned(),
+        query: None,
+        headers: http::HeaderMap::from_iter([(
+            http::header::CONTENT_TYPE,
+            http::HeaderValue::from_static("application/x-www-form-urlencoded"),
+        )]),
+        body: Body::Complete(body.into()),
+    };
+    let resp = client
+        .send(&url[..url::Position::BeforePath], request)
         .await
         .map_err(|_| CredentialError::Refresh)?;
-    if !resp.status().is_success() {
+    if !resp.status.is_success() {
         return Err(CredentialError::Refresh);
     }
     let mut buf = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|_| CredentialError::Refresh)? {
+    let mut append = |chunk: &[u8]| {
         if chunk.len() > LIMIT - buf.len() {
             return Err(CredentialError::Refresh);
         }
-        buf.extend_from_slice(&chunk);
+        buf.extend_from_slice(chunk);
+        Ok(())
+    };
+    match resp.body {
+        Body::Complete(bytes) => append(&bytes)?,
+        Body::Stream(mut stream) => {
+            while let Some(chunk) = stream
+                .try_next()
+                .await
+                .map_err(|_| CredentialError::Refresh)?
+            {
+                append(&chunk)?;
+            }
+        }
     }
     serde_json::from_slice::<TokenResponse>(&buf).map_err(|_| CredentialError::Refresh)
 }
@@ -377,5 +416,57 @@ impl Save for Credentials {
                 .await
                 .map_err(|_| failed())
         })
+    }
+}
+
+impl Credentials {
+    pub async fn save_proxy(
+        &self,
+        url: &str,
+    ) -> std::result::Result<crate::config::ProxyRef, crate::management::ManagementError> {
+        use crate::{
+            config::{ProxyRef, proxy_address},
+            management::ManagementError as Error,
+        };
+        let address = proxy_address(url)?;
+        // A random JS-safe immutable ID also binds ciphertext to this revision.
+        let mut bytes = [0; 8];
+        getrandom::fill(&mut bytes).map_err(|_| Error::Unavailable)?;
+        let revision = i64::from_le_bytes(bytes) & ((1 << 53) - 1);
+        let ciphertext = self
+            .seal(
+                format!("gpmux:proxy:v1:{revision}").as_bytes(),
+                url.as_bytes(),
+            )
+            .map_err(|_| Error::Unavailable)?;
+        self.store().insert_proxy(revision, ciphertext).await?;
+        Ok(ProxyRef { revision, address })
+    }
+
+    pub(crate) async fn proxy_url(
+        &self,
+        reference: &crate::config::ProxyRef,
+    ) -> std::result::Result<String, crate::management::ManagementError> {
+        use crate::{config::proxy_address, management::ManagementError as Error};
+        let invalid = || Error::InvalidField {
+            field: "network.proxies".into(),
+            reason: "unknown proxy revision or address".into(),
+        };
+        let ciphertext = self
+            .store()
+            .proxy_revision(reference.revision)
+            .await?
+            .ok_or_else(invalid)?;
+        let plain = self
+            .open_bytes(
+                format!("gpmux:proxy:v1:{}", reference.revision).as_bytes(),
+                &ciphertext,
+            )
+            .map_err(|_| Error::Unavailable)?;
+        let url = String::from_utf8(plain).map_err(|_| Error::Unavailable)?;
+        if proxy_address(&url)? != reference.address {
+            return Err(invalid());
+        }
+        Ok(url)
     }
 }

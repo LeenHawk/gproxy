@@ -90,7 +90,7 @@ impl Provider {
     /// first. `identity` is an opaque name for the caller.
     pub async fn serve(
         &self,
-        accounts: &[Arc<Account>],
+        accounts: &[(Arc<Self>, Arc<Account>)],
         caller: &dyn Caller,
         identity: String,
         request: Request,
@@ -102,7 +102,7 @@ impl Provider {
             .ok_or_else(super::unsupported)?;
         let contexts: Vec<CredentialContext<'_>> = accounts
             .iter()
-            .map(|account| self.context(account))
+            .map(|(provider, account)| provider.context(account))
             .collect();
         let account = *contexts
             .first()

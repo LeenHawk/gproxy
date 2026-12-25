@@ -165,3 +165,29 @@ impl Store {
         Ok(())
     }
 }
+
+impl Store {
+    pub async fn proxy_revision(&self, revision: i64) -> Result<Option<Vec<u8>>> {
+        use crate::entity::proxy_revision::Entity;
+        Ok(Entity::find_by_id(revision)
+            .one(&self.db)
+            .await
+            .map_err(database)?
+            .map(|row| row.ciphertext))
+    }
+
+    pub async fn insert_proxy(&self, revision: i64, ciphertext: Vec<u8>) -> Result<()> {
+        if !crate::insert_new(
+            &self.db,
+            crate::entity::proxy_revision::Model {
+                revision,
+                ciphertext,
+            },
+        )
+        .await?
+        {
+            return Err(Error::Conflict);
+        }
+        Ok(())
+    }
+}

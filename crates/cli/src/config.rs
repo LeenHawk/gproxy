@@ -24,7 +24,7 @@ pub struct Config {
     pub redis_url: Option<String>,
     /// Published once, when the database is new.
     pub providers: Vec<Provider>,
-    /// OAuth clients registered at every start. None disables OAuth.
+    /// Each OAuth client is imported once. The database owns it afterwards.
     pub oauth_clients: Vec<Client>,
 }
 

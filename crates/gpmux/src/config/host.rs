@@ -1,4 +1,4 @@
-use super::{Document, Preview, Provider, Result, Snapshot};
+use super::{Document, Network, Preview, Provider, Result, Snapshot};
 use crate::{
     TokenizerManager,
     cache::Cache,
@@ -22,6 +22,30 @@ use std::{
 /// Build a detached endpoint without changing the active provider set.
 /// Implementations resolve current credentials at dispatch, including rotation.
 pub trait EndpointFactory: Send + Sync {
+    /// Prebuilt transports have no support for gateway-controlled network settings.
+    fn network<'a>(
+        &'a self,
+        document: &'a Document,
+        previous: Option<&'a Snapshot>,
+    ) -> BoxFuture<'a, Result<Arc<Network>>> {
+        Box::pin(async move {
+            if document.network != Default::default()
+                || document.providers.iter().any(|p| {
+                    p.network.is_some() || p.credentials.iter().any(|c| c.network.is_some())
+                })
+            {
+                return Err(invalid("network", "this host supplies prebuilt clients"));
+            }
+            Ok(previous.map(|s| s.network.clone()).unwrap_or_default())
+        })
+    }
+    fn configured<'a>(
+        &'a self,
+        provider: &'a Provider,
+        _network: &'a Network,
+    ) -> BoxFuture<'a, Result<Arc<dyn Endpoint>>> {
+        self.build(provider)
+    }
     fn build<'a>(&'a self, provider: &'a Provider) -> BoxFuture<'a, Result<Arc<dyn Endpoint>>>;
 }
 
@@ -158,14 +182,18 @@ impl Host {
                 ));
             }
         }
+        let network = self.endpoints.network(&document, previous).await?;
         let mut endpoints = HashMap::new();
         for provider in enabled() {
             let reused = previous
-                .filter(|_| old.get(&provider.id).copied() == Some(provider))
+                .filter(|s| {
+                    Arc::ptr_eq(&network, &s.network)
+                        && old.get(&provider.id).copied() == Some(provider)
+                })
                 .and_then(|s| s.runtime.provider(&provider.id));
             let endpoint = match reused {
                 Some(ep) => ep,
-                None => self.endpoints.build(provider).await?,
+                None => self.endpoints.configured(provider, &network).await?,
             };
             endpoints.insert(provider.id.clone(), endpoint);
         }
@@ -214,6 +242,7 @@ impl Host {
             });
         }
         Ok(Snapshot {
+            network,
             revision,
             document,
             runtime: Arc::new(runtime),

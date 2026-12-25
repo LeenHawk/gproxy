@@ -26,6 +26,7 @@ use std::{
 #[serde(default, deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ConfigDocument"))]
 pub struct Document {
+    pub network: super::NetworkSettings,
     pub providers: Vec<Provider>,
     pub offers: BTreeMap<String, super::organization::Offers>,
     /// How long an idle session keeps preferring its last credential.
@@ -52,6 +53,12 @@ pub struct Provider {
     pub enabled: bool,
     pub channel: String,
     pub pool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub network: Option<super::NetworkBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub timeouts: Option<super::ProviderTimeouts>,
     #[serde(default)]
     pub weight: Option<u64>,
     #[serde(default)]
@@ -101,6 +108,7 @@ impl Default for Document {
             select: Select::WeightedRandom,
         };
         Self {
+            network: Default::default(),
             providers: Vec::new(),
             offers: Default::default(),
             session_ttl_secs: routing::Config::default().session_ttl_secs,
@@ -217,6 +225,11 @@ impl Document {
                 resource_ttl: secs(limits.resource_ttl_secs),
                 upload_base_url,
                 attempts: limits.attempts,
+                provider_limits: self
+                    .providers
+                    .iter()
+                    .filter_map(|p| Some((p.id.clone(), p.timeouts.clone()?)))
+                    .collect(),
                 max_exchanges: limits.max_exchanges,
                 event_limit: limits.event_limit.get() as usize,
                 document_limit: limits.document_limit.get() as usize,

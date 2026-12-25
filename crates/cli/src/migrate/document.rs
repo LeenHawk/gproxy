@@ -3,8 +3,9 @@ use super::{
     prices,
     report::Report,
     source::{
-        ATOMS, ApiKey, Credential, Permission, PriceRate, PriceRule, PriceTier, Provider,
-        ProviderModel, Quota, RateLimit, Route, RouteMember, Settings, Source, Team, UsedModel,
+        ATOMS, ApiKey, ConnectionProfile, Credential, Permission, PriceRate, PriceRule, PriceTier,
+        Provider, ProviderModel, Quota, RateLimit, Route, RouteMember, Settings, Source, Team,
+        UsedModel,
     },
 };
 use crate::{Result, bootstrap, config::Config};
@@ -17,7 +18,7 @@ use gpmux::{
         pricing::{Book, Card, Edition, MixedCache, Plan, Price, Rounding, Settlement},
         quota,
     },
-    config::{self, Document},
+    config::{self, Document, ProviderTimeouts},
     engine::{
         accounting::{Constraint, Kind, Window},
         routing,
@@ -46,6 +47,7 @@ const PERMIT_SECS: NonZeroU32 = NonZeroU32::new(120).unwrap();
 /// Everything the configuration is made of.
 pub struct Data {
     pub settings: Settings,
+    pub connection_profiles: Vec<ConnectionProfile>,
     pub providers: Vec<Provider>,
     pub credentials: Vec<Credential>,
     pub provider_models: Vec<ProviderModel>,
@@ -64,6 +66,9 @@ impl Data {
     pub async fn read(source: &Source) -> Result<Self> {
         Ok(Self {
             settings: source.one("SELECT * FROM settings WHERE id = 1").await?,
+            connection_profiles: source
+                .all("SELECT * FROM connection_profiles ORDER BY id")
+                .await?,
             providers: source.all("SELECT * FROM providers ORDER BY name").await?,
             credentials: source.all("SELECT * FROM credentials ORDER BY id").await?,
             provider_models: source
@@ -175,6 +180,21 @@ fn other_mode(v4: Option<&str>) -> Option<&'static str> {
     Some(GENERATION[1 - index])
 }
 
+fn seconds(ms: i64) -> Option<NonZeroU32> {
+    NonZeroU32::new(u32::try_from((ms + 999) / 1000).ok()?)
+}
+
+/// A v4 provider replaced the global timeout, a v5 one can only shorten it. The
+/// longest becomes the global one, and the others are kept as caps.
+fn caps(global: &mut NonZeroU32, own: Vec<Option<NonZeroU32>>) -> Vec<Option<NonZeroU32>> {
+    let old = *global;
+    let longest = own.iter().flatten().copied().fold(old, Ord::max);
+    *global = longest;
+    own.into_iter()
+        .map(|own| Some(own.unwrap_or(old)).filter(|cap| *cap < longest))
+        .collect()
+}
+
 fn enabled_or(report: &mut Report, table: &str, enabled: bool) -> bool {
     if !enabled {
         report.skipped(table, "disabled in v4");
@@ -206,6 +226,7 @@ impl<'a> Builder<'a> {
     pub fn build(&mut self, report: &mut Report) -> Result<()> {
         self.settings(report);
         self.providers(report);
+        self.timeouts(report);
         self.strategies(report);
         self.permissions(report);
         self.rate_limits(report);
@@ -215,11 +236,6 @@ impl<'a> Builder<'a> {
 
     fn settings(&mut self, report: &mut Report) {
         let settings = &self.data.settings;
-        let seconds = |ms: i64| {
-            u32::try_from((ms + 999) / 1000)
-                .ok()
-                .and_then(NonZeroU32::new)
-        };
         let execution = &mut self.document.execution;
         if let Some(value) = seconds(settings.request_timeout_ms) {
             execution.deadline_secs = value;
@@ -246,10 +262,42 @@ impl<'a> Builder<'a> {
         }
         report.migrated("settings");
         report.warn(
-            "settings: only timeouts, attempts, log metadata, log retention and the public URL \
-             are carried over. Body logging, proxies, CORS, header rules, tokenizer and update \
-             settings are not",
+            "settings: only the proxy, connection profile, timeouts, attempts, log metadata, log \
+             retention and the public URL are carried over. Body logging, trusted proxies, CORS, \
+             header rules, tokenizer and update settings are not",
         );
+    }
+
+    fn timeouts(&mut self, report: &mut Report) {
+        let execution = &mut self.document.execution;
+        let global = (execution.deadline_secs, execution.stream_idle_secs);
+        let own = |ms: fn(&Provider) -> Option<i64>| {
+            let rows = self.data.providers.iter();
+            rows.map(|row| ms(row).and_then(seconds)).collect()
+        };
+        let deadlines = caps(&mut execution.deadline_secs, own(|p| p.request_timeout_ms));
+        let idle = caps(
+            &mut execution.stream_idle_secs,
+            own(|p| p.stream_idle_timeout_ms),
+        );
+        if global != (execution.deadline_secs, execution.stream_idle_secs) {
+            report.warn(
+                "settings: a provider had longer timeouts than the global ones, which v5 does not \
+                 allow. The global ones are raised, and every other provider has the old ones as \
+                 its own. Set them on new providers too",
+            );
+        }
+        let caps = deadlines.into_iter().zip(idle);
+        for (provider, (deadline_secs, stream_idle_secs)) in
+            self.document.providers.iter_mut().zip(caps)
+        {
+            let timeouts = ProviderTimeouts {
+                deadline_secs,
+                stream_idle_secs,
+                attempts: None,
+            };
+            provider.timeouts = Some(timeouts).filter(|t| *t != Default::default());
+        }
     }
 
     fn providers(&mut self, report: &mut Report) {
@@ -331,6 +379,7 @@ impl<'a> Builder<'a> {
                     id: credential.id.clone(),
                     weight: None,
                     slots: None,
+                    network: None,
                 })
                 .collect();
             let mut enabled = provider.enabled;
@@ -345,16 +394,6 @@ impl<'a> Builder<'a> {
                     "provider {name}: disabled until its credentials have secrets"
                 ));
             }
-            if provider.proxy.is_some() || provider.connection_profile_id.is_some() {
-                report.warn(format!(
-                    "provider {name}: its proxy or connection profile is not carried over"
-                ));
-            }
-            if provider.request_timeout_ms.is_some() || provider.stream_idle_timeout_ms.is_some() {
-                report.warn(format!(
-                    "provider {name}: its own timeouts are not carried over"
-                ));
-            }
             report.providers.insert(provider.id.clone(), name.clone());
             report.migrated("providers");
             self.document.providers.push(config::Provider {
@@ -366,6 +405,9 @@ impl<'a> Builder<'a> {
                 weight: None,
                 credentials,
                 models,
+                // Both are set once all providers are known.
+                network: None,
+                timeouts: None,
                 profile: Some(provider.id.clone()),
             });
         }
@@ -386,11 +428,6 @@ impl<'a> Builder<'a> {
                     .insert(id.clone(), policy);
                 report.warn(format!(
                     "credential {id}: imported as disabled, as it was in v4"
-                ));
-            }
-            if credential.proxy.is_some() || credential.connection_profile_id.is_some() {
-                report.warn(format!(
-                    "credential {id}: its proxy or connection profile is not carried over"
                 ));
             }
             let audience = if let Some(user) = &credential.user_id {

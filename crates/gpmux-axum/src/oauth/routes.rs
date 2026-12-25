@@ -9,15 +9,14 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use base64::{Engine, engine::general_purpose::STANDARD};
 use gpmux::{
+    management::ManagementError,
     oauth::{
         AuthorizeError, AuthorizeQuery, ConsentDecision, DeviceCodeRequest, IntrospectRequest,
-        IntrospectResponse, IssuerError, RevokeRequest, TokenRequest, decode_form,
+        IssuerError, RevokeRequest, TokenRequest, decode_form,
     },
     store::identity::{Account, GrantSource},
 };
-use percent_encoding::percent_decode_str;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -50,8 +49,10 @@ pub(super) fn router(oauth: OAuth) -> Router {
 }
 
 async fn prepare(State(oauth): State<OAuth>, request: Request, next: Next) -> Response {
-    if let Err(error) = oauth.register().await {
-        return Failure::Issuer(error).into_response();
+    match oauth.0.manager.store().has_enabled_client().await {
+        Ok(true) => {}
+        Ok(false) => return StatusCode::NOT_FOUND.into_response(),
+        Err(error) => return Failure::Issuer(error.into()).into_response(),
     }
     let mut response = next.run(request).await;
     response
@@ -132,26 +133,19 @@ fn authorization(headers: &HeaderMap) -> Result<Option<&str>, Failure> {
     }
 }
 
-/// The issuer verifies the client's credentials. This additionally keeps out
-/// registrations that were removed from the configuration but remain stored.
-fn presented(
-    oauth: &OAuth,
-    authorization: Option<&str>,
-    client_id: Option<&str>,
-) -> Result<(), Failure> {
-    let Some(value) = authorization else {
-        return configured(oauth, client_id.unwrap_or_default());
-    };
-    let id = value
-        .split_once(' ')
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("basic"))
-        .and_then(|(_, encoded)| STANDARD.decode(encoded.trim()).ok())
-        .and_then(|decoded| String::from_utf8(decoded).ok())
-        .and_then(|decoded| {
-            let id = decoded.split_once(':')?.0.replace('+', " ");
-            Some(percent_decode_str(&id).decode_utf8().ok()?.into_owned())
-        });
-    configured(oauth, &id.unwrap_or_default())
+/// Every grant acts as the administrator, so nobody else may review or approve
+/// one. Returns their ID.
+async fn administrator<'a>(oauth: &'a OAuth, headers: &HeaderMap) -> Result<&'a str, Failure> {
+    let operator = &oauth.0.operator;
+    let sign_in = operator.authenticate(headers).await?;
+    let session = sign_in.select(None).await.map_err(|error| match error {
+        ManagementError::Forbidden => AccessError::Forbidden,
+        _ => AccessError::Unavailable,
+    })?;
+    if session.user_id() != operator.user_id() {
+        return Err(AccessError::Forbidden.into());
+    }
+    Ok(operator.user_id())
 }
 
 async fn metadata(State(oauth): State<OAuth>) -> Response {
@@ -167,7 +161,6 @@ async fn token(
 ) -> Result<Response, Failure> {
     let request: TokenRequest = form(&headers, &body)?;
     let authorization = authorization(&headers)?;
-    presented(&oauth, authorization, request.client_id.as_deref())?;
     let issued = oauth
         .0
         .issuer
@@ -183,7 +176,6 @@ async fn device_code(
 ) -> Result<Response, Failure> {
     let request: DeviceCodeRequest = form(&headers, &body)?;
     let authorization = authorization(&headers)?;
-    presented(&oauth, authorization, request.client_id.as_deref())?;
     let issued = oauth
         .0
         .issuer
@@ -199,11 +191,6 @@ async fn revoke(
 ) -> Result<StatusCode, Failure> {
     let request: RevokeRequest = form(&headers, &body)?;
     let authorization = authorization(&headers)?;
-    // Without credentials the issuer only lets a public client revoke its own
-    // token, which is harmless even after that client was removed.
-    if authorization.is_some() || request.client_id.is_some() {
-        presented(&oauth, authorization, request.client_id.as_deref())?;
-    }
     oauth.0.issuer.revoke(authorization, &request).await?;
     Ok(StatusCode::OK)
 }
@@ -215,27 +202,12 @@ async fn introspect(
 ) -> Result<Response, Failure> {
     let request: IntrospectRequest = form(&headers, &body)?;
     let authorization = authorization(&headers)?;
-    presented(&oauth, authorization, request.client_id.as_deref())?;
-    let mut result = oauth
+    let result = oauth
         .0
         .issuer
         .introspect(authorization, &request, now_ms())
         .await?;
-    if result
-        .client_id
-        .as_ref()
-        .is_some_and(|id| !oauth.0.ids.contains(id))
-    {
-        result = IntrospectResponse::default();
-    }
     Ok(Json(result).into_response())
-}
-
-fn configured(oauth: &OAuth, client_id: &str) -> Result<(), Failure> {
-    if !oauth.0.ids.contains(client_id) {
-        return Err(IssuerError::invalid_client("unknown or disabled client").into());
-    }
-    Ok(())
 }
 
 async fn consent(
@@ -243,10 +215,8 @@ async fn consent(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Result<Response, Failure> {
-    oauth.0.operator.authenticate(&headers).await?;
+    let user = administrator(&oauth, &headers).await?;
     let query: AuthorizeQuery = parameters(&query.unwrap_or_default())?;
-    configured(&oauth, &query.client_id)?;
-    let user = oauth.0.operator.user_id();
     match oauth.0.issuer.authorize_details(user, &query).await {
         Ok(details) => Ok(Json(details).into_response()),
         Err(AuthorizeError::Redirect(denied)) => {
@@ -295,10 +265,8 @@ async fn decide(
     headers: HeaderMap,
     Json(body): Json<Decide>,
 ) -> Result<Response, Failure> {
-    oauth.0.operator.authenticate(&headers).await?;
+    let user = administrator(&oauth, &headers).await?;
     let query: AuthorizeQuery = parameters(&body.query)?;
-    configured(&oauth, &query.client_id)?;
-    let user = oauth.0.operator.user_id();
     let outcome = oauth
         .0
         .issuer
@@ -323,14 +291,13 @@ async fn device_consent(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Result<Response, Failure> {
-    oauth.0.operator.authenticate(&headers).await?;
+    administrator(&oauth, &headers).await?;
     let query: UserCode = parameters(&query.unwrap_or_default())?;
     let details = oauth
         .0
         .issuer
         .device_details(&query.user_code, now_ms())
         .await?;
-    configured(&oauth, &details.client_id)?;
     Ok(Json(details).into_response())
 }
 
@@ -346,15 +313,11 @@ async fn device_decide(
     headers: HeaderMap,
     Json(body): Json<DeviceDecide>,
 ) -> Result<Response, Failure> {
-    oauth.0.operator.authenticate(&headers).await?;
-    let now = now_ms();
-    let details = oauth.0.issuer.device_details(&body.user_code, now).await?;
-    configured(&oauth, &details.client_id)?;
-    let user = oauth.0.operator.user_id();
+    let user = administrator(&oauth, &headers).await?;
     let decided = oauth
         .0
         .issuer
-        .device_decision(user, &body.user_code, body.binding.decision, now)
+        .device_decision(user, &body.user_code, body.binding.decision, now_ms())
         .await?;
     if decided.approved {
         // Tokens redeemed from an unbound grant are refused by the engine.

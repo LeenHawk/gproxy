@@ -19,6 +19,7 @@ pub use credential::Credential;
 pub use logs::{
     LogAccess, LogDetail, LogEntry, LogQuery, LogStore, LogWrite, Pruned, Retention, StorageStats,
 };
+pub use oauth::RegisteredClient;
 
 use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction, DbErr,

@@ -34,6 +34,8 @@ pub struct SaveProfile {
     pub channel: String,
     pub credential_ids: Vec<String>,
     pub base_url: Option<String>,
+    pub token_url: Option<String>,
+    pub setup_network: Option<crate::config::NetworkBinding>,
     #[serde(default)]
     pub websocket: bool,
     #[serde(default)]
@@ -57,6 +59,8 @@ pub struct ProfileView {
     channel: String,
     credential_ids: Vec<String>,
     base_url: Option<String>,
+    token_url: Option<String>,
+    setup_network: Option<crate::config::NetworkBinding>,
     websocket: bool,
     services: Services,
     openai_api: OpenAiApi,
@@ -245,7 +249,8 @@ impl Channels {
         let name = next.insert(revision, saved)?;
         let bound = &next.entries[&name];
         if bound.vendor.is_some() {
-            self.vendor_profile(&name, bound).await?;
+            self.vendor_profile(&name, bound, &self.defaults.clients, &bound.connection)
+                .await?;
         }
         let sealed = self
             .credentials
@@ -294,6 +299,8 @@ impl Bound {
             websocket: self.websocket,
             services: self.services,
             openai_api: self.openai_api,
+            token_url: self.token_url.clone(),
+            setup_network: self.setup_network.clone(),
             settings: Default::default(),
             advanced: Default::default(),
             redacted: Vec::new(),
@@ -374,6 +381,21 @@ impl SaveProfile {
                 ));
             }
         }
+        let token_url = self
+            .token_url
+            .or_else(|| source.and_then(|s| s.token_url.clone()));
+        if token_url.is_some() && (self.channel != "openai" || !settings.is_empty()) {
+            return Err(invalid(
+                "token_url",
+                "generic OAuth requires OpenAI without vendor settings",
+            ));
+        }
+        if token_url.is_some() && source.is_some_and(|s| s.vendor.is_some()) {
+            return Err(invalid(
+                "token_url",
+                "create a separate provider for generic OAuth credentials",
+            ));
+        }
         validate(&channel, &settings)?;
         Ok(Profile {
             channel: self.channel,
@@ -382,8 +404,9 @@ impl SaveProfile {
             websocket: self.websocket,
             openai_api: self.openai_api,
             services: self.services,
-            channel_config: Some(settings),
-            token_url: None,
+            channel_config: token_url.is_none().then_some(settings),
+            token_url,
+            setup_network: self.setup_network,
         })
     }
 }

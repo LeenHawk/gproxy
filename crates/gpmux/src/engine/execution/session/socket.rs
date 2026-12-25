@@ -102,7 +102,11 @@ pub(super) fn attach(
     opened: Option<Connection>,
 ) -> Connection {
     let config = &session.runtime.config;
-    let (limit, idle) = (config.document_limit, config.stream_idle);
+    let limit = config.document_limit;
+    let idle = opened
+        .as_ref()
+        .and_then(|c| c.target.as_ref())
+        .map_or(config.stream_idle, |t| config.idle_for(&t.provider));
     let Connect { route, handshake } = copy(&connect.route, &connect.handshake);
     let route = crate::Route {
         operation: bridge::HTTP,

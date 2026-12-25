@@ -6,6 +6,7 @@ use crate::Error;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Backend {
     #[default]
     Reqwest,
@@ -20,6 +21,7 @@ pub enum Backend {
 /// retries (currently at most two); it does not add status-code/business retries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum RetryPolicy {
     #[default]
     Never,

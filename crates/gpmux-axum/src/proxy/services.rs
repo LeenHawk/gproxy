@@ -75,10 +75,7 @@ impl Services {
         };
         let bearer = request.headers().contains_key(header::AUTHORIZATION);
         let entrance = match oauth {
-            Some(Extension(oauth)) if bearer => match oauth.entrance(key).await {
-                Ok(entrance) => entrance,
-                Err(status) => return status.into_response(),
-            },
+            Some(Extension(oauth)) if bearer => oauth.entrance(key),
             _ => Entrance::Key(key),
         };
         match self

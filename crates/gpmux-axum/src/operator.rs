@@ -47,6 +47,7 @@ pub struct Operator {
     channels: Option<Arc<Channels>>,
     logins: Arc<Mutex<HashMap<String, routes::channels::Pending>>>,
     logs: Option<LogStore>,
+    issuer: Option<Arc<str>>,
     user_id: Arc<str>,
     bootstrap: Option<TokenDigest>,
     /// Expiry by token digest. Sessions end with the process.
@@ -93,6 +94,7 @@ impl Operator {
             channels: None,
             logins: Default::default(),
             logs: None,
+            issuer: None,
             user_id: user_id.into(),
             bootstrap,
             sessions: Default::default(),
@@ -107,6 +109,12 @@ impl Operator {
     /// Serve the exchange logs. Without this the log routes return 503.
     pub fn with_logs(mut self, logs: LogStore) -> Self {
         self.logs = Some(logs);
+        self
+    }
+
+    /// The installed OAuth issuer. Without it no client can be added.
+    pub fn with_issuer(mut self, issuer: String) -> Self {
+        self.issuer = Some(issuer.into());
         self
     }
 

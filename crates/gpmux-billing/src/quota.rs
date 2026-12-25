@@ -14,6 +14,7 @@ pub enum Scope {
     Member,
     User,
     Key,
+    Provider,
     Credential,
     Account,
 }
@@ -28,6 +29,7 @@ pub enum Subject<'a> {
     Member(&'a str, &'a str),
     User(&'a str),
     Key(&'a str),
+    Provider(&'a str),
     Credential(&'a str, &'a str),
     Account(&'a str),
 }
@@ -49,6 +51,7 @@ impl Scope {
             Self::Member => Subject::Member(org?, &caller.user_id),
             Self::User => Subject::User(&caller.user_id),
             Self::Key => Subject::Key(caller.key_id()?),
+            Self::Provider => Subject::Provider(provider),
             Self::Credential => Subject::Credential(provider, credential),
             Self::Account => Subject::Account(account?),
         })

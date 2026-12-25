@@ -3,6 +3,7 @@ use gpmux::standard::{ProfileView, SaveProfile};
 
 routes! {
     pub(super) fn routes() -> Router<Operator>;
+    post "/admin/api/operator/proxies" => save_proxy;
     get "/admin/api/operator/profiles" => list;
     post "/admin/api/operator/profiles" => save;
 }
@@ -24,4 +25,23 @@ async fn save(
     user.authorize(Action::ManageCredentials, None)?;
     let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
     Ok(Created(Json(channels.save_profile(body(input)?).await?)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+struct SaveProxy {
+    url: String,
+}
+
+async fn save_proxy(
+    State(op): State<Operator>,
+    user: User,
+    input: Body<SaveProxy>,
+) -> Result<Created<Json<gpmux::config::ProxyRef>>, Failure> {
+    user.authorize(Action::ManageConfiguration, None)?;
+    user.authorize(Action::ManageCredentials, None)?;
+    Ok(Created(Json(
+        op.credentials.save_proxy(&body(input)?.url).await?,
+    )))
 }

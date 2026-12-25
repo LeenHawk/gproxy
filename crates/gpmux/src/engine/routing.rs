@@ -73,6 +73,9 @@ pub struct Credential {
     /// credential as full. Use a concurrent constraint for a shared hard limit.
     #[serde(default)]
     pub slots: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub network: Option<crate::config::NetworkBinding>,
 }
 
 #[derive(Debug, thiserror::Error)]

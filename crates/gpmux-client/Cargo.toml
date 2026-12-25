@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [features]
+ts = ["dep:ts-rs"]
 default = ["reqwest"]
 # Native reqwest 0.13 over rustls.
 reqwest = ["dep:reqwest", "dep:reqwest-websocket"]
@@ -31,6 +32,7 @@ fetch = [
 workers = ["fetch", "dep:futures-channel"]
 
 [dependencies]
+ts-rs = { workspace = true, optional = true }
 gpmux-protocol.workspace = true
 
 serde.workspace = true

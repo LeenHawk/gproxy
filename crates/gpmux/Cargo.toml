@@ -10,6 +10,7 @@ publish.workspace = true
 [features]
 # TypeScript declarations of the management API; see gpmux-axum/src/contract.rs.
 ts = [
+    "gpmux-client/ts",
     "dep:ts-rs",
     "gpmux-channel/ts",
     "gpmux-expression/ts",
@@ -53,6 +54,7 @@ arc-swap.workspace = true
 ts-rs = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+gpmux-client = { workspace = true, features = ["reqwest-native"] }
 gpmux-cache = { workspace = true, features = ["memory"] }
 gpmux-store.workspace = true
 gpmux-observability = { workspace = true, features = ["full"] }

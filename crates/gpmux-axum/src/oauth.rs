@@ -3,7 +3,7 @@
 mod routes;
 
 use crate::{Api, operator::Operator};
-use axum::{Extension, http::StatusCode};
+use axum::Extension;
 use gpmux::{
     billing::policy::Ceiling,
     config::Manager,
@@ -13,12 +13,11 @@ use gpmux::{
     store::{Store, identity::KEY_PREFIX},
 };
 use std::{collections::HashSet, sync::Arc};
-use tokio::sync::OnceCell;
 
 /// Every proxy operation the user may perform.
-const INFERENCE: &str = "inference";
+pub(crate) const INFERENCE: &str = "inference";
 /// Listing and reading models only.
-const MODELS_READ: &str = "models.read";
+pub(crate) const MODELS_READ: &str = "models.read";
 
 const GRANTS: [GrantType; 3] = [
     GrantType::AuthorizationCode,
@@ -33,41 +32,33 @@ struct Inner {
     manager: Manager,
     operator: Operator,
     issuer: Arc<Issuer<Store>>,
-    clients: Vec<Client>,
-    ids: Arc<HashSet<String>>,
-    saved: OnceCell<()>,
+}
+
+/// What this gateway supports, for clients from any source.
+pub(crate) fn check(client: &Client) -> Result<(), IssuerError> {
+    client.validate()?;
+    if client
+        .scopes
+        .iter()
+        .any(|scope| scope != INFERENCE && scope != MODELS_READ)
+        || !client.resources.is_empty()
+        || client.grant_types.iter().any(|g| !GRANTS.contains(g))
+    {
+        return Err(IssuerError::invalid_client_metadata(
+            "unsupported scope, resource or grant type",
+        ));
+    }
+    Ok(())
 }
 
 impl OAuth {
-    /// `issuer` is the fixed public URL of `/v1`. No clients disables OAuth.
-    pub fn new(
-        manager: Manager,
-        operator: Operator,
-        issuer: String,
-        clients: Vec<Client>,
-    ) -> Result<Self, IssuerError> {
+    /// `issuer` is the fixed public URL of `/v1`. Clients are read from the
+    /// store on every use.
+    pub fn new(manager: Manager, operator: Operator, issuer: String) -> Result<Self, IssuerError> {
         let path = url::Url::parse(&issuer)
             .map_err(|_| IssuerError::server_error("invalid issuer URL"))?;
         if path.path().trim_end_matches('/') != "/v1" {
             return Err(IssuerError::server_error("the issuer path must be /v1"));
-        }
-        let mut ids = HashSet::new();
-        for client in &clients {
-            client.validate()?;
-            if !ids.insert(client.id.clone()) {
-                return Err(IssuerError::invalid_client_metadata("duplicate client id"));
-            }
-            if client
-                .scopes
-                .iter()
-                .any(|scope| scope != INFERENCE && scope != MODELS_READ)
-                || !client.resources.is_empty()
-                || client.grant_types.iter().any(|g| !GRANTS.contains(g))
-            {
-                return Err(IssuerError::invalid_client_metadata(
-                    "unsupported scope, resource or grant type",
-                ));
-            }
         }
         let base = issuer.trim_end_matches('/');
         let issuer = Issuer::new(
@@ -80,60 +71,50 @@ impl OAuth {
             manager,
             operator,
             issuer: Arc::new(issuer),
-            clients,
-            ids: Arc::new(ids),
-            saved: OnceCell::new(),
         })))
     }
 
-    /// Accept OAuth bearers beside gateway keys on `api`, and serve the
-    /// authorization server routes.
-    pub fn install(self, api: Api) -> Api {
-        if self.0.clients.is_empty() {
-            return api;
+    pub fn issuer(&self) -> String {
+        self.0.issuer.metadata().issuer
+    }
+
+    /// Import the clients of a host file. An ID that was imported before is
+    /// skipped, even if the client was changed or deleted since.
+    pub async fn seed(&self, clients: &[Client]) -> Result<(), IssuerError> {
+        let mut ids = HashSet::new();
+        for client in clients {
+            check(client)?;
+            if !ids.insert(&client.id) {
+                return Err(IssuerError::invalid_client_metadata("duplicate client id"));
+            }
         }
+        self.0.manager.store().seed_clients(clients).await
+    }
+
+    /// Accept OAuth bearers beside gateway keys on `api`, and serve the
+    /// authorization server routes while any client is enabled.
+    pub fn install(self, api: Api) -> Api {
         let routes = routes::router(self.clone());
         Api(api.0.layer(Extension(self)).merge(routes))
     }
 
-    /// Store the configured registrations before the first use.
-    async fn register(&self) -> Result<(), IssuerError> {
-        self.0
-            .saved
-            .get_or_try_init(|| async {
-                for client in &self.0.clients {
-                    self.0.issuer.store().save_client(client).await?;
-                }
-                Ok(())
-            })
-            .await
-            .map(|_| ())
-    }
-
     /// Newly issued gateway keys carry a fixed prefix. The engine checks
     /// other bearer tokens against OAuth first, then imported key digests.
-    pub(crate) async fn entrance(&self, bearer: String) -> Result<Entrance, StatusCode> {
+    pub(crate) fn entrance(&self, bearer: String) -> Entrance {
         if bearer.starts_with(KEY_PREFIX) {
-            return Ok(Entrance::Key(bearer));
+            return Entrance::Key(bearer);
         }
-        self.register()
-            .await
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-        let ids = self.0.ids.clone();
-        Ok(Entrance::OAuth {
+        Entrance::OAuth {
             issuer: self.0.issuer.clone(),
             token: bearer,
             resource: None,
-            ceiling: Arc::new(move |grant| ceiling(&ids, grant)),
-        })
+            ceiling: Arc::new(ceiling),
+        }
     }
 }
 
 /// Only narrows the user's own permissions. Management is never granted.
-fn ceiling(clients: &HashSet<String>, grant: &Grant) -> Option<Ceiling> {
-    if !clients.contains(&grant.client_id) {
-        return None;
-    }
+fn ceiling(grant: &Grant) -> Option<Ceiling> {
     let has = |name: &str| grant.scopes.iter().any(|scope| scope == name);
     let mut ceiling = Ceiling::default();
     if !has(INFERENCE) {

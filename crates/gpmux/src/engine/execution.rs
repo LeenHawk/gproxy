@@ -59,6 +59,7 @@ pub struct Config {
     /// Gateway base URL with any mount prefix stripped by the host.
     pub upload_base_url: Option<url::Url>,
     pub attempts: NonZeroU32,
+    pub provider_limits: HashMap<String, crate::config::ProviderTimeouts>,
     pub max_exchanges: NonZeroU32,
     /// Maximum bytes per framed record.
     pub event_limit: usize,
@@ -69,6 +70,32 @@ pub struct Config {
 }
 
 impl Config {
+    fn idle_for(&self, provider: &str) -> Duration {
+        self.provider_limits
+            .get(provider)
+            .and_then(|cap| cap.stream_idle_secs)
+            .map_or(self.stream_idle, |n| {
+                self.stream_idle.min(Duration::from_secs(n.get().into()))
+            })
+    }
+    async fn dispatch<T, E>(
+        &self,
+        provider: &str,
+        request: impl std::future::Future<Output = Result<T, E>>,
+        timeout: impl FnOnce() -> E,
+    ) -> Result<T, E> {
+        match self
+            .provider_limits
+            .get(provider)
+            .and_then(|cap| cap.deadline_secs)
+        {
+            None => request.await,
+            Some(n) => tokio::time::timeout(Duration::from_secs(n.get().into()), request)
+                .await
+                .unwrap_or_else(|_| Err(timeout())),
+        }
+    }
+
     pub fn new(default: Policy) -> Self {
         Self {
             default,
@@ -78,6 +105,7 @@ impl Config {
             resource_ttl: Duration::from_secs(86400),
             upload_base_url: None,
             attempts: NonZeroU32::new(3).unwrap(),
+            provider_limits: HashMap::new(),
             max_exchanges: NonZeroU32::new(16).unwrap(),
             event_limit: 4 * 1024 * 1024,
             document_limit: 32 * 1024 * 1024,

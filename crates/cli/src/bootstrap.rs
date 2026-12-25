@@ -75,8 +75,11 @@ pub fn document(config: &Config) -> Document {
                 id: p.id.clone(),
                 weight: None,
                 slots: None,
+                network: None,
             }],
             models: p.models.clone(),
+            network: None,
+            timeouts: None,
             profile: Some(p.id.clone()),
         })
         .collect();

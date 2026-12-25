@@ -60,6 +60,7 @@ impl Impact {
         let (a, b) = (&old.accounting, &new.accounting);
         let (left, right) = (&a.rules, &b.rules);
         for (name, changed, global) in [
+            ("network", old.network != new.network, true),
             ("providers", old.providers != new.providers, true),
             (
                 "execution",

@@ -1,5 +1,6 @@
 pub(super) mod channels;
 mod models;
+mod oauth;
 mod profiles;
 use super::{Operator, bearer, digest, status};
 use crate::contract::{Created, routes};
@@ -34,6 +35,7 @@ pub(super) fn routes(operator: Operator) -> Router {
     channels::routes()
         .merge(profiles::routes())
         .merge(models::routes())
+        .merge(oauth::routes())
         .merge(operations())
         .with_state(operator)
 }
@@ -44,6 +46,7 @@ pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
     channels::describe(contract);
     profiles::describe(contract);
     models::describe(contract);
+    oauth::describe(contract);
 }
 
 routes! {
@@ -420,6 +423,7 @@ struct Upstream {
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "UpstreamFailure"))]
 struct FailureView {
+    retry_at_ms: Option<i64>,
     operation: String,
     model: Option<String>,
     streak: i32,
@@ -470,6 +474,7 @@ async fn upstreams(State(operator): State<Operator>, user: User) -> Reply<Vec<Up
                 .failures
                 .iter()
                 .map(|failure| FailureView {
+                    retry_at_ms: failure.retry_at(snapshot.accounting.credential_policy(id)),
                     operation: failure.operation.clone(),
                     model: failure.model.clone(),
                     streak: failure.streak,

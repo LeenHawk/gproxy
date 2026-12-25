@@ -57,7 +57,7 @@ async fn key_session(
         credential(request.headers(), request.uri().query()).ok_or(StatusCode::UNAUTHORIZED)?;
     let bearer = request.headers().contains_key(header::AUTHORIZATION);
     let entrance = match request.extensions().get::<OAuth>().cloned() {
-        Some(oauth) if bearer => oauth.entrance(key).await?,
+        Some(oauth) if bearer => oauth.entrance(key),
         _ => Entrance::Key(key),
     };
     let session = manager.session(entrance);

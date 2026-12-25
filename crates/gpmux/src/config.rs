@@ -2,6 +2,8 @@
 mod document;
 mod host;
 mod impact;
+mod network;
+pub use network::*;
 pub mod organization;
 pub use document::*;
 pub use host::{EndpointFactory, Host, Logs, Registry};
@@ -35,6 +37,7 @@ type Result<T> = std::result::Result<T, ManagementError>;
 pub struct Snapshot {
     pub revision: i64,
     pub document: Document,
+    pub(crate) network: Arc<Network>,
     pub runtime: Arc<Runtime>,
     pub accounting: Arc<Accounting>,
     pub tokenizers: TokenizerManager,

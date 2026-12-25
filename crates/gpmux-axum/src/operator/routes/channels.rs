@@ -65,7 +65,7 @@ async fn resets(
 ) -> Reply<Resets> {
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
-    Ok(Json(channels.resets(&name, &id).await?))
+    Ok(Json(channels.resets(&op.manager, &name, &id).await?))
 }
 
 /// Spends a reset credit of the upstream account.
@@ -187,7 +187,7 @@ async fn start(
         .channels
         .as_ref()
         .ok_or(ManagementError::Unavailable)?
-        .account_provider(&name, &id)
+        .account_provider(&op.manager.snapshot(), &name, &id)
         .await?;
     if current_version(&op, &id).await? != input.expected_version {
         return Err(ManagementError::Conflict {
@@ -273,7 +273,7 @@ async fn finish(
         .channels
         .as_ref()
         .ok_or(ManagementError::Unavailable)?
-        .account_provider(&name, &id)
+        .account_provider(&op.manager.snapshot(), &name, &id)
         .await?;
     match provider
         .finish(&mut pending.login, callback)

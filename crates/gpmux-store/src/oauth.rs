@@ -1,6 +1,7 @@
 use crate::{
     Error, Result, Store, database,
-    entity::{assertion, client, entry, revocation, trusted_issuer, user},
+    entity::{assertion, client, client_seed, entry, revocation, trusted_issuer, user},
+    identity::entity::client_account,
     insert_new,
 };
 use gpmux_oauth::{
@@ -8,8 +9,8 @@ use gpmux_oauth::{
     store::{Access, Decision, Digest, Entry, Kind, Lookup},
 };
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, QueryFilter, QuerySelect, Select,
-    Statement,
+    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, QueryFilter, QueryOrder,
+    QuerySelect, Select, Statement,
     sea_query::{Expr, OnConflict, Query},
 };
 
@@ -41,6 +42,19 @@ DELETE FROM gpmux_oauth_revocations
 WHERE NOT EXISTS (
     SELECT 1 FROM gpmux_oauth_entries e
     WHERE e.grant_id = gpmux_oauth_revocations.grant_id)";
+
+const REVOKE_CLIENT: &str = "
+INSERT INTO gpmux_oauth_revocations (grant_id)
+SELECT DISTINCT grant_id FROM gpmux_oauth_entries
+WHERE client_id = $1 AND grant_id IS NOT NULL
+ON CONFLICT DO NOTHING";
+
+/// A client with its status. The issuer itself only sees enabled ones.
+#[derive(Debug, Clone)]
+pub struct RegisteredClient {
+    pub client: Client,
+    pub enabled: bool,
+}
 
 impl From<Error> for IssuerError {
     fn from(error: Error) -> Self {
@@ -80,20 +94,141 @@ impl Store {
         Ok(row.map(|row| row.enabled))
     }
 
-    /// Validate and add a client, or replace its registration. Replacing a
-    /// client keeps its enabled state.
-    pub async fn save_client(&self, client: &Client) -> OAuthResult<()> {
-        client.validate()?;
-        client::Entity::insert(client_row(client)?.into_active_model())
-            .on_conflict(
-                OnConflict::column(client::Column::Id)
-                    .update_column(client::Column::Data)
-                    .to_owned(),
-            )
-            .exec_without_returning(&self.db)
+    /// Every client, including disabled ones.
+    pub async fn clients(&self) -> Result<Vec<RegisteredClient>> {
+        client::Entity::find()
+            .order_by_asc(client::Column::Id)
+            .all(&self.db)
+            .await
+            .map_err(database)?
+            .into_iter()
+            .map(registered)
+            .collect()
+    }
+
+    /// Whether any client can use the issuer.
+    pub async fn has_enabled_client(&self) -> Result<bool> {
+        let row = client::Entity::find()
+            .filter(client::Column::Enabled.eq(true))
+            .one(&self.db)
             .await
             .map_err(database)?;
-        Ok(())
+        Ok(row.is_some())
+    }
+
+    /// Validate and add an enabled client. Returns false if the ID is taken.
+    pub async fn add_client(&self, client: &Client) -> OAuthResult<bool> {
+        client.validate()?;
+        Ok(insert_new(&self.db, client_row(client)?).await?)
+    }
+
+    /// Change a registration without losing a concurrent change. None for an
+    /// unknown client. The ID and the status stay as they are.
+    pub async fn update_client(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut Client) -> OAuthResult<()> + Send,
+    ) -> OAuthResult<Option<RegisteredClient>> {
+        let tx = self.begin().await?;
+        let Some(row) = client::Entity::find_by_id(id)
+            .lock_exclusive()
+            .one(&tx)
+            .await
+            .map_err(database)?
+        else {
+            return Ok(None);
+        };
+        let mut current = registered(row)?;
+        change(&mut current.client)?;
+        current.client.id = id.to_owned();
+        current.client.validate()?;
+        let data = serde_json::to_string(&current.client).map_err(Error::from)?;
+        client::Entity::update_many()
+            .col_expr(client::Column::Data, Expr::value(data))
+            .filter(client::Column::Id.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        tx.commit().await.map_err(database)?;
+        Ok(Some(current))
+    }
+
+    /// Revoke everything issued to a client. Returns whether it exists.
+    pub async fn revoke_client(&self, id: &str) -> Result<bool> {
+        let tx = self.begin().await?;
+        let found = client::Entity::find_by_id(id)
+            .one(&tx)
+            .await
+            .map_err(database)?
+            .is_some();
+        if found {
+            revoke_client(&tx, id).await?;
+            tx.commit().await.map_err(database)?;
+        }
+        Ok(found)
+    }
+
+    /// Delete a client and revoke everything issued to it. Returns whether it
+    /// existed.
+    pub async fn delete_client(&self, id: &str) -> Result<bool> {
+        let tx = self.begin().await?;
+        let deleted = client::Entity::delete_by_id(id)
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        if deleted.rows_affected == 0 {
+            return Ok(false);
+        }
+        client_account::Entity::delete_by_id(id)
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        revoke_client(&tx, id).await?;
+        tx.commit().await.map_err(database)?;
+        Ok(true)
+    }
+
+    /// Import clients listed by the host. Each ID is imported once, so later
+    /// changes and deletions are kept.
+    pub async fn seed_clients(&self, clients: &[Client]) -> OAuthResult<()> {
+        for client in clients {
+            client.validate()?;
+        }
+        let tx = self.begin().await?;
+        for client in clients {
+            let seed = client_seed::Model {
+                id: client.id.clone(),
+            };
+            if !insert_new(&tx, seed).await? {
+                continue;
+            }
+            let row = client_row(client)?;
+            if !insert_new(&tx, row.clone()).await? {
+                client::Entity::update_many()
+                    .col_expr(client::Column::Data, Expr::value(row.data))
+                    .filter(client::Column::Id.eq(row.id))
+                    .filter(client::Column::Managed.is_null())
+                    .exec(&tx)
+                    .await
+                    .map_err(database)?;
+            }
+        }
+        // The host file used to decide which stored clients worked. Those it
+        // no longer lists must not come back.
+        client::Entity::update_many()
+            .col_expr(client::Column::Enabled, Expr::value(false))
+            .filter(client::Column::Managed.is_null())
+            .filter(client::Column::Id.is_not_in(clients.iter().map(|client| client.id.as_str())))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        client::Entity::update_many()
+            .col_expr(client::Column::Managed, Expr::value(true))
+            .filter(client::Column::Managed.is_null())
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        Ok(tx.commit().await.map_err(database)?)
     }
 
     /// Returns whether the client exists.
@@ -173,7 +308,7 @@ impl gpmux_oauth::Store for Store {
     }
 
     async fn register(&self, client: Client) -> OAuthResult<()> {
-        if !insert_new(&self.db, client_row(&client)?).await? {
+        if !self.add_client(&client).await? {
             return Err(IssuerError::invalid_client_metadata("duplicate client id"));
         }
         Ok(())
@@ -374,6 +509,14 @@ fn client_row(client: &Client) -> Result<client::Model> {
         id: client.id.clone(),
         enabled: true,
         data: serde_json::to_string(client)?,
+        managed: Some(true),
+    })
+}
+
+fn registered(row: client::Model) -> Result<RegisteredClient> {
+    Ok(RegisteredClient {
+        client: serde_json::from_str(&row.data)?,
+        enabled: row.enabled,
     })
 }
 
@@ -465,5 +608,24 @@ async fn revoke(db: &impl ConnectionTrait, grant_id: &str) -> Result<()> {
         grant_id: grant_id.to_owned(),
     };
     insert_new(db, row).await?;
+    Ok(())
+}
+
+async fn revoke_client(tx: &impl ConnectionTrait, id: &str) -> Result<()> {
+    // Runs first: it waits for an approval or exchange in flight, so the next
+    // statement sees the grant that one leaves behind.
+    entry::Entity::delete_many()
+        .filter(entry::Column::ClientId.eq(id))
+        .filter(entry::Column::Kind.eq("device"))
+        .exec(tx)
+        .await
+        .map_err(database)?;
+    tx.execute_raw(Statement::from_sql_and_values(
+        tx.get_database_backend(),
+        REVOKE_CLIENT,
+        [id.into()],
+    ))
+    .await
+    .map_err(database)?;
     Ok(())
 }
