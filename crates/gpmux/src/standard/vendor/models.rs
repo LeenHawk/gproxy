@@ -82,17 +82,7 @@ impl Channels {
                 reason: "the account is disabled".into(),
             });
         }
-        // A profile of the host's file may leave the channel to its provider.
-        let channel = profile
-            .channel
-            .as_deref()
-            .or_else(|| {
-                let mut providers = snapshot.document.providers.iter();
-                providers
-                    .find(|provider| provider.profile.as_deref() == Some(name))
-                    .map(|provider| provider.channel.as_str())
-            })
-            .ok_or_else(|| invalid("profile", "no provider names the channel of this profile"))?;
+        let channel = profile.channel.as_str();
         tokio::time::timeout(TIMEOUT, self.list(&profile, channel, name, id, cursor))
             .await
             .map_err(|_| ManagementError::Unavailable)?

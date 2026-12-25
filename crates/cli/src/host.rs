@@ -135,12 +135,19 @@ async fn open(config: &Config) -> Result<Opened> {
         == 0;
     let key = secrets::master_key(&data_dir, fresh)?;
     let credentials = Credentials::new(store.clone(), key);
-    let channels = Channels::new(credentials.clone(), config.profiles())
+    let channels = Channels::new(credentials.clone(), BTreeMap::new())
         .map_err(context("configure channels"))?;
-    channels
-        .load_profiles()
-        .await
-        .map_err(context("load saved channel profiles"))?;
+    if fresh {
+        channels
+            .seed_profiles(config.profiles())
+            .await
+            .map_err(context("store provider connections"))?;
+    } else {
+        channels
+            .load_profiles()
+            .await
+            .map_err(context("load provider connections"))?;
+    }
     verify_key(&store, &credentials).await?;
     let admin_token = secrets::admin_token(&data_dir, fresh)?;
     if fresh {

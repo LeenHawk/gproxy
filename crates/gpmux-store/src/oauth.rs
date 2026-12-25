@@ -55,6 +55,8 @@ impl Store {
     pub async fn set_user_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         let row = user::Model {
             id: id.to_owned(),
+            username: None,
+            password_hash: None,
             enabled,
         };
         user::Entity::insert(row.into_active_model())

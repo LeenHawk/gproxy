@@ -81,13 +81,33 @@ impl CredentialField {
     }
 }
 
+/// Account facts these channels read from metadata, never from the flat secret.
+const METADATA_FIELDS: [&str; 5] = [
+    "chatgpt_account_id",
+    "seat_id",
+    "project_name",
+    "uin",
+    "owner_uin",
+];
+
 fn form(channel: &str, kind: &'static str) -> Option<CredentialForm> {
     let key = || field("api_key").secret().required();
     let access = || field("access_token").secret().required();
     let refresh = || field("refresh_token").secret();
     let private = || field("private_key").secret().long().required();
+    let quota_key = || field("quota_api_key").secret().extra();
     let parts = match (channel, kind) {
-        ("cloudflare_ai_gateway", "api_key") => vec![key(), field("account_id")],
+        ("openai", "api_key") => vec![key(), quota_key()],
+        ("claudeapi", "api_key") => {
+            vec![key(), field("workspace_id").prefix("wrkspc_"), quota_key()]
+        }
+        ("cloudflare_ai_gateway", "api_key") => vec![
+            key(),
+            field("account_id"),
+            field("gateway_id").hint("default"),
+            quota_key(),
+            field("quota_account_id").extra(),
+        ],
         ("volcengine_agent" | "volcengine_coding", "api_key") => vec![
             key(),
             field("access_key_id").extra(),
@@ -109,6 +129,7 @@ fn form(channel: &str, kind: &'static str) -> Option<CredentialForm> {
             private(),
             field("project_id"),
             field("location").hint("us-central1"),
+            field("token_uri").hint("https://oauth2.googleapis.com/token"),
         ],
         (_, "federation") => vec![
             field("federation_rule_id").required().prefix("fdrl_"),
@@ -120,13 +141,23 @@ fn form(channel: &str, kind: &'static str) -> Option<CredentialForm> {
             field("audience").hint("https://api.anthropic.com"),
             field("key_id").required(),
             private(),
+            quota_key(),
         ],
-        ("claudeweb", "cookie") => vec![field("session_key").secret().required()],
+        ("claudeweb", "cookie") => vec![
+            // Either one is enough. The channel prefers the full cookie.
+            field("session_key").secret(),
+            field("cookie").secret().long(),
+            field("device_id"),
+        ],
         ("playground", "cookie") => vec![
             field("cookie").secret().long().required(),
             field("auth_user").hint("0"),
         ],
-        ("orcaterm", "oauth") => vec![field("cookie").secret().long().required()],
+        ("orcaterm", "oauth") => vec![
+            field("cookie").secret().long().required(),
+            field("uin").extra(),
+            field("owner_uin").extra(),
+        ],
         ("codex", "oauth") => vec![access(), refresh(), field("chatgpt_account_id")],
         ("claudecode", "oauth") => vec![refresh().required(), field("access_token").secret()],
         ("antigravity" | "geminicli", "oauth") => vec![
@@ -135,13 +166,21 @@ fn form(channel: &str, kind: &'static str) -> Option<CredentialForm> {
             field("project_id"),
         ],
         ("copilotcli" | "commandcode", "oauth") => vec![access()],
-        ("devin", "oauth") => vec![field("session_token").secret().required()],
+        ("devin", "oauth") => vec![
+            field("session_token").secret().required(),
+            field("device_seed"),
+            field("fingerprint"),
+        ],
+        ("cline", "oauth") => vec![access(), refresh(), field("user_id").extra()],
+        ("factory", "oauth") => vec![access(), refresh(), field("organization_id")],
         ("kimi", "oauth") => vec![access(), refresh(), field("device_id")],
         ("workbuddy", "oauth") => vec![
             access(),
             refresh(),
             field("user_id").required(),
             field("domain"),
+            field("enterprise_id"),
+            field("department_full_name"),
         ],
         ("kiro", "oauth") => vec![
             access(),
@@ -245,8 +284,17 @@ impl Material {
         {
             return Err("unknown field for this channel credential kind");
         }
+        // Devin answers a malformed fingerprint with an opaque internal error.
+        if channel == "devin"
+            && fields.get("fingerprint").is_some_and(|value| {
+                let value = value.trim();
+                !matches!(value.len(), 430 | 732) || !value.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+        {
+            return Err("fingerprint must be 430 or 732 hexadecimal characters");
+        }
         let mut metadata = BTreeMap::new();
-        for name in ["chatgpt_account_id", "seat_id", "project_name"] {
+        for name in METADATA_FIELDS {
             if let Some(value) = fields.remove(name) {
                 metadata.insert(name, value);
             }

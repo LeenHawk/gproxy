@@ -68,7 +68,12 @@ fn authorize(authorization: HeaderValue, request: ConsoleRequest) -> Result<Requ
         .map_err(|error| error.to_string())?;
     // Login would hand the window a session token.
     let path = request.uri().path();
-    if !path.starts_with("/admin/api/") || path == "/admin/api/operator/login" {
+    if !path.starts_with("/admin/api/")
+        || matches!(
+            path,
+            "/admin/api/operator/login" | "/admin/api/operator/setup"
+        )
+    {
         return Err("this path is not available to the window".into());
     }
     Ok(request)

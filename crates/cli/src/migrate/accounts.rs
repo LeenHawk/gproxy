@@ -105,11 +105,29 @@ impl Accounts {
                     user.id
                 ));
             }
-            report.users.insert(user.id.clone(), user.name.clone());
+            let mut name = user.name.trim().to_owned();
+            if user.id == ADMIN {
+                name = ADMIN.to_owned();
+            } else if name.is_empty() || name == ADMIN {
+                name = user.id.clone();
+                report.warn(format!("user {}: using ID as the login name", user.id));
+            }
+            let hash = user
+                .password_hash
+                .clone()
+                .filter(|hash| hash.starts_with("$argon2id$"));
+            if hash.is_none() && user.password_hash.is_some() {
+                report.warn(format!(
+                    "user {}: reset the password before signing in",
+                    user.id
+                ));
+            }
+            store
+                .import_console_identity(&user.id, name.clone(), hash)
+                .await
+                .map_err(context("import username and password"))?;
+            report.users.insert(user.id.clone(), name);
             report.migrated("users");
-        }
-        if self.users.iter().any(|user| user.password_hash.is_some()) {
-            report.warn("users: passwords are not carried over, v5 has no password sign-in");
         }
         self.organizations(store, report).await?;
         self.keys(db, master, suspended, report).await

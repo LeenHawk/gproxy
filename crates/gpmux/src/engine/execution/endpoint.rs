@@ -17,6 +17,9 @@ pub type Upgrade = BoxFuture<'static, Result<Connection, Failure>>;
 /// Channel implementations can differ between providers in one router.
 pub trait Endpoint: Send + Sync {
     fn operations(&self, model: Option<&str>) -> &[Operation];
+    fn usage_supplement(&self) -> Option<Arc<dyn crate::metering::Supplement>> {
+        None
+    }
     fn tracks_exchanges(&self) -> bool {
         false
     }

@@ -1,6 +1,5 @@
-//! Trusted host profiles are read-only. A managed edit creates an encrypted,
-//! immutable revision. Publishing its name switches routing, and rolling back
-//! the provider restores the exact earlier settings.
+//! Provider connection settings are encrypted in the store. A draft references
+//! an immutable revision so rollback restores the old destination and settings.
 use super::{Bound, Channels, OpenAiApi, Profile, Services};
 use crate::{channel::builtin, management::ManagementError as Error};
 use arc_swap::ArcSwap;
@@ -30,6 +29,7 @@ pub enum SettingValue {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS),ts(optional_fields=nullable))]
 pub struct SaveProfile {
+    pub provider_id: String,
     pub source: Option<String>,
     pub channel: String,
     pub credential_ids: Vec<String>,
@@ -52,10 +52,9 @@ pub struct SaveProfile {
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ProfileView {
+    provider_id: String,
     name: String,
-    managed: bool,
-    vendor: bool,
-    channel: Option<String>,
+    channel: String,
     credential_ids: Vec<String>,
     base_url: Option<String>,
     websocket: bool,
@@ -68,7 +67,9 @@ pub struct ProfileView {
 
 #[derive(Serialize, Deserialize)]
 struct Saved {
-    root: String,
+    name: String,
+    // A seed uses its provider ID as the original revision name.
+    provider_id: Option<String>,
     profile: Profile,
 }
 
@@ -113,28 +114,22 @@ fn scope(revision: i64) -> String {
 
 impl Snapshot {
     fn insert(&mut self, revision: i64, saved: Saved) -> Result<String> {
-        let name = format!(
-            "managed-{}-{revision}",
-            saved.profile.channel.as_deref().unwrap_or_default()
-        );
+        let name = saved.name;
         let mut bound = Bound::compile(&name, saved.profile).map_err(|e| invalid("profile", e))?;
+        bound.provider_id = saved.provider_id.unwrap_or_else(|| name.clone());
         for other in self.entries.values() {
-            if other.lineage.as_ref() != Some(&saved.root)
-                && !bound.credential_ids.is_disjoint(&other.credential_ids)
+            if !bound.credential_ids.is_disjoint(&other.credential_ids)
+                && (other.provider_id != bound.provider_id || other.channel != bound.channel)
             {
                 return Err(invalid(
                     "credential_ids",
-                    "a credential is owned by another profile",
+                    "a credential is owned by a different provider or channel type",
                 ));
             }
         }
         if self.entries.contains_key(&name) {
-            return Err(invalid(
-                "profile",
-                "profile name conflicts with a host profile",
-            ));
+            return Err(invalid("profile", "duplicate connection revision"));
         }
-        bound.lineage = Some(saved.root);
         self.entries.insert(name.clone(), Arc::new(bound));
         self.revision = revision;
         Ok(name)
@@ -176,10 +171,26 @@ impl Channels {
         if let Some(profile) = self.profiles.get(name) {
             return Ok(profile);
         }
-        if name.starts_with("managed-") {
-            self.load_profiles().await?;
-        }
+        self.load_profiles().await?;
         self.profiles.get(name).ok_or(Error::NotFound)
+    }
+
+    /// Under the bootstrap lock, persist file or migration input exactly once.
+    /// Subsequent starts resolve the published provider entirely from the store.
+    pub async fn seed_profiles(&self, profiles: BTreeMap<String, Profile>) -> Result<()> {
+        let _guard = self.profiles.update.lock().await;
+        self.sync_profiles().await?;
+        for (name, profile) in profiles {
+            if self.profiles.get(&name).is_none() {
+                self.persist(Saved {
+                    provider_id: None,
+                    name,
+                    profile,
+                })
+                .await?;
+            }
+        }
+        Ok(())
     }
 
     pub async fn profiles(&self) -> Result<Vec<ProfileView>> {
@@ -204,24 +215,38 @@ impl Channels {
             .as_deref()
             .map(|name| current.entries.get(name).ok_or(Error::NotFound))
             .transpose()?;
-        let root = match source {
-            None => format!("profile-{revision}"),
-            Some(old) => {
-                if old.channel.as_ref() != Some(&request.channel) {
-                    return Err(invalid("channel", "create a new profile to change channel"));
-                }
-                old.lineage
-                    .clone()
-                    .ok_or_else(|| invalid("source", "host profiles are read-only"))?
-            }
-        };
+        if request.provider_id.trim().is_empty() {
+            return Err(invalid("provider_id", "a provider ID is required"));
+        }
+        if let Some(old) = source
+            && (old.provider_id != request.provider_id || old.channel != request.channel)
+        {
+            return Err(invalid(
+                "channel",
+                "the provider and its channel type cannot change",
+            ));
+        }
+        let owner = request.provider_id.clone();
         let profile = request.compile(source.map(Arc::as_ref))?;
-        let saved = Saved { root, profile };
+        let name = format!("managed-{}-{revision}", profile.channel);
+        self.persist(Saved {
+            name,
+            provider_id: Some(owner),
+            profile,
+        })
+        .await
+    }
+
+    async fn persist(&self, saved: Saved) -> Result<ProfileView> {
+        let current = self.profiles.current.load_full();
+        let revision = current.revision + 1;
         let plain = serde_json::to_vec(&saved).map_err(|_| Error::Unavailable)?;
         let mut next = (*current).clone();
         let name = next.insert(revision, saved)?;
         let bound = &next.entries[&name];
-        self.vendor_profile(&name, bound).await?;
+        if bound.vendor.is_some() {
+            self.vendor_profile(&name, bound).await?;
+        }
         let sealed = self
             .credentials
             .seal(scope(revision).as_bytes(), &plain)
@@ -261,9 +286,8 @@ impl Bound {
         let mut credential_ids: Vec<_> = self.credential_ids.iter().cloned().collect();
         credential_ids.sort();
         let mut view = ProfileView {
+            provider_id: self.provider_id.clone(),
             name: name.to_owned(),
-            managed: self.lineage.is_some(),
-            vendor: self.vendor.is_some(),
             channel: self.channel.clone(),
             credential_ids,
             base_url: (!self.base.is_empty()).then(|| self.base.clone()),
@@ -352,7 +376,7 @@ impl SaveProfile {
         }
         validate(&channel, &settings)?;
         Ok(Profile {
-            channel: Some(self.channel),
+            channel: self.channel,
             base_url: self.base_url.unwrap_or_default(),
             credential_ids: self.credential_ids,
             websocket: self.websocket,
@@ -448,7 +472,24 @@ pub(super) fn destinations(settings: &Map<String, Value>) -> Result<()> {
                 .ok_or_else(|| invalid(key, "expected endpoint map"))?;
             for value in paths.values() {
                 let url = value.as_str().ok_or_else(|| invalid(key, "expected URL"))?;
-                super::trusted(url).map_err(|reason| invalid(key, reason))?;
+                let (origin, path) = url
+                    .split_once("://")
+                    .map(|(scheme, rest)| {
+                        let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+                        (format!("{scheme}://{host}"), path)
+                    })
+                    .ok_or_else(|| invalid(key, "invalid endpoint URL"))?;
+                if origin.contains(['{', '}']) {
+                    return Err(invalid(key, "the endpoint host cannot be a template"));
+                }
+                let path = path
+                    .replace("{organization}", "org")
+                    .replace("{conversation}", "chat");
+                if path.contains(['{', '}']) {
+                    return Err(invalid(key, "unknown endpoint placeholder"));
+                }
+                super::trusted(&format!("{origin}/{path}"))
+                    .map_err(|reason| invalid(key, reason))?;
             }
         }
         if key.ends_with("_url")

@@ -1,11 +1,13 @@
-//! The single administrator that the host authorized at startup.
+//! Interactive password sessions and the local bootstrap administrator.
 //! See `operator.md` for the routes and the security boundary.
+mod passwords;
 mod routes;
 
 use crate::{AccessError, Authenticate, Management, contract::routes};
 use axum::{
     Json, Router,
     extract::State,
+    extract::rejection::JsonRejection,
     http::{HeaderMap, StatusCode, header},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -29,7 +31,12 @@ use subtle::ConstantTimeEq;
 /// Shorter bootstrap tokens are refused.
 const MIN_TOKEN: usize = 32;
 const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
-const MAX_SESSIONS: usize = 32;
+const MAX_SESSIONS: usize = 1024;
+
+struct ActiveSession {
+    expires: Instant,
+    user_id: String,
+}
 
 type TokenDigest = [u8; 32];
 
@@ -43,7 +50,7 @@ pub struct Operator {
     user_id: Arc<str>,
     bootstrap: Option<TokenDigest>,
     /// Expiry by token digest. Sessions end with the process.
-    sessions: Arc<Mutex<HashMap<TokenDigest, Instant>>>,
+    sessions: Arc<Mutex<HashMap<TokenDigest, ActiveSession>>>,
 }
 
 fn digest(token: &str) -> TokenDigest {
@@ -115,7 +122,7 @@ impl Operator {
         Management(configured.0.merge(operations).merge(login))
     }
 
-    fn sessions(&self) -> MutexGuard<'_, HashMap<TokenDigest, Instant>> {
+    fn sessions(&self) -> MutexGuard<'_, HashMap<TokenDigest, ActiveSession>> {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -124,29 +131,31 @@ impl Operator {
             .is_some_and(|expected| expected.ct_eq(token).into())
     }
 
-    /// Accepts the bootstrap token or an unexpired session token.
-    fn verify(&self, headers: &HeaderMap) -> Result<(), AccessError> {
+    fn verify(&self, headers: &HeaderMap) -> Result<SignIn, AccessError> {
         let token = digest(bearer(headers)?);
-        let session = self
-            .sessions()
-            .get(&token)
-            .is_some_and(|expiry| *expiry > Instant::now());
-        (session || self.is_bootstrap(&token))
-            .then_some(())
-            .ok_or(AccessError::Unauthenticated)
+        let id = if self.is_bootstrap(&token) {
+            self.user_id.to_string()
+        } else {
+            self.sessions()
+                .get(&token)
+                .filter(|session| session.expires > Instant::now())
+                .ok_or(AccessError::Unauthenticated)?
+                .user_id
+                .clone()
+        };
+        Ok(self.manager.sign_in(id))
     }
 
-    fn sign_in(&self) -> SignIn {
-        self.manager.sign_in(self.user_id.to_string())
+    fn revoke(&self, user: &str) {
+        self.sessions().retain(|_, session| session.user_id != user);
     }
+}
 
-    /// The operator's personal account, which must still be enabled.
-    async fn select(&self) -> Result<Session, AccessError> {
-        match self.sign_in().select(None).await {
-            Ok(session) => Ok(session),
-            Err(ManagementError::Forbidden) => Err(AccessError::Forbidden),
-            Err(_) => Err(AccessError::Unavailable),
-        }
+async fn select(sign_in: &SignIn) -> Result<Session, AccessError> {
+    match sign_in.select(None).await {
+        Ok(session) => Ok(session),
+        Err(ManagementError::Forbidden) => Err(AccessError::Forbidden),
+        Err(_) => Err(AccessError::Unavailable),
     }
 }
 
@@ -154,9 +163,7 @@ impl Authenticate for Operator {
     type Session = SignIn;
 
     async fn authenticate(&self, headers: &HeaderMap) -> Result<SignIn, AccessError> {
-        self.verify(headers)?;
-        self.select().await?;
-        Ok(self.sign_in())
+        self.verify(headers)
     }
 }
 
@@ -167,8 +174,7 @@ impl Authenticate for Scoped {
     type Session = Session;
 
     async fn authenticate(&self, headers: &HeaderMap) -> Result<Session, AccessError> {
-        self.0.verify(headers)?;
-        self.0.select().await
+        select(&self.0.verify(headers)?).await
     }
 }
 
@@ -183,6 +189,8 @@ fn status(error: AccessError) -> StatusCode {
 routes! {
     fn login_routes() -> Router<Operator>;
     post "/admin/api/operator/login" => login;
+    get "/admin/api/operator/setup" => setup_required;
+    post "/admin/api/operator/setup" => setup;
 }
 
 #[cfg(feature = "ts")]
@@ -196,32 +204,106 @@ pub(crate) fn describe_all(contract: &mut crate::contract::Contract) {
 struct Login {
     token: String,
     expires_at_ms: u64,
+    user_id: String,
+    administrator: bool,
 }
 
-/// Only the bootstrap token opens a session, so a session cannot extend itself.
+type SessionReply = Result<([(header::HeaderName, &'static str); 1], Json<Login>), StatusCode>;
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+struct SignInPassword {
+    username: String,
+    password: String,
+}
+
 async fn login(
     State(operator): State<Operator>,
     headers: HeaderMap,
-) -> Result<([(header::HeaderName, &'static str); 1], Json<Login>), StatusCode> {
-    let presented = digest(bearer(&headers).map_err(status)?);
-    if !operator.is_bootstrap(&presented) {
+    input: Result<Json<SignInPassword>, JsonRejection>,
+) -> SessionReply {
+    if headers
+        .get("sec-fetch-site")
+        .is_some_and(|v| v == "cross-site")
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let Json(form) = input.map_err(|_| StatusCode::BAD_REQUEST)?;
+    let login = operator
+        .manager
+        .store()
+        .password_login(form.username.trim())
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let id = passwords::verify(form.password, login).await?;
+    issue(operator, id).await
+}
+
+async fn setup_required(State(operator): State<Operator>) -> Result<Json<bool>, StatusCode> {
+    let pending = operator
+        .manager
+        .store()
+        .needs_password(operator.user_id())
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(pending && operator.bootstrap.is_some()))
+}
+
+/// Only the bootstrap key can set the first administrator password.
+async fn setup(
+    State(operator): State<Operator>,
+    headers: HeaderMap,
+    input: Result<Json<passwords::Password>, JsonRejection>,
+) -> SessionReply {
+    if !operator.is_bootstrap(&digest(bearer(&headers).map_err(status)?)) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    operator.select().await.map_err(status)?;
+    let Json(form) = input.map_err(|_| StatusCode::BAD_REQUEST)?;
+    let hash = passwords::hash(form.password).await?;
+    let id = operator.user_id().to_owned();
+    if !operator
+        .manager
+        .store()
+        .set_console_password(&id, hash, true)
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    issue(operator, id).await
+}
+
+async fn issue(operator: Operator, user_id: String) -> SessionReply {
+    let session = select(&operator.manager.sign_in(user_id.clone()))
+        .await
+        .map_err(status)?;
+    let administrator = session
+        .authorize(
+            gpmux::billing::policy::ManagementAction::ViewConfiguration,
+            None,
+        )
+        .is_ok();
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let token = URL_SAFE_NO_PAD.encode(secret);
     let now = Instant::now();
     {
         let mut sessions = operator.sessions();
-        sessions.retain(|_, expiry| *expiry > now);
+        sessions.retain(|_, session| session.expires > now);
         if sessions.len() >= MAX_SESSIONS {
-            let oldest = sessions.iter().min_by_key(|(_, expiry)| **expiry);
+            let oldest = sessions.iter().min_by_key(|(_, session)| session.expires);
             if let Some(oldest) = oldest.map(|(key, _)| *key) {
                 sessions.remove(&oldest);
             }
         }
-        sessions.insert(digest(&token), now + SESSION_TTL);
+        sessions.insert(
+            digest(&token),
+            ActiveSession {
+                expires: now + SESSION_TTL,
+                user_id: user_id.clone(),
+            },
+        );
     }
     let expires = SystemTime::now() + SESSION_TTL;
     let expires_at_ms = expires
@@ -231,6 +313,8 @@ async fn login(
     let body = Json(Login {
         token,
         expires_at_ms,
+        user_id,
+        administrator,
     });
     Ok(([(header::CACHE_CONTROL, "no-store")], body))
 }

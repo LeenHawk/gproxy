@@ -249,6 +249,23 @@ impl Session {
         allow(&self.policy_caller()?, action, resource)
     }
 
+    /// Select the widest usage scope granted by the active policy.
+    pub fn usage_owner(&self) -> Result<Option<&str>> {
+        if self.authorize(Action::ViewUsage, None).is_ok() {
+            return Ok(None);
+        }
+        allow(
+            &self.policy_caller()?,
+            Action::ViewUsage,
+            Resource {
+                id: None,
+                organization: self.organization_id(),
+                user: Some(self.user_id()),
+            },
+        )?;
+        Ok(Some(self.user_id()))
+    }
+
     /// Receivables only. The authenticated account defines the scope even
     /// when an operator has access to several organizations.
     pub async fn billing(&self, report: BillingReport) -> Result<Vec<ledger::Stats>> {
@@ -632,7 +649,7 @@ impl Session {
         Ok(())
     }
 
-    fn user_id(&self) -> &str {
+    pub fn user_id(&self) -> &str {
         &self.caller.identity.user_id
     }
 

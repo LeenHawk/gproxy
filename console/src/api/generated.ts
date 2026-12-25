@@ -30,7 +30,7 @@ export interface Api {
   "DELETE /operator/credentials/{id}": { path: { id: string }; status: 204; response: void }
   "PUT /operator/credentials/{id}": { path: { id: string }; body: RotateCredential; status: 200; response: CredentialVersion }
   "PUT /operator/credentials/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 200; response: CredentialVersion }
-  "POST /operator/login": { status: 200; response: Session }
+  "POST /operator/login": { body: SignInPassword; status: 200; response: Session }
   "POST /operator/logout": { status: 204; response: void }
   "GET /operator/logs": { query: LogFilter; status: 200; response: Array<LogEntry> }
   "GET /operator/logs/{id}": { path: { id: string }; status: 200; response: LogDetail }
@@ -44,9 +44,14 @@ export interface Api {
   "POST /operator/profiles/{name}/credentials/{id}/quota": { path: { name: string; id: string }; status: 200; response: QuotaSnapshot }
   "GET /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; status: 200; response: Resets }
   "POST /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; body: Redeem; status: 200; response: Redeemed }
+  "GET /operator/setup": { status: 200; response: boolean }
+  "POST /operator/setup": { body: NewPassword; status: 200; response: Session }
   "GET /operator/upstreams": { status: 200; response: Array<Upstream> }
   "GET /operator/usage": { query: UsageFilter; status: 200; response: Array<UsageRecord> }
+  "GET /operator/users": { status: 200; response: Array<ConsoleUser> }
+  "POST /operator/users": { body: SignInPassword; status: 201; response: void }
   "PUT /operator/users/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 204; response: void }
+  "PUT /operator/users/{id}/password": { path: { id: string }; body: NewPassword; status: 204; response: void }
   "GET /organizations": { organization: true; query: ListOrganizations; status: 200; response: Page<Organization> }
   "POST /organizations": { organization: true; body: CreateOrganization; status: 201; response: void }
   "PUT /organizations/{id}/enabled": { organization: true; path: { id: string }; body: boolean; status: 204; response: void }
@@ -188,6 +193,8 @@ export interface Channels {
     credentials: {
       "api_key": {
         "api_key": string
+        "workspace_id"?: string
+        "quota_api_key"?: string
       }
       "federation": {
         "federation_rule_id": string
@@ -199,6 +206,7 @@ export interface Channels {
         "audience"?: string
         "key_id": string
         "private_key": string
+        "quota_api_key"?: string
       }
     }
   }
@@ -258,7 +266,9 @@ export interface Channels {
     credential_kind: "cookie"
     credentials: {
       "cookie": {
-        "session_key": string
+        "session_key"?: string
+        "cookie"?: string
+        "device_id"?: string
       }
     }
   }
@@ -285,6 +295,7 @@ export interface Channels {
       "oauth": {
         "access_token": string
         "refresh_token"?: string
+        "user_id"?: string
       }
     }
   }
@@ -304,6 +315,9 @@ export interface Channels {
       "api_key": {
         "api_key": string
         "account_id"?: string
+        "gateway_id"?: string
+        "quota_api_key"?: string
+        "quota_account_id"?: string
       }
     }
   }
@@ -489,6 +503,8 @@ export interface Channels {
     credentials: {
       "oauth": {
         "session_token": string
+        "device_seed"?: string
+        "fingerprint"?: string
       }
     }
   }
@@ -519,6 +535,7 @@ export interface Channels {
       "oauth": {
         "access_token": string
         "refresh_token"?: string
+        "organization_id"?: string
       }
     }
   }
@@ -760,6 +777,7 @@ export interface Channels {
     credentials: {
       "api_key": {
         "api_key": string
+        "quota_api_key"?: string
       }
     }
   }
@@ -896,6 +914,8 @@ export interface Channels {
     credentials: {
       "oauth": {
         "cookie": string
+        "uin"?: string
+        "owner_uin"?: string
       }
     }
   }
@@ -950,10 +970,6 @@ export interface Channels {
       "enable_claude_magic_cache"?: boolean
       /** Place OpenAI cache breakpoints at magic cache strings. */
       "enable_openai_magic_cache"?: boolean
-      /** Claude refusal fallback: off (default), default (recommended model), or models. */
-      "fallback_mode"?: "off" | "default" | "models"
-      /** Ordered fallback model IDs; duplicates and the primary model are skipped, at most three. */
-      "fallback_models"?: string[]
       /** Additional client headers to forward, unioned with the global allow-list and channel defaults. */
       "allowed_headers"?: string[]
     }
@@ -988,6 +1004,7 @@ export interface Channels {
         "private_key": string
         "project_id"?: string
         "location"?: string
+        "token_uri"?: string
       }
     }
   }
@@ -1098,6 +1115,8 @@ export interface Channels {
         "refresh_token"?: string
         "user_id": string
         "domain"?: string
+        "enterprise_id"?: string
+        "department_full_name"?: string
       }
     }
   }
@@ -1246,7 +1265,7 @@ export type CaptureConfig = { downstream: SideCapture, upstream: SideCapture, };
  */
 export type Ceiling = { when: Condition, management: Array<ManagementAction>, };
 
-export type Challenge = { "mode": "authorization_code", authorize_url: string, redirect_uri: string, } | { "mode": "device_code", user_code: string, verification_uri: string, verification_uri_complete: string | null, interval_secs: number, expires_at_ms: number | null, };
+export type Challenge = { "mode": "authorization_code", authorize_url: string, manual: boolean, redirect_uri: string, } | { "mode": "device_code", user_code: string, verification_uri: string, verification_uri_complete: string | null, interval_secs: number, expires_at_ms: number | null, };
 
 /**
  * Optional abilities beyond protocol operations. All false is a legitimate
@@ -1399,6 +1418,8 @@ export type ConfigStatus = { active_revision: number, stored_revision: number, r
 export type ConsoleRequest = { method: string, path: string, headers: Array<[string, string]>, body?: string | null, };
 
 export type ConsoleResponse = { status: number, body: string, };
+
+export type ConsoleUser = { id: string, username: string, enabled: boolean, has_password: boolean, administrator: boolean, };
 
 export type Constraint = { scope: QuotaScope, kind: ConstraintKind, };
 
@@ -1777,6 +1798,8 @@ export type ModelScope = "all" | { "only": Array<string> } | { "except": Array<s
  */
 export type Money = { currency: string, nanos: number, };
 
+export type NewPassword = { password: string, };
+
 /**
  * Plan, strategy and rewrite IDs the platform expressly offers to one
  * organization. A price that applied to one member must not become a
@@ -1958,7 +1981,7 @@ export type PriceSpecs = { service_tier: PriceFact | null, size: PriceFact | nul
 
 export type PriceVersion = { id: string, version: number, };
 
-export type ProfileView = { name: string, managed: boolean, vendor: boolean, channel: string | null, credential_ids: Array<string>, base_url: string | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue }, redacted: Array<string>, };
+export type ProfileView = { provider_id: string, name: string, channel: string, credential_ids: Array<string>, base_url: string | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue }, redacted: Array<string>, };
 
 export type Provider = { id: string, name: string, enabled: boolean, channel: string, pool: string, weight: number | null, credentials: Array<CredentialRef>,
 /**
@@ -2105,7 +2128,7 @@ export const RuleKindValues = ["permission", "strategy", "rewrite", "sell", "cos
 
 export type RulePlan = { rule: string, plan: string, };
 
-export type SaveProfile = { source?: string | null, channel: string, credential_ids: Array<string>, base_url?: string | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue },
+export type SaveProfile = { provider_id: string, source?: string | null, channel: string, credential_ids: Array<string>, base_url?: string | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue },
 /**
  * Masked values survive an edit unless explicitly removed here.
  */
@@ -2134,7 +2157,7 @@ export type Selector<T = string> = { ids?: Array<T>, groups?: Array<string>, exc
 export type Services = "off" | "read" | "full";
 export const ServicesValues = ["off", "read", "full"] as const
 
-export type Session = { token: string, expires_at_ms: number, };
+export type Session = { token: string, expires_at_ms: number, user_id: string, administrator: boolean, };
 
 export type SetEnabled = { enabled: boolean, };
 
@@ -2148,6 +2171,8 @@ export type SideCapture = { metadata: boolean,
  * [`Record::without_metadata`](crate::Record::without_metadata).
  */
 body: boolean, };
+
+export type SignInPassword = { username: string, password: string, };
 
 export type SocketUnit = { "kind": "response", id: string | null, stream_id: string | null, } | { "kind": "transcription", item_id: string, content_index: number, } | { "kind": "decision", id: string, } | { "kind": "turn", ordinal: number, } | { "kind": "session", id: string | null, };
 
@@ -2235,9 +2260,14 @@ video_job_id: string | null,
 /**
  * Absent keys are unknown. An explicit zero is a measurement.
  */
-quantities: { [key in Metric]?: number }, completeness: Completeness, };
+quantities: { [key in Metric]?: number },
+/**
+ * Provider evidence outside the billable metric set. Decimal amounts
+ * remain strings, so display does not round or reprice them.
+ */
+reported: { [key in string]: string }, completeness: Completeness, };
 
-export type UsageFilter = { user_id?: string | null, key_id?: string | null, operation?: string | null, model?: string | null, provider?: string | null, credential_id?: string | null, from_ms?: number | null, until_ms?: number | null, before_ms?: number | null, before_id?: string | null, limit?: number | null, };
+export type UsageFilter = { upstream_id?: string | null, downstream_id?: string | null, tier?: string | null, user_id?: string | null, key_id?: string | null, operation?: string | null, model?: string | null, provider?: string | null, credential_id?: string | null, from_ms?: number | null, until_ms?: number | null, before_ms?: number | null, before_id?: string | null, limit?: number | null, };
 
 /**
  * The final usage of one upstream exchange, or of one unit on an upstream

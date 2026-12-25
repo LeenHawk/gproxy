@@ -86,6 +86,8 @@ pub mod user {
     pub struct Model {
         #[sea_orm(primary_key, auto_increment = false)]
         pub id: String,
+        pub username: Option<String>,
+        pub password_hash: Option<String>,
         pub enabled: bool,
     }
 

@@ -34,6 +34,7 @@ enum Flow {
 }
 
 pub struct Login {
+    channel: &'static str,
     flow: Flow,
     variant: Option<String>,
     state: String,
@@ -45,8 +46,36 @@ pub struct Callback(Option<String>);
 
 impl Login {
     pub fn callback(&self, raw: Option<&str>) -> Result<Callback, &'static str> {
-        if matches!(self.flow, Flow::Device { .. }) {
+        let Flow::Browser { start, .. } = &self.flow else {
             return Ok(Callback(None));
+        };
+        let value = raw
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or("missing authorization result")?;
+        // Trae needs the complete callback to select the region. Validate
+        // locally so malformed input does not consume a pending login.
+        if self.channel == "trae" {
+            let url = url::Url::parse(value).map_err(|_| "invalid authorization callback")?;
+            let params: std::collections::BTreeMap<_, _> = url.query_pairs().collect();
+            if params.get("state").map(|v| v.as_ref()) != Some(&self.state) {
+                return Err("authorization state mismatch");
+            }
+            let info: serde_json::Value =
+                serde_json::from_str(params.get("authCodeInfo").ok_or("missing authCodeInfo")?)
+                    .map_err(|_| "invalid authCodeInfo")?;
+            if info["AuthCode"].as_str().is_none_or(str::is_empty) {
+                return Err("missing authorization code");
+            }
+            return Ok(Callback(Some(value.into())));
+        }
+        // Only these two providers complete in the same browser page. Their
+        // manual code is submitted with the requester's own pending session.
+        if manual(self.channel, &start.redirect_uri)
+            && !value.contains("://")
+            && !value.contains(|c: char| c.is_whitespace() || "?&#".contains(c))
+        {
+            return Ok(Callback(Some(value.into())));
         }
         let (code, state) = login::authorization_code(raw, None, None)
             .map_err(|_| "invalid authorization callback")?;
@@ -57,12 +86,17 @@ impl Login {
     }
 }
 
+fn manual(channel: &str, redirect: &str) -> bool {
+    matches!(channel, "commandcode" | "devin") && redirect.is_empty()
+}
+
 #[derive(Serialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Challenge {
     AuthorizationCode {
         authorize_url: String,
+        manual: bool,
         redirect_uri: String,
     },
     DeviceCode {
@@ -129,6 +163,7 @@ impl Provider {
                     .map_err(|_| "authorization failed")?;
                 let challenge = Challenge::AuthorizationCode {
                     authorize_url: start.authorize_url.clone(),
+                    manual: manual(self.channel.id(), &start.redirect_uri),
                     redirect_uri: start.redirect_uri.clone(),
                 };
                 (
@@ -161,6 +196,7 @@ impl Provider {
         };
         Ok((
             Login {
+                channel: self.channel.id(),
                 flow,
                 variant,
                 state,

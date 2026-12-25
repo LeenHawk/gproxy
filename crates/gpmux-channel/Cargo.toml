@@ -21,6 +21,8 @@ gproxy-protocol = { git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616
 gproxy-client = { git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
 gpmux-client = { workspace = true, features = ["wreq"] }
 gpmux-cache.workspace = true
+gpmux-metering.workspace = true
+url.workspace = true
 futures-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true

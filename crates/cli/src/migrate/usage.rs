@@ -202,6 +202,7 @@ async fn import_one(store: &Store, row: Usage, organization: Option<&String>) ->
         },
         unit: None,
         usage: Metered {
+            reported: Default::default(),
             request: RequestFacts {
                 model,
                 ..Default::default()

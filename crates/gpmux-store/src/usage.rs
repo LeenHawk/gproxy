@@ -85,6 +85,7 @@ pub enum UsageScope<'a> {
 pub struct UsageQuery<'a> {
     pub upstream_id: Option<&'a str>,
     pub downstream_id: Option<&'a str>,
+    pub tier: Option<&'a str>,
     pub user_id: Option<&'a str>,
     pub key_id: Option<&'a str>,
     pub scope: UsageScope<'a>,
@@ -107,6 +108,7 @@ impl Default for UsageQuery<'_> {
         Self {
             upstream_id: None,
             downstream_id: None,
+            tier: None,
             user_id: None,
             key_id: None,
             scope: UsageScope::All,
@@ -270,6 +272,14 @@ impl Store {
             if let Some(value) = value {
                 condition = condition.add(column.eq(value));
             }
+        }
+        if let Some(tier) = query.tier {
+            use sea_orm::sea_query::{Expr, ExprTrait};
+            let field = match self.db.get_database_backend() {
+                sea_orm::DbBackend::Postgres => "data::jsonb->'usage'->>'actual_service_tier'",
+                _ => "json_extract(data, '$.usage.actual_service_tier')",
+            };
+            condition = condition.add(Expr::cust(field).eq(tier));
         }
         if let Some(id) = query.downstream_id {
             let linked = link::Entity::find()

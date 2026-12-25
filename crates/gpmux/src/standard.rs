@@ -70,7 +70,7 @@ fn validate_channel(channel: &str, api: OpenAiApi) -> Result<(), &'static str> {
 #[serde(default, deny_unknown_fields)]
 pub struct Profile {
     /// A vendor profile can only be used with the channel it was created for.
-    pub channel: Option<String>,
+    pub channel: String,
     pub channel_config: Option<serde_json::Map<String, serde_json::Value>>,
     pub base_url: String,
     pub openai_api: OpenAiApi,
@@ -82,11 +82,8 @@ pub struct Profile {
 
 impl Profile {
     pub fn uses_vendor(&self) -> bool {
-        match self.channel.as_deref() {
-            None | Some("claude" | "gemini") => false,
-            Some("openai") => self.channel_config.is_some() || self.base_url.is_empty(),
-            Some(_) => true,
-        }
+        !matches!(self.channel.as_str(), "claude" | "gemini")
+            && !(self.channel == "openai" && self.token_url.is_some())
     }
 }
 
@@ -127,8 +124,8 @@ fn trusted(raw: &str) -> Result<(), &'static str> {
 
 /// A validated profile: the only place its credentials may be sent.
 struct Bound {
-    lineage: Option<String>,
-    channel: Option<String>,
+    provider_id: String,
+    channel: String,
     vendor: Option<serde_json::Value>,
     connection: ConnectionConfig,
     base: String,
@@ -159,7 +156,7 @@ impl Channels {
     pub fn refreshable(&self, name: &str) -> bool {
         self.profiles
             .get(name)
-            .is_some_and(|p| p.token_url.is_some() || p.channel.as_deref() == Some("playground"))
+            .is_some_and(|p| p.token_url.is_some() || p.channel == "playground")
     }
 
     pub async fn refresh_due(&self, name: &str, id: &str) -> Result<(), ManagementError> {
@@ -174,7 +171,7 @@ impl Channels {
                 .await
                 .map_err(|_| ManagementError::Unavailable);
         }
-        if profile.channel.as_deref() == Some("playground") {
+        if profile.channel == "playground" {
             let provider = Arc::new(self.vendor_profile(name, &profile).await?);
             self.credentials
                 .vendor(id, &provider)
@@ -212,10 +209,7 @@ impl Channels {
         id: &str,
         profile: &Bound,
     ) -> Result<builtin::Provider, ManagementError> {
-        let channel = profile
-            .channel
-            .as_deref()
-            .ok_or(ManagementError::NotFound)?;
+        let channel = profile.channel.as_str();
         let settings = profile.vendor.as_ref().ok_or(ManagementError::NotFound)?;
         let (client, socket) = self.clients_for(profile, channel).await?;
         let host = builtin::Host {
@@ -277,10 +271,8 @@ impl Channels {
 impl Bound {
     fn compile(name: &str, profile: Profile) -> Result<Self, &'static str> {
         let vendor = profile.uses_vendor();
-        if let Some(channel) = &profile.channel {
-            validate_channel(channel, profile.openai_api)?;
-        }
-        if !profile.base_url.is_empty() || !vendor || profile.channel.as_deref() == Some("custom") {
+        validate_channel(&profile.channel, profile.openai_api)?;
+        if !profile.base_url.is_empty() || !vendor || profile.channel == "custom" {
             trusted(&profile.base_url)?;
         }
         if let Some(settings) = &profile.channel_config {
@@ -309,12 +301,13 @@ impl Bound {
             credential_ids.insert(name.to_owned());
         }
 
-        let connection = match &profile.channel {
-            Some(channel) if vendor => builtin::connection_config(channel)?,
-            _ => ConnectionConfig::default(),
+        let connection = if vendor {
+            builtin::connection_config(&profile.channel)?
+        } else {
+            ConnectionConfig::default()
         };
         let profile = Bound {
-            lineage: None,
+            provider_id: name.to_owned(),
             connection,
             channel: profile.channel,
             vendor: vendor
@@ -352,19 +345,11 @@ impl EndpointFactory for Channels {
                     e
                 }
             })?;
-            match profile.channel.as_deref() {
-                Some(id) if id != channel => {
-                    return Err(invalid("channel", "profile belongs to a different channel"));
-                }
-                None if !matches!(channel, "openai" | "claude" | "gemini") => {
-                    return Err(invalid(
-                        "profile",
-                        "vendor profiles must name their channel",
-                    ));
-                }
-                None => validate_channel(channel, profile.openai_api)
-                    .map_err(|e| invalid("channel", e))?,
-                _ => {}
+            if profile.provider_id != provider.id || profile.channel != channel {
+                return Err(invalid(
+                    "channel",
+                    "connection belongs to a different provider or channel type",
+                ));
             }
             if provider.credentials.is_empty() {
                 return Err(invalid(

@@ -17,6 +17,7 @@ mod service;
 pub use service::{Binding, Caller, CallerTotals, HostError, Reach, service};
 mod state;
 mod transport;
+mod usage;
 
 use crate::{Failure, Target};
 use futures_util::future::BoxFuture;
@@ -53,9 +54,14 @@ pub fn catalog() -> impl Iterator<Item = ChannelDescriptor> {
         let mut descriptor = c.descriptor();
         // These options were consumed by v4's host. Do not publish inert
         // settings as editable vendor features.
+        if c.id() == "custom" {
+            // The custom implementation supports a socket when the configured
+            // dialects include openai_responses_websocket.
+            descriptor.capabilities.websocket = true;
+        }
         descriptor.config_keys.retain(|key| {
             !matches!(key.name, "credential_strategy" | "forward_thinking")
-                && !(matches!(c.id(), "aws_bedrock" | "azure" | "vertex")
+                && !(matches!(c.id(), "aws_bedrock" | "azure" | "vertex" | "vercel")
                     && key.name.starts_with("fallback_"))
         });
         if matches!(
@@ -294,7 +300,8 @@ impl Provider {
     }
 
     pub fn websocket(&self) -> bool {
-        self.client.socket.is_some() && self.channel.descriptor().capabilities.websocket
+        self.client.socket.is_some()
+            && (self.channel.id() == "custom" || self.channel.descriptor().capabilities.websocket)
     }
 
     pub fn function_tools_only(&self) -> bool {

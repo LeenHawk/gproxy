@@ -23,6 +23,7 @@ pub(crate) mod entity;
 mod grant;
 mod key;
 mod organization;
+mod users;
 
 pub use access::Caller;
 pub use entity::{

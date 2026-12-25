@@ -366,7 +366,7 @@ impl<'a> Builder<'a> {
                 weight: None,
                 credentials,
                 models,
-                profile: Some(name.clone()),
+                profile: Some(provider.id.clone()),
             });
         }
         self.credentials(report);
@@ -1064,11 +1064,11 @@ fn calendar(row: &Quota) -> Option<quota::Period> {
     })
 }
 
-/// The connection of a provider, as the profile it has in `gpmux.toml`.
+/// A provider connection for the encrypted store.
 pub fn profile(provider: &Provider, credentials: &[Credential]) -> Result<Value> {
     let mut config: Value = serde_json::from_str(&provider.config)
         .map_err(|_| format!("provider {}: malformed config", provider.name))?;
-    // TOML has no null, and v4 read a null like an absent key.
+    // v4 treats null settings as absent.
     remove_nulls(&mut config);
     let config = match config {
         Value::Object(config) => config,

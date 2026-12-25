@@ -20,7 +20,7 @@ pub use sse::Sse;
 use gpmux_protocol::{Operation, OperationKind};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 /// Integer quantities. Input excludes cache reads and writes, output includes
 /// reasoning. Detail counters overlap their parent and must not be added again.
@@ -94,6 +94,10 @@ pub struct Usage {
     pub video_job_id: Option<String>,
     /// Absent keys are unknown. An explicit zero is a measurement.
     pub quantities: BTreeMap<Metric, u64>,
+    /// Provider evidence outside the billable metric set. Decimal amounts
+    /// remain strings, so display does not round or reprice them.
+    #[serde(default)]
+    pub reported: BTreeMap<String, String>,
     pub completeness: Completeness,
 }
 
@@ -109,7 +113,20 @@ pub enum Part {
     Event,
 }
 
+/// Supplement the standard reading without changing the forwarded response.
+pub trait Supplement: Send + Sync {
+    fn read(
+        &self,
+        operation: Operation,
+        part: Part,
+        headers: &http::HeaderMap,
+        root: &Value,
+        usage: &mut Usage,
+    );
+}
+
 pub struct Meter {
+    supplement: Option<(Arc<dyn Supplement>, http::HeaderMap)>,
     operation: Operation,
     usage: Usage,
     partial: bool,
@@ -146,6 +163,7 @@ impl Meter {
 
     fn empty(operation: Operation) -> Self {
         Self {
+            supplement: None,
             operation,
             usage: Usage {
                 request: RequestFacts::default(),
@@ -155,12 +173,17 @@ impl Meter {
                 actual_quality: None,
                 video_job_id: None,
                 quantities: BTreeMap::new(),
+                reported: BTreeMap::new(),
                 completeness: Completeness::Missing,
             },
             partial: false,
             awaiting_stop: false,
             speech_done: false,
         }
+    }
+
+    pub fn supplement(&mut self, reader: Arc<dyn Supplement>, headers: &http::HeaderMap) {
+        self.supplement = Some((reader, headers.clone()));
     }
 
     pub fn request(&mut self, facts: RequestFacts) {
@@ -173,6 +196,16 @@ impl Meter {
 
     /// A complete JSON document or a single deframed event, including WS text.
     pub fn bytes(&mut self, part: Part, bytes: &[u8]) {
+        if self.supplement.is_some()
+            && (matches!(part, Part::Response)
+                || (matches!(part, Part::Event) && memchr::memmem::find(bytes, b"usage").is_some()))
+        {
+            match serde_json::from_slice(bytes) {
+                Ok(value) => self.json(part, &value),
+                Err(_) => self.incomplete(),
+            }
+            return;
+        }
         let mut de = serde_json::Deserializer::from_slice(bytes);
         if self.read(part, &mut de).and_then(|()| de.end()).is_err() {
             self.incomplete();
@@ -182,6 +215,11 @@ impl Meter {
     pub fn json(&mut self, part: Part, value: &Value) {
         if self.read(part, value).is_err() {
             self.incomplete();
+        }
+        if !matches!(part, Part::Request)
+            && let Some((reader, headers)) = &self.supplement
+        {
+            reader.read(self.operation, part, headers, value, &mut self.usage);
         }
     }
 
@@ -217,6 +255,15 @@ impl Meter {
             && let Some(n) = self.usage.request.input_characters.take()
         {
             self.usage.quantities.insert(Metric::AudioCharacters, n);
+        }
+        if let Some((reader, headers)) = &self.supplement {
+            reader.read(
+                self.operation,
+                Part::Response,
+                headers,
+                &Value::Null,
+                &mut self.usage,
+            );
         }
         self.usage.completeness = if self.usage.quantities.is_empty() {
             Completeness::Missing

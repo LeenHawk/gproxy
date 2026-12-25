@@ -169,6 +169,9 @@ fn sanitize<B>(request: &mut Request<B>) {
 }
 
 impl Endpoint for Vendor {
+    fn usage_supplement(&self) -> Option<Arc<dyn crate::metering::Supplement>> {
+        self.provider.usage_supplement()
+    }
     fn tracks_exchanges(&self) -> bool {
         true
     }

@@ -24,8 +24,6 @@ pub struct Config {
     pub redis_url: Option<String>,
     /// Published once, when the database is new.
     pub providers: Vec<Provider>,
-    /// More profiles for providers added through management.
-    pub profiles: BTreeMap<String, Profile>,
     /// OAuth clients registered at every start. None disables OAuth.
     pub oauth_clients: Vec<Client>,
 }
@@ -62,7 +60,6 @@ impl Default for Config {
             database_url: None,
             redis_url: None,
             providers: Vec::new(),
-            profiles: BTreeMap::new(),
             oauth_clients: Vec::new(),
         }
     }
@@ -156,10 +153,13 @@ impl Config {
         let mut ids = HashSet::new();
         for provider in &self.providers {
             let id = &provider.id;
-            if id.is_empty() || !ids.insert(id) || self.profiles.contains_key(id) {
+            if id.is_empty() || !ids.insert(id) {
                 return Err(format!("provider id {id:?} is empty or already used").into());
             }
 
+            if !gpmux::channel::builtin::available(&provider.channel) {
+                return Err(format!("provider {id}: unknown channel, see gpmux channels").into());
+            }
             if provider.models.is_empty() {
                 return Err(format!("provider {id}: models is empty").into());
             }
@@ -192,11 +192,11 @@ impl Config {
     }
 
     pub fn profiles(&self) -> BTreeMap<String, Profile> {
-        let mut profiles = self.profiles.clone();
+        let mut profiles = BTreeMap::new();
         for provider in &self.providers {
             let profile = Profile {
                 base_url: provider.base_url.clone(),
-                channel: Some(provider.channel.clone()),
+                channel: provider.channel.clone(),
                 channel_config: provider.channel_config.clone(),
                 openai_api: provider.openai_api,
                 services: provider.services,

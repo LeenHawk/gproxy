@@ -636,6 +636,7 @@ pub(super) fn unmeasured() -> Usage {
         actual_quality: None,
         video_job_id: None,
         quantities: Default::default(),
+        reported: Default::default(),
         completeness: crate::metering::Completeness::Missing,
     }
 }

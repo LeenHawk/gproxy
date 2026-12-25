@@ -184,6 +184,7 @@ pub(super) struct Outgoing<'a> {
 }
 
 pub(super) struct Prepared {
+    supplement: Option<Arc<dyn crate::metering::Supplement>>,
     pub exchanges: Option<crate::engine::vendor::Exchanges>,
     send: super::endpoint::SendRequest,
     tap: Option<Box<crate::engine::metering::Tap>>,
@@ -217,6 +218,7 @@ impl Outgoing<'_> {
                 .map_err(Error::Upstream)?
         };
         Ok(Prepared {
+            supplement: endpoint.usage_supplement(),
             exchanges: endpoint.tracks_exchanges().then(Default::default),
             send,
             tap,
@@ -247,6 +249,11 @@ impl Prepared {
             && self.context.needs_json(Direction::Response, &facts)
         {
             collect(&mut response, limit).await?;
+        }
+        if response.status.is_success()
+            && let (Some(reader), Some(tap)) = (self.supplement, &mut tap)
+        {
+            tap.meter.supplement(reader, &response.headers);
         }
         upstream::observe_response(&mut response, &mut self.context, &facts, &mut tap);
         Ok(Exchange {

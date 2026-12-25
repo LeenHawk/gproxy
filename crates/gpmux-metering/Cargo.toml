@@ -12,6 +12,8 @@ publish.workspace = true
 ts = ["dep:ts-rs"]
 
 [dependencies]
+http.workspace = true
+memchr = "2"
 gpmux-protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true

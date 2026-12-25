@@ -77,7 +77,8 @@ for (const [endpoint, { properties: fields }] of Object.entries(Api.properties))
     },
   }
   if (fields.body) operation.requestBody = { required: true, content: json(fields.body) }
-  if (path === "/operator/login") operation.security = [{ bootstrap: [] }]
+  if (path === "/operator/login") operation.security = []
+  if (path === "/operator/setup") operation.security = method === "GET" ? [] : [{ bootstrap: [] }]
   if (path === "/operator/logout") operation.security = [{ session: [] }]
   const resource = paths[API_PREFIX + path] ??= {}
   resource[method.toLowerCase()] = operation

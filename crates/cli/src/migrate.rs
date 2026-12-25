@@ -26,7 +26,7 @@ use gpmux::{
 };
 use report::Report;
 use sea_orm::{ConnectOptions, Database, DbBackend, Statement};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use source::{MasterKey, Source};
 use std::{
     collections::BTreeMap,
@@ -209,13 +209,13 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     builder.team_groups(&accounts.team_users());
 
     let ids = credentials(&master, &data, &vault, &mut report).await?;
-    let mut profiles = Map::new();
+    let mut profiles = BTreeMap::new();
     for provider in &mut builder.document.providers {
         let row = data.providers.iter().find(|row| row.id == provider.id);
         let profile = document::profile(row.expect("built from it"), &data.credentials)?;
         match usable(&vault, provider, &profile).await {
             Ok(()) => {
-                profiles.insert(provider.name.clone(), profile);
+                profiles.insert(provider.id.clone(), serde_json::from_value(profile)?);
             }
             Err(reason) => {
                 provider.enabled = false;
@@ -245,13 +245,12 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
 
     let mut file = json!({
         "data_dir": ".",
-        "profiles": profiles,
     });
     if let Some(url) = &config.public_url {
         file["public_url"] = json!(url);
     }
     let text = toml::to_string(&file).map_err(context("write gpmux.toml"))?;
-    publish(&text, dir, store, vault.clone(), builder.document).await?;
+    publish(profiles, dir, store, vault.clone(), builder.document).await?;
     for id in ids {
         vault
             .verify(&id)
@@ -343,7 +342,7 @@ async fn usable(
     profile: &Value,
 ) -> std::result::Result<(), String> {
     let parsed: Profile = serde_json::from_value(profile.clone()).map_err(|e| e.to_string())?;
-    let profiles = BTreeMap::from([(provider.name.clone(), parsed)]);
+    let profiles = BTreeMap::from([(provider.id.clone(), parsed)]);
     let channels = Channels::new(vault.clone(), profiles).map_err(str::to_owned)?;
     if provider.credentials.is_empty() {
         return Ok(());
@@ -352,18 +351,19 @@ async fn usable(
     built.map(drop).map_err(|error| error.to_string())
 }
 
-/// Read the file back as the server will, build every channel from it and only
-/// then publish the configuration.
+/// Store encrypted connections before publishing their routing references.
 async fn publish(
-    text: &str,
+    profiles: BTreeMap<String, Profile>,
     dir: &Path,
     store: Store,
     vault: Credentials,
     document: gpmux::config::Document,
 ) -> Result<()> {
-    let config: Config = toml::from_str(text).map_err(|_| "gpmux.toml cannot be read back")?;
-    let channels =
-        Channels::new(vault, config.profiles()).map_err(context("configure channels"))?;
+    let channels = Channels::new(vault, BTreeMap::new()).map_err(context("configure channels"))?;
+    channels
+        .seed_profiles(profiles)
+        .await
+        .map_err(context("store provider connections"))?;
     let path = dir.join("logs");
     private_dir(&path)?;
     let storage = file::filesystem(path.to_str().ok_or("paths must be valid UTF-8")?)

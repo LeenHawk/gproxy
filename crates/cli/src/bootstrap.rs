@@ -58,7 +58,8 @@ fn rule<T, W>(id: &str, when: W, then: T) -> Rule<T, W> {
     }
 }
 
-/// Only the initial user may call and manage, and calls are free.
+/// Only the initial administrator manages the platform. Users may issue
+/// personal API keys and view their own usage.
 pub fn document(config: &Config) -> Document {
     let providers = config
         .providers
@@ -92,14 +93,7 @@ pub fn document(config: &Config) -> Document {
         priority: 0,
     };
     let rules = &mut document.accounting.rules;
-    rules.permissions = vec![rule(
-        "admin-access",
-        Condition {
-            users: admin(),
-            ..Default::default()
-        },
-        allow,
-    )];
+    rules.permissions = vec![rule("gateway-access", Condition::default(), allow)];
     rules.management = vec![rule(
         "admin-management",
         ManagementCondition {
@@ -111,6 +105,17 @@ pub fn document(config: &Config) -> Document {
         },
         allow,
     )];
+    rules.management.push(rule(
+        "personal-access",
+        ManagementCondition {
+            scope: Default::default(),
+            users: Default::default(),
+            actions: vec![Action::ManageKeys, Action::ViewUsage],
+            resources: Resources::Own,
+            ids: None,
+        },
+        allow,
+    ));
     rules.sell = vec![rule("free-sell", Condition::default(), "free".to_owned())];
     rules.cost = vec![rule("free-cost", Condition::default(), "free".to_owned())];
     document.accounting.plans = vec![Edition {

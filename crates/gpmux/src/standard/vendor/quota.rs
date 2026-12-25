@@ -146,9 +146,8 @@ impl Channels {
             return Err(ManagementError::Forbidden);
         }
         Ok(profile.vendor.is_some()
-            && crate::channel::builtin::catalog().any(|channel| {
-                Some(channel.id) == profile.channel.as_deref() && channel.capabilities.paid_usage
-            }))
+            && crate::channel::builtin::catalog()
+                .any(|channel| channel.id == profile.channel && channel.capabilities.paid_usage))
     }
 
     /// Queries the accounts whose exhausted limit has no known end, such as a

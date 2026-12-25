@@ -375,6 +375,7 @@ pub(super) fn unmeasured(completeness: Completeness) -> Usage {
         actual_quality: None,
         video_job_id: None,
         quantities: BTreeMap::new(),
+        reported: BTreeMap::new(),
         completeness,
     }
 }
