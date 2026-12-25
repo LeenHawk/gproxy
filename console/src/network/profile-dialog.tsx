@@ -1,0 +1,126 @@
+import { useRef, useState, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import type { ClientProfile } from "@/api/types"
+import { useDraft } from "@/lib/draft"
+import { Button, Field, NumberField, SelectField, TextField } from "@/ui/controls"
+import { Dialog } from "@/ui/dialog"
+import { CUSTOM, identityProblem, PRESET, pretty, prettySource } from "./identity"
+import { BACKENDS, defined, editNetwork, ENCODINGS, nameProblem } from "./model"
+import type { EntryDialogProps } from "./proxy-dialog"
+import { useSay, type Say } from "./text"
+
+type Identity = "channel" | "off" | "json"
+type Numbers = "connect_timeout_ms" | "pool_idle_timeout_ms" | "pool_max_idle_per_host"
+
+export function ProfileDialog({ name: stored, onSaved, onClose }: EntryDialogProps) {
+  const { t } = useTranslation()
+  const say = useSay()
+  const { document, edit } = useDraft()
+  const profiles = document?.network.profiles ?? {}
+  const [typed, setName] = useState("")
+  const [profile, setProfile] = useState<ClientProfile>(() => (stored === undefined ? {} : profiles[stored] ?? {}))
+  const [original] = useState(() => (profile.emulation === undefined || profile.emulation === "null" ? "" : prettySource(profile.emulation)))
+  const [identity, setIdentity] = useState<Identity>(profile.emulation === undefined ? "channel" : profile.emulation === "null" ? "off" : "json")
+  const [json, setJson] = useState(original)
+  const [checked, setChecked] = useState(false)
+
+  const set = (next: ClientProfile) => setProfile((current) => ({ ...current, ...next }))
+  const name = stored ?? typed.trim()
+  const nameError = stored === undefined ? nameProblem("profile", name, profiles, say) : undefined
+  const jsonError = useJsonError(identity === "json" ? json : "null", say)
+
+  const save = () => {
+    setChecked(true)
+    if (nameError || jsonError) return
+    const emulation = identity === "channel" ? undefined
+      : identity === "off" ? "null"
+        // Untouched text keeps its stored form, so saving it again changes nothing.
+        : json === original ? profile.emulation : JSON.stringify(JSON.parse(json))
+    const next = defined({ ...profile, emulation })
+    editNetwork(edit, (network) => ({ ...network, profiles: { ...network.profiles, [name]: next } }))
+    onSaved?.(name)
+    onClose()
+  }
+
+  const unset = { value: "", label: say("channel_default") }
+  const number = (key: Numbers) => ({
+    max: 2 ** 32 - 1, placeholder: say("channel_default"), value: profile[key] ?? null,
+    onChange: (value: number | null) => set({ [key]: value ?? undefined }),
+  })
+  return (
+    <Dialog wide title={stored === undefined ? say("add_profile") : say("edit_named", { name: stored })} onClose={onClose} onSubmit={save}
+      footer={<>
+        <Button onClick={onClose}>{t("action.cancel")}</Button>
+        <Button type="submit" variant="primary">{t("action.save")}</Button>
+      </>}>
+      {stored === undefined && <TextField label={say("name")} value={typed} onChange={setName} autoComplete="off" error={checked ? nameError : undefined} />}
+      <Group title={say("transport")}>
+        <SelectField label={say("backend")} hint={profile.backend === "reqwest_native" ? say("backend_native") : undefined}
+          value={profile.backend ?? ""} options={[unset, ...Object.entries(BACKENDS).map(([value, label]) => ({ value, label }))]}
+          onChange={(value) => set({ backend: (value || undefined) as ClientProfile["backend"] })} />
+        <SelectField label={say("retry")} hint={profile.retry === "default" ? say("retry_hint") : undefined} value={profile.retry ?? ""}
+          options={[unset, { value: "never", label: say("retry_never") }, { value: "default", label: say("retry_default") }]}
+          onChange={(value) => set({ retry: (value || undefined) as ClientProfile["retry"] })} />
+        <SelectField label={say("identity")} value={identity} onChange={(value) => setIdentity(value as Identity)} options={[
+          { value: "channel", label: say("channel_default") },
+          { value: "off", label: say("identity_off") },
+          { value: "json", label: say("identity_custom") },
+        ]} />
+      </Group>
+      {identity === "json" && <IdentityEditor value={json} onChange={setJson} error={checked ? jsonError : undefined}
+        hint={profile.backend && profile.backend !== "wreq" ? say("identity_backend") : undefined} />}
+      <Group title={say("pool")}>
+        <NumberField min={1} label={say("connect_timeout")} {...number("connect_timeout_ms")} />
+        <NumberField label={say("idle_timeout")} hint={say("reuse_hint")} {...number("pool_idle_timeout_ms")} />
+        <NumberField label={say("idle_per_host")} hint={say("reuse_hint")} {...number("pool_max_idle_per_host")} />
+      </Group>
+      <Group title={say("decompression")} narrow>
+        {ENCODINGS.map((key) => (
+          <SelectField key={key} label={key} value={profile[key] === undefined ? "" : profile[key] ? "on" : "off"}
+            options={[unset, { value: "on", label: say("on") }, { value: "off", label: say("off") }]}
+            onChange={(value) => set({ [key]: value ? value === "on" : undefined })} />
+        ))}
+      </Group>
+    </Dialog>
+  )
+}
+
+function Group({ title, narrow, children }: { title: string; narrow?: boolean; children: ReactNode }) {
+  return (
+    <section className="settings-group">
+      <h3>{title}</h3>
+      <div className={narrow ? "form-grid narrow" : "form-grid"}>{children}</div>
+    </section>
+  )
+}
+
+function useJsonError(source: string, say: Say): string | undefined {
+  const { t } = useTranslation()
+  try {
+    const field = identityProblem(source)
+    return field === null ? undefined : field === "headers" ? say("identity_headers") : say("identity_field", { field })
+  } catch (reason) {
+    return t("document.syntax", { reason: (reason as Error).message })
+  }
+}
+
+function IdentityEditor({ value, onChange, error, hint }: { value: string; onChange: (value: string) => void; error?: string; hint?: string }) {
+  const say = useSay()
+  const area = useRef<HTMLTextAreaElement>(null)
+  const insert = (example: object) => {
+    onChange(pretty(example))
+    area.current?.focus()
+  }
+  return (
+    <div className="editor-small">
+      <Field label={say("identity_json")} hint={hint} error={error}>
+        {(field) => <textarea {...field} ref={area} className="code" rows={Math.min(18, Math.max(6, value.split("\n").length + 1))}
+          spellCheck={false} autoCapitalize="none" value={value} onChange={(event) => onChange(event.target.value)} />}
+      </Field>
+      {!value.trim() && <div className="actions">
+        <Button onClick={() => insert(PRESET)}>{say("insert_preset")}</Button>
+        <Button onClick={() => insert(CUSTOM)}>{say("insert_custom")}</Button>
+      </div>}
+    </div>
+  )
+}

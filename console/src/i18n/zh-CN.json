@@ -33,10 +33,13 @@
     "search": "搜索渠道"
   },
   "completeness": { "complete": "完整", "missing": "未返回", "partial": "不完整" },
+  "network": {"proxy": "代理", "profile": "客户端配置", "proxies": "代理", "profiles": "客户端配置", "defaults": "默认连接", "address": "地址", "max_clients": "缓存的客户端数量", "client_idle_secs": "客户端空闲淘汰时间"},
   "configuration": {
-    "policies": "策略与价格",
+    "pricing": "价格与计费", "logs": "日志与存储",
+    "network": "网络与客户端", "limits": "限制与预算", "oauth": "OAuth 应用",
+    "policies": "权限与策略",
     "active": "修订 {{revision}} 生效中", "behind": "已发布修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "history": "历史", "refresh": "立即加载",
-    "scheduling": "调度", "settings": "设置"
+    "scheduling": "调度", "settings": "基础设置"
   },
   "connect": {
     "default": "厂商默认", "defaultIs": "{{value}}（默认）", "openai_api": "OpenAI API",
@@ -317,6 +320,7 @@
     "role": "图表"
   },
   "policy": {
+    "threshold": "连续失败次数", "step_secs": "每次失败冷却（秒）", "maximum_secs": "最长冷却（秒）",
     "ceiling": "{{name}} 用到此比例时停止（%）", "paid": "允许付费用量",
     "paidBody": "额度用完后请求仍会继续，厂商将向该账号收费。发布后生效。", "paidConfirm": "允许", "paidHint": "额度用完后，如厂商支持付费，则继续使用。", "paidTitle": "允许 {{id}} 产生付费用量？",
     "title": "自定限制"
@@ -324,6 +328,7 @@
   "problem": { "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重置", "failing_other": "连续失败 {{count}} 次：{{target}}", "invalid": "厂商拒绝此凭证：{{reason}}", "limited": "被 {{name}} 拒绝", "limitedUntil": "被 {{name}} 拒绝，{{time}}重试" },
   "picker": {"selected": "已选", "choose": "请选择", "search": "搜索", "empty": "没有匹配项", "clear": "清空", "done": "完成"},
   "provider": {
+    "network": "网络", "limits": "上游限制", "tokenUrl": "OAuth 令牌刷新地址",
     "import": "导入", "editModel": "编辑 {{name}}",
     "logs": "请求记录",
     "addModel": "添加模型",
@@ -365,7 +370,7 @@
     "models": "模型",
     "nothing": "无",
     "others_other": "等 {{count}} 项",
-    "pool": "池",
+    "pool": "调度池",
     "state": "状态",
     "taken": "此 ID 已存在。",
     "visible": "可见的供应商",

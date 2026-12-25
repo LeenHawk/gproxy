@@ -306,6 +306,6 @@ export function Rows({ label, rows, numbered }: { label: string; rows: Row[]; nu
   )
 }
 
-export function AddButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
-  return <Button onClick={onClick}><Plus size={14} aria-hidden />{children}</Button>
+export function AddButton({ children, disabled, onClick }: { children: ReactNode; disabled?: boolean; onClick: () => void }) {
+  return <Button disabled={disabled} onClick={onClick}><Plus size={14} aria-hidden />{children}</Button>
 }

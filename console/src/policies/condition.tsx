@@ -1,8 +1,9 @@
 import { useState } from "react"
-import type { AccountScope, Condition, ConfigDocument, Selector, UpstreamModel } from "@/api/types"
+import type { AccountScope, Condition, ConfigDocument, Provider, Selector, UpstreamModel } from "@/api/types"
 import { useOrganizations } from "@/api/queries"
 import { spoken } from "@/lib/label"
 import { SelectField, type Option } from "@/ui/controls"
+import { namesOnly } from "./applies"
 import { Kept, Picks } from "./fields"
 import {
   hasExclusions, nothingSelected, OPERATIONS, publicModels, scopeEmpty, scopeIds, scopeMode, selectAll, selectorMode,
@@ -27,8 +28,8 @@ export function useOperation() {
   return (name: string) => word(`operation_${name}`, spoken(name))
 }
 
-/** The conditions of a rule as short phrases. Empty if it applies to everything. */
-export function useConditionText(document: ConfigDocument) {
+/** The conditions of a rule as short phrases. Empty if it applies to everything. Within a `provider` its name goes without saying. */
+export function useConditionText(document: ConfigDocument, provider?: Provider) {
   const { say } = useText()
   const operation = useOperation()
   const { groups } = document.accounting.rules
@@ -62,8 +63,8 @@ export function useConditionText(document: ConfigDocument) {
         case "scope": return scope(when.scope)
         case "users": return selector(part, when.users, (id) => id)
         case "public_models": return selector(part, when.public_models, (id) => id)
-        case "providers": return selector(part, when.providers, (id) => providers.get(id) ?? id)
-        case "upstream_models": return selector(part, when.upstream_models, upstreamName)
+        case "providers": return provider && namesOnly(when.providers, provider.id) ? [] : selector(part, when.providers, (id) => providers.get(id) ?? id)
+        case "upstream_models": return selector(part, when.upstream_models, (item) => (item.provider === provider?.id ? item.model : upstreamName(item)))
         case "operations": return list(part, when.operations, operation)
         default: return list(part, when[part])
       }
@@ -165,8 +166,10 @@ function ListField({ part, value, onChange, options, free }: {
   )
 }
 
-export function ConditionFields({ document, value, onChange, parts, scopes }: {
+export function ConditionFields({ document, provider, value, onChange, parts, scopes }: {
   document: ConfigDocument
+  /** Offers only what this provider has. The rule is already bound to it. */
+  provider?: Provider
   value: Condition
   onChange: (value: Condition) => void
   /** What this kind of rule can depend on. */
@@ -182,14 +185,15 @@ export function ConditionFields({ document, value, onChange, parts, scopes }: {
     const { [part]: _, ...others } = value
     onChange(next ? { ...others, [part]: next } : others)
   }
-  const others = { ...value }
+  const others = { ...value, ...(provider && { providers: selectAll() }) }
   for (const part of parts) {
     if (part === "scope") others.scope = "any"
     else if (part === "keys" || part === "operations" || part === "credentials") delete others[part]
     else if (part === "upstream_models") others.upstream_models = selectAll()
     else others[part] = selectAll()
   }
-  const upstream = document.providers.flatMap(({ id, models }) => [...new Set(Object.values(models))].map((model) => ({ provider: id, model })))
+  const providers = provider ? [provider] : document.providers
+  const upstream = providers.flatMap(({ id, models }) => [...new Set(Object.values(models))].map((model) => ({ provider: id, model })))
   return (
     <>
       <div className="form-grid">
@@ -198,16 +202,17 @@ export function ConditionFields({ document, value, onChange, parts, scopes }: {
             case "scope": return <ScopeField key={part} value={value.scope} modes={scopes} onChange={(scope) => set({ scope })} />
             case "users": return <UsersField key={part} document={document} value={value.users} onChange={(users) => set({ users })} />
             case "public_models": return <SelectorField key={part} part={part} value={value.public_models} groups={groups.public_models} toKey={same} fromKey={same}
-              options={publicModels(document).map((id) => ({ value: id, label: id }))} onChange={(next) => set({ public_models: next })} />
+              options={publicModels({ ...document, providers }).map((id) => ({ value: id, label: id }))} onChange={(next) => set({ public_models: next })} />
             case "providers": return <SelectorField key={part} part={part} value={value.providers} groups={groups.providers} toKey={same} fromKey={same}
               options={document.providers.map(({ id, name }) => ({ value: id, label: name || id }))} onChange={(next) => set({ providers: next })} />
-            case "upstream_models": return <SelectorField key={part} part={part} value={value.upstream_models} groups={groups.upstream_models} toKey={upstreamKey} fromKey={upstreamOf}
-              options={upstream.map((item) => ({ value: upstreamKey(item), label: upstreamName(item) }))} onChange={(next) => set({ upstream_models: next })} />
+            case "upstream_models": return <SelectorField key={part} part={part} value={value.upstream_models} toKey={upstreamKey} fromKey={upstreamOf}
+              groups={provider ? groups.upstream_models.filter(({ members }) => members.some((item) => item.provider === provider.id)) : groups.upstream_models}
+              options={upstream.map((item) => ({ value: upstreamKey(item), label: provider ? item.model : upstreamName(item) }))} onChange={(next) => set({ upstream_models: next })} />
             case "operations": return <ListField key={part} part={part} value={value.operations} free={say("operation_id")}
               options={OPERATIONS.map((id) => ({ value: id, label: operation(id) }))} onChange={(next) => setList(part, next)} />
             case "keys": return <ListField key={part} part={part} value={value.keys} free={say("key_id")} options={[]} onChange={(next) => setList(part, next)} />
             case "credentials": return <ListField key={part} part={part} value={value.credentials}
-              options={document.providers.flatMap(({ credentials }) => credentials).map(({ id }) => ({ value: id, label: id }))} onChange={(next) => setList(part, next)} />
+              options={providers.flatMap(({ credentials }) => credentials).map(({ id }) => ({ value: id, label: id }))} onChange={(next) => setList(part, next)} />
           }
         })}
       </div>

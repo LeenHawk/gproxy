@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { call, session } from "@/api/client"
 import { queryClient } from "@/api/queries"
-import type { Channel, CredentialVersion, ProfileView, SaveProfile } from "@/api/types"
+import type { Channel, CredentialVersion, NetworkBinding, ProfileView, SaveProfile } from "@/api/types"
 import { equal } from "./document"
 import type { Connection, Values } from "./settings"
 import { createStore } from "./store"
@@ -17,6 +17,7 @@ export const useProfiles = (enabled = true) =>
 /** Only what was changed, so it also applies to a newer snapshot. */
 export interface Edits {
   base_url?: string
+  token_url?: string
   websocket?: boolean
   services?: Connection["services"]
   openai_api?: Connection["openai_api"]
@@ -45,6 +46,7 @@ export const isEdited = ({ values, ...edits }: Edits) => Object.keys(edits).leng
 export function applyEdits(view: ProfileView | null, { values, ...edits }: Edits): Connection {
   const merged: Values = { ...view?.settings, ...view?.advanced, ...values }
   return {
+    token_url: view?.token_url ?? "",
     base_url: view?.base_url ?? "",
     websocket: view?.websocket ?? false,
     services: view?.services ?? "read",
@@ -58,7 +60,7 @@ export function applyEdits(view: ProfileView | null, { values, ...edits }: Edits
 export function editConnection(view: ProfileView | null, edits: Edits, change: Omit<Edits, "values">): Edits {
   const stored = applyEdits(view, NO_EDITS)
   const next: Edits = { ...edits, ...change }
-  for (const name of ["base_url", "websocket", "services", "openai_api"] as const) if (next[name] === stored[name]) delete next[name]
+  for (const name of ["base_url", "token_url", "websocket", "services", "openai_api"] as const) if (next[name] === stored[name]) delete next[name]
   return next
 }
 
@@ -88,7 +90,7 @@ function isFlat(value: unknown): boolean {
  * differs from `view` if a setup is submitted again after an error.
  */
 export async function saveProfile(provider_id: string, channel: Channel, view: ProfileView | null, edits: Edits, credentials: string[],
-  source: ProfileView | null = view): Promise<ProfileView> {
+  source: ProfileView | null = view, setup_network?: NetworkBinding): Promise<ProfileView> {
   const { values, base_url, ...connection } = applyEdits(view, edits)
   const kept = keptSecrets(view, edits)
   const settings: Values = {}
@@ -98,6 +100,8 @@ export async function saveProfile(provider_id: string, channel: Channel, view: P
   }
   const body = {
     ...connection,
+    setup_network,
+    token_url: connection.token_url.trim() || null,
     provider_id,
     source: source?.name ?? null,
     channel: channel.id,

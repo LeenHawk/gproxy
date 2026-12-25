@@ -54,10 +54,13 @@
     "search": "Search channels"
   },
   "completeness": { "complete": "Complete", "missing": "Not reported", "partial": "Incomplete" },
+  "network": {"proxy": "Proxy", "profile": "Client profile", "proxies": "Proxies", "profiles": "Client profiles", "defaults": "Default connection", "address": "Address", "max_clients": "Cached clients", "client_idle_secs": "Close unused clients after"},
   "configuration": {
-    "policies": "Policies and pricing",
+    "pricing": "Pricing and billing", "logs": "Logs and storage",
+    "network": "Network and clients", "limits": "Limits and budgets", "oauth": "OAuth apps",
+    "policies": "Access and policies",
     "active": "Revision {{revision}} is active", "behind": "Revision {{stored}} is published, {{active}} is still running",
-    "document": "Document", "history": "History", "refresh": "Load now", "scheduling": "Scheduling", "settings": "Settings"
+    "document": "Document", "history": "History", "refresh": "Load now", "scheduling": "Scheduling", "settings": "General"
   },
   "connect": {
     "default": "Vendor's default", "defaultIs": "{{value}} (default)",
@@ -395,6 +398,7 @@
     "role": "chart"
   },
   "policy": {
+    "threshold": "Failures before cooldown", "step_secs": "Seconds per failure", "maximum_secs": "Maximum cooldown (seconds)",
     "ceiling": "Stop {{name}} at (%)",
     "paid": "Allow paid usage",
     "paidBody": "Once the allowance is used up, requests go on and the vendor charges the account for them. This starts after you publish.",
@@ -407,6 +411,7 @@
   },
   "picker": {"selected": "Selected", "choose": "Choose…", "search": "Search", "empty": "No matches", "clear": "Clear", "done": "Done"},
   "provider": {
+    "network": "Network", "limits": "Upstream limits", "tokenUrl": "OAuth token endpoint",
     "import": "Import", "editModel": "Edit {{name}}",
     "logs": "Request log",
     "addModel": "Add model",
@@ -445,7 +450,7 @@
     "add": "Add provider", "channel": "Channel", "continue": "Continue", "empty": "No providers",
     "id": "Provider ID",
     "models": "Models",
-    "nothing": "None", "others_one": "and {{count}} more", "others_other": "and {{count}} more", "pool": "Pool",
+    "nothing": "None", "others_one": "and {{count}} more", "others_other": "and {{count}} more", "pool": "Routing pool",
     "state": "State", "taken": "This ID exists already.",
     "visible": "Visible providers",
     "visibleNote": "You can see but not edit them. Editing takes view_configuration and manage_configuration.", "weight": "Weight",

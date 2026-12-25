@@ -1,5 +1,5 @@
 import { session } from "@/api/client"
-import type { ProfileView } from "@/api/types"
+import type { NetworkBinding, ProfileView } from "@/api/types"
 import { NOTHING_ENTERED, type Entered } from "@/ui/material-form"
 import { NO_EDITS, type Edits } from "./profiles"
 import { createStore } from "./store"
@@ -7,6 +7,7 @@ import { createStore } from "./store"
 /** A new provider before it is complete. Holds secrets, so it stays in memory. */
 export interface Setup {
   channel: string
+  network?: NetworkBinding
   name: string
   id: string | null
   edits: Edits

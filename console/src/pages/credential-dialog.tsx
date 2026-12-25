@@ -66,7 +66,7 @@ function Form({ title, provider, picker, view, stored, channels, taken: known, o
   const flows = useFlows(channel)
   /** Signing in runs with the settings of a provider. */
   const signIn = provider !== undefined
-  const ready = channel && readyMaterial(channel, entered, flows[0]?.value ?? "", signIn)
+  const ready = channel && readyMaterial(view?.token_url ? null : channel, entered, flows[0]?.value ?? "", signIn)
   const name = id.trim()
   const idIssue = stored || (name && name === assigned) ? undefined : !name ? t("issue.required") : taken.includes(name) ? t("credentials.taken") : undefined
   // A provider without stored settings takes those of its form along.
@@ -130,7 +130,7 @@ function Form({ title, provider, picker, view, stored, channels, taken: known, o
           setType(next)
           setEntered(NOTHING_ENTERED)
         }} options={[{ value: "", label: "–" }, ...channels.map((item) => ({ value: item.id, label: item.displayName }))]} />}
-        {channel && <MaterialForm key={channel.id} channel={channel} entered={entered} onChange={setEntered} checked={checked} signIn={signIn} />}
+        {channel && <MaterialForm key={channel.id} channel={view?.token_url ? null : channel} entered={entered} onChange={setEntered} checked={checked} signIn={signIn} />}
         {!stored && <TextField code label={t("credentials.id")} value={id} onChange={setId} error={checked ? idIssue : undefined} />}
         <ErrorText error={error} />
       </div>

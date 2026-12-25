@@ -1,5 +1,5 @@
 import { Activity } from "lucide-react"
-import { useRef, useState } from "react"
+import { lazy, Suspense, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useChannels } from "@/api/queries"
 import type { Channel, ProfileView, Provider } from "@/api/types"
@@ -28,6 +28,9 @@ import { Empty, ErrorState, ErrorText, Loaded, Loading } from "@/ui/states"
 import { Mark, Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
 import { ProviderCredentials } from "./provider-credentials"
+
+const Network = lazy(() => import("@/network").then(({ ProviderNetwork }) => ({ default: ProviderNetwork })))
+const Limits = lazy(() => import("@/policies").then(({ ProviderLimits }) => ({ default: ProviderLimits })))
 
 export function ProviderPage({ id }: { id: string }) {
   const { t } = useTranslation()
@@ -88,16 +91,24 @@ function Body({ provider, change, readOnly }: PartProps & { readOnly: boolean })
   // The review sends people back here to save their settings first.
   const [initial] = useState(unsaved ? "settings" : "routes")
   const chosen = params.get("view") ?? initial
-  const view = chosen === "settings" ? chosen : "routes"
+  const view = chosen === "settings" || chosen === "network" || chosen === "limits" ? chosen : "routes"
   return (
     <Tabs value={view} onValueChange={(next) => setParams({ view: next })} className="gap-0">
-      <TabsList variant="line" className="h-auto! w-full justify-start gap-5 border-b border-border p-0">
-        <TabsTrigger value="routes" className="h-(--row) flex-none px-0 after:bottom-[-1px]!">{t("provider.routes")}</TabsTrigger>
-        <TabsTrigger value="settings" className="h-(--row) flex-none px-0 after:bottom-[-1px]!">
+      <TabsList variant="line" className="h-auto! w-full justify-start gap-4 overflow-x-auto border-b border-border p-0 sm:gap-5">
+        <TabsTrigger value="routes" className="h-(--row) flex-none px-0 after:bottom-0!">{t("provider.routes")}</TabsTrigger>
+        <TabsTrigger value="settings" className="h-(--row) flex-none px-0 after:bottom-0!">
           {t("provider.settings")}
           {unsaved && <><Mark tone="caution" /><span className="sr-only">{t("connection.unsaved")}</span></>}
         </TabsTrigger>
+        <TabsTrigger value="network" className="h-(--row) flex-none px-0 after:bottom-0!">{t("provider.network")}</TabsTrigger>
+        <TabsTrigger value="limits" className="h-(--row) flex-none px-0 after:bottom-0!">{t("provider.limits")}</TabsTrigger>
       </TabsList>
+      <TabsContent value="network" className="max-w-5xl pt-6">
+        <Suspense fallback={<Loading />}><Network provider={provider} change={change} /></Suspense>
+      </TabsContent>
+      <TabsContent value="limits" className="max-w-5xl pt-6">
+        <Suspense fallback={<Loading />}><Limits provider={provider} /></Suspense>
+      </TabsContent>
       <TabsContent forceMount value="routes" className="@container pt-5 data-[state=inactive]:hidden">
         <fieldset disabled={readOnly} className="grid grid-cols-[minmax(0,1fr)] gap-y-10 @4xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
           <div className="min-w-0 @4xl:pr-8">

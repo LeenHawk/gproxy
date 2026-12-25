@@ -5,8 +5,6 @@ import type { Tone } from "@/ui/status"
 
 const FULL = 1_000_000
 const THROTTLE_MS = 30_000
-const FAILURE_THRESHOLD = 3
-const MAX_COOLDOWN_MS = 600_000
 
 export function resetsAt({ kind, end, received_at_ms }: Reading): number | null {
   if (end && "resets" in end) return end.resets
@@ -51,8 +49,8 @@ export function problems(upstream: Upstream, now: number): Problem[] {
       found.push({ kind: reading.kind === "allowance" ? "exhausted" : "limited", reading })
     }
   }
-  for (const { operation, model, streak, failed_at_ms } of upstream.failures) {
-    if (streak >= FAILURE_THRESHOLD && failed_at_ms + MAX_COOLDOWN_MS > now) {
+  for (const { operation, model, streak, retry_at_ms } of upstream.failures) {
+    if (retry_at_ms != null && retry_at_ms > now) {
       found.push({ kind: "failing", operation, model, streak })
     }
   }

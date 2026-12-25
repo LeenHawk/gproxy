@@ -35,6 +35,13 @@ export interface Api {
   "GET /operator/logs": { query: LogFilter; status: 200; response: Array<LogEntry> }
   "GET /operator/logs/{id}": { path: { id: string }; status: 200; response: LogDetail }
   "GET /operator/logs/{id}/bodies/{direction}": { path: { id: string; direction: Direction }; query: BodyTurn; status: 200; response: LogBody }
+  "GET /operator/oauth/clients": { status: 200; response: OAuthClients }
+  "POST /operator/oauth/clients": { body: CreateOAuthClient; status: 201; response: IssuedOAuthClient }
+  "DELETE /operator/oauth/clients/{id}": { path: { id: string }; status: 204; response: void }
+  "PUT /operator/oauth/clients/{id}": { path: { id: string }; body: OAuthClientSettings; status: 200; response: OAuthClient }
+  "PUT /operator/oauth/clients/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 204; response: void }
+  "POST /operator/oauth/clients/{id}/revoke": { path: { id: string }; status: 204; response: void }
+  "POST /operator/oauth/clients/{id}/secret": { path: { id: string }; status: 200; response: IssuedOAuthClient }
   "GET /operator/profiles": { status: 200; response: Array<ProfileView> }
   "POST /operator/profiles": { body: SaveProfile; status: 201; response: ProfileView }
   "POST /operator/profiles/{name}/credentials/{id}/finish": { path: { name: string; id: string }; body: FinishLogin; status: 200; response: LoginProgress }
@@ -44,6 +51,7 @@ export interface Api {
   "POST /operator/profiles/{name}/credentials/{id}/quota": { path: { name: string; id: string }; status: 200; response: QuotaSnapshot }
   "GET /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; status: 200; response: Resets }
   "POST /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; body: Redeem; status: 200; response: Redeemed }
+  "POST /operator/proxies": { body: SaveProxy; status: 201; response: ProxyRef }
   "GET /operator/setup": { status: 200; response: boolean }
   "POST /operator/setup": { body: NewPassword; status: 200; response: Session }
   "GET /operator/upstreams": { status: 200; response: Array<Upstream> }
@@ -1195,6 +1203,9 @@ export type Attempt = { id: string, ordinal: number, };
 
 export type Audience = { scope: AccountScope, users: Selector<string>, };
 
+export type Backend = "reqwest" | "wreq" | "reqwest_native";
+export const BackendValues = ["reqwest", "wreq", "reqwest_native"] as const
+
 export type BillingIdentity = { user_id: string, organization_id: string | null, access: Access, };
 
 export type BillingReport = { from_ms: number, until_ms: number, by?: Dimension | null, all_members?: boolean, };
@@ -1363,6 +1374,12 @@ export const ChargeSourceValues = ["contract", "subscription", "resale", "provid
 export type ChargeStatus = "free" | "statistics_only" | "final" | "partial" | "unknown";
 export const ChargeStatusValues = ["free", "statistics_only", "final", "partial", "unknown"] as const
 
+export type ClientProfile = { backend?: Backend, retry?: RetryPolicy, connect_timeout_ms?: number, pool_idle_timeout_ms?: number, pool_max_idle_per_host?: number, gzip?: boolean, brotli?: boolean, deflate?: boolean, zstd?: boolean,
+/**
+ * JSON null disables the channel identity. An absent field inherits it.
+ */
+emulation?: string, };
+
 export type Completeness = "missing" | "partial" | "complete";
 export const CompletenessValues = ["missing", "partial", "complete"] as const
 
@@ -1371,7 +1388,7 @@ export const CompletenessValues = ["missing", "partial", "complete"] as const
  */
 export type Condition = { scope: AccountScope, users: Selector<string>, keys?: Array<string>, operations?: Array<string>, public_models: Selector<string>, providers: Selector<string>, upstream_models: Selector<UpstreamModel>, credentials?: Array<string>, };
 
-export type ConfigDocument = { providers: Array<Provider>, offers: { [key in string]: Offers },
+export type ConfigDocument = { network: NetworkSettings, providers: Array<Provider>, offers: { [key in string]: Offers },
 /**
  * How long an idle session keeps preferring its last credential.
  */
@@ -1427,6 +1444,12 @@ export type ConstraintKind = { "budget": { measure: Measure, maximum: number, en
 
 export type CreateCredential = { channel?: string | null, id: string, secret?: string | null, auth_kind?: string | null, fields?: { [key in string]: string } | null, };
 
+export type CreateOAuthClient = {
+/**
+ * Generated if omitted.
+ */
+id?: string | null, auth: OAuthClientAuth, settings: OAuthClientSettings, };
+
 export type CreateOrganization = { id: string, name: string, owner_id: string, };
 
 export type CredentialField = { name: string, required: boolean, secret: boolean, long: boolean, extra: boolean, prefix?: string, placeholder?: string, };
@@ -1439,7 +1462,7 @@ export type CredentialForm = { id: string, parts: Array<CredentialField>, file?:
 /**
  * What the operator decides for one credential.
  */
-export type CredentialPolicy = { disabled: boolean,
+export type CredentialPolicy = { cooldown?: FailureCooldown, disabled: boolean,
 /**
  * Continue past exhausted limits that the channel reports as extendable.
  * Ceilings, other limits and refusals still apply.
@@ -1455,7 +1478,7 @@ export type CredentialRef = { id: string, weight: number | null,
  * Requests this instance runs in parallel before the scheduler sees the
  * credential as full. Use a concurrent constraint for a shared hard limit.
  */
-slots: number | null, };
+slots: number | null, network?: NetworkBinding, };
 
 export type CredentialVersion = { id: string, version: number, };
 
@@ -1535,6 +1558,11 @@ export type Expression = string;
 export type Factor = string;
 
 /**
+ * Failures count per credential, operation and upstream model.
+ */
+export type FailureCooldown = { threshold: number, step_secs: number, maximum_secs: number, };
+
+/**
  * Applies only to upstream failures already cleared for replay by the engine.
  */
 export type Fallback = "Stop" | "SameCredential" | "NextCredential" | "NextProvider";
@@ -1566,6 +1594,12 @@ export type IssuedKey = { key: Key,
  * Shown only once.
  */
 secret: string, };
+
+export type IssuedOAuthClient = { id: string,
+/**
+ * Only for confidential clients. It cannot be read again.
+ */
+secret: string | null, };
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
 
@@ -1798,7 +1832,37 @@ export type ModelScope = "all" | { "only": Array<string> } | { "except": Array<s
  */
 export type Money = { currency: string, nanos: number, };
 
+export type NetworkBinding = { proxy?: string, profile?: string, };
+
+export type NetworkSettings = { max_clients: number, client_idle_secs: number, defaults: NetworkBinding, proxies: { [key in string]: ProxyRef }, profiles: { [key in string]: ClientProfile }, };
+
 export type NewPassword = { password: string, };
+
+export type OAuthClient = { id: string, enabled: boolean, auth: OAuthClientAuth, settings: OAuthClientSettings, };
+
+/**
+ * How the client authenticates at the token endpoint. `none` is a public client.
+ */
+export type OAuthClientAuth = "none" | "client_secret_basic" | "client_secret_post";
+export const OAuthClientAuthValues = ["none", "client_secret_basic", "client_secret_post"] as const
+
+export type OAuthClientSettings = { name: string, redirect_uris: Array<string>, flows: Array<OAuthFlow>, scopes: Array<OAuthScope>,
+/**
+ * Lets a confidential client look up any token of this gateway.
+ */
+introspection: boolean, };
+
+export type OAuthClients = {
+/**
+ * None if the public URL of this gateway cannot serve OAuth.
+ */
+issuer: string | null, clients: Array<OAuthClient>, };
+
+export type OAuthFlow = "authorization_code" | "device_code" | "refresh_token";
+export const OAuthFlowValues = ["authorization_code", "device_code", "refresh_token"] as const
+
+export type OAuthScope = "inference" | "models.read";
+export const OAuthScopeValues = ["inference", "models.read"] as const
 
 /**
  * Plan, strategy and rewrite IDs the platform expressly offers to one
@@ -1981,9 +2045,9 @@ export type PriceSpecs = { service_tier: PriceFact | null, size: PriceFact | nul
 
 export type PriceVersion = { id: string, version: number, };
 
-export type ProfileView = { provider_id: string, name: string, channel: string, credential_ids: Array<string>, base_url: string | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue }, redacted: Array<string>, };
+export type ProfileView = { provider_id: string, name: string, channel: string, credential_ids: Array<string>, base_url: string | null, token_url: string | null, setup_network: NetworkBinding | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue }, redacted: Array<string>, };
 
-export type Provider = { id: string, name: string, enabled: boolean, channel: string, pool: string, weight: number | null, credentials: Array<CredentialRef>,
+export type Provider = { id: string, name: string, enabled: boolean, channel: string, pool: string, network?: NetworkBinding, timeouts?: ProviderTimeouts, weight: number | null, credentials: Array<CredentialRef>,
 /**
  * Native model by public product. Other products never reach this provider.
  */
@@ -1997,6 +2061,10 @@ profile: string | null, };
 export type ProviderMember = { "id": string } | { "channel": string };
 
 export type ProviderSummary = { id: string, name: string, channel: string, enabled: boolean, };
+
+export type ProviderTimeouts = { deadline_secs?: number, stream_idle_secs?: number, attempts?: number, };
+
+export type ProxyRef = { revision: number, address: string, };
 
 export type Publish<T> = { expected_revision: number, value: T, reason: string, };
 
@@ -2015,8 +2083,8 @@ export type QuotaModels = "all" | { "models": Array<string> } | { "except_models
 export type QuotaResetBehavior = "periodic" | "recovering" | "expiring" | "unknown";
 export const QuotaResetBehaviorValues = ["periodic", "recovering", "expiring", "unknown"] as const
 
-export type QuotaScope = "personal" | "organization" | "member" | "user" | "key" | "credential" | "account";
-export const QuotaScopeValues = ["personal", "organization", "member", "user", "key", "credential", "account"] as const
+export type QuotaScope = "personal" | "organization" | "member" | "user" | "key" | "provider" | "credential" | "account";
+export const QuotaScopeValues = ["personal", "organization", "member", "user", "key", "provider", "credential", "account"] as const
 
 /**
  * What the vendor reports, in its own units. Quantities are decimal strings,
@@ -2100,6 +2168,13 @@ export type Retention = { bodies_secs: number | null, records_secs: number | nul
  */
 abandoned_after_secs: number | null, };
 
+/**
+ * Native transport retries. Default restores each backend's safe protocol-NACK
+ * retries (currently at most two); it does not add status-code/business retries.
+ */
+export type RetryPolicy = "never" | "default";
+export const RetryPolicyValues = ["never", "default"] as const
+
 export type RewriteAction = { "set": JsonValue } | { "replace": { from: JsonValue, to: JsonValue, } } | "remove" | "capture" | { "set_from": string } | { "restore": string };
 
 export type RewriteEdit = { when?: Expression, target: RewriteTarget, action: RewriteAction, };
@@ -2128,11 +2203,13 @@ export const RuleKindValues = ["permission", "strategy", "rewrite", "sell", "cos
 
 export type RulePlan = { rule: string, plan: string, };
 
-export type SaveProfile = { provider_id: string, source?: string | null, channel: string, credential_ids: Array<string>, base_url?: string | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue },
+export type SaveProfile = { provider_id: string, source?: string | null, channel: string, credential_ids: Array<string>, base_url?: string | null, token_url?: string | null, setup_network?: NetworkBinding | null, websocket: boolean, services: Services, openai_api: OpenAiApi, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue },
 /**
  * Masked values survive an edit unless explicitly removed here.
  */
 clear: Array<string>, };
+
+export type SaveProxy = { url: string, };
 
 /**
  * Evaluate rules in order, then use the explicit default.
@@ -2240,7 +2317,7 @@ export type Upstream = { credential_id: string, enabled: boolean,
  */
 invalid: string | null, failures: Array<UpstreamFailure>, limits: Array<UpstreamLimit>, };
 
-export type UpstreamFailure = { operation: string, model: string | null, streak: number, failed_at_ms: number, };
+export type UpstreamFailure = { retry_at_ms: number | null, operation: string, model: string | null, streak: number, failed_at_ms: number, };
 
 export type UpstreamLimit = {
 /**

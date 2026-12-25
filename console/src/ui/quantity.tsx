@@ -12,15 +12,16 @@ interface Props {
   value: number | null
   onChange: (next: number | null) => void
   optional?: boolean
+  initialUnit?: number
 }
 
 /** Display the largest exact unit. A change of display unit never edits the draft. */
-export function Quantity({ label, hint, kind, value, onChange, optional }: Props) {
+export function Quantity({ label, hint, kind, value, onChange, optional, initialUnit }: Props) {
   const { t } = useTranslation()
   const units = kind === "time" ? time : bytes
   const [selected, select] = useState<number | null>(null)
   const fits = (factor: number) => value === null || value % factor === 0
-  const preferred = value === null ? (kind === "time" ? 86400 : 2 ** 20) : units.find(([, factor]) => fits(factor))?.[1] ?? 1
+  const preferred = value === null ? initialUnit ?? (kind === "time" ? 86400 : 2 ** 20) : units.find(([, factor]) => fits(factor))?.[1] ?? 1
   const scale = selected && fits(selected) ? selected : preferred
   return (
     <Field label={label} hint={hint}>

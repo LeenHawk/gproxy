@@ -168,6 +168,8 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 @media (max-width: 719px) { .split.even { grid-template-columns: minmax(0, 1fr); } }
 
 .tabs { display: flex; gap: 22px; margin-bottom: 20px; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.settings-tabs .tabs { flex-wrap: wrap; gap: 0 18px; }
+.settings-tabs .tabs a { min-height: 38px; }
 .tabs a { display: flex; align-items: center; min-height: var(--row); padding: 4px 0; border-bottom: 2px solid transparent; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
 .tabs a:hover { color: var(--ink); }
 .tabs a[aria-current] { border-color: var(--ink); color: var(--ink); font-weight: 600; }

@@ -46,10 +46,13 @@
     "search": "Поиск каналов"
   },
   "completeness": { "complete": "Полные", "missing": "Нет данных", "partial": "Неполные" },
+  "network": {"proxy": "Прокси", "profile": "Профиль клиента", "proxies": "Прокси", "profiles": "Профили клиента", "defaults": "Подключение по умолчанию", "address": "Адрес", "max_clients": "Клиентов в кэше", "client_idle_secs": "Закрывать неиспользуемые клиенты через"},
   "configuration": {
-    "policies": "Правила и цены",
+    "pricing": "Цены и расчёты", "logs": "Журналы и хранение",
+    "network": "Сеть и клиенты", "limits": "Лимиты и бюджеты", "oauth": "OAuth-приложения",
+    "policies": "Доступ и правила",
     "active": "Действует ревизия {{revision}}", "behind": "Опубликована ревизия {{stored}}, работает {{active}}", "document": "Документ",
-    "history": "История", "refresh": "Загрузить сейчас", "scheduling": "Распределение", "settings": "Параметры"
+    "history": "История", "refresh": "Загрузить сейчас", "scheduling": "Распределение", "settings": "Основные"
   },
   "connect": {
     "default": "По умолчанию", "defaultIs": "{{value}} (по умолчанию)",
@@ -370,6 +373,7 @@
     "role": "диаграмма"
   },
   "policy": {
+    "threshold": "Сбоев до паузы", "step_secs": "Секунд за сбой", "maximum_secs": "Максимальная пауза (с)",
     "ceiling": "Остановить {{name}} на (%)",
     "paid": "Разрешить платное использование",
     "paidBody": "Когда лимит исчерпан, запросы продолжатся, и поставщик будет списывать за них деньги. Действует после публикации.",
@@ -382,6 +386,7 @@
   },
   "picker": {"selected": "Выбрано", "choose": "Выберите…", "search": "Поиск", "empty": "Совпадений нет", "clear": "Очистить", "done": "Готово"},
   "provider": {
+    "network": "Сеть", "limits": "Лимиты поставщика", "tokenUrl": "Адрес обновления токена OAuth",
     "import": "Импорт", "editModel": "Изменить {{name}}",
     "logs": "Журнал запросов",
     "addModel": "Добавить модель",
@@ -425,7 +430,7 @@
     "id": "ID провайдера",
     "models": "Модели",
     "nothing": "Нет", "others_few": "и ещё {{count}}", "others_many": "и ещё {{count}}", "others_one": "и ещё {{count}}",
-    "others_other": "и ещё {{count}}", "pool": "Пул",
+    "others_other": "и ещё {{count}}", "pool": "Пул маршрутизации",
     "state": "Состояние", "taken": "Такой ID уже есть.",
     "visible": "Видимые провайдеры",
     "visibleNote": "Доступен только просмотр. Для изменений нужны view_configuration и manage_configuration.", "weight": "Вес",

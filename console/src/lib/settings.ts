@@ -237,6 +237,7 @@ function issueOf({ name, shape, required, max }: Setting, value: unknown): Issue
 }
 
 export interface Connection {
+  token_url: string
   base_url: string
   websocket: boolean
   services: "off" | "read" | "full"
@@ -252,7 +253,8 @@ export function issues(channel: Channel, connection: Connection, masked: string[
     if (issue) found[name] = issue
   }
   const key = channel.configKeys.find((item) => item.name === "base_url")
-  add("base_url", address ? addressIssue(address) : key?.required ? "required" : null)
+  add("base_url", address ? addressIssue(address) : key?.required || connection.token_url ? "required" : null)
+  if (connection.token_url) add("token_url", addressIssue(connection.token_url))
   for (const setting of settingsOf(channel)) {
     if (!masked.includes(setting.name)) add(setting.name, issueOf(setting, values[setting.name]))
   }

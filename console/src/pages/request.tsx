@@ -136,7 +136,7 @@ function Bodies({ detail }: { detail: LogDetail }) {
           options={[{ value: "request", label: t("body.request") }, { value: "response", label: t("body.response") }]} />
       </>}
     >
-      {!info ? <Empty title={t("body.none")}><p>{t("body.noneBody")} <Link to="/configuration/settings">{t("body.settings")}</Link></p></Empty>
+      {!info ? <Empty title={t("body.none")}><p>{t("body.noneBody")} <Link to="/configuration/logs">{t("body.settings")}</Link></p></Empty>
         : !readable ? <BodyGone state={info.state} />
           : <Loaded result={body} permission="view_log_bodies">{(data) => <BodyView body={data} started={detail.record.started_at_ms} />}</Loaded>}
     </Section>

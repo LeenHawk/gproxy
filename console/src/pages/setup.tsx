@@ -1,10 +1,11 @@
-import { useRef, useState } from "react"
+import { lazy, Suspense, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { call } from "@/api/client"
 import { useChannels, useCredentials } from "@/api/queries"
 import type { Channel, ConfigDocument, CredentialView, Provider } from "@/api/types"
 import { Button as ButtonShape } from "@/components/ui/button"
 import { advanced } from "@/lib/advanced"
+import { equal } from "@/lib/document"
 import type { Edit } from "@/lib/draft"
 import { startLogin, useFlows, type Login } from "@/lib/login"
 import {
@@ -31,6 +32,8 @@ import { SignInDialog } from "./credential-sign-in"
 
 /** The address of the setup, with or without a chosen type of channel. */
 export const setupPath = (channel = "") => `/providers?new=${encodeURIComponent(channel)}`
+
+const SetupNetwork = lazy(() => import("@/network").then(({ SetupNetwork }) => ({ default: SetupNetwork })))
 
 export function ChannelPicker({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
@@ -145,11 +148,13 @@ function Form({ channel, document, edit, stored, taken }: {
   const flows = useFlows(channel)
   const id = state.saved?.provider_id ?? (state.id ?? freeProviderId(channel.id, others)).trim()
   const idIssue = !id ? t("issue.required") : others.includes(id) ? t("providers.taken") : undefined
-  const ready = readyMaterial(channel, state.entered, flows[0]?.value ?? "")
+  const material = (state.edits.token_url ?? state.saved?.token_url) ? null : channel
+  const ready = readyMaterial(material, state.entered, flows[0]?.value ?? "")
   const flow = ready && "flow" in ready ? ready.flow : null
   const credentialId = state.saved?.credential_ids[0]
   const listed = stored.find((item) => item.id === credentialId)?.version ?? 0
-  const connected = state.saved !== null && listed > 0
+  const networkChanged = !equal(state.saved?.setup_network ?? {}, state.network ?? {})
+  const connected = state.saved !== null && listed > 0 && !networkChanged
   const version = () => Math.max(sent.current.version, listed) || null
 
   /** Stores the settings and the secret. Nothing uses them before the provider is published. */
@@ -158,8 +163,8 @@ function Form({ channel, document, edit, stored, taken }: {
     const known = state.saved
     const credential = known?.credential_ids[0] ?? freeCredentialId(id, taken)
     let profile = known
-    if (!profile || sent.current.edits !== state.edits) {
-      profile = await saveProfile(id, channel, null, state.edits, [credential], known)
+    if (!profile || sent.current.edits !== state.edits || networkChanged) {
+      profile = await saveProfile(id, channel, null, state.edits, [credential], known, state.network)
       sent.current.edits = state.edits
       change({ saved: profile })
     }
@@ -209,6 +214,7 @@ function Form({ channel, document, edit, stored, taken }: {
     const target = await prepare()
     const provider: Provider = {
       id, name: state.name.trim() || id, enabled: true, channel: channel.id, pool: "default", weight: null,
+      ...(state.network && Object.keys(state.network).length ? { network: state.network } : {}),
       credentials: [{ id: target.credential, weight: null, slots: null }], models: state.models, profile: target.profile,
     }
     const replaced = setup.get()?.added
@@ -261,8 +267,16 @@ function Form({ channel, document, edit, stored, taken }: {
           </div>
         </FormSection>
         <ConnectionForm compact channel={channel} view={null} edits={state.edits} onEdits={(edits) => change({ edits })} checked={checked}>
+          <details className="fold border-t border-border">
+            <summary>{t("configuration.network")}</summary>
+            <fieldset className="pb-5" disabled={busy}>
+              <Suspense fallback={null}>
+                <SetupNetwork value={state.network} onChange={network => change({ network })} />
+              </Suspense>
+            </fieldset>
+          </details>
           <FormSection title={t("setup.account")}>
-            <MaterialForm channel={channel} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
+            <MaterialForm key={material?.id} channel={material} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
           </FormSection>
           <div className="border-t border-border py-6">
             <ModelsEditor provider={preview} onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })}

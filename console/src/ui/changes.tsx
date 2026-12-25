@@ -8,7 +8,7 @@ import type { ProfileView } from "@/api/types"
 
 function connection(profile: ProfileView) {
   return {
-    base_url: profile.base_url, openai_api: profile.openai_api,
+    base_url: profile.base_url, openai_api: profile.openai_api, token_url: profile.token_url,
     services: profile.services, websocket: profile.websocket,
     ...profile.settings, ...profile.advanced,
     ...Object.fromEntries(profile.redacted.map(key => [key, "••••"])),
@@ -29,7 +29,7 @@ export function ValueText({ value }: { value: unknown }) {
   if (!entries.length) return <span className="faint">–</span>
   return <dl className="change-fields">
     {entries.map(([key, child]) => <div key={key}>
-      <dt>{Array.isArray(value) ? Number(key) + 1 : label(`providers.${key}`, label(`settings.${key}`, spoken(key)))}</dt>
+      <dt>{Array.isArray(value) ? Number(key) + 1 : label(`network.${key}`, label(`providers.${key}`, label(`settings.${key}`, spoken(key))))}</dt>
       <dd><ValueText value={child} /></dd>
     </div>)}
   </dl>
@@ -42,8 +42,16 @@ export function ChangeList({ changes }: { changes: Change[] }) {
   const label = useLabel()
   const profiles = useProfiles(!raw && changes.some(change => change.path[0] === "providers"))
   const visible = raw ? changes : changes.flatMap((change): Change[] => {
+    if (change.path[0] === "network") {
+      const [, section, ...rest] = change.path
+      return [{ ...change, path: [t("configuration.network"), label(`network.${section}`, spoken(String(section))), ...rest] }]
+    }
     if (change.path[0] !== "providers") return [change]
     const path = [t("nav.providers"), ...change.path.slice(1)]
+    if (path[2] === "network" || path[2] === "timeouts") {
+      path[2] = t("provider.network")
+      return [{ ...change, path }]
+    }
     const snapshot = (name: unknown) => profiles.data?.find(profile => profile.name === name)
     if (path[2] === "profile") {
       const before = snapshot(change.before)
@@ -56,7 +64,7 @@ export function ChangeList({ changes }: { changes: Change[] }) {
       }))
     }
     const expand = (value: unknown) => {
-      if (!value || typeof value !== "object" || !("profile" in value)) return value
+      if (change.path.length !== 2 || !value || typeof value !== "object" || !("profile" in value)) return value
       const { profile, ...rest } = value
       const stored = snapshot(profile)
       return stored ? { ...rest, [t("connection.title")]: connection(stored) } : rest

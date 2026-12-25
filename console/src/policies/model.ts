@@ -1,5 +1,5 @@
 import type {
-  AccountScope, Condition, ConfigDocument, Edition, JsonValue, PolicyRules, PriceCondition, PriceSettlement, RewriteEdit, RewriteRule, Selector,
+  AccountScope, Condition, ConfigDocument, Edition, JsonValue, LimitSide, PolicyRules, PriceCondition, PriceSettlement, RewriteEdit, RewriteRule, Selector,
 } from "@/api/types"
 import type { Edit } from "@/lib/draft"
 
@@ -108,13 +108,24 @@ export const exactSettlement = (): PriceSettlement => ({ quantum: 1, rounding: "
 export const always = (): PriceCondition => ({ service_tiers: null, sizes: null, qualities: null, min_context: null })
 export const isAlways = (when: PriceCondition) => Object.values(when).every((value) => value === null)
 
-/** Currencies that price plans can charge. Budgets must use one of them. */
+/** Currencies that price plans can charge. */
 export function currencies({ accounting: { books, plans } }: ConfigDocument): string[] {
   return unique([
     ...books.map(({ terms }) => terms.currency),
     ...plans.flatMap(({ terms }) =>
       typeof terms === "string" ? [] : "per_request" in terms ? [terms.per_request.currency] : "resale" in terms ? [terms.resale.currency] : []),
   ])
+}
+
+/** Those that the price rules of one side select. Its money budgets must use one of them. */
+export function chargedCurrencies({ accounting: { books, plans, rules } }: ConfigDocument, side: LimitSide): string[] {
+  const selected = rules[side === "caller" ? "sell" : "cost"].filter((rule) => !rule.disabled).map((rule) => rule.then)
+  return unique(plans.filter(({ id }) => selected.includes(id)).flatMap(({ terms }) => {
+    if (typeof terms === "string") return []
+    if ("per_request" in terms) return [terms.per_request.currency]
+    if ("resale" in terms) return [terms.resale.currency]
+    return books.filter(({ id }) => id === terms.book.book).map((book) => book.terms.currency)
+  }))
 }
 
 // Versions of price books and plans

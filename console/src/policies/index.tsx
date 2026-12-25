@@ -1,33 +1,62 @@
-import { Suspense, use } from "react"
+import { Suspense, use, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import type { ConfigDocument } from "@/api/types"
-import type { Edit } from "@/lib/draft"
-import { Loading } from "@/ui/states"
-import { Limits } from "./limits"
+import type { ConfigDocument, Provider } from "@/api/types"
+import { useDraft, type Edit } from "@/lib/draft"
+import { Loaded, Loading } from "@/ui/states"
+import { AllLimits } from "./limits"
 import { Management, Permissions } from "./permissions"
 import { Prices } from "./prices"
+import { ProviderAccounts, ProviderRules } from "./provider"
 import { Rewrites } from "./rewrites"
 import { loadTexts, TextContext } from "./text"
 import "./policies.css"
 
-interface Props { document: ConfigDocument; edit: Edit }
-
-/** Forms for who may call what, how much, with which changes and at which price. */
-export function PolicySections(props: Props) {
+function Texts({ children }: { children: ReactNode }) {
   const { i18n } = useTranslation()
-  return <Suspense fallback={<Loading rows={8} />}><Sections {...props} language={i18n.language} /></Suspense>
+  return <Suspense fallback={<Loading rows={8} />}><Translated language={i18n.language}>{children}</Translated></Suspense>
 }
 
-function Sections({ language, ...props }: Props & { language: string }) {
+function Translated({ language, children }: { language: string; children: ReactNode }) {
+  return <TextContext value={use(loadTexts(language))}>{children}</TextContext>
+}
+
+/** Forms for who may call what, with which changes and at which price. */
+export function PolicySections({ pricing, ...props }: { document: ConfigDocument; edit: Edit; pricing: boolean }) {
   return (
-    <TextContext value={use(loadTexts(language))}>
+    <Texts>
       <div className="policies">
-        <Permissions {...props} />
-        <Management {...props} />
-        <Limits {...props} />
-        <Rewrites {...props} />
-        <Prices {...props} />
+        {pricing ? <Prices {...props} /> : <>
+          <Permissions {...props} />
+          <Management {...props} />
+          <Rewrites {...props} />
+        </>}
       </div>
-    </TextContext>
+    </Texts>
+  )
+}
+
+/** Rates, budgets and concurrency for every caller and provider. */
+export function LimitSettings() {
+  const { config, document, edit, readOnly } = useDraft()
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
+  return (
+    <Texts>
+      <fieldset className="plain policies" disabled={readOnly}><AllLimits document={document} edit={edit} /></fieldset>
+    </Texts>
+  )
+}
+
+/** The limits of one provider and its accounts. */
+export function ProviderLimits({ provider }: { provider: Provider }) {
+  const { config, document, edit, readOnly } = useDraft()
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
+  const props = { document, edit, readOnly, provider }
+  return (
+    <Texts>
+      <div className="policies @container grid max-w-5xl gap-10">
+        <ProviderRules {...props} />
+        <ProviderAccounts {...props} />
+      </div>
+    </Texts>
   )
 }

@@ -87,6 +87,11 @@ export function ConnectionForm({ channel, view, edits, onEdits, checked, compact
           {name === "connection" ? <>
             {beforeAddress.map(field)}
             {addressField}
+            {channel.id === "openai" && (connection.token_url || (raw && !view)) && (
+              <TextField code type="url" label={t("provider.tokenUrl")} value={connection.token_url}
+                error={found.token_url && t(`issue.${found.token_url}`)}
+                onChange={token_url => onEdits(editConnection(view, edits, { token_url }))} />
+            )}
             {small.filter((setting) => !beforeAddress.includes(setting)).map(field)}
           </> : small.map(field)}
           {requests && hosted}

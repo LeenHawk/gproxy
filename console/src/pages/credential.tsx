@@ -123,7 +123,7 @@ function levelText({ reading }: UpstreamLimit, format: Format): string {
   return `${format.decimal(level.balance.remaining / 1e6)} ${level.balance.unit}`
 }
 
-function Limits({ limits, now }: { limits: UpstreamLimit[]; now: number }) {
+export function Limits({ limits, now }: { limits: UpstreamLimit[]; now: number }) {
   const { t } = useTranslation()
   const format = useFormat()
   const scope = ({ reading: { scope: { models } } }: UpstreamLimit) => {
@@ -221,7 +221,7 @@ function Quota({ id, profile }: { id: string; profile: string }) {
 
 const NO_POLICY: CredentialPolicy = { disabled: false, allow_paid_usage: false, max_used: {} }
 
-function Policy({ id, dimensions, paid }: { id: string; dimensions: string[]; paid: boolean }) {
+export function Policy({ id, dimensions, paid }: { id: string; dimensions: string[]; paid: boolean }) {
   const { t } = useTranslation()
   const { document, edit, readOnly } = useDraft()
   const [asking, setAsking] = useState(false)
@@ -237,10 +237,18 @@ function Policy({ id, dimensions, paid }: { id: string; dimensions: string[]; pa
     },
   }))
   const names = [...new Set([...dimensions, ...Object.keys(policy.max_used)])]
-  if (!paid && !policy.allow_paid_usage && !names.length) return null
+  const cooldown = policy.cooldown ?? { threshold: 3, step_secs: 30, maximum_secs: 600 }
   return (
     <Section title={t("policy.title")}>
       <fieldset className="plain" disabled={readOnly}>
+        <div className="form-grid mb-4">
+          {(["threshold", "step_secs", "maximum_secs"] as const).map(key =>
+            <NumberField key={key} label={t(`policy.${key}`)} value={cooldown[key]} min={key === "threshold" ? 1 : 0}
+              max={key === "threshold" ? 65535 : undefined}
+              onChange={value => {
+                if (value !== null && value >= (key === "threshold" ? 1 : 0)) change({ cooldown: { ...cooldown, [key]: value } })
+              }} />)}
+        </div>
         {(paid || policy.allow_paid_usage) && <Toggle label={t("policy.paid")} hint={t("policy.paidHint")} checked={policy.allow_paid_usage}
           onChange={(allowed) => (allowed ? setAsking(true) : change({ allow_paid_usage: false }))} />}
         {names.length > 0 && <div className="form-grid">
