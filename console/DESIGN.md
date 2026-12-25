@@ -133,6 +133,19 @@ and identify partially loaded time ranges. Group by actual service tier and
 compare a single call with its request by ID. The live view refreshes every
 30 seconds for up to four loaded pages and slows down for larger selections.
 
+## Provider operation routing
+
+Show the effective operation and the channel default from the gateway's
+routing preview. The upstream model selector previews how the channel serves
+that model. It does not narrow an override to that model. Distinguish a
+local catalog response from a native vendor call. Use the actual destination
+for endpoint edits and distinguish HTTP, streamed HTTP and socket variants.
+
+Keep shared rule definitions in System. Let the provider select, order and
+pause its bindings in place. Warn before editing a definition used by other
+providers. A routing decision and its rewrites must agree with the published
+revision selected for that request.
+
 ## Editing a provider
 
 Open on the model mapping and credential view. Use one set of column headers,

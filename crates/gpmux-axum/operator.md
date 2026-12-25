@@ -34,6 +34,7 @@ let management = operator.management();
   | `credentials/{id}/enabled` | `manage_credentials` and `manage_configuration` |
   | `profiles/{name}/credentials/{id}/*` | `manage_credentials` |
   | `profiles/{name}/credentials/{id}/paid-usage` | `manage_credentials` and `manage_configuration` |
+  | `routing` | `manage_credentials` |
   | `users`, `users/{id}/password`, `users/{id}/enabled` | `manage_users` |
   | `GET oauth/clients` | `view_configuration` |
   | Other `oauth/clients` requests | `manage_configuration` |
@@ -117,10 +118,37 @@ a header map, is represented by its field name under `redacted`.
 `manage_configuration`. Supply `provider_id`, `channel`, credential IDs, connection options
 and typed settings. The optional `advanced` section accepts nested vendor options.
 Use `source` to revise a managed connection. Omitted masked settings carry over
-unless named in `clear`. Each save creates an encrypted immutable revision.
+unless named in `clear`. Omitting `token_url` or `setup_network` keeps the previous
+value and sending JSON null clears it. The optional `endpoints` map replaces all
+per-operation addresses. Omitting it keeps existing addresses. Each save
+creates an encrypted immutable revision.
 Use the returned `name` in a provider's `profile` field, preview and publish.
 An earlier configuration continues to reference the exact earlier connection.
 File seeds and migrated settings use the same encrypted store and editing flow.
+
+`POST /admin/api/operator/routing` takes a provider draft and an optional
+upstream `model` name, and returns how the draft serves every client operation. The profile
+has to be saved, the provider does not have to be published. Nothing is sent
+to the vendor. `operation_routes` of a provider maps the `key` of a row to
+`"native"`, `"disabled"` or `{"convert": target}` with one of its `targets`.
+Without an entry the provider uses `default_route`, and with `{}` it does so for
+every operation. A conversion that another
+operation chooses by default skips operations that have a `disabled` or
+`convert` entry. `local` marks model lists that the gateway answers itself.
+The `default_local` flag describes the behavior after reset. Publication refuses
+an entry that the channel cannot serve for any model. The model selector in
+the console previews capability differences. Overrides apply to the provider.
+
+Use the same native keys in `endpoints` for full method addresses. Supported
+path templates use `{model}`, `{id}` and `{item}`. The URL must use HTTPS (WSS
+for sockets), or HTTP/WS on loopback. Credentials, queries and fragments are
+not allowed in the URL. These addresses never replace login or token URLs.
+
+Rule sets hold ordered names from `rewrites`. The ordered bindings in
+`provider_rule_sets` select them for a provider. Matching application rules
+run first. Disabled sets and bindings contribute no edits. Vendor header
+filters still apply after rewriting. A custom request header may need to be
+added to the provider's allowed header list.
 
 After storing a credential, request its model list with
 `GET /admin/api/operator/profiles/{name}/credentials/{id}/models`.

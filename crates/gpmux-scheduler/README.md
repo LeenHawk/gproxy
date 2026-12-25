@@ -56,9 +56,25 @@ Omit `order` for an unordered selection such as `{"select":"round_robin"}`. The 
 ## Decision order
 
 1. The first matching rule supplies the strategy, otherwise `default` applies.
-2. With `prefer_session`, candidates marked `session_affinity` are tried first, across the pools of the strategy in order. If none is usable, selection continues normally.
-3. Pools are tried in order, and the first one with a usable candidate wins. An empty `pools` list treats all providers as a single pool.
-4. A provider is selected among those with at least one usable credential, then a credential within that provider. Extra credentials do not increase the share of a provider.
+2. The lowest `tier` with a usable candidate in any pool of the strategy is chosen. Nothing below considers another tier.
+3. With `prefer_session`, candidates marked `session_affinity` are tried first, across the pools of the strategy in order. If none is usable, selection continues normally.
+4. Pools are tried in order, and the first one with a usable candidate wins. An empty `pools` list treats all providers as a single pool.
+5. A provider is selected among those with at least one usable credential, then a credential within that provider. Extra credentials do not increase the share of a provider.
+
+### Credential strategy of a provider
+
+A `Provider` with a `credential_strategy` replaces `select` for its own credentials. Tiers, pools, filters, `order`, `on_failure` and a `weight` of 0 with `weighted_random` keep their effect. Only credentials tied for the best position take part. Other weights are not used.
+
+| Strategy | Choice among ties |
+| --- | --- |
+| `round_robin` | The least recently selected |
+| `earliest_reset` | The lowest `quota_reset_millis`, then the least recently selected. Credentials without a known reset come last |
+| `sticky` | A stable hash of `DecisionView::session` and the credential ID. Without a session, the least recently selected |
+| `round_robin_affinity` | The one marked `session_affinity`, even ahead of `order`. Otherwise the least recently selected |
+
+With `prefer_session`, the first three keep the session on its provider and native model, but not on one credential.
+
+A provider that serves the request with several native models appears once per model, each with its own tier and weight.
 
 A target with `available_slots` of 0 is never selected. A missing value means no known limit. Other metrics, including `healthy`, exclude a target only through a filter.
 
@@ -91,8 +107,9 @@ A filter such as `provider.available_slots > 0` or `credential.active_requests <
 | --- | --- |
 | `Stop` | None |
 | `SameCredential` | The failed credential |
-| `NextCredential` | Other credentials of the same provider |
+| `NextCredential` | Other credentials of the same provider and native model |
 | `NextProvider` | Other providers, starting again from the first pool |
+| `NextCandidate` | Like `NextCredential`. If none is usable, any other candidate, including other models of the same provider, from the lowest tier |
 
 ## Engine responsibilities
 

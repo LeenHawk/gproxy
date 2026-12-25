@@ -85,12 +85,19 @@ Two later generation calls can each read both uploads. Step names distinguish id
 
 ## Conditions
 
-Each edit accepts an optional read-only [expression](../gpmux-expression/README.md). The engine supplies selected target metadata through `Facts`. The host may also provide approved headers and an original request snapshot. The short `apply` method has no external facts. Both apply methods report actual mutations.
+Each edit accepts an optional read-only [expression](../gpmux-expression/README.md). The engine supplies selected target metadata through `Facts`. The short `apply` method has no external facts. Both apply methods report actual mutations.
 
 | Scope | Fields |
 | --- | --- |
-| Both directions | `request.model`, `request.operation`, `request.dialect`, `request.streaming`, `caller.user`, `caller.groups.<id>`, `model.groups.<id>`, `provider.groups.<id>`, `upstream.groups.<id>`, `caller.organization`, `event.type`, `provider.id`, `provider.channel`, `credential.id`, `credential.tags.<tag>` |
-| Response only | `response.status`, `request.changed` |
-| Decoded data | `request.body.tools.0.name`, `response.body.model`, `request.headers.x_client`, `response.headers.content_type` |
+| Both directions | `request.model`, `request.operation`, `request.dialect`, `request.streaming`, `caller.user`, `caller.groups.<id>`, `model.groups.<id>`, `provider.groups.<id>`, `upstream.groups.<id>`, `caller.organization`, `provider.id`, `provider.channel`, `credential.id`, `request.headers.x_client`, `request.body.tools.0.name` |
+| Response only | `response.status`, `request.changed`, `response.headers.content_type` |
+| JSON targets only | `event.type` in both directions, `response.body.model` in responses |
 
-Body paths read the current record in the active direction. Header underscores map to hyphens. Sensitive header values are unavailable.
+An edit with a condition outside its scope does not compile. A field without a value never matches.
+
+- `request.headers` are the headers of the caller, without credentials. They stay the same after protocol conversion and header edits. On a WebSocket they come from the handshake. Header underscores map to hyphens. Sensitive header values are unavailable.
+- `request.body` in a request edit of a JSON target is the current record. Everywhere else it is the upstream request after conversion and before the first edit. Uploads and other bodies that are not JSON have no fields. On a WebSocket it is the client frame that began the turn. A handshake has no body.
+- `response.headers` are those of the normalized reply before any edit. WebSocket frames have neither these nor `response.status`.
+- `response.body` is the current record: the whole reply or one streamed event.
+
+The host records these parts as they pass: `Rules::caller_headers` before the exchange begins, `Context::observe_request` before the first edit and `Context::observe_reply` before the reply is decoded. Only the scalar values that a condition names are kept. A JSON request is decoded for this only if a selected rule reads it and can still match.

@@ -96,12 +96,15 @@ skipped. The run fails if they do not add up.
 | Credential owners | Visible to the user, organization or team that owned them |
 | Provider models | Public name `provider/model`, as in v4 |
 | Models used but never listed | Listed, because v5 only serves listed models |
-| Routes | Public name of the route on each provider, with failover between providers |
+| Routes | Public names, ordered tiers, weights, and alternative upstream models, including several on one provider |
+| Operation rules | Explicit routes for the source operation, protocol, transport and streaming mode |
+| Operation endpoints | Full method URLs on encrypted connection revisions |
+| Rule sets | Ordered provider bindings and the rewrites representable in v5 |
 | Users | Same ID, enabled state, username and supported Argon2id password hash. Reserved or empty names are listed in the report |
 | Organizations and members | Same ID and role. The owner is the new user `admin` |
 | Teams | A user group. Their keys become keys of the organization |
-| API keys | Same ID and secret, clients keep working |
-| Permissions | Allow and deny rules in the same order |
+| API keys | Same ID and secret. Disabled keys and keys with individual permission rules are imported expired |
+| Permissions | Matching grants and denials in priority order, with no default grant |
 | Rate limits, budgets | Limits, with the amount already spent in the present window |
 | Limits of credentials and providers | Limits on each credential, for cost or requests. They start at zero |
 | Price rules | One price book and plan each, for sale and cost |
@@ -117,11 +120,23 @@ The amount spent in a budget window is entered as a call named `v4-quota:...` an
 taken back by a correction that does not affect the window. These calls add zero
 to the ledger.
 
+## Access after migration
+
+A database import uses the converted model permissions only. A user without
+a matching grant cannot call a model. This includes administrators. A JSON
+export has no user permissions, so only the initial administrator can call
+models until new grants are published.
+
+For databases imported by an earlier v5 build, review the unrestricted
+`gateway-access` rule under **System → Access and policies**. It may have been
+left alongside the imported grants. Confirm who should have access before
+removing it. Upgrading never rewrites a published access policy automatically.
+
 ## What changes
 
 The report has a warning for each case it finds.
 
-- v5 rules cannot name a key. A key with permissions of its own is imported as
+- v5 model access rules cannot grant access to an individual key. A key with permissions of its own is imported as
   expired. Give it a key policy, then remove the expiry.
 - Disabled keys are also imported as expired.
 - v5 does not separate streaming from buffered generation. A permission that
@@ -134,13 +149,23 @@ The report has a warning for each case it finds.
 - When part of a prompt is cached, v5 bills separately priced audio or image input
   at the plain input price.
 - v5 uses the requested service tier if the response names none.
-- A rate limit shared by all users applies to each user in full.
-- Model patterns become lists of the present models. Only `*` and patterns such as
-  `gpt-*` in permissions and rate limits also cover models added later.
+- A shared rate or concurrency rule keeps one counter for all matching callers.
+  Caller permission and rate-limit patterns also cover future matching public
+  models. Upstream quota filters can still be fixed lists of native models.
 - Budgets of teams, and of organizations with teams, list the present keys. Add
   new keys to them.
 - A budget window that was reset by hand ends with the regular period.
-- Tiers and weights of routes are lost, and a provider serves one model per route.
+- Weighted routes use weighted random selection. Failover members use separate
+  tiers. Check the report for session affinity, attempt limits and prices when
+  several native models serve the same public name.
+- A route that cannot be translated safely is disabled and reported. Check
+  per-method URLs, especially templates containing model names with slashes.
+- Review the skipped rewrites. The importer handles field edits, exact text
+  replacements, supported patch steps and simple filters. Whole-body regular
+  expressions, complex header filters, system-text and cache breakpoint edits
+  require manual review. A skipped rewrite can change what an upstream receives.
+- Additional vendor account services default to read-only. Model refresh jobs
+  and host-side fallback chains are not recreated.
 - v5 has HTTP, HTTPS and SOCKS5 proxies. A provider is disabled and has no profile if
   it or one of its credentials used another kind, such as SOCKS4, or a connection
   profile that v5 cannot build. Select a client profile with the appropriate proxy before
@@ -157,8 +182,8 @@ The report has a warning for each case it finds.
 ## What is not carried over
 
 Password hashes other than Argon2id, administrator rights,
-management keys, keys issued to OAuth clients, OAuth clients and sessions, rewrite
-rules and the model variants built on them, operation rules and endpoints,
+management keys, keys issued to OAuth clients, OAuth clients and sessions,
+model variants that rely on v4 rewrites,
 trusted proxies, captured requests, audit events, credential quota
 history, MCP settings, files, tokenizer settings and other instance settings.
 

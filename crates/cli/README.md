@@ -106,7 +106,47 @@ only releases the cache reference. A compiled endpoint can still hold its
 client. The default socket pool keeps at most 32 idle connections per host
 for 90 seconds.
 
+## Routing and rules
+
+Open **Providers → Routing table** to see the operations a provider can serve.
+The model filter previews an upstream model, including an alternative. Changes
+apply to the provider. Choose a native operation, convert to a supported
+target, disable the source or restore its default. A route may differ between
+HTTP, streaming HTTP and WebSocket. Configure full operation URLs on the
+native destination. Review and publish before sending production traffic.
+
+The model list and model lookup use the visible public catalog by default.
+An explicit upstream route can delegate the operation to a provider.
+The upstream model import button queries the vendor. The local catalog
+reports aliases from configuration. Vendor-specific metadata such as actual
+creation dates and tokenizer limits may be absent or use placeholders.
+
+Under **Models and credentials**, edit the tier, weight and alternative
+upstream models of a mapping. Lower tier numbers take priority. The default
+for new installations is `NextCandidate`. On a replayable failure, try
+another eligible credential for the same upstream model first, then another
+eligible member. The configured attempts limit still applies. Existing
+installations keep their published strategy.
+
+Under **System → Rule sets**, define rewrites and group them in order.
+**Providers → Rules** attaches sets to that provider and controls the binding
+order. Use the switch on a binding to suspend only that provider's use of a
+set. Editing the set itself changes every binding after publication.
+
+In **Providers → Settings**, a credential strategy overrides the final
+credential choice for this provider. It can rotate credentials, keep one
+for a session, or prefer the earliest reported quota reset. Leaving the
+choice unset follows the published scheduling strategy. Disabling forwarded
+thinking strips reasoning from explicit history on the outgoing attempt.
+It cannot change history that a vendor already holds behind a reference.
+
 ## Upstream limits
+
+Give credentials on the same channel the same upstream account ID if they
+share a budget or request limit. Publish the IDs with the account rule.
+Changing an ID starts a new count. An account rule skips credentials with
+no known account. A shared caller rule instead uses one counter across
+all matching callers.
 
 **System → Limits and budgets** lists caller and upstream rules. Under
 **Providers → Upstream limits**, add a rate, concurrency or budget rule for
@@ -160,12 +200,10 @@ api_key_env = "GEMINI_API_KEY"
 models = { "my-gemini" = "gemini-model-name" }
 ```
 
-For an OpenAI-compatible upstream, set `openai_api = "chat"` or
-`openai_api = "responses"` in `[[providers]]` when it
-supports only one API. The router converts generation requests to the selected
-API when possible. The default `"both"` keeps native routing for both APIs.
-The `"chat"` setting also excludes Responses WebSocket and conversation
-operations. Shared endpoints such as embeddings are unaffected.
+An OpenAI-compatible upstream may support only one of the OpenAI APIs. Change
+the routes of the other API on the routing page of the provider. Files that
+still set `openai_api` in `[[providers]]` keep working: the first start turns
+the setting into such routes.
 
 ```sh
 export OPENAI_API_KEY=... ANTHROPIC_API_KEY=... GEMINI_API_KEY=...
