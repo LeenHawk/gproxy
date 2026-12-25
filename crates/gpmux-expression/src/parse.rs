@@ -64,6 +64,17 @@ impl Parser<'_> {
         };
         loop {
             self.rest = self.rest.trim_start();
+            if min <= 3
+                && let Some(rest) = self.rest.strip_prefix("=~")
+            {
+                self.rest = rest.trim_start();
+                let Node::Literal(Value::String(pattern)) = self.atom()? else {
+                    return Err("expected a pattern in quotes");
+                };
+                let pattern = fancy_regex::Regex::new(&pattern).map_err(|_| "invalid pattern")?;
+                node = Node::Match(Box::new(node), pattern);
+                continue;
+            }
             let Some(&(token, op, prec)) = OPERATORS
                 .iter()
                 .find(|(token, ..)| self.rest.starts_with(token))

@@ -53,6 +53,8 @@ This example renames a tool and changes the model. Two response rules can restor
 - `changed.name` means that the named edit actually changed data. A skipped rule or an identical replacement never activates it. `request.changed` refers to any request edit in the current exchange.
 - `original.name` reads the original scalar of the first change. `restore` compares the current value with the recorded replacement and only restores matching echoes. Use unique aliases. A wildcard set cannot identify which original belongs to an echo. Use exact replacements for reversible wildcard edits.
 - `capture` takes one JSON value, including an explicit null, without changing the payload. A later capture with the same name in a stream replaces the earlier value. `vars.name` reads the captured scalar in predicates. `set_from` copies the captured JSON value. A missing source skips the copy.
+- `{"replace_match": {"pattern": "\\bfoo\\b", "with": "bar"}}` replaces every match of a regular expression within a text. `$1` and `${name}` stand for groups. It works on JSON texts, headers and queries, and cannot be restored.
+- `insert` puts a value into a list before the position that ends the path, such as `input.0`. It does nothing unless the parent is a list.
 - JSON targets support dot paths, indexes and single-level wildcards. Header and query mutations accept strings. Queries are request-only. Capture and set_from target JSON. Restore supports JSON and matching text headers. Match conditions can gate edits of any target.
 - To migrate an earlier paired rule, split it into named request and response rules. Use a named restore or guard the response with `changed.name`. Remove the former `stage` key and check paths against the upstream schema.
 

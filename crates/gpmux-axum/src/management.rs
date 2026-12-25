@@ -6,7 +6,7 @@ use crate::{
 };
 use axum::{
     Extension, Json, Router,
-    extract::{FromRequestParts, Path, Query, Request},
+    extract::{DefaultBodyLimit, FromRequestParts, Path, Query, Request},
     http::{StatusCode, request::Parts},
     response::{IntoResponse, NoContent, Response},
     routing::get,
@@ -28,6 +28,9 @@ use tower::ServiceExt;
 /// Requests without this header act for the personal account.
 pub const ORGANIZATION_HEADER: &str = "gpmux-organization";
 
+/// A whole configuration carries every price and exceeds the 2 MB default of axum.
+const MAX_CONFIGURATION: usize = 16 << 20;
+
 #[derive(Clone)]
 pub struct Management(pub(crate) Router);
 
@@ -47,7 +50,8 @@ impl Management {
     /// One interactive authenticator for account and configuration routes.
     /// Construct SignIn with Manager::sign_in to follow configuration changes.
     pub fn configured<A: Authenticate<Session = SignIn>>(auth: A) -> Self {
-        let routes = account_routes().merge(configuration::routes());
+        let routes = account_routes()
+            .merge(configuration::routes().layer(DefaultBodyLimit::max(MAX_CONFIGURATION)));
         Self(authenticated(routes, auth))
     }
 

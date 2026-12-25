@@ -93,6 +93,14 @@ pub enum Action {
         from: Value,
         to: Value,
     },
+    /// Replace every match of a regular expression within text. `$1` and `${name}`
+    /// in the replacement stand for groups of the match.
+    ReplaceMatch {
+        pattern: String,
+        with: String,
+    },
+    /// Put a value into a list, before the entry at the index that ends the path.
+    Insert(Value),
     Remove,
     /// Save a JSON field under this rule's name without mutating the message.
     Capture,

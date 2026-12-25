@@ -167,7 +167,7 @@ export interface Clause {
   value: Scalar
 }
 
-const TERM = /\s*(!?)([A-Za-z][\w.]*)(?:\s*(==|!=|<=|>=|<|>)\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|true|false|null))?\s*(&&|$)/y
+const TERM = /\s*(!?)([A-Za-z][\w.]*)(?:\s*(==|=~|!=|<=|>=|<|>)\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|true|false|null))?\s*(&&|$)/y
 
 /** Comparisons joined by "and". Null for any expression beyond that. */
 export function parseClauses(source: string): Clause[] | null {
@@ -178,7 +178,7 @@ export function parseClauses(source: string): Clause[] | null {
     const match = TERM.exec(source)
     if (!match) return null
     const [text, not, field = "", op, literal = "", next] = match
-    if ((not && op) || /^(true|false|null)$/.test(field)) return null
+    if ((not && op) || /^(true|false|null)$/.test(field) || (op === "=~" && !literal.startsWith('"'))) return null
     try {
       clauses.push({ field, op: op ?? "==", value: op ? JSON.parse(literal) as Scalar : !not })
     } catch {
@@ -197,6 +197,15 @@ export function valueKind(value: JsonValue): ValueKind {
   if (value === null) return "null"
   if (Array.isArray(value)) return value.every((item) => typeof item === "string") ? "list" : "other"
   return typeof value === "string" ? "text" : typeof value === "object" ? "other" : typeof value as "number" | "boolean"
+}
+
+const MENTIONS = /\b(?:changed|original|vars)\.(?:\w+\.)?(\w+)(?![\w.])/g
+
+/** The rewrites whose results this one reads. */
+export function rewriteSources(rule: RewriteRule): string[] {
+  const { when, action } = rewriteEdit(rule)
+  const source = typeof action === "string" ? "" : "restore" in action ? action.restore : "set_from" in action ? action.set_from : ""
+  return [...(source ? [source.split(".").at(-1)!] : []), ...[...(when ?? "").matchAll(MENTIONS)].map((match) => match[1]!)]
 }
 
 /** Where a rewrite is named, apart from the rules that apply it. */

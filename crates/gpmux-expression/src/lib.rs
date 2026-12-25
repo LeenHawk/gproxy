@@ -58,6 +58,7 @@ enum Node {
     Field(String),
     Unary(UnaryOp, Box<Node>),
     Binary(BinaryOp, Box<Node>, Box<Node>),
+    Match(Box<Node>, fancy_regex::Regex),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -169,6 +170,10 @@ impl Node {
                 require(arg.kind(field)?, expected)?;
                 expected
             }
+            Self::Match(text, _) => {
+                require(text.kind(field)?, Text)?;
+                Bool
+            }
             Self::Binary(op, left, right) => {
                 let (a, b) = (left.kind(field)?, right.kind(field)?);
                 match op {
@@ -202,7 +207,7 @@ impl Node {
         match self {
             Self::Literal(_) => true,
             Self::Field(name) => known(name),
-            Self::Unary(_, arg) => arg.known(known),
+            Self::Unary(_, arg) | Self::Match(arg, _) => arg.known(known),
             Self::Binary(_, left, right) => left.known(known) && right.known(known),
         }
     }
@@ -233,6 +238,10 @@ impl Node {
                 (UnaryOp::Negate, Number(n)) => {
                     serde_json::Number::from_f64(-n.as_f64()?).map(Number)
                 }
+                _ => None,
+            },
+            Self::Match(node, pattern) => match node.eval(field)? {
+                Text(text) => pattern.is_match(text).ok().map(Bool),
                 _ => None,
             },
             Self::Binary(op, left, right) => match op {

@@ -78,6 +78,9 @@ schemars = "1"
 # Without the feature it warns about every serde attribute that has no TypeScript meaning.
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 
+# Patterns of conditions and rewrites, with lookaround as v4 allowed.
+fancy-regex = "0.19"
+
 # HTTP types and encoding.
 bytes = "1"
 http = "1"

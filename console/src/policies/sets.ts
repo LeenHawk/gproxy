@@ -1,6 +1,7 @@
 import type { ConfigDocument, Provider } from "@/api/types"
 import type { Edit } from "@/lib/draft"
 import { equal } from "@/lib/document"
+import { rewriteSources } from "./model"
 import { adopt, type Preset } from "./presets"
 
 // Reading and changing the rule sets of a configuration document.
@@ -28,12 +29,36 @@ export function withBindings(document: ConfigDocument, provider: string, change:
 export const editSet = (edit: Edit, id: string, change: (set: RuleSet) => Partial<RuleSet>) =>
   edit((document) => ({ ...document, rule_sets: document.rule_sets.map((set) => (set.id === id ? { ...set, ...change(set) } : set)) }))
 
-/** The set disappears from every provider with it. Its rewrites stay. */
+/** Its rewrites that nothing else uses. */
+export function ownRewrites(document: ConfigDocument, id: string): string[] {
+  const own = new Set(document.rule_sets.find((set) => set.id === id)?.rewrites)
+  const rules = new Map(document.rewrites.map((rule) => [rule.name, rule]))
+  const used = [
+    ...document.rule_sets.filter((set) => set.id !== id).flatMap((set) => set.rewrites),
+    ...document.accounting.rules.rewrites.flatMap(({ then }) => then),
+    ...Object.values(document.offers).flatMap(({ rewrites }) => rewrites),
+    ...document.rewrites.filter(({ name }) => !own.has(name)).flatMap(rewriteSources),
+  ]
+  // A rewrite that stays keeps those it reads from.
+  for (let name = used.pop(); name !== undefined; name = used.pop()) {
+    const rule = own.delete(name) && rules.get(name)
+    if (rule) used.push(...rewriteSources(rule))
+  }
+  return [...own].filter((name) => rules.has(name))
+}
+
+/** The set disappears from every provider, together with the rewrites only it used. */
 export function withoutSet(document: ConfigDocument, id: string): ConfigDocument {
+  const own = new Set(ownRewrites(document, id))
   const bindings = Object.entries(document.provider_rule_sets)
     .map(([provider, list]) => [provider, list.filter((binding) => binding.rule_set !== id)] as const)
     .filter(([, list]) => list.length)
-  return { ...document, rule_sets: document.rule_sets.filter((set) => set.id !== id), provider_rule_sets: Object.fromEntries(bindings) }
+  return {
+    ...document,
+    rewrites: document.rewrites.filter(({ name }) => !own.has(name)),
+    rule_sets: document.rule_sets.filter((set) => set.id !== id),
+    provider_rule_sets: Object.fromEntries(bindings),
+  }
 }
 
 /** An empty set, or one from a preset. A set with the same rewrites is used again. */

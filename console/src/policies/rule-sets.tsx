@@ -14,7 +14,7 @@ import { AddButton, Notice, Picks } from "./fields"
 import { move } from "./model"
 import { PRESETS, type Preset } from "./presets"
 import { newRewrite, RewriteForm, useRewriteText } from "./rewrites"
-import { bindingsOf, editSet, usersOf, withBindings, withoutSet, withSet, type RuleSet } from "./sets"
+import { bindingsOf, editSet, ownRewrites, usersOf, withBindings, withoutSet, withSet, type RuleSet } from "./sets"
 import { useText } from "./text"
 
 interface Props { document: ConfigDocument; edit: Edit; readOnly: boolean }
@@ -115,6 +115,8 @@ function useSetDialogs({ document, edit }: Pick<Props, "document" | "edit">) {
   const [rewrite, setRewrite] = useState<{ set: string; rule: RewriteRule | null } | null>(null)
   const [removing, setRemoving] = useState<RuleSet | null>(null)
   const users = removing ? usersOf(document, removing.id) : []
+  const own = removing ? ownRewrites(document, removing.id).length : 0
+  const kept = removing ? removing.rewrites.length - own : 0
   const dialogs = <>
     {rewrite && <RewriteForm document={document} edit={edit} rule={rewrite.rule ?? newRewrite(document)} original={rewrite.rule?.name ?? null} onClose={() => setRewrite(null)}
       include={rewrite.rule ? undefined : (current, name) => ({
@@ -123,6 +125,8 @@ function useSetDialogs({ document, edit }: Pick<Props, "document" | "edit">) {
     {removing && <Confirm danger title={say("delete_title", { id: removing.name })} action={say("delete")} onClose={() => setRemoving(null)}
       run={() => Promise.resolve(edit((current) => withoutSet(current, removing.id)))}>
       <p>{users.length ? say("set_delete_used", { list: users.map(({ name, id }) => name || id).join(", ") }) : say("set_delete")}</p>
+      {own > 0 && <p>{say("set_delete_own", { count: own })}</p>}
+      {kept > 0 && <p>{say("set_delete_kept", { count: kept })}</p>}
       <p>{say("draft_note")}</p>
     </Confirm>}
   </>

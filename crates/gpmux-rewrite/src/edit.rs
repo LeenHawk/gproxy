@@ -1,9 +1,10 @@
 use crate::{
     Action, Direction, Edit, Expression, Facts, Target, Unit, condition::Read, state::State,
 };
+use fancy_regex::Regex;
 use http::{HeaderMap, HeaderName, HeaderValue, header::Entry};
 use serde_json::Value;
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -53,7 +54,24 @@ impl Effect {
 enum Change<T> {
     Set(T),
     Replace(T, T),
+    Match(Arc<Matcher>),
+    Insert(T),
     Remove,
+}
+
+struct Matcher {
+    pattern: Regex,
+    with: String,
+}
+
+impl Matcher {
+    /// None if the text stays the same. A pattern that gives up matches nothing.
+    fn replace(&self, text: &str) -> Option<String> {
+        match self.pattern.try_replacen(text, 0, self.with.as_str()) {
+            Ok(Cow::Owned(next)) if next != text => Some(next),
+            _ => None,
+        }
+    }
 }
 
 impl Action {
@@ -61,6 +79,11 @@ impl Action {
         Ok(match self {
             Self::Set(value) => Change::Set(parse(value)?),
             Self::Replace { from, to } => Change::Replace(parse(from)?, parse(to)?),
+            Self::ReplaceMatch { pattern, with } => Change::Match(Arc::new(Matcher {
+                pattern: Regex::new(&pattern).map_err(|_| "invalid pattern")?,
+                with,
+            })),
+            Self::Insert(value) => Change::Insert(parse(value)?),
             Self::Remove => Change::Remove,
             Self::Restore(_) | Self::Capture | Self::SetFrom(_) => {
                 return Err("unsupported action for this target");
@@ -84,6 +107,16 @@ impl Edit {
             Action::Set(to) | Action::Replace { to, .. } => Some(Arc::new(to.clone())),
             _ => None,
         };
+        let index = |path: &str| {
+            path.rsplit('.')
+                .next()
+                .is_some_and(|key| key.parse::<usize>().is_ok())
+        };
+        if matches!(self.action, Action::Insert(_))
+            && !matches!(&self.target, Target::Json { path, .. } if index(path))
+        {
+            return Err("inserting needs a JSON path that ends with a list position");
+        }
         let operation = match self.target {
             Target::Json { path, event } => {
                 let keys: Vec<_> = path.split('.').map(str::to_owned).collect();
@@ -250,6 +283,8 @@ impl<T> Change<T> {
         match self {
             Self::Set(v) => Change::Set(v),
             Self::Replace(from, to) => Change::Replace(from, to),
+            Self::Match(matcher) => Change::Match(matcher.clone()),
+            Self::Insert(v) => Change::Insert(v),
             Self::Remove => Change::Remove,
         }
     }
@@ -264,16 +299,17 @@ impl<T> Change<T> {
 
 fn json(value: &mut Value, path: &[String], action: &Change<&Value>) -> Effect {
     let Some((key, tail)) = path.split_first() else {
-        let next = match *action {
-            Change::Set(next) => next,
-            Change::Replace(from, next) if from == value => next,
+        let next = match action {
+            Change::Set(next) if *next != value => (*next).clone(),
+            Change::Replace(from, next) if *from == value && *next != value => (*next).clone(),
+            Change::Match(matcher) => match value.as_str().and_then(|text| matcher.replace(text)) {
+                Some(next) => next.into(),
+                None => return Effect::Unchanged,
+            },
             _ => return Effect::Unchanged,
         };
-        if next == value {
-            return Effect::Unchanged;
-        }
         return Effect::Changed {
-            original: Some(std::mem::replace(value, next.clone())),
+            original: Some(std::mem::replace(value, next)),
         };
     };
     let remove = tail.is_empty() && matches!(action, Change::Remove);
@@ -301,6 +337,15 @@ fn json(value: &mut Value, path: &[String], action: &Change<&Value>) -> Effect {
             Effect::Unchanged
         }
         Value::Array(items) => {
+            if tail.is_empty()
+                && let Change::Insert(next) = *action
+            {
+                let Some(index) = key.parse().ok().filter(|&i| i <= items.len()) else {
+                    return Effect::Unchanged;
+                };
+                items.insert(index, next.clone());
+                return Effect::changed(true);
+            }
             let Some(index) = key.parse::<usize>().ok().filter(|&i| i < items.len()) else {
                 return Effect::Unchanged;
             };
@@ -350,6 +395,10 @@ fn header(headers: &mut HeaderMap, name: &HeaderName, action: &Change<HeaderValu
         }
         Change::Remove => headers.remove(name).is_some(),
         Change::Replace(from, to) => replace_header(headers, name, from.as_bytes(), to),
+        Change::Match(matcher) => edit_header(headers, name, |value| {
+            HeaderValue::from_str(&matcher.replace(value.to_str().ok()?)?).ok()
+        }),
+        Change::Insert(_) => false,
     }
 }
 
@@ -359,13 +408,23 @@ fn replace_header(
     from: &[u8],
     to: &HeaderValue,
 ) -> bool {
+    edit_header(headers, name, |value| {
+        (value.as_bytes() == from && value != to).then(|| to.clone())
+    })
+}
+
+fn edit_header(
+    headers: &mut HeaderMap,
+    name: &HeaderName,
+    next: impl Fn(&HeaderValue) -> Option<HeaderValue>,
+) -> bool {
     let Entry::Occupied(mut entry) = headers.entry(name) else {
         return false;
     };
     let mut changed = false;
     for value in entry.iter_mut() {
-        if value.as_bytes() == from && value != to {
-            *value = to.clone();
+        if let Some(next) = next(value) {
+            *value = next;
             changed = true;
         }
     }
@@ -392,8 +451,11 @@ fn parameter(query: &mut Option<String>, name: &str, action: &Change<String>) ->
             found = true;
             match action {
                 Change::Remove => remove = true,
-                Change::Set(to) if value != *to => replacement = Some(to),
-                Change::Replace(from, to) if value == *from && from != to => replacement = Some(to),
+                Change::Set(to) if value != *to => replacement = Some(Cow::Borrowed(to.as_str())),
+                Change::Replace(from, to) if value == *from && from != to => {
+                    replacement = Some(Cow::Borrowed(to.as_str()));
+                }
+                Change::Match(matcher) => replacement = matcher.replace(&value).map(Cow::Owned),
                 _ => {}
             }
         }
@@ -406,7 +468,7 @@ fn parameter(query: &mut Option<String>, name: &str, action: &Change<String>) ->
             if let Some(text) = replacement {
                 out.push_str(part.split('=').next().unwrap_or_default());
                 out.push('=');
-                out.push_str(&encode(text));
+                out.push_str(&encode(&text));
             } else {
                 out.push_str(part);
             }

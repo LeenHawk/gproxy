@@ -2805,6 +2805,7 @@ dependencies = [
 name = "gpmux-expression"
 version = "5.0.0-alpha.0"
 dependencies = [
+ "fancy-regex",
  "serde",
  "serde_json",
  "ts-rs",
@@ -2903,6 +2904,7 @@ dependencies = [
 name = "gpmux-rewrite"
 version = "5.0.0-alpha.0"
 dependencies = [
+ "fancy-regex",
  "form_urlencoded",
  "gpmux-expression",
  "http",

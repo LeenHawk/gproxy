@@ -160,10 +160,13 @@ The report has a warning for each case it finds.
   several native models serve the same public name.
 - A route that cannot be translated safely is disabled and reported. Check
   per-method URLs, especially templates containing model names with slashes.
-- Review the skipped rewrites. The importer handles field edits, exact text
-  replacements, supported patch steps and simple filters. Whole-body regular
-  expressions, complex header filters, system-text and cache breakpoint edits
-  require manual review. A skipped rewrite can change what an upstream receives.
+- Review the skipped rewrites. The importer handles field edits, text and regular
+  expression replacements in fields, patch steps that set, insert, move or remove
+  fields, filters on one named header and simple body filters. Regular expressions
+  over a whole body, other header filters, system-text and cache breakpoint edits
+  require manual review. The OpenCode preset gains the tool names of Responses in
+  sets bound to a Codex or OpenAI provider, where v4 never restored them. A
+  skipped rewrite can change what an upstream receives.
 - Additional vendor account services default to read-only. Model refresh jobs
   and host-side fallback chains are not recreated.
 - v5 has HTTP, HTTPS and SOCKS5 proxies. A provider is disabled and has no profile if

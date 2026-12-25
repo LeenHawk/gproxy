@@ -20,7 +20,7 @@ import { useText, type Say } from "./text"
 type ApplyRule = PolicyRules["rewrites"][number]
 interface Props { document: ConfigDocument; edit: Edit }
 
-const ACTIONS = ["set", "replace", "remove", "capture", "set_from", "restore"] as const
+const ACTIONS = ["set", "replace", "replace_match", "insert", "remove", "capture", "set_from", "restore"] as const
 type ActionKind = (typeof ACTIONS)[number]
 const TARGETS = ["json", "header", "query"] as const
 type TargetKind = (typeof TARGETS)[number]
@@ -31,7 +31,7 @@ const targetName = (target: RewriteTarget) => ("json" in target ? target.json.pa
 
 /** Only JSON fields can be captured, and only the request has a query. */
 const actionsFor = (target: TargetKind): readonly ActionKind[] =>
-  target === "json" ? ACTIONS : target === "header" ? ["set", "replace", "remove", "restore"] : ["set", "replace", "remove"]
+  target === "json" ? ACTIONS : target === "header" ? ["set", "replace", "replace_match", "remove", "restore"] : ["set", "replace", "replace_match", "remove"]
 
 const source = (action: RewriteAction) => (typeof action === "string" ? "" : "restore" in action ? action.restore : "set_from" in action ? action.set_from : "")
 
@@ -40,6 +40,8 @@ function actionText(action: RewriteAction, say: Say) {
   if (typeof action === "string") return say("newer")
   if ("set" in action) return <>{say("action_text_set")} <ValueText value={action.set} /></>
   if ("replace" in action) return <>{say("action_text_replace")} <ValueText value={action.replace.from} /> → <ValueText value={action.replace.to} /></>
+  if ("replace_match" in action) return <>{say("action_text_replace_match")} <ValueText value={action.replace_match.pattern} /> → <ValueText value={action.replace_match.with} /></>
+  if ("insert" in action) return <>{say("action_text_insert")} <ValueText value={action.insert} /></>
   if ("set_from" in action) return say("action_text_set_from", { name: action.set_from })
   return "restore" in action ? say("action_text_restore", { name: action.restore }) : say("newer")
 }
@@ -213,6 +215,7 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
   })
   const setAction = (next: ActionKind) => set({
     action: next === "remove" || next === "capture" ? next : next === "set" ? { set: "" } : next === "replace" ? { replace: { from: "", to: "" } }
+      : next === "replace_match" ? { replace_match: { pattern: "", with: "" } } : next === "insert" ? { insert: "" }
       : next === "set_from" ? { set_from: "" } : { restore: "" },
   })
   const kinds = on === "json" ? undefined : ["text" as const]
@@ -228,7 +231,8 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
     setReworded(true)
   }
   const wildcard = kind === "capture" && targetName(target).split(".").includes("*")
-  const problem = clauses?.some(({ field }) => !/^[A-Za-z]\w*(\.\w+)+$/.test(field)) ? say("clause_wrong") : wildcard ? say("capture_wildcard") : undefined
+  const problem = clauses?.some(({ field }) => !/^[A-Za-z]\w*(\.\w+)+$/.test(field)) ? say("clause_wrong") : wildcard ? say("capture_wildcard")
+    : kind === "insert" && !/(^|\.)\d+$/.test(targetName(target)) ? say("insert_position") : undefined
   const save = () => {
     const { when: _, ...others } = value
     const content = !reworded ? value : clauses?.length ? { ...others, when: formatClauses(clauses) } : others
@@ -270,6 +274,11 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
         <ValueField key="from" label={say("old_value")} kinds={kinds} value={action.replace.from} onChange={(next) => set({ action: { replace: { ...action.replace, from: next } } })} />
         <ValueField key="to" label={say("new_value")} kinds={kinds} value={action.replace.to} onChange={(next) => set({ action: { replace: { ...action.replace, to: next } } })} />
       </>}
+      {typeof action === "object" && "replace_match" in action && <div className="form-grid">
+        <TextField code required label={say("pattern")} value={action.replace_match.pattern} onChange={(pattern) => set({ action: { replace_match: { ...action.replace_match, pattern } } })} />
+        <TextField code label={say("replacement")} hint={say("replacement_hint")} value={action.replace_match.with} onChange={(next) => set({ action: { replace_match: { ...action.replace_match, with: next } } })} />
+      </div>}
+      {typeof action === "object" && "insert" in action && <ValueField key="insert" label={say("new_value")} value={action.insert} onChange={(next) => set({ action: { insert: next } })} />}
       {(kind === "set_from" || kind === "restore") && <SelectField required label={say(`source_${kind}`)} value={from}
         options={[{ value: "", label: say("choose") }, ...[...new Set([...(from ? [from] : []), ...sources])].map((item) => ({ value: item, label: item }))]}
         onChange={(next) => set({ action: kind === "restore" ? { restore: next } : { set_from: next } })} />}
@@ -284,8 +293,8 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
   )
 }
 
-const OPERATORS: Record<string, "op_eq" | "op_ne" | "op_lt" | "op_le" | "op_gt" | "op_ge"> = {
-  "==": "op_eq", "!=": "op_ne", "<": "op_lt", "<=": "op_le", ">": "op_gt", ">=": "op_ge",
+const OPERATORS: Record<string, "op_eq" | "op_ne" | "op_lt" | "op_le" | "op_gt" | "op_ge" | "op_match"> = {
+  "==": "op_eq", "!=": "op_ne", "<": "op_lt", "<=": "op_le", ">": "op_gt", ">=": "op_ge", "=~": "op_match",
 }
 
 /** `record` fields exist only while a JSON body or event is edited. */
@@ -331,7 +340,7 @@ function Clauses({ document, side, record, value, onChange }: { document: Config
         const { base, rest, rule } = splitField(clause.field.endsWith(".") ? `${clause.field}_` : clause.field)
         const typed = clause.field.endsWith(".") ? "" : rest
         const numeric = typeof clause.value === "number"
-        const operators = numeric ? Object.keys(OPERATORS) : ["==", "!="]
+        const operators = numeric ? Object.keys(OPERATORS).filter((op) => op !== "=~") : typeof clause.value === "string" ? ["==", "!=", "=~"] : ["==", "!="]
         return (
           <div key={index} role="group" aria-label={say("clause", { number: index + 1 })}>
             <SelectField label={say("field")} value={base} options={[...new Set([...names, base])].map((name) => ({ value: name, label: word(`field_${name.replaceAll(".", "_")}`, name) }))}
@@ -345,7 +354,7 @@ function Clauses({ document, side, record, value, onChange }: { document: Config
             {rule.kind === "text" && typeof clause.value === "string"
               ? <TextField code required label={say("value")} suggestions={values[base]} value={clause.value} onChange={(next) => set(index, { value: next })} />
               : <ValueField key={base} label={say("value")} value={clause.value as JsonValue} kinds={rule.kind === "any" ? ["text", "number", "boolean", "null"] : [rule.kind]}
-                  onChange={(next) => set(index, { value: next as Scalar, ...(typeof next !== "number" && !["==", "!="].includes(clause.op) && { op: "==" }) })} />}
+                  onChange={(next) => set(index, { value: next as Scalar, ...(!["==", "!=", ...(typeof next === "number" ? ["<", "<=", ">", ">="] : typeof next === "string" ? ["=~"] : [])].includes(clause.op) && { op: "==" }) })} />}
             <IconButton icon={Trash2} label={say("clause_remove", { number: index + 1 })} onClick={() => onChange(value.filter((_, i) => i !== index))} />
           </div>
         )

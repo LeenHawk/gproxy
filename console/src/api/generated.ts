@@ -2288,7 +2288,7 @@ abandoned_after_secs: number | null, };
 export type RetryPolicy = "never" | "default";
 export const RetryPolicyValues = ["never", "default"] as const
 
-export type RewriteAction = { "set": JsonValue } | { "replace": { from: JsonValue, to: JsonValue, } } | "remove" | "capture" | { "set_from": string } | { "restore": string };
+export type RewriteAction = { "set": JsonValue } | { "replace": { from: JsonValue, to: JsonValue, } } | { "replace_match": { pattern: string, with: string, } } | { "insert": JsonValue } | "remove" | "capture" | { "set_from": string } | { "restore": string };
 
 export type RewriteEdit = { when?: Expression, target: RewriteTarget, action: RewriteAction, };
 
