@@ -150,6 +150,10 @@ impl Provider {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "CredentialRef"))]
 pub struct Credential {
     pub id: String,
+    /// What people call it. Requests and records use the ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub label: Option<String>,
     #[serde(default)]
     pub weight: Option<u64>,
     /// Requests this instance runs in parallel before the scheduler sees the

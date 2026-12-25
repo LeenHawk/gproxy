@@ -88,6 +88,7 @@
     "partial_other": "The newest {{value}} records, since {{since}}. Older ones are not included."
   },
   "credential": {
+    "label": "Name",
     "add": "Add secret", "addTitle": "Add the secret of {{id}}", "disable": "Disable",
     "disableBody": "New requests use other credentials. Models without another credential stop working. This publishes a configuration revision at once.",
     "disableTitle": "Disable {{id}}?", "disabled": "{{id}} is disabled", "enable": "Enable", "enabled": "{{id}} is enabled",

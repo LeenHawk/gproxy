@@ -491,6 +491,12 @@ impl<'a> Builder<'a> {
                 .filter(|credential| credential.provider_id == provider.id)
                 .map(|credential| routing::Credential {
                     id: credential.id.clone(),
+                    label: credential
+                        .label
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|label| !label.is_empty())
+                        .map(str::to_owned),
                     weight: None,
                     slots: None,
                     network: None,

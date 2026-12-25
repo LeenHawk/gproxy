@@ -1489,7 +1489,11 @@ allow_paid_usage: boolean,
  */
 max_used: { [key in string]: number }, };
 
-export type CredentialRef = { id: string, weight: number | null,
+export type CredentialRef = { id: string,
+/**
+ * What people call it. Requests and records use the ID.
+ */
+label?: string, weight: number | null,
 /**
  * Requests this instance runs in parallel before the scheduler sees the
  * credential as full. Use a concurrent constraint for a shared hard limit.

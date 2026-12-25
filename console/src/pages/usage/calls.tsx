@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { session } from "@/api/client"
 import { hosted } from "@/api/transport"
 import type { UsageRecord } from "@/api/types"
+import { useNames } from "@/lib/credentials"
 import { useFormat } from "@/lib/format"
 import { to } from "@/lib/router"
 import { quantity, tally, usedLifetimes } from "@/lib/usage"
@@ -19,6 +20,7 @@ const NONE: ReadonlySet<string> = new Set()
 export function Calls({ records, more, busy }: { records: UsageRecord[]; more?: () => void; busy?: boolean }) {
   const { t } = useTranslation()
   const format = useFormat()
+  const names = useNames()
   const label = useMetricLabel()
   const [open, setOpen] = useState<UsageRecord | null>(null)
 
@@ -37,8 +39,8 @@ export function Calls({ records, more, busy }: { records: UsageRecord[]; more?: 
       id: "ended", label: t("usage.ended"), aside: true, sort: (record) => record.ended_at_ms,
       cell: (record) => <time dateTime={new Date(record.ended_at_ms).toISOString()} title={format.dateTime(record.ended_at_ms)}>{format.minute(record.ended_at_ms)}</time>,
     },
-    { id: "provider", label: t("filter.provider"), cell: (record) => record.provider, sort: (record) => record.provider },
-    { id: "credential", label: t("filter.credential_id"), cell: (record) => record.credential_id, sort: (record) => record.credential_id },
+    { id: "provider", label: t("filter.provider"), cell: (record) => names.provider(record.provider), sort: (record) => record.provider },
+    { id: "credential", label: t("filter.credential_id"), cell: (record) => names.credential(record.credential_id), sort: (record) => record.credential_id },
     { id: "tier", label: t("usage.tier"), cell: ({ usage }) => usage.actual_service_tier ?? "–", sort: ({ usage }) => usage.actual_service_tier },
     ...["input_tokens", "cache_read_tokens", "cache_write_tokens", ...usedLifetimes(tally(records, NONE)), "output_tokens", "reasoning_tokens"].map(tokens),
     ...(records.some(({ usage }) => usage.completeness !== "complete") ? [{
@@ -63,6 +65,7 @@ function Completeness({ usage }: Pick<UsageRecord, "usage">) {
 function CallDialog({ record, onClose }: { record: UsageRecord; onClose: () => void }) {
   const { t } = useTranslation()
   const format = useFormat()
+  const names = useNames()
   const { usage, identity, timing } = record
   const { request } = usage
   const logs = [...record.downstream_ids.map((id) => [t("side.client"), id] as const), [t("side.upstream"), record.upstream_id] as const]
@@ -80,8 +83,8 @@ function CallDialog({ record, onClose }: { record: UsageRecord; onClose: () => v
     [t("usage.tier"), pair(request.service_tier, usage.actual_service_tier)],
     [t("usage.size"), pair(request.size, usage.actual_size)],
     [t("usage.quality"), pair(request.quality, usage.actual_quality)],
-    [t("filter.provider"), operator ? <Link key="provider" to={to("providers", record.provider)}>{record.provider}</Link> : record.provider],
-    [t("filter.credential_id"), operator ? <Link key="credential" to={to("credentials", record.credential_id)}>{record.credential_id}</Link> : record.credential_id],
+    [t("filter.provider"), operator ? <Link key="provider" to={to("providers", record.provider)}>{names.provider(record.provider)}</Link> : record.provider],
+    [t("filter.credential_id"), operator ? <Link key="credential" to={to("credentials", record.credential_id)}>{names.credential(record.credential_id)}</Link> : record.credential_id],
     [t("filter.user_id"), identity.user_id],
     [t("filter.key_id"), identity.key_id && <code>{identity.key_id}</code>],
     [t("usage.completeness"), <Completeness key="completeness" usage={usage} />],

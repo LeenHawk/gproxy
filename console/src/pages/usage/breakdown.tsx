@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
 import type { UsageRecord } from "@/api/types"
 import { Swatch } from "@/charts/columns"
+import { useNames } from "@/lib/credentials"
 import { useFormat } from "@/lib/format"
 import { CALLS, tally, TOKENS, usedLifetimes, type Tally } from "@/lib/usage"
 import { Table, type Column } from "@/ui/table"
@@ -57,6 +58,7 @@ export function Breakdown({ rows, all, group, groupLabel, metric, colored, onFil
   const { t } = useTranslation()
   const format = useFormat()
   const label = useMetricLabel()
+  const names = useNames()
   const total = amount(all, metric)
 
   const sum = (name: string): Column<GroupRow> => ({
@@ -73,7 +75,7 @@ export function Breakdown({ rows, all, group, groupLabel, metric, colored, onFil
       cell: (row) => (
         <button type="button" className="link" onClick={() => onFilter(row.key)} disabled={!row.key}
           onMouseEnter={() => onPoint(row)} onMouseLeave={() => onPoint(null)} onFocus={() => onPoint(row)} onBlur={() => onPoint(null)}>
-          {colored && <Swatch color={row.color} />}{row.key || t("usage.none")}
+          {colored && <Swatch color={row.color} />}{names.of(group, row.key) || t("usage.none")}
         </button>
       ),
     },

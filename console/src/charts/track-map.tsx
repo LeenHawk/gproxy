@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { useNames } from "@/lib/credentials"
 import { useFormat } from "@/lib/format"
 import type { RouteLink, RouteTable } from "@/lib/routes"
 import { to } from "@/lib/router"
@@ -51,6 +52,7 @@ function ports<T>(items: T[], stop: (item: T) => string, size: (item: T) => numb
 }
 
 export function TrackMap({ table, tones }: { table: RouteTable; tones: Map<string, Tone> }) {
+  const names = useNames()
   const { t } = useTranslation()
   const format = useFormat()
   const [ref, width] = useWidth<HTMLDivElement>()
@@ -159,7 +161,7 @@ export function TrackMap({ table, tones }: { table: RouteTable; tones: Map<strin
           <div className="stops">
             <h3>{t("routes.credential")}</h3>
             {table.credentials.map((item, i) => stop("credential", item.id, layout.credentialY[i]!,
-              <><Mark tone={tones.get(item.id) ?? "idle"} /><span>{item.id}</span><b>{format.compact(item.calls)}</b></>,
+              <><Mark tone={tones.get(item.id) ?? "idle"} /><span>{names.credential(item.id)}</span><b>{format.compact(item.calls)}</b></>,
               item.calls))}
           </div>
         </div>
@@ -200,6 +202,7 @@ function Lines({ tracks, height, lit, dim }: { tracks: Track[]; height: number; 
 /** The lit route in words, with ways to go on from there. */
 function Reading({ stop, pinned, table }: { stop: Stop | null; pinned: boolean; table: RouteTable }) {
   const { t } = useTranslation()
+  const names = useNames()
   const format = useFormat()
   if (!stop) return null
   const links = table.links
@@ -208,13 +211,13 @@ function Reading({ stop, pinned, table }: { stop: Stop | null; pinned: boolean; 
   const more = links.length - 6
   return (
     <div className="reading" aria-live="polite">
-      <strong>{stop.id}</strong>
+      <strong>{stop.kind === "provider" ? names.provider(stop.id) : stop.kind === "credential" ? names.credential(stop.id) : stop.id}</strong>
       {stop.kind === "credential"
         ? table.credentials.filter((item) => item.id === stop.id)
-          .map((item) => <span key={item.provider}>{item.provider} {format.number(item.calls)}</span>)
+          .map((item) => <span key={item.provider}>{names.provider(item.provider)} {format.number(item.calls)}</span>)
         : links.slice(0, 6).map((link) => (
           <span key={link.model + link.provider}>
-            {stop.kind === "model" ? link.provider : link.model} <code>{link.native.join(", ")}</code> {format.number(link.calls)}
+            {stop.kind === "model" ? names.provider(link.provider) : link.model} <code>{link.native.join(", ")}</code> {format.number(link.calls)}
           </span>
         ))}
       {more > 0 && stop.kind !== "credential" && <span>{t("routes.more", { count: more })}</span>}
@@ -227,6 +230,7 @@ function Reading({ stop, pinned, table }: { stop: Stop | null; pinned: boolean; 
 
 /** One vertical line per provider, for narrow screens. */
 function TrackList({ table, tones }: { table: RouteTable; tones: Map<string, Tone> }) {
+  const names = useNames()
   const { t } = useTranslation()
   const format = useFormat()
   return (
@@ -248,7 +252,7 @@ function TrackList({ table, tones }: { table: RouteTable; tones: Map<string, Ton
           </ul>
           <p>
             {table.credentials.filter((item) => item.provider === provider.id).map((item) => (
-              <Link key={item.id} to={to("credentials", item.id)}><Mark tone={tones.get(item.id) ?? "idle"} />{item.id}</Link>
+              <Link key={item.id} to={to("credentials", item.id)}><Mark tone={tones.get(item.id) ?? "idle"} />{names.credential(item.id)}</Link>
             ))}
           </p>
         </li>

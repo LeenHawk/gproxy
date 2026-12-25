@@ -65,6 +65,7 @@
     "partial_other": "最近 {{value}} 筆紀錄，始於 {{since}}，不含更早的紀錄。"
   },
   "credential": {
+    "label": "名稱",
     "add": "新增金鑰", "addTitle": "新增 {{id}} 的金鑰", "disable": "停用", "disableBody": "新請求將使用其他憑證，沒有其他憑證的模型會停止服務。此操作會立即發布一個設定修訂。",
     "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "啟用", "enabled": "{{id}} 已啟用", "failedAt": "最近失敗", "failures": "近期失敗",
     "limits": "廠商回報的限制", "missing": "沒有此憑證", "noLimits": "尚無限制資訊",

@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useCredentials, useUpstreams } from "@/api/queries"
 import type { CredentialView } from "@/api/types"
+import { useNames } from "@/lib/credentials"
 import { useDraft } from "@/lib/draft"
 import { to } from "@/lib/router"
 import { ChannelIcon } from "@/ui/channel-icon"
@@ -18,6 +19,7 @@ import { setupPath } from "./setup"
 
 export function CredentialsPage() {
   const { t } = useTranslation()
+  const names = useNames()
   const credentials = useCredentials()
   const upstreams = useUpstreams()
   const { document, readOnly } = useDraft()
@@ -26,12 +28,18 @@ export function CredentialsPage() {
   const states = new Map(upstreams.data?.map((item) => [item.credential_id, item]))
   const columns: Column<CredentialView>[] = [
     {
-      id: "id", label: t("filter.credential_id"), primary: true, sort: (item) => item.id,
-      cell: (item) => <button type="button" className="link" onClick={() => setDetails(item.id)}>{item.id}</button>,
+      id: "id", label: t("filter.credential_id"), primary: true, sort: (item) => names.credential(item.id),
+      cell: ({ id }) => {
+        const name = names.credential(id)
+        return <>
+          <button type="button" className="link" onClick={() => setDetails(id)}>{name}</button>
+          {name !== id && <small className="block font-normal text-muted-foreground">{id}</small>}
+        </>
+      },
     },
     { id: "state", label: t("credentials.state"), cell: (item) => <CredentialState item={item} upstream={states.get(item.id)} now={upstreams.dataUpdatedAt} /> },
     { id: "providers", label: t("nav.providers"), cell: (item) => item.providers.length ? <span className="flex flex-wrap gap-2">
-      {item.providers.map(id => <Link key={id} to={to("providers", id)}>{id}</Link>)}
+      {item.providers.map(id => <Link key={id} to={to("providers", id)}>{names.provider(id)}</Link>)}
     </span> : <span className="faint">{t("credentials.unbound")}</span> },
     { id: "version", label: t("credentials.version"), numeric: true, cell: (item) => item.version ?? "–", sort: (item) => item.version },
   ]

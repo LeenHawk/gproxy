@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { useAccount, useBilling, usePending } from "@/api/queries"
 import type { Amounts, BillingStats, Dimension, LedgerSide, LedgerUnit, PendingState } from "@/api/types"
 import { bucketing, Columns, type Bucket } from "@/charts/columns"
+import { useNames } from "@/lib/credentials"
 import { useFormat } from "@/lib/format"
 import { organization } from "@/lib/preferences"
 import { to, useParams } from "@/lib/router"
@@ -93,12 +94,13 @@ function Trend({ stats, from, until, size, start }: {
 function Split({ stats, group }: { stats: BillingStats[]; group: Group }) {
   const { t } = useTranslation()
   const format = useFormat()
+  const names = useNames()
   const currencies = [...new Set(stats.flatMap((row) => Object.keys(row.amounts)))]
   const count = (name: "units" | "succeeded" | "failed" | "unknown" | "unpriced"): Column<BillingStats> => ({
     id: name, label: t(`billing.${name}`), numeric: true, cell: (row) => format.number(row[name]), sort: (row) => row[name],
   })
   const columns: Column<BillingStats>[] = [
-    { id: "key", label: t(`dimension.${group}`), primary: true, cell: (row) => row.key ?? t("usage.none"), sort: (row) => row.key },
+    { id: "key", label: t(`dimension.${group}`), primary: true, cell: (row) => row.key === null ? t("usage.none") : group === "provider" ? names.provider(row.key) : row.key, sort: (row) => row.key },
     ...currencies.map((currency): Column<BillingStats> => ({
       id: currency, label: currency, numeric: true, aside: currency === currencies[0],
       cell: (row) => (row.amounts[currency] ? format.money(totalOf(row.amounts[currency]), currency) : "–"),
@@ -112,6 +114,7 @@ function Split({ stats, group }: { stats: BillingStats[]; group: Group }) {
 function Pending() {
   const { t } = useTranslation()
   const format = useFormat()
+  const names = useNames()
   const [params, update] = useParams()
   const side: LedgerSide = params.get("side") === "cost" ? "cost" : "sale"
   const state = STATES.find((value) => value === params.get("state")) ?? "unknown"
@@ -124,7 +127,7 @@ function Pending() {
     },
     { id: "opened", label: t("billing.opened"), numeric: true, aside: true, cell: (unit) => format.minute(unit.opened_at_ms), sort: (unit) => unit.opened_at_ms },
     { id: "user", label: t("filter.user_id"), cell: (unit) => unit.identity?.user_id ?? "–", sort: (unit) => unit.identity?.user_id ?? null },
-    { id: "provider", label: t("filter.provider"), cell: (unit) => unit.provider ?? "–", sort: (unit) => unit.provider },
+    { id: "provider", label: t("filter.provider"), cell: (unit) => unit.provider ? names.provider(unit.provider) : "–", sort: (unit) => unit.provider },
     { id: "rule", label: t("dimension.price_rule"), cell: (unit) => unit.quote?.rule_id ?? "–" },
     { id: "note", label: t("billing.reason"), cell: (unit) => unit.note ?? "–" },
   ]

@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import type { UsageRecord } from "@/api/types"
 import { useTranslation } from "react-i18next"
+import { useNames } from "@/lib/credentials"
 import { bucketing, Columns, Swatch, type Bucket, type Series } from "@/charts/columns"
 import { useFormat } from "@/lib/format"
 import { CALLS, KINDS, quantity, TOKENS, type Tally } from "@/lib/usage"
@@ -22,6 +23,7 @@ export function Trend({ records, repeats, rows, all, group, metric, from, until,
   pointed: GroupRow | null
 }) {
   const { t } = useTranslation()
+  const names = useNames()
   const format = useFormat()
   const label = useMetricLabel()
   const byKind = metric === TOKENS
@@ -46,7 +48,7 @@ export function Trend({ records, repeats, rows, all, group, metric, from, until,
   const series: (Series & { value: number | undefined })[] = byKind
     ? KINDS.map((kind) => ({ key: kind, label: label(kind), color: KIND_COLOR[kind]!, value: amount(all, kind) }))
     : [
-        ...rows.filter((row) => row.color).map((row) => ({ key: row.key, label: row.key || t("usage.none"), color: row.color, value: amount(row, metric) })),
+        ...rows.filter((row) => row.color).map((row) => ({ key: row.key, label: names.of(group, row.key) || t("usage.none"), color: row.color, value: amount(row, metric) })),
         ...(rest.length ? [{ key: REST, label: t("usage.rest"), color: 0, value: rest.reduce((sum, row) => sum + (amount(row, metric) ?? 0), 0) }] : []),
       ]
 

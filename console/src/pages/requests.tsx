@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { useLogs, useUsage } from "@/api/queries"
 import { OUTCOMES, type LogRecord, type LogSide, type UsageRecord } from "@/api/types"
 import { RequestPlot, RequestPlotKey } from "@/charts/request-plot"
+import { useNames } from "@/lib/credentials"
 import { durationOf, firstOutput } from "@/lib/exchange"
 import { useFormat } from "@/lib/format"
 import { useLive } from "@/lib/live"
@@ -179,6 +180,7 @@ export function RequestTable({ records, side, metered, more, busy }: {
   const { t } = useTranslation()
   const format = useFormat()
   const label = useMetricLabel()
+  const names = useNames()
   const used = (record: LogRecord, metric: string) => {
     const calls = metered?.calls.get(record.id)
     return calls && amount(tally(calls, repeatedReports(calls)), metric)
@@ -191,8 +193,8 @@ export function RequestTable({ records, side, metered, more, busy }: {
         ? <span><span aria-hidden>…</span><span className="visually-hidden">{t("usage.notLoaded")}</span></span> : null,
   })
   const upstream: Column<LogRecord>[] = [
-    { id: "provider", label: t("filter.provider"), cell: (r) => r.provider ?? "–", sort: (r) => r.provider },
-    { id: "credential", label: t("filter.credential_id"), cell: (r) => r.credential_id ?? "–", sort: (r) => r.credential_id },
+    { id: "provider", label: t("filter.provider"), cell: (r) => r.provider ? names.provider(r.provider) : "–", sort: (r) => r.provider },
+    { id: "credential", label: t("filter.credential_id"), cell: (r) => r.credential_id ? names.credential(r.credential_id) : "–", sort: (r) => r.credential_id },
   ]
   const columns: Column<LogRecord>[] = [
     {

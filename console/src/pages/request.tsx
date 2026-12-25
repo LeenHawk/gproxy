@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { useLinkedLogs, useLog, useLogBody, useUsage } from "@/api/queries"
 import type { BodyInfo, Decoded, Direction, LogBody, LogDetail } from "@/api/types"
 import { Waterfall } from "@/charts/waterfall"
+import { useNames } from "@/lib/credentials"
 import { durationOf, firstOutput, http } from "@/lib/exchange"
 import { useFormat } from "@/lib/format"
 import { to } from "@/lib/router"
@@ -35,6 +36,7 @@ export function RequestPage({ id }: { id: string }) {
 
 function Detail({ detail, updated }: { detail: LogDetail; updated: number }) {
   const { t } = useTranslation()
+  const names = useNames()
   const format = useFormat()
   const { record } = detail
   const linked = useLinkedLogs(detail.links)
@@ -74,8 +76,8 @@ function Detail({ detail, updated }: { detail: LogDetail; updated: number }) {
             [t("filter.operation"), <code key="o">{shown.record.operation ?? "–"}</code>],
             [t("filter.model"), shown.record.model ?? "–"],
             ...(shown.record.side === "upstream" ? [
-              [t("filter.provider"), shown.record.provider ? <Link key="p" to={to("providers", shown.record.provider)}>{shown.record.provider}</Link> : "–"],
-              [t("filter.credential_id"), shown.record.credential_id ? <Link key="c" to={to("credentials", shown.record.credential_id)}>{shown.record.credential_id}</Link> : "–"],
+              [t("filter.provider"), shown.record.provider ? <Link key="p" to={to("providers", shown.record.provider)}>{names.provider(shown.record.provider)}</Link> : "–"],
+              [t("filter.credential_id"), shown.record.credential_id ? <Link key="c" to={to("credentials", shown.record.credential_id)}>{names.credential(shown.record.credential_id)}</Link> : "–"],
             ] as [string, React.ReactNode][] : []),
             [t("filter.user_id"), shown.record.identity.user_id ?? "–"],
             [t("filter.key_id"), <code key="k">{shown.record.identity.key_id ?? "–"}</code>],

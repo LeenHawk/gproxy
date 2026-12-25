@@ -65,6 +65,7 @@
     "partial_other": "最近 {{value}} 条记录，始于 {{since}}，不含更早的记录。"
   },
   "credential": {
+    "label": "名称",
     "add": "添加密钥", "addTitle": "添加 {{id}} 的密钥", "disable": "停用", "disableBody": "新请求将使用其他凭证，没有其他凭证的模型会停止服务。此操作会立即发布一个配置修订。",
     "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "启用", "enabled": "{{id}} 已启用", "failedAt": "最近失败", "failures": "近期失败",
     "limits": "厂商返回的限制", "missing": "没有此凭证", "noLimits": "尚无限制信息",

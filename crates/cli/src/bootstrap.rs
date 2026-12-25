@@ -76,6 +76,7 @@ pub fn document(config: &Config) -> Document {
             sync_models: false,
             credentials: vec![Credential {
                 id: p.id.clone(),
+                label: None,
                 weight: None,
                 slots: None,
                 network: None,

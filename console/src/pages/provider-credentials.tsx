@@ -5,6 +5,7 @@ import { useCredentials, useUpstreams } from "@/api/queries"
 import type { CredentialRef, Provider } from "@/api/types"
 import { Input } from "@/components/ui/input"
 import { advanced } from "@/lib/advanced"
+import { credentialName } from "@/lib/credentials"
 import { useDraft } from "@/lib/draft"
 import { useProfiles } from "@/lib/profiles"
 import { useStore } from "@/lib/store"
@@ -56,7 +57,8 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
                 <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-border py-3">
                   <KeyRound size={17} aria-hidden className="text-muted-foreground" />
                   <div className="min-w-0">
-                    <button type="button" className="link font-medium" onClick={() => setDetails(id)}>{id}</button>
+                    <button type="button" className="link font-medium" onClick={() => setDetails(id)}>{credentialName(item)}</button>
+                    {item.label && <small className="block text-muted-foreground">{id}</small>}
                     {stored.data && <p className="mt-0.5 text-[13px] text-muted-foreground"><CredentialState item={known} upstream={states.get(id)} now={upstreams.dataUpdatedAt} /></p>}
                     {missing && <Button className="mt-2" onClick={() => setDialog({ stored: known })}>{t("credential.add")}</Button>}
                     {shared && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">

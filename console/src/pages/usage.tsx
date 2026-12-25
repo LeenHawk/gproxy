@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useUsage } from "@/api/queries"
+import { useNames } from "@/lib/credentials"
 import { useLive } from "@/lib/live"
 import { useParams } from "@/lib/router"
 import { repeatedReports, tally, TOKENS } from "@/lib/usage"
@@ -19,6 +20,7 @@ const NAMES = Object.keys(GROUPS) as Group[]
 
 export function UsagePage() {
   const { t } = useTranslation()
+  const names = useNames()
   const base = useWindow()
   const [params, update] = useParams()
   const chosen = params.get("group")
@@ -56,7 +58,7 @@ export function UsagePage() {
           options={NAMES.map((value) => ({ value, label: name(value) }))} onChange={(value) => update({ group: value })} />
         {active.map((value) => (
           <Button key={value} onClick={() => update({ [value]: null })}>
-            {name(value)}: {params.get(value)} <span aria-hidden>×</span>
+            {name(value)}: {names.of(value, params.get(value)!)} <span aria-hidden>×</span>
             <span className="visually-hidden">{t("usage.removeFilter")}</span>
           </Button>
         ))}

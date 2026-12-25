@@ -4,7 +4,8 @@ import { ApiError, call } from "@/api/client"
 import { useAction, useChannels, useConfig, useCredentials, useUpstreams } from "@/api/queries"
 import type { ConfigDocument, CredentialPolicy, CredentialView, Provider, Upstream, UpstreamFailure, UpstreamLimit } from "@/api/types"
 import { Meter } from "@/charts/meter"
-import { useDraft } from "@/lib/draft"
+import { useCredentialNames, useNames } from "@/lib/credentials"
+import { editProvider, useDraft } from "@/lib/draft"
 import { useFormat, type Format } from "@/lib/format"
 import { accountPath } from "@/lib/login"
 import { navigate, to } from "@/lib/router"
@@ -38,6 +39,7 @@ type DialogName = "replace" | "disable" | "remove"
 
 export function CredentialPage({ id, onClose }: { id: string; onClose?: () => void }) {
   const { t } = useTranslation()
+  const names = useNames()
   const credentials = useCredentials()
   const upstreams = useUpstreams()
   const config = useConfig()
@@ -51,6 +53,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
   const enable = useAction((enabled: boolean) => call("PUT /operator/credentials/{id}/enabled", { path: { id }, body: { enabled } }),
     ["credentials", "upstreams", "config"])
   const remove = useAction(() => call("DELETE /operator/credentials/{id}", { path: { id } }), ["credentials", "upstreams"])
+  const title = useCredentialNames().get(id) ?? id
   const close = () => setDialog(null)
 
   const note = item && <CredentialState item={item} upstream={upstream} now={upstreams.dataUpdatedAt} />
@@ -70,9 +73,10 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
         {() => item ? <>
           <Facts items={[
             [t("nav.providers"), item.providers.length
-              ? <span key="p" className="list">{item.providers.map((name) => <Link key={name} onClick={onClose} to={to("providers", name)}>{name}</Link>)}</span>
+              ? <span key="p" className="list">{item.providers.map((name) => <Link key={name} onClick={onClose} to={to("providers", name)}>{names.provider(name)}</Link>)}</span>
               : t("credentials.unbound")],
             ...(channel ? [[t("providers.channel"), channel.displayName] as [string, string]] : []),
+            ...(title === id ? [] : [[t("filter.credential_id"), id] as [string, string]]),
             [t("credentials.version"), String(item.version ?? "–")],
             [t("nav.requests"), <Link key="r" to={`/requests?side=upstream&credential_id=${encodeURIComponent(id)}`}>{t("credential.openRequests")}</Link>],
           ]} />
@@ -111,8 +115,8 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
     </>
   )
   return onClose
-    ? <Dialog wide title={id} onClose={onClose} footer={actions}>{note}{details}</Dialog>
-    : <Page title={id} back={{ to: "/credentials", label: t("nav.credentials") }} note={note} tools={actions}>{details}</Page>
+    ? <Dialog wide title={title} onClose={onClose} footer={actions}>{note}{details}</Dialog>
+    : <Page title={title} back={{ to: "/credentials", label: t("nav.credentials") }} note={note} tools={actions}>{details}</Page>
 }
 
 function levelText({ reading }: UpstreamLimit, format: Format): string {
@@ -259,6 +263,17 @@ export function Policy({ id, dimensions, paid }: { id: string; dimensions: strin
   return (
     <Section title={t("policy.title")}>
       <fieldset className="plain" disabled={readOnly}>
+        <div className="mb-4">
+          <TextField maxLength={128} label={t("credential.label")} value={provider.credentials.find((item) => item.id === id)?.label ?? ""}
+            onChange={(label) => editProvider(edit, provider.id, (current) => ({
+              ...current,
+              credentials: current.credentials.map((item) => {
+                if (item.id !== id) return item
+                const { label: _, ...rest } = item
+                return label ? { ...rest, label } : rest
+              }),
+            }))} />
+        </div>
         <div className="mb-4">
           <TextField code maxLength={128} label={t("policy.account")} hint={t("policy.accountHint")} suggestions={[...new Set(accounts)]}
             error={withoutAccount(document, provider, upstreams.data).includes(id) ? t("policy.accountNeeded") : undefined}
