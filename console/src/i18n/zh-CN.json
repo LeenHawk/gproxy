@@ -322,6 +322,7 @@
     "title": "自定限制"
   },
   "problem": { "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重置", "failing_other": "连续失败 {{count}} 次：{{target}}", "invalid": "厂商拒绝此凭证：{{reason}}", "limited": "被 {{name}} 拒绝", "limitedUntil": "被 {{name}} 拒绝，{{time}}重试" },
+  "picker": {"selected": "已选", "choose": "请选择", "search": "搜索", "empty": "没有匹配项", "clear": "清空", "done": "完成"},
   "provider": {
     "import": "导入", "editModel": "编辑 {{name}}",
     "logs": "请求记录",

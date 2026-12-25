@@ -405,6 +405,7 @@
     "exhausted": "{{name}} is used up", "exhaustedUntil": "{{name}} is used up, resets {{time}}", "failing_one": "{{count}} failure in a row: {{target}}", "failing_other": "{{count}} failures in a row: {{target}}",
     "invalid": "The vendor rejects this credential: {{reason}}", "limited": "Refused by {{name}}", "limitedUntil": "Refused by {{name}}, next try {{time}}"
   },
+  "picker": {"selected": "Selected", "choose": "Choose…", "search": "Search", "empty": "No matches", "clear": "Clear", "done": "Done"},
   "provider": {
     "import": "Import", "editModel": "Edit {{name}}",
     "logs": "Request log",

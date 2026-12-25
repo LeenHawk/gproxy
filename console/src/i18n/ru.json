@@ -380,6 +380,7 @@
     "exhausted": "Исчерпано: {{name}}", "exhaustedUntil": "Исчерпано: {{name}}, сброс {{time}}", "failing_one": "{{count}} ошибка подряд: {{target}}", "failing_few": "{{count}} ошибки подряд: {{target}}", "failing_many": "{{count}} ошибок подряд: {{target}}", "failing_other": "{{count}} ошибки подряд: {{target}}",
     "invalid": "Поставщик отклоняет учётные данные: {{reason}}", "limited": "Отказ: {{name}}", "limitedUntil": "Отказ: {{name}}, следующая попытка {{time}}"
   },
+  "picker": {"selected": "Выбрано", "choose": "Выберите…", "search": "Поиск", "empty": "Совпадений нет", "clear": "Очистить", "done": "Готово"},
   "provider": {
     "import": "Импорт", "editModel": "Изменить {{name}}",
     "logs": "Журнал запросов",

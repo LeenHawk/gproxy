@@ -24,11 +24,7 @@ ol.policy-rows > li { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .policy-value { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px 24px; align-items: start; }
 .policy-outline { padding-left: 14px; font-size: 13px; overflow-wrap: anywhere; }
 
-.policy-picks { max-height: 232px; padding: 4px 8px; border: 1px solid var(--rule); background: var(--sheet); overflow-y: auto; }
-.policy-picks label { display: flex; align-items: center; gap: 8px; min-height: calc(var(--control) - 4px); overflow-wrap: anywhere; cursor: pointer; }
-.policy-picks span { min-width: 0; }
 .policy-form .field input:is([type="checkbox"], [type="radio"]) { flex: none; width: 16px; min-height: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--ink); }
-.policy-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .policy-joined { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .policy-joined > select { width: auto; }
 .policy-form .entries .button { justify-self: start; }

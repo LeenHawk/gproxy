@@ -110,8 +110,6 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 .entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
 .entry.pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; }
 .field input:is([type="checkbox"], [type="radio"]) { width: 16px; min-height: 0; height: 16px; margin: 0; padding: 0; accent-color: var(--ink); }
-.checks { display: flex; flex-wrap: wrap; gap: 0 20px; }
-.checks label { display: flex; align-items: center; gap: 8px; min-height: var(--control); }
 .radios { border-top: 1px solid var(--rule); }
 .radios label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: center; min-height: var(--control); padding: 6px 0; border-bottom: 1px solid var(--rule); cursor: pointer; }
 .radios small { display: block; color: var(--ink-2); font-size: 13px; }
@@ -175,7 +173,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 .tabs a[aria-current] { border-color: var(--ink); color: var(--ink); font-weight: 600; }
 .tabs a:focus-visible { outline-offset: -2px; }
 
-.facts > div { display: grid; grid-template-columns: minmax(100px, 200px) minmax(0, 1fr); gap: 16px; padding: 6px 0; border-top: 1px solid var(--rule); }
+.facts > div { display: grid; grid-template-columns: clamp(90px, 32%, 200px) minmax(0, 1fr); gap: 16px; padding: 6px 0; border-top: 1px solid var(--rule); }
 .facts > div:first-child { border-top: 0; }
 .facts dt { color: var(--ink-2); font-stretch: semi-condensed; }
 .facts dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
@@ -288,12 +286,13 @@ dialog {
 dialog.wide { width: min(760px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(10 16 14 / 55%); }
 dialog[open] > * { display: flex; flex-direction: column; max-height: calc(100dvh - 50px); }
-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--rule); }
-dialog header h2 { overflow-wrap: anywhere; }
+dialog > :is(div, form) > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--rule); }
+dialog > :is(div, form) > header h2 { overflow-wrap: anywhere; }
 .dialog-body { display: grid; grid-auto-rows: min-content; gap: 16px; padding: 16px; overflow-y: auto; }
 .dialog-body > * { min-width: 0; }
+.dialog-body > .section { padding-bottom: 4px; }
 .prose { display: grid; gap: 8px; }
-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--rule); }
+dialog > :is(div, form) > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--rule); }
 .secret, .user-code { display: block; padding: 12px; border: 1px solid var(--ink); background: var(--sheet); font-family: var(--mono); overflow-wrap: anywhere; user-select: all; }
 .user-code { font-size: 24px; letter-spacing: 0.08em; text-align: center; }
 .steps { display: grid; gap: 16px; counter-reset: step; }

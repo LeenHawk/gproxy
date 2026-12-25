@@ -118,28 +118,6 @@ function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
   return <Button className="add" aria-label={t("entries.addTo", { label })} onClick={onClick}><Plus size={14} aria-hidden />{t("entries.add")}</Button>
 }
 
-/** Any number out of a few. Values this console does not know are kept. */
-export function CheckEntries({ value, options, onChange }: {
-  value: string[]
-  options: { value: string; label: string }[]
-  onChange: (value: string[] | undefined) => void
-}) {
-  const toggle = (option: string, checked: boolean) => {
-    const next = checked ? [...value, option] : value.filter((item) => item !== option)
-    onChange(next.length ? next : undefined)
-  }
-  return (
-    <div className="checks">
-      {options.map((option) => (
-        <label key={option.value}>
-          <input type="checkbox" checked={value.includes(option.value)} onChange={(event) => toggle(option.value, event.target.checked)} />
-          {option.label}
-        </label>
-      ))}
-    </div>
-  )
-}
-
 /** One out of a few, each with an explanation. */
 export function RadioEntries({ label, value, options, onChange }: {
   label: string

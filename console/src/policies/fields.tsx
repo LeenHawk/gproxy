@@ -7,6 +7,7 @@ import { spoken, useLabel } from "@/lib/label"
 import { Button, Field, IconButton, Menu, SelectField, TextField, type MenuItem, type Option } from "@/ui/controls"
 import { Confirm, Dialog } from "@/ui/dialog"
 import { FieldSet, focusProblem, ListEntries } from "@/ui/entries"
+import { SearchableSelect } from "@/ui/searchable-select"
 import { Status } from "@/ui/status"
 import { FACTOR, fromNanos, METRICS, toNanos, valueKind, type ValueKind } from "./model"
 import { useText } from "./text"
@@ -17,8 +18,8 @@ export function useMetric() {
   return (metric: string) => word(`metric_${metric}`, label(`metric.${metric}`, spoken(metric)))
 }
 
-/** Any number out of a list, which filters once it is long. Values outside the list are kept. */
-export function Picks({ label, hint, error, value, options, onChange, free, fromFree = (text) => text }: {
+/** Ordered selections, including IDs entered by hand. */
+export function Picks({ label, hint, error, value, options, onChange, free, fromFree }: {
   label: string
   hint?: string
   error?: string
@@ -29,43 +30,11 @@ export function Picks({ label, hint, error, value, options, onChange, free, from
   free?: string
   fromFree?: (text: string) => string
 }) {
-  const { say } = useText()
-  const [find, setFind] = useState("")
-  const [typed, setTyped] = useState("")
-  const known = new Set(options.map((option) => option.value))
-  const all = [...options, ...value.filter((item) => !known.has(item)).map((item) => ({ value: item, label: item }))]
-  const needle = find.trim().toLowerCase()
-  const shown = needle ? all.filter((option) => `${option.label}\n${option.value}`.toLowerCase().includes(needle)) : all
-  const add = () => {
-    const item = fromFree(typed.trim())
-    if (typed.trim() && !value.includes(item)) onChange([...value, item])
-    setTyped("")
-  }
   return (
-    <FieldSet label={label} hint={hint} error={error}>
-      {all.length > 10 && <input type="search" aria-label={say("find", { label })} placeholder={say("find", { label })} value={find} onChange={(event) => setFind(event.target.value)} />}
-      {all.length > 0 && <div className="policy-picks">
-        {shown.map((option) => (
-          <label key={option.value}>
-            <input type="checkbox" checked={value.includes(option.value)}
-              onChange={(event) => onChange(event.target.checked ? [...value, option.value] : value.filter((item) => item !== option.value))} />
-            <span>{option.label}</span>
-          </label>
-        ))}
-        {!shown.length && <p className="hint">{say("found_none")}</p>}
-      </div>}
-      {free && <div className="policy-add">
-        <input className="code" aria-label={free} placeholder={free} value={typed} spellCheck={false} autoCapitalize="none" autoComplete="off"
-          onChange={(event) => setTyped(event.target.value)} onBlur={add}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return
-            event.preventDefault()
-            add()
-          }} />
-        <Button onClick={add}><Plus size={14} aria-hidden />{say("add")}</Button>
-      </div>}
-      {!all.length && !free && <p className="hint">{say("nothing_to_choose")}</p>}
-    </FieldSet>
+    <Field label={label} hint={hint} error={error}>
+      {field => <SearchableSelect {...field} multiple label={label} options={options} value={value}
+        onChange={onChange} free={free} fromFree={fromFree} />}
+    </Field>
   )
 }
 

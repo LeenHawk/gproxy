@@ -2,11 +2,12 @@ import { useTranslation } from "react-i18next"
 import { spoken, useLabel } from "@/lib/label"
 import type { Issue, Setting } from "@/lib/settings"
 import { Button, NumberField, SelectField, TextField, Toggle, Field } from "./controls"
-import { CheckEntries, FieldSet, ListEntries, PairEntries, SecretField } from "./entries"
+import { SearchableSelect } from "./searchable-select"
+import { FieldSet, ListEntries, PairEntries, SecretField } from "./entries"
 import { ModelRouting, RoutingEntries, type Routing } from "./routing"
 
 /** Shapes that need the whole width. */
-export const isWide = ({ shape }: Setting) => ["long", "choices", "list", "pairs", "headers", "routing", "modelRouting"].includes(shape)
+export const isWide = ({ shape }: Setting) => ["long", "list", "pairs", "headers", "routing", "modelRouting"].includes(shape)
 
 /** The control for one channel setting. Undefined means that the vendor's default applies. */
 export function SettingField({ setting, value, onChange, issue, stored, onStored, placeholder }: {
@@ -62,8 +63,9 @@ export function SettingField({ setting, value, onChange, issue, stored, onStored
     case "long":
       return <Field {...common}>{(field) => <textarea {...field} rows={3} value={String(value ?? "")} onChange={(event) => optional(event.target.value)} />}</Field>
     case "choices":
-      return <FieldSet {...common}><CheckEntries value={(value as string[] | undefined) ?? []} onChange={onChange}
-        options={options.map((item) => ({ value: item, label: option(item) }))} /></FieldSet>
+      return <Field {...common}>{field => <SearchableSelect {...field} multiple label={label}
+        value={(value as string[] | undefined) ?? []} onChange={next => onChange(next.length ? next : undefined)}
+        options={options.map(item => ({ value: item, label: option(item) }))} />}</Field>
     case "list":
       return <FieldSet {...common}><ListEntries label={label} value={(value as string[] | undefined) ?? []} max={setting.max} onChange={onChange} /></FieldSet>
     case "pairs": case "headers":

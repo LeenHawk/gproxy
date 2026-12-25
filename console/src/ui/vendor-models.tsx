@@ -70,7 +70,7 @@ function Picker({ profile, credentials, chosen, onAdd, onClose }: Props) {
         onClose()
       }}>{text("add", { count: picked.length })}</Button>
     </>}>
-      {credentials.length > 1 && <SelectField label={t("routes.credential")} value={credential}
+      {credentials.length > 1 && <SelectField searchable label={t("routes.credential")} value={credential}
         options={credentials.map((id) => ({ value: id, label: id }))}
         onChange={(next) => {
           setCredential(next)

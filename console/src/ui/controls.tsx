@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { cn } from "@/lib/utils"
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { SearchableSelect, type Option } from "./searchable-select"
 import { announce, toast } from "./toast"
 
 type Variant = "primary" | "outline" | "quiet" | "danger"
@@ -179,12 +180,10 @@ export function NumberField({ value, onChange, ...props }: Omit<TextFieldProps, 
   return <TextField type="number" inputMode="numeric" min={0} step={1} {...props} value={value?.toString() ?? ""} onChange={change} />
 }
 
-export interface Option {
-  value: string
-  label: string
-}
+export type { Option }
 
-export function SelectField({ label, hint, value, options, onChange, ...props }: {
+export function SelectField({ label, hint, value, options, onChange, searchable = options.length > 7, ...props }: {
+  searchable?: boolean
   label: string
   hint?: ReactNode
   value: string
@@ -193,11 +192,11 @@ export function SelectField({ label, hint, value, options, onChange, ...props }:
 } & Omit<ComponentProps<"select">, "onChange" | "value">) {
   return (
     <Field label={label} hint={hint}>
-      {(field) => (
-        <select {...props} {...field} value={value} onChange={(event) => onChange(event.target.value)}>
+      {(field) => searchable && !props.required
+        ? <SearchableSelect {...field} label={label} value={value} options={options} onChange={onChange} disabled={props.disabled} />
+        : <select {...props} {...field} value={value} onChange={(event) => onChange(event.target.value)}>
           {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      )}
+        </select>}
     </Field>
   )
 }

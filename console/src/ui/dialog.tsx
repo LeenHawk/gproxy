@@ -19,7 +19,7 @@ interface DialogProps {
   alert?: boolean
 }
 
-const FIRST_FIELD = '.dialog-body :is(input:not([type="radio"]:not(:checked)), select, textarea):not(:disabled)'
+const FIRST_FIELD = '.dialog-body :is(input:not([type="radio"]:not(:checked)), select, textarea, button[aria-haspopup="dialog"]):not(:disabled)'
 
 /** Mount it to open it. The native element traps focus and restores it. */
 export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wide, alert }: DialogProps) {
@@ -61,11 +61,14 @@ export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wid
       aria-labelledby={heading}
       aria-describedby={alert ? body : undefined}
       onCancel={(event) => {
+        // React also sends a nested dialog's Escape to its ancestors.
+        event.stopPropagation()
         event.preventDefault()
         if (!sticky) onClose()
       }}
       // Browsers close a dialog on a second Escape without asking.
       onClose={(event) => {
+        event.stopPropagation()
         // The close event is queued. React Strict Mode may have already
         // remounted and reopened this dialog by the time it arrives.
         if (event.currentTarget.open) return

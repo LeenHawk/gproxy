@@ -322,6 +322,7 @@
     "title": "自訂限制"
   },
   "problem": { "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重設", "failing_other": "連續失敗 {{count}} 次：{{target}}", "invalid": "廠商拒絕此憑證：{{reason}}", "limited": "遭 {{name}} 拒絕", "limitedUntil": "遭 {{name}} 拒絕，{{time}}重試" },
+  "picker": {"selected": "已選", "choose": "請選擇", "search": "搜尋", "empty": "沒有符合的項目", "clear": "清空", "done": "完成"},
   "provider": {
     "import": "匯入", "editModel": "編輯 {{name}}",
     "logs": "請求記錄",
