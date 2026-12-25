@@ -24,10 +24,12 @@ interface Props {
   compact?: boolean
   /** Follows the connection. */
   children?: ReactNode
+  /** Folded above the other settings. */
+  network?: ReactNode
 }
 
 /** All settings of one type of channel. The caller remounts it to drop edits. */
-export function ConnectionForm({ channel, view, edits, onEdits, checked, compact, children }: Props) {
+export function ConnectionForm({ channel, view, edits, onEdits, checked, compact, children, network }: Props) {
   const { t } = useTranslation()
   const raw = useStore(advanced)
   /** Counts changes from the JSON of all settings, as controls with rows of their own have to start over. */
@@ -139,8 +141,9 @@ export function ConnectionForm({ channel, view, edits, onEdits, checked, compact
       {open("connection")}
       {!compact && open("requests")}
       {children}
-      {(folds.length > 0 || undeclared.length > 0 || raw || locked) && (
+      {(network || folds.length > 0 || undeclared.length > 0 || raw || locked) && (
         <FormSection title={t("connect.more")}>
+          {network && <Fold title={t("configuration.network")} note="" forced={false}>{network}</Fold>}
           {folds.map((name) => {
             const items = membersOf(name)
             const set = items.filter((setting) => masked.includes(setting.name) || values[setting.name] !== undefined).length

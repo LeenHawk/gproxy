@@ -1,6 +1,6 @@
-/* Settings of a channel: fields in columns, then switches, then wide controls. */
+/* Settings of a channel: fields in up to two columns, then switches, then wide controls. */
 .provider-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-.provider-settings > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px 24px; align-items: start; }
+.provider-settings > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(50% - 13px, min(100%, 260px)), 1fr)); gap: 16px 24px; align-items: start; }
 .provider-settings > div:last-child { grid-template-columns: minmax(0, 1fr); }
 .provider-settings > div:empty { display: none; }
 .provider-settings > div > * { min-width: 0; }

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { Button, Field, IconButton, Menu, type MenuItem } from "./controls"
 import { Dialog } from "./dialog"
 import { ModelRouting, RouteSummary } from "./model-routing"
-import { Panel, SearchBox } from "./provider-parts"
+import { FormSection, Panel, SearchBox } from "./provider-parts"
 import { ErrorText } from "./states"
 import { VendorModels } from "./vendor-models"
 
@@ -24,6 +24,8 @@ interface Props {
   onInvalid?: (invalid: boolean) => void
   /** Stores the account of a new provider, so that its vendor can be asked. */
   connect?: { label: string; busy: boolean; error: unknown; run: () => Promise<boolean> }
+  /** Lays the list out as a section of the form around it. */
+  section?: boolean
 }
 
 /** Longer lists start folded and get a search. */
@@ -64,7 +66,7 @@ function parse(text: string): ModelRow[] {
 }
 
 /** Rows keep their place while a name is typed. */
-export function ModelsEditor({ models, routes, provider, onChange, onInvalid, connect }: Props) {
+export function ModelsEditor({ models, routes, provider, onChange, onInvalid, connect, section }: Props) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<ModelRow[]>(() =>
     (provider && invalidRows.get()[provider.id]) || rowsOf(models, routes))
@@ -162,23 +164,28 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
     field?.select()
   }
 
-  return (
-    <Panel className="@container/models" title={t("providers.models")} count={rows.filter((row) => !isBlank(row)).length} tools={<>
-      <div className="hidden @lg/models:flex">
+  const title = t("providers.models")
+  const count = rows.filter((row) => !isBlank(row)).length
+  const tools = (
+    <>
+      <div className={cn("hidden @lg/models:flex", section && "gap-2")}>
         {imports.map(({ label, icon: Icon, disabled, onSelect }) =>
-          <Button key={label} variant="quiet" busy={disabled} onClick={onSelect}>
+          <Button key={label} variant={section ? "outline" : "quiet"} busy={disabled} onClick={onSelect}>
             {Icon && <Icon aria-hidden data-icon="inline-start" />}{label}
           </Button>)}
       </div>
       <div className="@lg/models:hidden">
         <Menu label={t("provider.import")} named items={imports} />
       </div>
-      <Button ref={adder} variant={provider ? "primary" : "outline"} onClick={add}><Plus aria-hidden data-icon="inline-start" />{t("provider.addModel")}</Button>
-    </>}>
+      <Button ref={adder} variant={provider && !section ? "primary" : "outline"} onClick={add}><Plus aria-hidden data-icon="inline-start" />{t("provider.addModel")}</Button>
+    </>
+  )
+  const content = (
+    <>
       <ErrorText error={connect?.error} />
       {(rows.length > SEARCHED || search) && <SearchBox className="mb-2 max-w-xs" label={t("provider.searchModels")} value={search} onChange={value => { setEditing(null); setSearch(value) }} />}
       {rows.length === 0
-        ? <p className="border-y border-border py-6 text-muted-foreground">{t("provider.noModels")}</p>
+        ? <p className={cn("text-muted-foreground", !section && "border-y border-border py-6")}>{t("provider.noModels")}</p>
         : (
           <Table className="table-fixed mapping" aria-label={t("providers.models")}>
             <TableHeader>
@@ -242,7 +249,16 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
           </Field>
         </Dialog>
       )}
-    </Panel>
+    </>
+  )
+  if (!section) return <Panel className="@container/models" title={title} count={count} tools={tools}>{content}</Panel>
+  return (
+    <FormSection title={count ? `${title} ${count}` : title}>
+      <div className="@container/models">
+        <div className="mb-3 flex flex-wrap items-center gap-2">{tools}</div>
+        {content}
+      </div>
+    </FormSection>
   )
 }
 

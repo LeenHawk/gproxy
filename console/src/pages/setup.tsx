@@ -97,10 +97,11 @@ export function SetupPage({ id, document, edit }: { id: string; document: Config
   const credentials = useCredentials()
   const profiles = useProfiles()
   const channel = channels.data?.find((item) => item.id === id)
-  const name = id === "custom" ? t("setup.custom") : channel?.displayName
+  const custom = id === "custom"
+  const title = custom ? t("setup.titleCustom") : channel ? t("setup.titleFor", { name: channel.displayName }) : t("setup.title")
   return (
-    <Page title={name ? t("setup.titleFor", { name }) : t("setup.title")} back={{ to: "/providers", label: t("nav.providers") }} tools={<AdvancedToggle />}
-      note={channel && <span className="flex items-center gap-2"><ChannelIcon id={channel.id} size={20} />{t(`setup.category_${categoryOf(channel)}`)}</span>}>
+    <Page title={title} back={{ to: "/providers", label: t("nav.providers") }}
+      note={channel && <span className="flex items-center gap-2"><ChannelIcon id={channel.id} size={20} />{custom ? t("setup.custom") : t(`setup.category_${categoryOf(channel)}`)}</span>}>
       <Loaded result={channels} permission="manage_credentials" rows={8}>
         {() => !channel
           ? <Empty title={t("channels.none")}><Link to={setupPath()}>{t("setup.types")}</Link></Empty>
@@ -253,11 +254,11 @@ function Form({ channel, document, edit, stored, taken }: {
 
   return (
     <>
-      <form ref={form} noValidate className="max-w-5xl" onSubmit={(event) => {
+      <form ref={form} noValidate className="max-w-4xl" onSubmit={(event) => {
         event.preventDefault()
         if (isReady(true)) add.submit()
       }}>
-        <FormSection title={t("provider.basics")} className="border-t-0 pt-0">
+        <FormSection title={t("provider.basics")} tools={<AdvancedToggle />} className="border-t-0 pt-0">
           <div className="provider-settings">
             <div>
               <TextField label={t("provider.name")} placeholder={id} value={state.name} onChange={(name) => change({ name })} />
@@ -266,29 +267,26 @@ function Form({ channel, document, edit, stored, taken }: {
             </div>
           </div>
         </FormSection>
-        <ConnectionForm compact channel={channel} view={null} edits={state.edits} onEdits={(edits) => change({ edits })} checked={checked}>
-          <details className="fold border-t border-border">
-            <summary>{t("configuration.network")}</summary>
-            <fieldset className="pb-5" disabled={busy}>
-              <Suspense fallback={null}>
-                <SetupNetwork value={state.network} onChange={network => change({ network })} />
-              </Suspense>
-            </fieldset>
-          </details>
+        <ConnectionForm compact channel={channel} view={null} edits={state.edits} onEdits={(edits) => change({ edits })} checked={checked}
+          network={<fieldset disabled={busy}>
+            <Suspense fallback={null}>
+              <SetupNetwork value={state.network} onChange={network => change({ network })} />
+            </Suspense>
+          </fieldset>}>
           <FormSection title={t("setup.account")}>
             <MaterialForm key={material?.id} channel={material} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
           </FormSection>
-          <div className="border-t border-border py-6">
-            <ModelsEditor provider={preview} onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })}
-              connect={{ label: t(flow === null ? "setup.storeForModels" : "setup.signInForModels"), busy, error: connectError, run: connect }} />
-          </div>
+          <ModelsEditor section provider={preview} onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })}
+            connect={{ label: t(flow === null ? "setup.storeForModels" : "setup.signInForModels"), busy, error: connectError, run: connect }} />
         </ConnectionForm>
-        <div className="border-t border-border py-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" variant="primary" busy={busy}>{t(flow === null || signedIn === flow ? "setup.add" : "setup.addAndSignIn")}</Button>
-            <ButtonShape asChild variant="ghost"><Link to="/providers" onClick={cancel}>{t("action.cancel")}</Link></ButtonShape>
+        <div className="connection-save @container">
+          <div className="min-w-0 flex-1 @2xl:pl-48">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" variant="primary" busy={busy}>{t(flow === null || signedIn === flow ? "setup.add" : "setup.addAndSignIn")}</Button>
+              <ButtonShape asChild variant="ghost"><Link to="/providers" onClick={cancel}>{t("action.cancel")}</Link></ButtonShape>
+            </div>
+            <ErrorText error={add.error} />
           </div>
-          <ErrorText error={add.error} />
         </div>
       </form>
       {login && <SignInDialog login={login.login} flow={login.flow} version={login.version}

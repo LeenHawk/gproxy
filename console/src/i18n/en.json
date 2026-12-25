@@ -671,7 +671,7 @@
     "custom": "OpenAI, Claude or Gemini compatible API",
     "done": "Added to the draft. Publish to use it.",
     "title": "Add provider",
-    "titleFor": "Add {{name}}",
+    "titleCustom": "Add custom provider", "titleFor": "Add {{name}}",
     "types": "Channels",
     "storeForModels": "Store credential to load models",
     "signInForModels": "Sign in to load models",

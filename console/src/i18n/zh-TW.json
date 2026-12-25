@@ -543,7 +543,7 @@
     "account": "憑證", "add": "新增供應商", "addAndSignIn": "新增並登入",
     "custom": "相容 OpenAI、Claude 或 Gemini 的 API",
     "done": "已加入草稿，發布後生效。",
-    "title": "新增供應商", "titleFor": "新增 {{name}}",
+    "title": "新增供應商", "titleCustom": "新增自訂供應商", "titleFor": "新增 {{name}}",
     "types": "渠道",
     "storeForModels": "儲存憑證以載入模型",
     "signInForModels": "登入以載入模型",

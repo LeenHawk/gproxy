@@ -553,7 +553,7 @@
     "account": "凭证", "add": "添加供应商", "addAndSignIn": "添加并登录",
     "custom": "兼容 OpenAI、Claude 或 Gemini 的 API",
     "done": "已加入草稿，发布后生效。",
-    "title": "添加供应商", "titleFor": "添加 {{name}}",
+    "title": "添加供应商", "titleCustom": "添加自定义供应商", "titleFor": "添加 {{name}}",
     "types": "渠道",
     "storeForModels": "保存凭证以加载模型",
     "signInForModels": "登录以加载模型",
