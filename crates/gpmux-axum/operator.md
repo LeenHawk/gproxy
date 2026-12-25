@@ -35,6 +35,8 @@ let management = operator.management();
   | `profiles/{name}/credentials/{id}/*` | `manage_credentials` |
   | `profiles/{name}/credentials/{id}/paid-usage` | `manage_credentials` and `manage_configuration` |
   | `users`, `users/{id}/password`, `users/{id}/enabled` | `manage_users` |
+  | `GET oauth/clients` | `view_configuration` |
+  | Other `oauth/clients` requests | `manage_configuration` |
   | `logs`, `logs/{id}` | `view_logs` |
   | `logs/{id}/bodies/{direction}` | `view_logs` and `view_log_bodies` |
   | `usage` | `view_usage` |

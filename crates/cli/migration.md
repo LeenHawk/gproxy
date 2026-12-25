@@ -44,8 +44,10 @@ Export with the latest v4 release, on any of its databases, and pass the file to
 Only format version 6 is read. With `--include-secrets` the file is as sensitive
 as the database. If v4 did not encrypt its secrets, they are readable in it.
 
-Settings, providers, credentials, models, routes, quotas and prices are converted
-as from a database. An export does not contain:
+Settings, connection profiles, proxies, providers, credentials, models, routes,
+quotas and prices are converted as from a database. Proxy URLs are readable in the
+file, with their passwords, even without `--include-secrets`. An export does not
+contain:
 
 - Users, organizations, teams, members, passwords and API keys. Only the new user
   `admin` exists, and clients need new keys.
@@ -88,6 +90,9 @@ skipped. The run fails if they do not add up.
 | --- | --- |
 | Providers | Providers and their encrypted channel settings |
 | Credentials | Same ID and content, encrypted with the v5 key. Dead and disabled ones stay disabled |
+| Proxies of the instance, providers and credentials | Same order of precedence. The URLs are encrypted, the configuration only has their address |
+| Connection profiles | Client profiles with the same name, selected in the same places |
+| Timeouts of providers | Timeouts of the provider, in whole seconds |
 | Credential owners | Visible to the user, organization or team that owned them |
 | Provider models | Public name `provider/model`, as in v4 |
 | Models used but never listed | Listed, because v5 only serves listed models |
@@ -136,6 +141,16 @@ The report has a warning for each case it finds.
   new keys to them.
 - A budget window that was reset by hand ends with the regular period.
 - Tiers and weights of routes are lost, and a provider serves one model per route.
+- v5 has HTTP, HTTPS and SOCKS5 proxies. A provider is disabled and has no profile if
+  it or one of its credentials used another kind, such as SOCKS4, or a connection
+  profile that v5 cannot build. Select a proxy or client profile for it before you
+  enable it again, or it uses the global ones. If the global proxy or profile is the
+  problem, the run fails: change it in v4 first.
+- Default headers in the fingerprint of a connection profile are left out. Set them
+  in the encrypted settings of the provider. Redirects are no longer followed.
+- A provider's timeout can only be shorter than the global one. If one was longer,
+  the global timeout is raised to it and the other providers get the old value as
+  their own. Set it on new providers too.
 - Providers that v5 cannot reach, such as plain HTTP beyond loopback, are disabled
   and have no profile. Their credentials are stored.
 
@@ -144,7 +159,7 @@ The report has a warning for each case it finds.
 Password hashes other than Argon2id, administrator rights,
 management keys, keys issued to OAuth clients, OAuth clients and sessions, rewrite
 rules and the model variants built on them, operation rules and endpoints,
-proxies, connection profiles, captured requests, audit events, credential quota
+trusted proxies, captured requests, audit events, credential quota
 history, MCP settings, files, tokenizer settings and other instance settings.
 
 PostgreSQL and MySQL databases are not read, only their configuration export.

@@ -88,10 +88,13 @@ another database or PostgreSQL schema for a second one.
 | Task | Call |
 | --- | --- |
 | Allow or block a user | `set_user_enabled` |
-| Add or change a client | `save_client` |
+| List clients | `clients` |
+| Add or change a client | `add_client`, `update_client` |
+| Import clients of a host file once | `seed_clients` |
 | Allow or block a client | `set_client_enabled` |
 | Configure workload federation | `trust`, `distrust` |
 | Revoke a grant | `gpmux_oauth::Store::revoke` |
+| Revoke every grant of a client | `revoke_client`, `delete_client` |
 | Delete expired state | `prune_oauth` |
 
 Users have to be registered with `set_user_enabled(id, true)` before they can

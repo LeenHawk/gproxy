@@ -141,6 +141,17 @@ side. The import menu combines upstream selection and bulk paste on narrow
 screens. Settings stay mounted across tab switches to preserve edits.
 The provider list also links to the shared credential index.
 
+Keep routing pools separate from the network client pool. Choose a proxy and
+client profile independently at each level. Show the inherited name beside
+each selector. A provider can use a published route during setup. After setup,
+create or edit shared entries in a dialog next to the selector. Only the
+public proxy address and an opaque revision belong in the draft.
+
+Show provider-specific rules above broader rules in Upstream limits. New
+rules here count across the provider by default. Label shared rules before
+editing them. Keep the global list in Limits and budgets. OAuth application
+changes apply immediately and a new client secret is shown once.
+
 Choose a channel in a searchable dialog over the provider list. Open credential
 details in place so closing them returns to the same list or unfinished model
 edit. Keep the direct credential URL available. When adding a credential, put

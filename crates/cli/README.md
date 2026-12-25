@@ -81,6 +81,50 @@ Managed connection revisions are encrypted in the gateway database. Keep the
 master key with the backup. Each provider has one channel type and owns its
 credential IDs. Select a different channel by adding another provider.
 
+## Outbound connections
+
+Open **System → Network and clients** to manage the proxy list, HTTP client
+profiles, gateway defaults and client cache. Proxy URLs can use HTTP, HTTPS,
+SOCKS5 or SOCKS5 with remote DNS. The database encrypts each URL under the
+master key. Configuration history contains the public address and a revision
+number. Replacing the URL creates a new revision and requires re-entering its
+login. Never put credentials in the fingerprint editor.
+
+Under **Providers → Network**, choose a proxy and a client profile separately.
+Each setting follows the same order. A credential overrides its provider,
+which overrides the gateway default. Unset fields inherit the channel defaults.
+Choose **No proxy** to override an inherited proxy, or **System proxy** to use
+the transport's system settings. The network selector in **Add provider** uses
+published entries for the first sign-in and model lookup. Review and publish
+draft changes before expecting them to affect live traffic.
+
+A client profile can set the HTTP backend, connection timeout, idle socket
+retention, decompression, safe transport retries and TLS or HTTP/2 identity.
+Upstream redirects remain disabled. WebSocket upgrades use their own HTTP/1.1
+client. The client cache defaults to 256 entries and ten minutes idle. Eviction
+only releases the cache reference. A compiled endpoint can still hold its
+client. The default socket pool keeps at most 32 idle connections per host
+for 90 seconds.
+
+## Upstream limits
+
+**System → Limits and budgets** lists caller and upstream rules. Under
+**Providers → Upstream limits**, add a rate, concurrency or budget rule for
+one provider. Count all its credentials together, each credential separately,
+or credentials sharing a known upstream account. A rule for an upstream
+account requires the channel to identify it. Use a shared concurrent limit
+for multiple gateway instances. Credential slots guide the local scheduler.
+
+The credential dialog shows reported limits, paid usage where supported, and
+failure cooldown. By default a streak of three transport or server failures
+starts a cooldown for that credential, operation and model. Its length is
+30 seconds times the streak, capped at 600 seconds. Set the step to zero to
+disable this cooldown. Upstream rate and quota signals still apply.
+
+Provider response, stream idle and attempt limits can tighten the system
+settings. The response limit covers one upstream exchange or WebSocket
+handshake. The overall deadline covers the entire request including retries.
+
 ## Providers
 
 To seed providers from a file, create `gpmux.toml` before the first start. Use `gpmux channels` to list the
@@ -210,9 +254,13 @@ credential or returns a body. They do not check Redis or upstreams.
 
 ## OAuth
 
-OAuth is disabled unless `oauth_clients` lists at least one client. A listed
-client is registered when it is first used; a client that was disabled stays
-disabled across restarts. The scopes are `inference` and `models.read`.
+Applications that sign in with OAuth are managed in the console or through the
+[operator API](../gpmux-axum/oauth.md#clients), without a restart. The OAuth
+routes answer 404 until a client is enabled.
+
+A new installation can also list clients in the host file. Each ID is imported
+once. Later changes to the entry are ignored, and a client disabled or deleted
+in the console stays that way. The entries can be removed after the first start.
 
 ```toml
 [[oauth_clients]]
@@ -223,8 +271,8 @@ grant_types = ["authorization_code", "refresh_token"]
 scopes = ["inference"]
 ```
 
-The issuer is `public_url` plus `/v1`, so `public_url` must not have a path when
-OAuth is enabled.
+The issuer is `public_url` plus `/v1`. With a path in `public_url` OAuth is
+unavailable, and the gateway refuses to start if the file lists clients.
 
 ## What is read when
 

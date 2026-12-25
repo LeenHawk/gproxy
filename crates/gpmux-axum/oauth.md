@@ -5,32 +5,57 @@ then accept `Authorization: Bearer <access token>` beside gateway keys. A bearer
 starting with `sk-gpmux-` is a gateway key. Any other bearer is an access token.
 The engine verifies both. Access tokens never grant management access.
 
-## Configuration
+## Clients
 
-The [CLI](../cli/README.md) loads `oauth_clients` from its host configuration.
-An empty list disables OAuth. Registrations are saved on first use. Add this
-public client to `gpmux.toml` to try the PKCE and device flows.
+Clients are stored in the database. Manage them in the console or through the
+[operator API](operator.md). Changes apply to the next request. While no client
+is enabled, the OAuth routes answer 404.
 
-```toml
-# Public client: PKCE or device code, no secret.
-[[oauth_clients]]
-id = "desktop"
-name = "Desktop app"
-redirect_uris = ["http://127.0.0.1:9000/callback"]
-grant_types = [
-  "authorization_code",
-  "refresh_token",
-  "urn:ietf:params:oauth:grant-type:device_code",
-]
-scopes = ["inference", "models.read"]
+| Request below `/admin/api/operator` | Effect |
+| --- | --- |
+| `GET /oauth/clients` | The issuer URL and all clients, without secrets |
+| `POST /oauth/clients` | Add a client |
+| `PUT /oauth/clients/{id}` | Replace its settings |
+| `PUT /oauth/clients/{id}/enabled` | Disable or enable it |
+| `POST /oauth/clients/{id}/secret` | Replace the secret. The old one stops working |
+| `POST /oauth/clients/{id}/revoke` | Revoke all its codes and tokens |
+| `DELETE /oauth/clients/{id}` | Revoke all its codes and tokens and delete it |
 
+```sh
+OPERATOR=http://127.0.0.1:8787/admin/api/operator
+ADMIN=$(cat gpmux-data/admin.token)
+curl -X POST "$OPERATOR/oauth/clients" -H "Authorization: Bearer $ADMIN" \
+  -H 'Content-Type: application/json' -d '{
+    "id": "desktop",
+    "auth": "none",
+    "settings": {
+      "name": "Desktop app",
+      "redirect_uris": ["http://127.0.0.1:9000/callback"],
+      "flows": ["authorization_code", "device_code", "refresh_token"],
+      "scopes": ["inference", "models.read"],
+      "introspection": false
+    }
+  }'
 ```
 
-For introspection, configure a separate confidential client with
-`introspection = []`, a registered redirect URI, and a `secret` table.
-Use `method = "client_secret_basic"` and set `digest` to the array of 32 bytes
-from SHA-256 of a random client secret. Keep the original secret with the
-client. [Client registration](../gpmux-oauth/README.md) describes the API.
+`auth` is `none` for a public client. `client_secret_basic` and
+`client_secret_post` create a confidential client, which has to authenticate in
+exactly that way. The response then contains `secret`. Only its digest is stored,
+so it cannot be shown again. `auth` and `id` cannot be changed later. Without
+`id` the gateway generates one.
+
+A redirect URI uses HTTPS, HTTP on loopback, or the private scheme of a native
+application. The port of `127.0.0.1` and `[::1]` may differ from the registered
+one. `introspection` lets a confidential client look up any token of this
+gateway. A client with introspection alone needs no flows, scopes or redirect
+URIs.
+
+Tokens of a disabled client are refused at once. Unexpired ones work again after
+the client is enabled. Revoke them first if that matters.
+
+The [CLI](../cli/README.md#oauth) can import clients from its host file once.
+Other hosts call `OAuth::seed`, and pass
+`OAuth::issuer` to `Operator::with_issuer` before building the management routes.
 
 The issuer is the public `/v1` URL. Use HTTPS outside loopback.
 
@@ -52,7 +77,8 @@ permissions. Resource indicators and other scopes are not supported.
 | `POST /v1/oauth/device/code` | Client |
 | `POST /v1/oauth/token`, `/revoke`, `/introspect` | Client |
 
-Administrator routes take the operator bearer token (see `operator.md`).
+Administrator routes take the operator key or a session of the administrator
+(see `operator.md`). Other console users are refused with 403.
 
 ## Authorization code with PKCE
 
@@ -115,9 +141,3 @@ Replace the stored refresh token after every refresh.
 - Every grant acts as the one administrator.
 - No dynamic registration, OpenID Connect, client credentials, token exchange
   or JWT bearer grants.
-- A client removed from the configuration can no longer obtain or use tokens,
-  and its tokens introspect as inactive. Its stored registration and grants are
-  retained. Adding the client back can restore unexpired tokens. Revoke them first
-  if that matters.
-- Registrations are written on first use. Instances sharing a database should
-  run the same client configuration.
