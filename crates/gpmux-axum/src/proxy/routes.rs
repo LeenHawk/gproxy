@@ -19,6 +19,7 @@ enum Binding {
     Native(Operation),
     Shared(Operation, Operation),
     ModelAction,
+    ModelResource,
     FileAction,
 }
 
@@ -43,8 +44,8 @@ const ROUTES: &[(MethodFilter, &str, Binding)] = routes! {
     POST "/v1/memories/trace_summarize" => Native(o::SummarizeMemory::OPERATION);
     POST "/v1/messages" => Native(c::Messages::OPERATION);
     POST "/v1/messages/count_tokens" => Native(c::CountTokens::OPERATION);
-    POST "/v1beta/models/{model}" => ModelAction;
-    POST "/v1/models/{model}" => ModelAction;
+    POST "/v1beta/models/{*model}" => ModelAction;
+    POST "/v1/models/{*model}" => ModelAction;
 
     POST "/v1/conversations" => Native(o::CreateConversation::OPERATION);
     GET "/v1/conversations/{id}" => Native(o::RetrieveConversation::OPERATION);
@@ -64,9 +65,9 @@ const ROUTES: &[(MethodFilter, &str, Binding)] = routes! {
     POST "/v1/interactions/{id}/cancel" => Native(g::CancelInteraction::OPERATION);
 
     GET "/v1/models" => Shared(o::ListModels::OPERATION, c::ListModels::OPERATION);
-    GET "/v1/models/{model}" => Shared(o::GetModel::OPERATION, c::GetModel::OPERATION);
+    GET "/v1/models/{*model}" => Shared(o::GetModel::OPERATION, c::GetModel::OPERATION);
     GET "/v1beta/models" => Native(g::ListModels::OPERATION);
-    GET "/v1beta/models/{model}" => Native(g::GetModel::OPERATION);
+    GET "/v1beta/models/{*model}" => ModelResource;
 
     POST "/v1/embeddings" => Native(o::CreateEmbedding::OPERATION);
     POST "/v1/moderations" => Native(o::CreateModeration::OPERATION);
@@ -96,7 +97,6 @@ const ROUTES: &[(MethodFilter, &str, Binding)] = routes! {
     DELETE "/v1/videos/{id}" => Native(o::DeleteVideo::OPERATION);
     GET "/v1/videos/{id}/content" => Native(o::DownloadVideoContent::OPERATION);
     GET "/v1beta/operations/{id}" => Native(g::FetchVideoOperation::OPERATION);
-    GET "/v1beta/models/{model}/operations/{id}" => Native(g::FetchVideoOperation::OPERATION);
     POST "/v1/audio/speech" => Native(o::CreateSpeech::OPERATION);
     POST "/v1/audio/transcriptions" => Native(o::CreateTranscription::OPERATION);
     POST "/v1/audio/translations" => Native(o::CreateTranslation::OPERATION);
@@ -147,6 +147,9 @@ impl Binding {
             }
             FileAction if path.ends_with(":download") => g::RetrieveFileContent::OPERATION,
             FileAction => g::RetrieveFile::OPERATION,
+            // Model names may contain slashes, so one route takes the whole rest.
+            ModelResource if path.contains("/operations/") => g::FetchVideoOperation::OPERATION,
+            ModelResource => g::GetModel::OPERATION,
             ModelAction => match path.rsplit_once(':')?.1 {
                 "generateContent" | "streamGenerateContent" => g::GenerateContent::OPERATION,
                 "countTokens" => g::CountTokens::OPERATION,

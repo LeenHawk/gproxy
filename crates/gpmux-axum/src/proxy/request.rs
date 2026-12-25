@@ -31,6 +31,7 @@ pub(super) fn route(operation: Operation, parts: &Parts) -> Result<Route, Failur
     };
     let path = parts.uri.path();
     let last = path.rsplit('/').next().unwrap_or_default();
+    let named = path.split_once("/models/").map_or("", |(_, name)| name);
     if operation.transport() == Transport::WebSocket {
         let mut call = None;
         for (name, value) in
@@ -51,7 +52,7 @@ pub(super) fn route(operation: Operation, parts: &Parts) -> Result<Route, Failur
         }
     }
     match operation.kind() {
-        Kind::GetModel => route.model = Some(model(last)?),
+        Kind::GetModel => route.model = Some(model(named)?),
         Kind::GenerateContent
         | Kind::CountTokens
         | Kind::CreateEmbedding
@@ -59,7 +60,7 @@ pub(super) fn route(operation: Operation, parts: &Parts) -> Result<Route, Failur
         | Kind::CreateVideo
             if operation.dialect() == Dialect::Gemini =>
         {
-            let (name, _) = last
+            let (name, _) = named
                 .rsplit_once(':')
                 .ok_or(Failure::bad("missing model method"))?;
             route.model = Some(model(name)?);

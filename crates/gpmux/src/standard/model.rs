@@ -71,10 +71,10 @@ pub(super) fn path(target: &Target, path: &mut String) {
         return;
     };
     let rest = &path[start..];
-    let mut end = rest.find('/').unwrap_or(rest.len());
-    if method {
-        end = rest[..end].rfind(':').unwrap_or(end);
-    }
+    let end = match rest.rfind(':') {
+        Some(action) if method => action,
+        _ => rest.len(),
+    };
     let model = if gemini {
         model.strip_prefix("models/").unwrap_or(model)
     } else {
