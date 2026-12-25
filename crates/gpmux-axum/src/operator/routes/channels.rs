@@ -122,7 +122,7 @@ async fn paid_usage(
         ),
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 pub(in crate::operator) struct Pending {

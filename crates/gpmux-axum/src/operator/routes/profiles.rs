@@ -19,12 +19,9 @@ async fn save(
     State(op): State<Operator>,
     user: User,
     input: Body<SaveProfile>,
-) -> Result<(StatusCode, Json<ProfileView>), Failure> {
+) -> Result<Created<Json<ProfileView>>, Failure> {
     user.authorize(Action::ManageConfiguration, None)?;
     user.authorize(Action::ManageCredentials, None)?;
     let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(channels.save_profile(body(input)?).await?),
-    ))
+    Ok(Created(Json(channels.save_profile(body(input)?).await?)))
 }

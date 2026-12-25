@@ -37,6 +37,11 @@ operator token. The server serves only the embedded public assets at
 The API still requires authentication. See [operator routes](../gpmux-axum/operator.md)
 for session and account behavior.
 
+The web build also generates the [OpenAPI 3.1 document](http://127.0.0.1:8787/console/openapi.json)
+for the management routes under `/admin/api`. It describes bearer authentication,
+the optional organization header, parameters, request and response schemas,
+and success status codes. The headless build does not serve web assets.
+
 ## Migration
 
 Use [the migration guide](migration.md) for an existing v4 SQLite database or v4 configuration export.

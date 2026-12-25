@@ -5,57 +5,57 @@ export const ORGANIZATION_HEADER = "gpmux-organization"
 
 /** Requests by method and path below the prefix. */
 export interface Api {
-  "GET /account": { organization: true; response: AccountView }
-  "GET /account/offers": { organization: true; response: Offers }
-  "GET /account/rules": { organization: true; response: Versioned<OrganizationRules> }
-  "PUT /account/rules": { organization: true; body: Publish<OrganizationRules>; response: number }
-  "POST /billing/stats": { organization: true; body: BillingReport; response: Array<BillingStats> }
-  "GET /config": { organization: true; response: Versioned<ConfigDocument> }
-  "PUT /config": { organization: true; body: Publish<ConfigDocument>; response: number }
-  "GET /config/history": { organization: true; query: ListRevisions; response: Page<ConfigRevision> }
-  "GET /config/history/{revision}": { organization: true; path: { revision: number }; response: Versioned<ConfigDocument> }
-  "POST /config/preview": { organization: true; body: Versioned<ConfigDocument>; response: ConfigPreview }
-  "POST /config/refresh": { organization: true; response: number }
-  "POST /config/rollback": { organization: true; body: Rollback; response: number }
-  "GET /config/status": { organization: true; response: ConfigStatus }
-  "GET /keys": { organization: true; query: ListKeys; response: Page<Key> }
-  "POST /keys": { organization: true; body: KeySettings; response: IssuedKey }
-  "DELETE /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; response: void }
-  "PUT /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; body: ReplaceKey; response: void }
-  "POST /keys/{id}/rotate": { organization: true; path: { id: string }; response: RotatedKey }
-  "GET /operator/billing/pending": { query: PendingFilter; response: Array<LedgerUnit> }
-  "GET /operator/channels": { response: Array<ChannelInfo> }
-  "GET /operator/credentials": { response: Array<CredentialView> }
-  "POST /operator/credentials": { body: CreateCredential; response: CredentialVersion }
-  "DELETE /operator/credentials/{id}": { path: { id: string }; response: void }
-  "PUT /operator/credentials/{id}": { path: { id: string }; body: RotateCredential; response: CredentialVersion }
-  "PUT /operator/credentials/{id}/enabled": { path: { id: string }; body: SetEnabled; response: CredentialVersion }
-  "POST /operator/login": { response: Session }
-  "POST /operator/logout": { response: void }
-  "GET /operator/logs": { query: LogFilter; response: Array<LogEntry> }
-  "GET /operator/logs/{id}": { path: { id: string }; response: LogDetail }
-  "GET /operator/logs/{id}/bodies/{direction}": { path: { id: string; direction: Direction }; query: BodyTurn; response: LogBody }
-  "GET /operator/profiles": { response: Array<ProfileView> }
-  "POST /operator/profiles": { body: SaveProfile; response: ProfileView }
-  "POST /operator/profiles/{name}/credentials/{id}/finish": { path: { name: string; id: string }; body: FinishLogin; response: LoginProgress }
-  "POST /operator/profiles/{name}/credentials/{id}/login": { path: { name: string; id: string }; body: StartLogin; response: LoginStarted }
-  "GET /operator/profiles/{name}/credentials/{id}/models": { path: { name: string; id: string }; query: VendorModelsPage; response: VendorModels }
-  "PUT /operator/profiles/{name}/credentials/{id}/paid-usage": { path: { name: string; id: string }; body: SetPaidUsage; response: void }
-  "POST /operator/profiles/{name}/credentials/{id}/quota": { path: { name: string; id: string }; response: QuotaSnapshot }
-  "GET /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; response: Resets }
-  "POST /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; body: Redeem; response: Redeemed }
-  "GET /operator/upstreams": { response: Array<Upstream> }
-  "GET /operator/usage": { query: UsageFilter; response: Array<UsageRecord> }
-  "PUT /operator/users/{id}/enabled": { path: { id: string }; body: SetEnabled; response: void }
-  "GET /organizations": { organization: true; query: ListOrganizations; response: Page<Organization> }
-  "POST /organizations": { organization: true; body: CreateOrganization; response: void }
-  "PUT /organizations/{id}/enabled": { organization: true; path: { id: string }; body: boolean; response: void }
-  "GET /organizations/{id}/members": { organization: true; path: { id: string }; response: Array<Member> }
-  "DELETE /organizations/{id}/members/{user_id}": { organization: true; path: { id: string; user_id: string }; response: void }
-  "PUT /organizations/{id}/members/{user_id}": { organization: true; path: { id: string; user_id: string }; body: Role; response: void }
-  "PUT /organizations/{id}/name": { organization: true; path: { id: string }; body: string; response: void }
-  "POST /policy/trial": { organization: true; body: TrialRequest; response: TrialReport }
-  "GET /providers": { organization: true; query: ListProviders; response: Page<ProviderSummary> }
+  "GET /account": { organization: true; status: 200; response: AccountView }
+  "GET /account/offers": { organization: true; status: 200; response: Offers }
+  "GET /account/rules": { organization: true; status: 200; response: Versioned<OrganizationRules> }
+  "PUT /account/rules": { organization: true; body: Publish<OrganizationRules>; status: 200; response: number }
+  "POST /billing/stats": { organization: true; body: BillingReport; status: 200; response: Array<BillingStats> }
+  "GET /config": { organization: true; status: 200; response: Versioned<ConfigDocument> }
+  "PUT /config": { organization: true; body: Publish<ConfigDocument>; status: 200; response: number }
+  "GET /config/history": { organization: true; query: ListRevisions; status: 200; response: Page<ConfigRevision> }
+  "GET /config/history/{revision}": { organization: true; path: { revision: number }; status: 200; response: Versioned<ConfigDocument> }
+  "POST /config/preview": { organization: true; body: Versioned<ConfigDocument>; status: 200; response: ConfigPreview }
+  "POST /config/refresh": { organization: true; status: 200; response: number }
+  "POST /config/rollback": { organization: true; body: Rollback; status: 200; response: number }
+  "GET /config/status": { organization: true; status: 200; response: ConfigStatus }
+  "GET /keys": { organization: true; query: ListKeys; status: 200; response: Page<Key> }
+  "POST /keys": { organization: true; body: KeySettings; status: 200; response: IssuedKey }
+  "DELETE /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; status: 204; response: void }
+  "PUT /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; body: ReplaceKey; status: 204; response: void }
+  "POST /keys/{id}/rotate": { organization: true; path: { id: string }; status: 200; response: RotatedKey }
+  "GET /operator/billing/pending": { query: PendingFilter; status: 200; response: Array<LedgerUnit> }
+  "GET /operator/channels": { status: 200; response: Array<ChannelInfo> }
+  "GET /operator/credentials": { status: 200; response: Array<CredentialView> }
+  "POST /operator/credentials": { body: CreateCredential; status: 201; response: CredentialVersion }
+  "DELETE /operator/credentials/{id}": { path: { id: string }; status: 204; response: void }
+  "PUT /operator/credentials/{id}": { path: { id: string }; body: RotateCredential; status: 200; response: CredentialVersion }
+  "PUT /operator/credentials/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 200; response: CredentialVersion }
+  "POST /operator/login": { status: 200; response: Session }
+  "POST /operator/logout": { status: 204; response: void }
+  "GET /operator/logs": { query: LogFilter; status: 200; response: Array<LogEntry> }
+  "GET /operator/logs/{id}": { path: { id: string }; status: 200; response: LogDetail }
+  "GET /operator/logs/{id}/bodies/{direction}": { path: { id: string; direction: Direction }; query: BodyTurn; status: 200; response: LogBody }
+  "GET /operator/profiles": { status: 200; response: Array<ProfileView> }
+  "POST /operator/profiles": { body: SaveProfile; status: 201; response: ProfileView }
+  "POST /operator/profiles/{name}/credentials/{id}/finish": { path: { name: string; id: string }; body: FinishLogin; status: 200; response: LoginProgress }
+  "POST /operator/profiles/{name}/credentials/{id}/login": { path: { name: string; id: string }; body: StartLogin; status: 200; response: LoginStarted }
+  "GET /operator/profiles/{name}/credentials/{id}/models": { path: { name: string; id: string }; query: VendorModelsPage; status: 200; response: VendorModels }
+  "PUT /operator/profiles/{name}/credentials/{id}/paid-usage": { path: { name: string; id: string }; body: SetPaidUsage; status: 204; response: void }
+  "POST /operator/profiles/{name}/credentials/{id}/quota": { path: { name: string; id: string }; status: 200; response: QuotaSnapshot }
+  "GET /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; status: 200; response: Resets }
+  "POST /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; body: Redeem; status: 200; response: Redeemed }
+  "GET /operator/upstreams": { status: 200; response: Array<Upstream> }
+  "GET /operator/usage": { query: UsageFilter; status: 200; response: Array<UsageRecord> }
+  "PUT /operator/users/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 204; response: void }
+  "GET /organizations": { organization: true; query: ListOrganizations; status: 200; response: Page<Organization> }
+  "POST /organizations": { organization: true; body: CreateOrganization; status: 201; response: void }
+  "PUT /organizations/{id}/enabled": { organization: true; path: { id: string }; body: boolean; status: 204; response: void }
+  "GET /organizations/{id}/members": { organization: true; path: { id: string }; status: 200; response: Array<Member> }
+  "DELETE /organizations/{id}/members/{user_id}": { organization: true; path: { id: string; user_id: string }; status: 204; response: void }
+  "PUT /organizations/{id}/members/{user_id}": { organization: true; path: { id: string; user_id: string }; body: Role; status: 204; response: void }
+  "PUT /organizations/{id}/name": { organization: true; path: { id: string }; body: string; status: 204; response: void }
+  "POST /policy/trial": { organization: true; body: TrialRequest; status: 200; response: TrialReport }
+  "GET /providers": { organization: true; query: ListProviders; status: 200; response: Page<ProviderSummary> }
 }
 
 /** What each channel accepts. `config` is a profile's `channel_config`. */

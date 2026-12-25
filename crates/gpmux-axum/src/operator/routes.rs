@@ -2,12 +2,12 @@ pub(super) mod channels;
 mod models;
 mod profiles;
 use super::{Operator, bearer, digest, status};
-use crate::contract::routes;
+use crate::contract::{Created, routes};
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, NoContent, Response},
 };
 use gpmux::{
     billing::policy::ManagementAction as Action,
@@ -85,7 +85,7 @@ impl IntoResponse for Failure {
 }
 
 type Reply<T> = Result<Json<T>, Failure>;
-type Done = Result<StatusCode, Failure>;
+type Done = Result<NoContent, Failure>;
 type User = Extension<Arc<Session>>;
 type Body<T> = Result<Json<T>, JsonRejection>;
 
@@ -105,10 +105,10 @@ fn body<T>(body: Body<T>) -> Result<T, Failure> {
 async fn logout(
     State(operator): State<Operator>,
     headers: HeaderMap,
-) -> Result<StatusCode, Response> {
+) -> Result<NoContent, Response> {
     let token = bearer(&headers).map_err(|error| status(error).into_response())?;
     match operator.sessions().remove(&digest(token)) {
-        Some(_) => Ok(StatusCode::NO_CONTENT),
+        Some(_) => Ok(NoContent),
         None => Err(invalid("authorization", "not a session token").into_response()),
     }
 }
@@ -211,7 +211,7 @@ async fn create(
     State(operator): State<Operator>,
     user: User,
     request: Body<Create>,
-) -> Result<(StatusCode, Json<Version>), Failure> {
+) -> Result<Created<Json<Version>>, Failure> {
     let request = body(request)?;
     user.authorize(Action::ManageCredentials, Some(&request.id))?;
     let secret = channels::import(
@@ -221,7 +221,7 @@ async fn create(
         request.fields,
     )?;
     let created = put_secret(&operator, request.id, &secret, None).await?;
-    Ok((StatusCode::CREATED, created))
+    Ok(Created(created))
 }
 
 async fn rotate(
@@ -247,7 +247,7 @@ async fn remove(State(operator): State<Operator>, user: User, Path(id): Path<Str
     if !operator.manager.store().delete_credential(&id).await? {
         return Err(Failure(ManagementError::NotFound));
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 #[derive(Deserialize)]
@@ -308,7 +308,7 @@ async fn enable_user(
         return Err(Failure(ManagementError::NotFound));
     }
     store.set_user_enabled(&id, enabled).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 #[derive(Serialize)]

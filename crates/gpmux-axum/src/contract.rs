@@ -4,6 +4,20 @@
 //! describes them: path, query, body and response types come from the handler
 //! signature, so a route whose types have no declaration does not compile.
 
+use axum::{
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
+
+/// Keep the status in the handler type for both HTTP and schema export.
+pub(crate) struct Created<T>(pub T);
+
+impl<T: IntoResponse> IntoResponse for Created<T> {
+    fn into_response(self) -> Response {
+        (StatusCode::CREATED, self.0).into_response()
+    }
+}
+
 /// One line per method. Repeat a path for each of its methods.
 macro_rules! routes {
     (
@@ -33,7 +47,8 @@ mod export {
     use axum::{
         Extension, Json,
         extract::{Path, Query, State, rejection::JsonRejection},
-        http::{HeaderMap, StatusCode},
+        http::HeaderMap,
+        response::NoContent,
     };
     use gpmux::{
         channel::builtin::{self, ChannelDescriptor},
@@ -89,6 +104,7 @@ mod export {
                 path: Vec::new(),
                 query: None,
                 body: None,
+                status: 200,
                 response: "void".into(),
             };
             H::describe(&mut endpoint);
@@ -309,6 +325,7 @@ mod export {
         path: Vec<String>,
         query: Option<String>,
         body: Option<String>,
+        status: u16,
         response: String,
     }
 
@@ -333,6 +350,7 @@ mod export {
             }
             fields.extend(self.query.map(|query| format!("query: {query}")));
             fields.extend(self.body.map(|body| format!("body: {body}")));
+            fields.push(format!("status: {}", self.status));
             fields.push(format!("response: {}", self.response));
             format!("{{ {} }}", fields.join("; "))
         }
@@ -429,7 +447,13 @@ mod export {
         fn describe(endpoint: &mut Endpoint);
     }
 
-    impl Respond for StatusCode {
+    impl Respond for NoContent {
+        fn describe(endpoint: &mut Endpoint) {
+            endpoint.status = 204;
+        }
+    }
+
+    impl Respond for () {
         fn describe(_: &mut Endpoint) {}
     }
 
@@ -439,9 +463,10 @@ mod export {
         }
     }
 
-    impl<T: Respond> Respond for (StatusCode, T) {
+    impl<T: Respond> Respond for super::Created<T> {
         fn describe(endpoint: &mut Endpoint) {
             T::describe(endpoint);
+            endpoint.status = 201;
         }
     }
 

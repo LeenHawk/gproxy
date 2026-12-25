@@ -1,11 +1,14 @@
 //! Both hosts expose these routes over HTTP. Tauri also dispatches them in process.
 mod configuration;
-use crate::{Authenticate, authenticated, contract::routes};
+use crate::{
+    Authenticate, authenticated,
+    contract::{Created, routes},
+};
 use axum::{
     Extension, Json, Router,
     extract::{FromRequestParts, Path, Query, Request},
     http::{StatusCode, request::Parts},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, NoContent, Response},
     routing::get,
 };
 use gpmux::{
@@ -77,7 +80,7 @@ routes! {
 struct Failure(ManagementError);
 
 type Reply<T> = Result<Json<T>, Failure>;
-type Done = Result<StatusCode, Failure>;
+type Done = Result<NoContent, Failure>;
 
 impl From<ManagementError> for Failure {
     fn from(error: ManagementError) -> Self {
@@ -188,7 +191,7 @@ async fn update_key(
     session
         .update_key(&id, owner.user_id.as_deref(), settings)
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 async fn revoke_key(
@@ -197,7 +200,7 @@ async fn revoke_key(
     Query(owner): Query<Owner>,
 ) -> Done {
     session.revoke_key(&id, owner.user_id.as_deref()).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 async fn rotate_key(Selected(session): Selected, Path(id): Path<String>) -> Reply<RotatedKey> {
@@ -214,9 +217,9 @@ async fn organizations(
 async fn create_organization(
     Selected(session): Selected,
     Json(new): Json<CreateOrganization>,
-) -> Done {
+) -> Result<Created<()>, Failure> {
     session.create_organization(new).await?;
-    Ok(StatusCode::CREATED)
+    Ok(Created(()))
 }
 
 async fn rename(
@@ -225,7 +228,7 @@ async fn rename(
     Json(name): Json<String>,
 ) -> Done {
     session.rename_organization(&id, &name).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 async fn set_enabled(
@@ -234,7 +237,7 @@ async fn set_enabled(
     Json(enabled): Json<bool>,
 ) -> Done {
     session.set_organization_enabled(&id, enabled).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 async fn members(Selected(session): Selected, Path(id): Path<String>) -> Reply<Vec<Member>> {
@@ -247,7 +250,7 @@ async fn set_member(
     Json(role): Json<Role>,
 ) -> Done {
     session.set_member(&id, &user_id, role).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 async fn remove_member(
@@ -255,7 +258,7 @@ async fn remove_member(
     Path((id, user_id)): Path<(String, String)>,
 ) -> Done {
     session.remove_member(&id, &user_id).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 async fn trial(
