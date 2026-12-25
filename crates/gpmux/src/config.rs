@@ -214,6 +214,21 @@ impl Manager {
         SignIn::managed(self.clone(), user_id)
     }
 
+    /// None unless the policy of the key names management actions.
+    pub async fn key_sign_in(&self, secret: &str, now_ms: i64) -> Result<Option<SignIn>> {
+        let caller = self.store().authenticate_key(secret, now_ms).await?;
+        let snapshot = self.snapshot();
+        let manages = |id: &str| {
+            let policy = &snapshot.accounting.policy;
+            policy
+                .ceiling(id)
+                .is_ok_and(|item| !item.management.is_empty())
+        };
+        Ok(caller
+            .filter(|caller| caller.policy_id.as_deref().is_some_and(manages))
+            .map(|caller| SignIn::key(self.clone(), caller)))
+    }
+
     pub fn session(&self, entrance: Entrance) -> Session {
         Session {
             manager: self.clone(),

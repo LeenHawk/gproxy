@@ -142,7 +142,7 @@ async fn administrator<'a>(oauth: &'a OAuth, headers: &HeaderMap) -> Result<&'a 
         ManagementError::Forbidden => AccessError::Forbidden,
         _ => AccessError::Unavailable,
     })?;
-    if session.user_id() != operator.user_id() {
+    if session.user_id() != operator.user_id() || !session.interactive() {
         return Err(AccessError::Forbidden.into());
     }
     Ok(operator.user_id())

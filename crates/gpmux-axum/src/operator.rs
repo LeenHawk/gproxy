@@ -139,19 +139,28 @@ impl Operator {
             .is_some_and(|expected| expected.ct_eq(token).into())
     }
 
-    fn verify(&self, headers: &HeaderMap) -> Result<SignIn, AccessError> {
-        let token = digest(bearer(headers)?);
-        let id = if self.is_bootstrap(&token) {
-            self.user_id.to_string()
-        } else {
-            self.sessions()
-                .get(&token)
-                .filter(|session| session.expires > Instant::now())
-                .ok_or(AccessError::Unauthenticated)?
-                .user_id
-                .clone()
-        };
-        Ok(self.manager.sign_in(id))
+    async fn verify(&self, headers: &HeaderMap) -> Result<SignIn, AccessError> {
+        let secret = bearer(headers)?;
+        let token = digest(secret);
+        if let Some(id) = self.signed_in(&token) {
+            return Ok(self.manager.sign_in(id));
+        }
+        let now_ms = UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64;
+        self.manager
+            .key_sign_in(secret, now_ms)
+            .await
+            .map_err(|_| AccessError::Unavailable)?
+            .ok_or(AccessError::Unauthenticated)
+    }
+
+    fn signed_in(&self, token: &TokenDigest) -> Option<String> {
+        if self.is_bootstrap(token) {
+            return Some(self.user_id.to_string());
+        }
+        self.sessions()
+            .get(token)
+            .filter(|session| session.expires > Instant::now())
+            .map(|session| session.user_id.clone())
     }
 
     fn revoke(&self, user: &str) {
@@ -171,7 +180,7 @@ impl Authenticate for Operator {
     type Session = SignIn;
 
     async fn authenticate(&self, headers: &HeaderMap) -> Result<SignIn, AccessError> {
-        self.verify(headers)
+        self.verify(headers).await
     }
 }
 
@@ -182,7 +191,7 @@ impl Authenticate for Scoped {
     type Session = Session;
 
     async fn authenticate(&self, headers: &HeaderMap) -> Result<Session, AccessError> {
-        select(&self.0.verify(headers)?).await
+        select(&self.0.verify(headers).await?).await
     }
 }
 

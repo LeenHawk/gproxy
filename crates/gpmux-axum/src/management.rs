@@ -41,7 +41,7 @@ impl Management {
     }
 
     /// Also mount the account routes. The authenticator accepts interactive
-    /// sign-ins only and rejects API keys and OAuth tokens.
+    /// sign-ins and keys that may manage, and rejects OAuth tokens.
     pub fn with_accounts<A: Authenticate<Session = SignIn>>(self, auth: A) -> Self {
         let routes = account_routes();
         Self(self.0.merge(authenticated(routes, auth)))

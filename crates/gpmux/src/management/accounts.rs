@@ -8,7 +8,7 @@ use super::{ManagementError, Page};
 use crate::{billing::pricing, engine::accounting::Accounting, metering::Usage, store::ledger};
 use crate::{
     billing::{
-        Identity,
+        Access, Identity,
         policy::{self, Candidate, Effect, ManagementAction as Action, Resource},
     },
     store::{
@@ -159,12 +159,19 @@ pub struct RulePlan {
     pub plan: String,
 }
 
-/// A user the host authenticated interactively. Never build it from a key or
-/// a grant. Pass the current policy on every request.
+/// A user the host authenticated interactively, or a key whose policy names
+/// management actions. Never build it from a grant. Pass the current policy on
+/// every request.
 #[derive(Clone)]
 pub struct SignIn {
     source: Source,
-    user_id: String,
+    who: Who,
+}
+
+#[derive(Clone)]
+enum Who {
+    User(String),
+    Key(Caller),
 }
 
 #[derive(Clone)]
@@ -177,23 +184,27 @@ impl SignIn {
     pub fn new(store: Store, accounting: Arc<Accounting>, user_id: String) -> Self {
         Self {
             source: Source::Fixed(store, accounting),
-            user_id,
+            who: Who::User(user_id),
         }
     }
 
     pub(crate) fn managed(manager: crate::config::Manager, user_id: String) -> Self {
         Self {
             source: Source::Managed(manager),
-            user_id,
+            who: Who::User(user_id),
         }
     }
 
-    /// Act personally, or as a member of one organization.
+    pub(crate) fn key(manager: crate::config::Manager, caller: Caller) -> Self {
+        Self {
+            source: Source::Managed(manager),
+            who: Who::Key(caller),
+        }
+    }
+
+    /// Act personally, or as a member of one organization. A key only acts for
+    /// the account it belongs to.
     pub async fn select(&self, organization_id: Option<String>) -> Result<Session> {
-        let account = Account {
-            user_id: self.user_id.clone(),
-            organization_id,
-        };
         let (store, accounting, managed) = match &self.source {
             Source::Fixed(store, accounting) => (store.clone(), accounting.clone(), None),
             Source::Managed(manager) => {
@@ -205,7 +216,19 @@ impl SignIn {
                 )
             }
         };
-        let caller = store.authenticate_session(&account).await?;
+        let caller = match &self.who {
+            Who::User(user_id) => {
+                let account = Account {
+                    user_id: user_id.clone(),
+                    organization_id,
+                };
+                store.authenticate_session(&account).await?
+            }
+            Who::Key(caller) => {
+                let own = &caller.identity.organization_id;
+                (organization_id.is_none() || organization_id == *own).then(|| caller.clone())
+            }
+        };
         Ok(Session {
             store,
             accounting,
@@ -411,6 +434,8 @@ impl Session {
     /// Only for the user's own keys. The secret would let anyone else act as the owner.
     pub async fn rotate_key(&self, id: &str) -> Result<RotatedKey> {
         let operator = self.key_operator(id, None).await?;
+        let key = self.store.key_info(id).await?;
+        self.check_escalation(key.and_then(|key| key.policy_id).as_deref())?;
         let secret = self.store.rotate_key(operator, id).await?;
         Ok(RotatedKey { secret })
     }
@@ -646,7 +671,24 @@ impl Session {
                 .ceiling(id)
                 .map_err(|_| invalid("policy_id", "unknown key policy"))?;
         }
-        Ok(())
+        self.check_escalation(settings.policy_id.as_deref())
+    }
+
+    /// Whether the limits of a key can be exceeded anyway. Whoever publishes
+    /// the configuration sets those limits.
+    pub fn unrestricted(&self) -> bool {
+        self.interactive() || self.authorize(Action::ManageConfiguration, None).is_ok()
+    }
+
+    /// A key must not hand out more than its own policy allows.
+    fn check_escalation(&self, policy_id: Option<&str>) -> Result<()> {
+        (self.unrestricted() || self.caller.policy_id.as_deref() == policy_id)
+            .then_some(())
+            .ok_or(ManagementError::Forbidden)
+    }
+
+    pub fn interactive(&self) -> bool {
+        self.caller.identity.access == Access::Session
     }
 
     pub fn user_id(&self) -> &str {
@@ -668,8 +710,7 @@ impl Session {
             });
         }
         self.accounting
-            .policy
-            .caller(&self.caller.identity, &[])
+            .caller(&self.caller, None)
             .map_err(|_| ManagementError::Unavailable)
     }
 

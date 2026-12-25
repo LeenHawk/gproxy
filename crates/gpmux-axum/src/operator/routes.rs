@@ -373,7 +373,8 @@ async fn reset_password(
     request: Body<super::passwords::Password>,
 ) -> Done {
     user.authorize(Action::ManageUsers, Some(&id))?;
-    if id == op.user_id() && user.user_id() != id {
+    let own = user.user_id() == id;
+    if (id == op.user_id() && !own) || (own && !user.unrestricted()) {
         return Err(ManagementError::Forbidden.into());
     }
     let hash = password_hash(body(request)?.password).await?;
