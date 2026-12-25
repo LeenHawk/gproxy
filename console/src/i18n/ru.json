@@ -443,6 +443,14 @@
     "showModels_other": "Показать все {{count}} модели"
   },
   "models": {
+    "context": "Контекст",
+    "output": "Макс. вывод",
+    "metadata": "Метаданные",
+    "metadataOf": "Метаданные {{name}}",
+    "ownFacts": "Свои метаданные",
+    "ownFactsHint": "Объект JSON. Он важнее данных поставщика и действует сразу после сохранения. Например, display_name, context_window или max_output_tokens.",
+    "vendorFacts": "Данные поставщика",
+    "noVendorFacts": "Поставщик не сообщил метаданные, или список моделей ещё не запрашивался.",
     "addOne": "Добавить модель {{name}}",
     "addShown_one": "Добавить {{count}} без сопоставления",
     "addShown_few": "Добавить {{count}} без сопоставления",

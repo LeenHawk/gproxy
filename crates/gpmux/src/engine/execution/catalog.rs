@@ -1,6 +1,8 @@
 //! Answer ListModels and GetModel from the active configuration. The list spans
 //! every provider and does not depend on scheduling or upstream availability.
 //! Only a provider with its own route for the operation is asked instead.
+mod facts;
+
 use super::{Runtime, records::json};
 use crate::{
     Error, Route,
@@ -11,12 +13,12 @@ use crate::{
         Dialect, Operation, OperationKind, claude::models as c, gemini::models as g,
         openai::models as o,
     },
-    transport::{Request, Response},
+    transport::Response,
 };
+use facts::Known;
 use http::StatusCode;
 use std::collections::BTreeSet;
 
-const OWNER: &str = "gpmux";
 /// The largest page of Claude and Gemini.
 const PAGE: usize = 1000;
 const OPENAI_PAGE: usize = 10_000;
@@ -28,11 +30,11 @@ pub(super) fn answers(kind: OperationKind) -> bool {
 /// None if a provider's own route serves this caller. The request names no
 /// model for a list, so permissions are checked for each listed model instead
 /// of the request as a whole.
-pub(super) fn reply(
+pub(super) async fn reply(
     rt: &Runtime,
     caller: &Caller<'_>,
     route: &Route,
-    request: &Request,
+    query: Option<&str>,
 ) -> Result<Option<Response>, Error> {
     let operation = route.operation;
     let dialect = operation.dialect();
@@ -54,15 +56,17 @@ pub(super) fn reply(
             .as_deref()
             .filter(|name| visible(rt, caller, operation, &providers, name))
             .ok_or(Error::Resource(crate::resource::Error::NotFound))?;
+        let known = Known::load(rt, &providers).await?;
+        let facts = known.of(&providers, name);
         return match dialect {
-            Dialect::Claude => json(StatusCode::OK, &claude(name)),
-            Dialect::Gemini => json(StatusCode::OK, &gemini(name)),
-            _ => json(StatusCode::OK, &openai(name)),
+            Dialect::Claude => json(StatusCode::OK, &facts::claude(name, facts)),
+            Dialect::Gemini => json(StatusCode::OK, &facts::gemini(name, facts)),
+            _ => json(StatusCode::OK, &facts::openai(name, facts)),
         }
         .map(Some);
     }
 
-    let page = Page::read(dialect, request.query.as_deref())?;
+    let page = Page::read(dialect, query)?;
     let names: BTreeSet<&str> = providers
         .iter()
         .flat_map(|provider| provider.models.keys().map(String::as_str))
@@ -77,11 +81,16 @@ pub(super) fn reply(
     let (names, more) = page.cut(&names)?;
     let first = names.first().map(|name| (*name).to_owned());
     let last = names.last().map(|name| (*name).to_owned());
+    let known = Known::load(rt, &providers).await?;
+    let known = |name: &str| known.of(&providers, name);
     match dialect {
         Dialect::Claude => json(
             StatusCode::OK,
             &c::ListModelsResponseBody {
-                data: names.iter().map(|name| claude(name)).collect(),
+                data: names
+                    .iter()
+                    .map(|name| facts::claude(name, known(name)))
+                    .collect(),
                 first_id: first,
                 has_more: more,
                 last_id: last,
@@ -91,7 +100,12 @@ pub(super) fn reply(
         Dialect::Gemini => json(
             StatusCode::OK,
             &g::ListModelsResponseBody {
-                models: Some(names.iter().map(|name| gemini(name)).collect()),
+                models: Some(
+                    names
+                        .iter()
+                        .map(|name| facts::gemini(name, known(name)))
+                        .collect(),
+                ),
                 next_page_token: last.filter(|_| more),
                 ..
             },
@@ -99,11 +113,14 @@ pub(super) fn reply(
         _ => json(
             StatusCode::OK,
             &o::ListModelsResponseBody {
-                data: names.iter().map(|name| openai(name)).collect(),
+                data: names
+                    .iter()
+                    .map(|name| facts::openai(name, known(name)))
+                    .collect(),
                 object: o::ListObject::List,
-                // Codex requires this field and keeps its bundled catalog if
-                // the list is empty.
-                models: page.codex.then(Vec::new),
+                models: page
+                    .codex
+                    .then(|| facts::codex(names.iter().map(|name| (*name, known(name))))),
                 first_id: page.paged.then_some(first),
                 has_more: page.paged.then_some(more),
                 last_id: page.paged.then_some(last),
@@ -283,39 +300,4 @@ fn size(field: &str, value: &str, max: usize) -> Result<usize, Error> {
         .ok()
         .filter(|limit| (1..=max).contains(limit))
         .ok_or_else(|| invalid(field, &format!("expected a number from 1 to {max}")))
-}
-
-fn openai(name: &str) -> o::Model {
-    o::Model {
-        id: name.to_owned(),
-        created: Some(0),
-        object: Some(o::ModelObject::Model),
-        owned_by: Some(OWNER.to_owned()),
-        ..
-    }
-}
-
-fn claude(name: &str) -> c::ModelInfo {
-    c::ModelInfo {
-        id: name.to_owned(),
-        allowed_fallback_models: None,
-        capabilities: None,
-        // The epoch stands for an unknown date.
-        created_at: "1970-01-01T00:00:00Z".to_owned(),
-        display_name: name.to_owned(),
-        max_input_tokens: None,
-        max_tokens: None,
-        type_: c::ModelType::Model,
-        ..
-    }
-}
-
-fn gemini(name: &str) -> g::Model {
-    g::Model {
-        name: format!("models/{name}"),
-        base_model_id: name.to_owned(),
-        version: String::new(),
-        display_name: Some(name.to_owned()),
-        ..
-    }
 }

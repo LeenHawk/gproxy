@@ -383,6 +383,14 @@
     "showModels_other": "顯示全部 {{count}} 個模型"
   },
   "models": {
+    "context": "上下文",
+    "output": "最大輸出",
+    "metadata": "中繼資料",
+    "metadataOf": "{{name}} 的中繼資料",
+    "ownFacts": "自訂中繼資料",
+    "ownFactsHint": "JSON 物件，優先於廠商回傳的內容，儲存後立即生效。例如 display_name、context_window、max_output_tokens。",
+    "vendorFacts": "廠商回傳的中繼資料",
+    "noVendorFacts": "廠商沒有回傳中繼資料，或尚未查詢過模型清單。",
     "addOne": "新增模型 {{name}}",
     "addShown_other": "新增未對應的 {{count}} 個",
     "allProviders": "全部供應商",

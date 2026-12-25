@@ -35,6 +35,9 @@ export interface Api {
   "GET /operator/logs": { query: LogFilter; status: 200; response: Array<LogEntry> }
   "GET /operator/logs/{id}": { path: { id: string }; status: 200; response: LogDetail }
   "GET /operator/logs/{id}/bodies/{direction}": { path: { id: string; direction: Direction }; query: BodyTurn; status: 200; response: LogBody }
+  "GET /operator/models": { status: 200; response: Array<ModelSummary> }
+  "GET /operator/models/metadata": { query: ModelQuery; status: 200; response: ModelFacts }
+  "PUT /operator/models/metadata": { body: SetModelFacts; status: 204; response: void }
   "GET /operator/oauth/clients": { status: 200; response: OAuthClients }
   "POST /operator/oauth/clients": { body: CreateOAuthClient; status: 201; response: IssuedOAuthClient }
   "DELETE /operator/oauth/clients/{id}": { path: { id: string }; status: 204; response: void }
@@ -1854,7 +1857,19 @@ export const MixedCacheValues = ["review", "total"] as const
 
 export type ModelAlternative = { model: string, tier?: number, weight?: number, };
 
+export type ModelFacts = { provider: string, model: string,
+/**
+ * Read from the vendor's model list.
+ */
+vendor: Record<string, unknown>,
+/**
+ * Set by the operator.
+ */
+own: Record<string, unknown>, };
+
 export type ModelMember = { "id": string } | { "prefix": string } | { "glob": string };
+
+export type ModelQuery = { provider: string, model: string, };
 
 /**
  * How a provider takes part in serving one public model.
@@ -1875,6 +1890,15 @@ weight?: number,
 alternatives?: Array<ModelAlternative>, };
 
 export type ModelScope = "all" | { "only": Array<string> } | { "except": Array<string> } | { "families": Array<string> };
+
+/**
+ * The facts a table can show. The rest can be long.
+ */
+export type ModelSummary = { provider: string, model: string, display_name: string | null, context_window: number | null, max_output_tokens: number | null,
+/**
+ * The operator set some of the facts.
+ */
+edited: boolean, };
 
 /**
  * `nanos` are billionths of the currency's main unit.
@@ -2366,6 +2390,12 @@ export const ServicesValues = ["off", "read", "full"] as const
 export type Session = { token: string, expires_at_ms: number, user_id: string, administrator: boolean, };
 
 export type SetEnabled = { enabled: boolean, };
+
+export type SetModelFacts = { provider: string, model: string,
+/**
+ * Replaces what the operator set before.
+ */
+own: Record<string, unknown>, };
 
 export type SetPaidUsage = { allowed: boolean, };
 

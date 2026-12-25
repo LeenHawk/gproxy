@@ -32,6 +32,7 @@ impl Store {
             .register(user::Entity)
             .register(client::Entity)
             .register(crate::entity::client_seed::Entity)
+            .register(crate::entity::model_facts::Entity)
             .register(trusted_issuer::Entity)
             .register(entry::Entity)
             .register(revocation::Entity)

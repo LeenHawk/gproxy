@@ -9,9 +9,11 @@ use crate::{
     management::ManagementError,
     protocol::{
         Dialect, HttpOperation, Operation,
+        openai::models::Model,
         operation::{claude, gemini, openai},
     },
     standard::{Auth, Bound, Channels, wire},
+    store::Facts,
     transport::{Body, Request, Response, StreamError},
 };
 use bytes::{Bytes, BytesMut};
@@ -35,6 +37,9 @@ pub struct VendorModel {
     pub id: String,
     /// The vendor's display name if it differs from the ID.
     pub label: Option<String>,
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    facts: Facts,
 }
 
 #[derive(Serialize)]
@@ -85,12 +90,23 @@ impl Channels {
             });
         }
         let channel = profile.channel.as_str();
-        tokio::time::timeout(
+        let mut page = tokio::time::timeout(
             TIMEOUT,
             self.list(&snapshot, &profile, channel, name, id, cursor),
         )
         .await
-        .map_err(|_| ManagementError::Unavailable)?
+        .map_err(|_| ManagementError::Unavailable)??;
+        let facts: Vec<_> = page
+            .models
+            .iter_mut()
+            .map(|model| (model.id.clone(), std::mem::take(&mut model.facts)))
+            .filter(|(_, facts)| !facts.is_empty())
+            .collect();
+        let store = manager.store();
+        if let Err(error) = store.save_vendor_facts(&profile.provider_id, &facts).await {
+            tracing::warn!(provider = %profile.provider_id, %error, "cannot store model metadata");
+        }
+        Ok(page)
     }
 
     /// Publishes models that the vendors of these providers newly list. Entries
@@ -365,6 +381,7 @@ fn parse(dialect: Dialect, document: &Value, cursor: Option<&str>) -> Option<Ven
             Some(VendorModel {
                 id: id.into(),
                 label: label.map(str::to_owned),
+                facts: facts(dialect, item),
             })
         })
         .collect();
@@ -372,6 +389,81 @@ fn parse(dialect: Dialect, document: &Value, cursor: Option<&str>) -> Option<Ven
         models,
         next_cursor: next.filter(|next| Some(*next) != cursor).map(str::to_owned),
     })
+}
+
+/// The fields of the OpenAI model type, filled from what other lists call them.
+fn facts(dialect: Dialect, item: &Value) -> Facts {
+    let mut declared = item.as_object().cloned().unwrap_or_default();
+    declared.insert("id".into(), "".into());
+    declared.insert("object".into(), "model".into());
+    let mut facts = Facts::new();
+    if let Ok(mut model) = serde_json::from_value::<Model>(Value::Object(declared)) {
+        model.rest.clear();
+        if let Ok(Value::Object(fields)) = serde_json::to_value(model) {
+            facts = fields;
+        }
+    }
+    for field in ["id", "slug", "object", "created", "owned_by"] {
+        facts.remove(field);
+    }
+    for (name, pointers) in [
+        ("display_name", &["/display_name", "/displayName"][..]),
+        ("description", &["/description"]),
+        (
+            "context_window",
+            &[
+                "/context_window",
+                "/context_length",
+                "/max_input_tokens",
+                "/inputTokenLimit",
+            ],
+        ),
+        (
+            "max_output_tokens",
+            &[
+                "/max_output_tokens",
+                "/max_tokens",
+                "/outputTokenLimit",
+                "/top_provider/max_completion_tokens",
+            ],
+        ),
+        ("thinking_supported", &["/thinking_supported", "/thinking"]),
+        (
+            "input_modalities",
+            &["/input_modalities", "/architecture/input_modalities"],
+        ),
+        (
+            "output_modalities",
+            &["/output_modalities", "/architecture/output_modalities"],
+        ),
+        ("supported_parameters", &["/supported_parameters"]),
+        ("reasoning_levels", &["/reasoning_levels"]),
+        ("service_tiers", &["/service_tiers"]),
+        (
+            "generation_methods",
+            &["/generation_methods", "/supportedGenerationMethods"],
+        ),
+    ] {
+        let mut found = pointers.iter().filter_map(|pointer| item.pointer(pointer));
+        if let Some(value) = found.find(|value| !value.is_null()) {
+            facts.insert(name.into(), value.clone());
+        }
+    }
+    let extra: &[(&str, &str)] = match dialect {
+        Dialect::Claude => &[
+            ("created_at", "created_at"),
+            ("capabilities", "capabilities"),
+        ],
+        Dialect::Gemini => &[("baseModelId", "base_model_id"), ("version", "version")],
+        _ => &[("name", "display_name")],
+    };
+    for (from, to) in extra {
+        if let Some(value) = item.get(from).filter(|value| !value.is_null()) {
+            facts.entry(*to).or_insert_with(|| value.clone());
+        }
+    }
+    facts.retain(|_, value| !value.is_null());
+    facts
 }
 
 /// Rejects control characters and those that reorder or hide text.

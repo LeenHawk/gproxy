@@ -383,6 +383,14 @@
     "showModels_other": "显示全部 {{count}} 个模型"
   },
   "models": {
+    "context": "上下文",
+    "output": "最大输出",
+    "metadata": "元数据",
+    "metadataOf": "{{name}} 的元数据",
+    "ownFacts": "自定义元数据",
+    "ownFactsHint": "JSON 对象，优先于厂商返回的内容，保存后立即生效。例如 display_name、context_window、max_output_tokens。",
+    "vendorFacts": "厂商返回的元数据",
+    "noVendorFacts": "厂商没有返回元数据，或尚未查询过模型列表。",
     "addOne": "添加模型 {{name}}",
     "addShown_other": "添加未映射的 {{count}} 个",
     "allProviders": "全部供应商",

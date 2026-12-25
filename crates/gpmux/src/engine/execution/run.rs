@@ -303,7 +303,8 @@ impl Session {
             .caller(&verified.caller, verified.grant.as_ref())
             .map_err(Error::Accounting)?;
         if catalog::answers(kind)
-            && let Some(response) = catalog::reply(rt, &caller, &route, &request)?
+            && let Some(response) =
+                catalog::reply(rt, &caller, &route, request.query.as_deref()).await?
         {
             return Ok(Reply {
                 target: None,

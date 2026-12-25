@@ -1,4 +1,5 @@
 pub(super) mod channels;
+mod facts;
 mod models;
 mod oauth;
 mod profiles;
@@ -37,6 +38,7 @@ pub(super) fn routes(operator: Operator) -> Router {
     channels::routes()
         .merge(profiles::routes())
         .merge(models::routes())
+        .merge(facts::routes())
         .merge(oauth::routes())
         .merge(routing::routes())
         .merge(operations())
@@ -49,6 +51,7 @@ pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
     channels::describe(contract);
     profiles::describe(contract);
     models::describe(contract);
+    facts::describe(contract);
     oauth::describe(contract);
     routing::describe(contract);
 }

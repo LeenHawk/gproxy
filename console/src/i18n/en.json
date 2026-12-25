@@ -465,6 +465,14 @@
     "showModels_other": "Show all {{count}} models"
   },
   "models": {
+    "context": "Context",
+    "output": "Max output",
+    "metadata": "Metadata",
+    "metadataOf": "Metadata of {{name}}",
+    "ownFacts": "Your metadata",
+    "ownFactsHint": "A JSON object that takes precedence over what the vendor reports. It applies as soon as it is saved. For example display_name, context_window or max_output_tokens.",
+    "vendorFacts": "Reported by the vendor",
+    "noVendorFacts": "The vendor reported none, or its model list was never read.",
     "addOne": "Add model {{name}}",
     "addShown_one": "Add {{count}} unmapped",
     "addShown_other": "Add {{count}} unmapped",

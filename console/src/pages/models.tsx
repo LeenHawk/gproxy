@@ -1,20 +1,22 @@
-import { useQueries } from "@tanstack/react-query"
-import { Plus, RotateCw } from "lucide-react"
+import { useQueries, useQuery } from "@tanstack/react-query"
+import { Info, Plus, RotateCw } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { useUpstreams } from "@/api/queries"
 import type { ConfigDocument, Provider, Upstream, VendorModel } from "@/api/types"
 import { editProvider, useDraft } from "@/lib/draft"
+import { useFormat } from "@/lib/format"
 import { membersOf } from "@/lib/model-routes"
 import { to, useParams } from "@/lib/router"
-import { Button, Link, Segments } from "@/ui/controls"
+import { Button, IconButton, Link, Segments } from "@/ui/controls"
 import { Page } from "@/ui/page"
 import { SearchBox } from "@/ui/provider-parts"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { Empty, Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
+import { ModelFactsDialog } from "./model-facts"
 import { setupPath } from "./setup"
 
 type View = "public" | "upstream"
@@ -132,6 +134,8 @@ function UpstreamModels({ providers, words }: { providers: Provider[]; words: st
   const { t } = useTranslation()
   const { edit, readOnly } = useDraft()
   const upstreams = useUpstreams()
+  const format = useFormat()
+  const [shown, setShown] = useState<{ provider: string; model: string }>()
   const settled = !upstreams.isPending
   const asked = providers.map((provider) => (
     { provider, credential: provider.profile ? usableCredential(provider, upstreams.data)?.id : undefined }
@@ -146,6 +150,15 @@ function UpstreamModels({ providers, words }: { providers: Provider[]; words: st
       retry: false,
     })),
   })
+  // Reading a vendor list also stores what it says about the models.
+  const loaded = lists.filter(({ isSuccess }) => isSuccess).length
+  const summaries = useQuery({
+    queryKey: ["models", loaded],
+    queryFn: ({ signal }) => call("GET /operator/models", { signal }),
+    placeholderData: (previous) => previous,
+  })
+  const facts = new Map(summaries.data?.map((item) => [JSON.stringify([item.provider, item.model]), item]))
+  const factsOf = ({ provider, id }: UpstreamModel) => facts.get(JSON.stringify([provider.id, id]))
   const rows = asked.flatMap(({ provider }, index): UpstreamModel[] => {
     const names = new Map<string, string[]>()
     for (const [name, native] of Object.entries(provider.models)) {
@@ -160,7 +173,7 @@ function UpstreamModels({ providers, words }: { providers: Provider[]; words: st
     ]
   })
   const found = rows.filter(({ provider, id, label, names }) =>
-    [id, label ?? "", provider.id, provider.name, ...names].join("\n").toLowerCase().includes(words))
+    [id, label ?? "", facts.get(JSON.stringify([provider.id, id]))?.display_name ?? "", provider.id, provider.name, ...names].join("\n").toLowerCase().includes(words))
   /** Adding must not redirect a public name that is in use. */
   const free = ({ provider, id, names }: UpstreamModel) => !names.length && !Object.hasOwn(provider.models, id)
   const add = (models: UpstreamModel[]) => {
@@ -175,7 +188,10 @@ function UpstreamModels({ providers, words }: { providers: Provider[]; words: st
   const columns: Column<UpstreamModel>[] = [
     {
       id: "id", label: t("routes.native"), primary: true, sort: ({ id }) => id,
-      cell: ({ id, label }) => <><code>{id}</code>{label && <small className="block font-normal text-muted-foreground">{label}</small>}</>,
+      cell: (row) => {
+        const label = factsOf(row)?.display_name ?? row.label
+        return <><code>{row.id}</code>{label && label !== row.id && <small className="block font-normal text-muted-foreground">{label}</small>}</>
+      },
     },
     { id: "provider", label: t("routes.provider"), sort: ({ provider }) => provider.name || provider.id, cell: ({ provider }) => <ProviderLink provider={provider} /> },
     {
@@ -190,9 +206,16 @@ function UpstreamModels({ providers, words }: { providers: Provider[]; words: st
           : <span className="text-muted-foreground">{t("models.taken")}</span>)}
       </div>,
     },
+    { id: "context", label: t("models.context"), numeric: true, sort: (row) => factsOf(row)?.context_window ?? null, cell: (row) => format.compact(factsOf(row)?.context_window) },
+    { id: "output", label: t("models.output"), numeric: true, sort: (row) => factsOf(row)?.max_output_tokens ?? null, cell: (row) => format.compact(factsOf(row)?.max_output_tokens) },
+    {
+      id: "facts", label: t("models.metadata"), numeric: true, aside: true,
+      cell: ({ provider, id }) => <IconButton icon={Info} label={t("models.metadataOf", { name: id })} onClick={() => setShown({ provider: provider.id, model: id })} />,
+    },
   ]
   return (
     <>
+      {shown && <ModelFactsDialog {...shown} onClose={() => setShown(undefined)} />}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <p className="hint mr-auto">{t("models.upstreamNote")}</p>
         <Button disabled={readOnly || !missing.length} onClick={() => add(missing)}>

@@ -4,6 +4,7 @@
 mod config;
 mod credential;
 mod entity;
+mod facts;
 pub mod identity;
 pub mod ledger;
 mod logs;
@@ -16,6 +17,7 @@ pub use usage::{UsageQuery, UsageRecord, UsageScope, VendorExchange};
 
 pub use config::{ConfigRevision, ConfigSnapshot};
 pub use credential::Credential;
+pub use facts::{Facts, ModelFacts};
 pub use logs::{
     LogAccess, LogDetail, LogEntry, LogQuery, LogStore, LogWrite, Pruned, Retention, StorageStats,
 };
