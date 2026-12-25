@@ -31,8 +31,13 @@ cargo build --locked --release -p cli --features console --bin gpmux
 ./target/release/gpmux serve
 ```
 
-Open [the console](http://127.0.0.1:8787/console/) and sign in with the
-operator token. The server serves only the embedded public assets at
+Open [the console](http://127.0.0.1:8787/console/), choose **Set up admin**
+and use the administrator key in `gpmux-data/admin.token` to set the initial
+password. Sign in with username `admin` and that password. Under **Users**,
+create accounts, set new passwords or suspend access. A personal API key
+authorizes model calls. It does not grant administrative access.
+
+The server serves only the embedded public assets at
 `/console/`. It never reads the UI from the runtime working directory.
 The API still requires authentication. See [operator routes](../gpmux-axum/operator.md)
 for session and account behavior.
@@ -73,16 +78,15 @@ Review and publish the changes to switch traffic. An advanced editor is
 available for settings unsupported by the forms.
 
 Managed connection revisions are encrypted in the gateway database. Keep the
-master key with the backup. A connection read from a local file remains
-read-only in the console. The same credential ID cannot be claimed by a
-different connection.
+master key with the backup. Each provider has one channel type and owns its
+credential IDs. Select a different channel by adding another provider.
 
 ## Providers
 
-Create `gpmux.toml` before the first start. Use `gpmux channels` to list the
+To seed providers from a file, create `gpmux.toml` before the first start. Use `gpmux channels` to list the
 [41 vendor channel IDs](../gpmux-channel/README.md#channel-ids) in a default
-native build. The generic `openai`, `claude` and `gemini` profiles below also
-work with compatible servers. Their `base_url` is the upstream root without
+native build. These examples use the built-in vendor channels. Their
+`base_url` is the upstream root without
 `/v1` and may include a mount prefix. The `models` table maps each public name
 to the actual upstream model.
 
@@ -99,21 +103,21 @@ models = { "my-gpt" = "gpt-model-name" }
 
 [[providers]]
 id = "claude"
-channel = "claude"
+channel = "claudeapi"
 base_url = "https://api.anthropic.com"
 api_key_env = "ANTHROPIC_API_KEY"
 models = { "my-claude" = "claude-model-name" }
 
 [[providers]]
 id = "gemini"
-channel = "gemini"
+channel = "aistudio"
 base_url = "https://generativelanguage.googleapis.com"
 api_key_env = "GEMINI_API_KEY"
 models = { "my-gemini" = "gemini-model-name" }
 ```
 
 For an OpenAI-compatible upstream, set `openai_api = "chat"` or
-`openai_api = "responses"` in `[[providers]]` or `[profiles.NAME]` when it
+`openai_api = "responses"` in `[[providers]]` when it
 supports only one API. The router converts generation requests to the selected
 API when possible. The default `"both"` keeps native routing for both APIs.
 The `"chat"` setting also excludes Responses WebSocket and conversation
@@ -139,11 +143,10 @@ Management requests send `Authorization: Bearer $(cat gpmux-data/admin.token)`.
 in-memory database. It does not open the data directory, the database or Redis,
 so it cannot tell whether secrets or stored credentials are usable.
 
-## Vendor profiles
+## Channel settings
 
-Use `channel` to bind a profile to a vendor. For `[[providers]]` the profile
-is created automatically under the provider ID. For standalone
-`[profiles.NAME]` specify `channel` explicitly. An omitted `base_url` selects
+Choose the provider's `channel` before entering its settings and credentials.
+An omitted `base_url` selects
 the vendor default where available. The `custom` channel needs a URL. Vendor
 base URLs retain path prefixes including version segments.
 
@@ -161,11 +164,6 @@ base_url = "https://example.org"
 api_key_env = "CHAT_KEY"
 channel_config = { dialects = ["openai_chat"], function_tools_only = true }
 models = { "chat" = "vendor-chat" }
-
-[profiles.work]
-channel = "codex"
-websocket = true
-credential_ids = ["work-account"]
 ```
 
 Use `gpmux channels` to inspect the vendor's `configKeys`. Put vendor settings
@@ -174,9 +172,8 @@ in `channel_config`, credentials in the encrypted credential store, and
 The optional `function_tools_only` setting wraps free-text tools when converting
 to Chat. NVIDIA enables it automatically.
 
-The `openai` ID with an explicit URL keeps the generic OpenAI-compatible
-behavior. Omit its URL or supply `channel_config = {}` to enable the vendor
-implementation. The `openai_api` filter applies to both modes.
+An explicit URL alone keeps the OpenAI adapter and its usage reporting.
+Use the `custom` channel to choose the native dialects of a compatible server.
 
 For [supplementary CLI routes](../gpmux-channel/README.md#cli-services),
 `services = "read"` is the default. Use `"off"` to disable them. Choose
@@ -189,7 +186,7 @@ credential JSON. For a structured credential specify
 `{"auth_kind":"oauth","secret":{"access_token":"..."},"metadata":{},"expires_at_ms":...}`
 with the fields required by the channel. The metadata and expiry are optional.
 Vendor channels use their own refresh implementation. Leave `token_url` unset.
-To sign in before publishing a provider, create a standalone profile and use
+To sign in before publishing a provider, use the provider form or
 the [operator login flow](../gpmux-axum/operator.md#vendor-accounts).
 
 ## Upstream OAuth tokens
@@ -238,13 +235,12 @@ overwrite any of these, including credentials deleted through management.
 Routing, models, permissions, prices, logging and retention are changed through
 management and picked up without a restart.
 
-Connection profiles are read from the file at every start, so keep the
-`providers` entries, or move them to `[profiles.NAME]` (`base_url`,
-`channel`, `channel_config`, `openai_api`, `websocket`, `token_url`, `credential_ids`)
-under the same name. A provider added through management refers to
-such a profile.
+After initialization the database owns provider settings, including the encrypted
+connection history. The original provider entries and seed environment variables
+can be removed. Edit the provider in the console and publish its draft.
 
-Initially only `admin` may call models and manage, calls have no cost and no
+Initially only `admin` can administer the gateway. New users can issue personal
+API keys and read their own usage. Under the initial rules, calls have no cost and no
 charge, only exchange metadata is logged, records are kept 30 days and bodies
 (if enabled) 7 days.
 

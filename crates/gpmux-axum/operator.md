@@ -1,7 +1,7 @@
 # Operator API
 
-`gpmux_axum::operator::Operator` authenticates one administrator, the user ID
-given by the host at startup.
+`gpmux_axum::operator::Operator` authenticates database users and the bootstrap
+administrator supplied by the host.
 
 ```rust
 let operator = Operator::new(manager, credentials, user_id, token)
@@ -11,13 +11,18 @@ let management = operator.management();
 
 ## Security boundary
 
-- `token` is generated outside the gateway with at least 32 random bytes, for
-  example `openssl rand -base64 32`. A value shorter than 32 bytes disables
-  sign-in. It stays valid until the host restarts with another one.
-- Only `Authorization: Bearer` is accepted. The gateway ignores cookies and
-  refuses requests with `Sec-Fetch-Site: cross-site`.
-- Sessions last 8 hours, live in memory, are limited to 32 and end on restart.
-  Logout revokes a session, not the bootstrap token.
+- The host supplies a random administrator key of at least 32 bytes.
+  Keep it private. It works as a management bearer key and authorizes initial
+  password setup. Gateway API keys are separate and cannot open sessions.
+- `GET /admin/api/operator/setup` reports whether initial setup is available.
+  `POST /admin/api/operator/setup` accepts the administrator key as bearer
+  authorization and a JSON body containing `password`. It can initialize the
+  administrator only once. Passwords use salted Argon2id hashes.
+- `POST /admin/api/operator/login` accepts a JSON username and password.
+  The returned session token is sent as bearer authorization. Cookies are
+  ignored and cross-site browser submissions are refused.
+- Sessions last eight hours and end at logout or process restart. A password
+  reset or suspension removes that user's sessions in the current process.
 - Every request checks that the user is enabled. The CLI creates the operator
   on first initialization of a new database.
 - Every operator route acts for the personal account and needs its own rule in
@@ -29,7 +34,7 @@ let management = operator.management();
   | `credentials/{id}/enabled` | `manage_credentials` and `manage_configuration` |
   | `profiles/{name}/credentials/{id}/*` | `manage_credentials` |
   | `profiles/{name}/credentials/{id}/paid-usage` | `manage_credentials` and `manage_configuration` |
-  | `users/{id}/enabled` | `manage_users` |
+  | `users`, `users/{id}/password`, `users/{id}/enabled` | `manage_users` |
   | `logs`, `logs/{id}` | `view_logs` |
   | `logs/{id}/bodies/{direction}` | `view_logs` and `view_log_bodies` |
   | `usage` | `view_usage` |
@@ -47,10 +52,12 @@ let management = operator.management();
 ```sh
 BASE=http://127.0.0.1:8787/admin/api/operator
 
-# Open a session with the bootstrap token: {"token": "...", "expires_at_ms": 0}
-curl -X POST "$BASE/login" -H "Authorization: Bearer $BOOTSTRAP"
+# Supply a protected JSON file containing username and password.
+curl -X POST "$BASE/login" -H "Content-Type: application/json" --data-binary @login.json
 AUTH="Authorization: Bearer $SESSION"
-curl -X POST "$BASE/logout" -H "$AUTH"
+curl "$BASE/users" -H "$AUTH"
+# POST /users creates a user with username and password.
+# PUT /users/{id}/password resets their password. POST /logout ends a session.
 
 # Upstream credentials. `secret` is an API key or OAuth JSON as text.
 curl "$BASE/credentials" -H "$AUTH"
@@ -84,7 +91,9 @@ curl "$BASE/billing/pending?side=cost&state=unknown" -H "$AUTH"
   body route, where `direction` is `request` or `response`, `turn` defaults to
   0 and media items stay null.
 - `usage` filters: `user_id`, `key_id`, `operation`, `model`, `provider`,
-  `credential_id`, `from_ms`, `until_ms`.
+  `credential_id`, `tier`, `upstream_id`, `downstream_id`, `from_ms`, `until_ms`.
+  Users with only personal access see their own records even if they supply
+  another ID. Vendor-reported amounts require `view_costs`.
 - `billing/pending`: `side` is `sale` (default) or `cost`. `state` is `open`,
   `sent` or `unknown` (default).
 - Enabling or disabling a credential publishes a configuration revision.
@@ -99,18 +108,17 @@ settings, field choices, credential forms and login modes for each channel.
 A configuration reader can read this public catalog without access to accounts.
 
 `GET /admin/api/operator/profiles` lists authorized destinations. It requires
-`manage_credentials`. It distinguishes generic connections from vendor channels
-and read-only host definitions from managed revisions. A stored secret, including
+`manage_credentials`. Each revision identifies its owning provider and channel type. A stored secret, including
 a header map, is represented by its field name under `redacted`.
 
 `POST /admin/api/operator/profiles` requires both `manage_credentials` and
-`manage_configuration`. Supply the channel, credential IDs, connection options
+`manage_configuration`. Supply `provider_id`, `channel`, credential IDs, connection options
 and typed settings. The optional `advanced` section accepts nested vendor options.
 Use `source` to revise a managed connection. Omitted masked settings carry over
 unless named in `clear`. Each save creates an encrypted immutable revision.
 Use the returned `name` in a provider's `profile` field, preview and publish.
 An earlier configuration continues to reference the exact earlier connection.
-A profile registered in a file stays under the host's control.
+File seeds and migrated settings use the same encrypted store and editing flow.
 
 After storing a credential, request its model list with
 `GET /admin/api/operator/profiles/{name}/credentials/{id}/models`.
@@ -121,8 +129,7 @@ available for vendors without a catalog.
 ## Vendor accounts
 
 The account routes require an operator bearer token and `manage_credentials`.
-The account routes use a trusted host profile and one of its bound credential
-IDs. A standalone profile can be used before publishing a provider.
+Use a connection revision belonging to the provider and one of its bound credential IDs. This works before publication.
 
 - `GET /admin/api/operator/channels` lists compiled descriptors.
 - For a guided credential entry use `channel`, `auth_kind` and `fields`.

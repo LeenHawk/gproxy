@@ -74,7 +74,7 @@ to it and renamed at the end. A failed run removes that directory.
 | File | Content |
 | --- | --- |
 | `gpmux.db` | Accounts, encrypted credentials, configuration, ledger, usage |
-| `gpmux.toml` | Public URL and one profile per provider. It has no credentials, but it does contain the v4 channel configuration as it was |
+| `gpmux.toml` | Data directory and public URL. Channel settings are encrypted in the database |
 | `master.key`, `admin.token`, `api.key` | Generated as by `gpmux init`. `GPMUX_MASTER_KEY` and `GPMUX_ADMIN_TOKEN` are used instead if set, and are then needed at every start |
 | `logs/` | Empty log storage |
 | `migration-report.json` | Counts per table, reasons for skipped rows, names of users, organizations and providers, billing totals, warnings |
@@ -86,13 +86,13 @@ skipped. The run fails if they do not add up.
 
 | v4 | v5 |
 | --- | --- |
-| Providers | Providers and profiles with the same ID and name |
+| Providers | Providers and their encrypted channel settings |
 | Credentials | Same ID and content, encrypted with the v5 key. Dead and disabled ones stay disabled |
 | Credential owners | Visible to the user, organization or team that owned them |
 | Provider models | Public name `provider/model`, as in v4 |
 | Models used but never listed | Listed, because v5 only serves listed models |
 | Routes | Public name of the route on each provider, with failover between providers |
-| Users | Same ID and enabled state |
+| Users | Same ID, enabled state, username and supported Argon2id password hash. Reserved or empty names are listed in the report |
 | Organizations and members | Same ID and role. The owner is the new user `admin` |
 | Teams | A user group. Their keys become keys of the organization |
 | API keys | Same ID and secret, clients keep working |
@@ -141,7 +141,7 @@ The report has a warning for each case it finds.
 
 ## What is not carried over
 
-User names and passwords (names are in the report), administrator rights,
+Password hashes other than Argon2id, administrator rights,
 management keys, keys issued to OAuth clients, OAuth clients and sessions, rewrite
 rules and the model variants built on them, operation rules and endpoints,
 proxies, connection profiles, captured requests, audit events, credential quota

@@ -24,8 +24,9 @@ pnpm --dir console build
 cargo run --release -p cli --features console --bin gpmux
 ```
 
-Open <http://127.0.0.1:8787/console/> and sign in with the token in
-`gpmux-data/admin.token`. Choose **Providers → Add provider**, select the
+Open <http://127.0.0.1:8787/console/> and choose **Set up admin**. Use
+`gpmux-data/admin.token` once to set a password for `admin`. Sign in with your
+username and password after that. Choose **Providers → Add provider**, select the
 vendor, fill in the connection and credential fields, and map your models.
 Review the draft before publishing it. The console also supports Simplified
 Chinese, Traditional Chinese and Russian.

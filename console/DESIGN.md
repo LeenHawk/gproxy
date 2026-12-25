@@ -33,11 +33,11 @@ in red. The console borrows the grammar, not the costume:
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| panel (page) | #E8ECE7 | #141A18 |
-| sheet (tables, forms) | #F8FAF7 | #1B2220 |
+| panel (page) | #FAFBF9 | #141A18 |
+| sheet (tables, forms) | #FFFFFF | #1B2220 |
 | ink | #17201D | #E3EAE5 |
 | ink-2 (secondary) | #4C5953 | #A0AEA7 |
-| rule | #C5CDC6 | #35403B |
+| rule | #D4DAD5 | #35403B |
 | set (selection fill) | #FFD12E, ink text | #F2C22B, dark text |
 | clear / caution / fault | #196C4B / #914D00 / #B3261E | #5CC095 / #E79A4B / #F2857B |
 | focus | #1F5FC4 | #8AB8FF |
@@ -53,7 +53,7 @@ typed by users, use system fonts such as Noto, Source Han,
 PingFang, YaHei or JhengHei. README.md explains how to refresh the subsets.
 
 Use 12px for axis and column labels, 13px for hints and field labels, 14px for
-text and tables, 16px for section headings and 20px for page headings. Use
+tables, 15px for body text, 16px for sections and 23px for desktop page headings. Use
 weights 400 and 600 and tabular figures for numeric columns.
 
 ## Structure
@@ -71,8 +71,9 @@ The tablet rail is the same list at 136 px. Navigation is text. Only the phone
 tabs have icons, because five labels at 12 px are hard to tell apart.
 
 - **Watch**: Overview, Requests, Usage, Billing
-- **Route**: Providers, Credentials, Channels, Configuration
-- **Access**: Keys, Organizations
+- **Route**: Providers and their credentials
+- **Access**: Users, API keys, Organizations
+- **System**: Settings, scheduling, policies, prices and history
 
 Overview: attention list, track map, recent requests plotted by time and
 duration, allowances. On a narrow screen the map becomes one vertical line per provider
@@ -91,7 +92,7 @@ published meanwhile the draft is merged, and overlapping edits are listed.
 
 ## Behaviour
 
-- Tokens: the operator token is exchanged once and dropped. The session token
+- Tokens: sign-in uses a username and password after initial admin setup. The session token
   stays in this tab. In the app the host adds it, so there is no sign-in.
 - 403 names the missing permission, for the affected part of the page only.
 - Destructive actions say what stops working. Secrets are shown once.
@@ -125,3 +126,17 @@ Keep account names and destinations visible on each route. Use plain text
 for desktop navigation and reserve icons for the small bottom bar. Keep the
 overview focused on actionable issues. Show a single status line when all
 checks pass.
+
+## Provider and usage views
+
+A channel determines the fields and authentication methods on a provider. Choose
+it once when adding the provider. Connection revisions belong to that provider
+and are used internally for draft review and rollback. System settings are
+separate from routing. Language and appearance are icon controls.
+
+The usage ledger separates uncached input, cache reads, cache writes and output.
+Reasoning is included in output. Cache lifetimes are details of the write total.
+Show the reported zeros, leave unknown quantities blank or marked with a dash,
+and identify partially loaded time ranges. Group by actual service tier and
+compare a single call with its request by ID. The live view refreshes every
+30 seconds for up to four loaded pages and slows down for larger selections.
