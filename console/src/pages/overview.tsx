@@ -1,3 +1,4 @@
+import { ArrowUpRight, Table2, Waypoints } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError } from "@/api/client"
@@ -44,6 +45,7 @@ export function OverviewPage() {
       <Section
         title={t("routes.title")}
         tools={table.links.length > 0 && <Button variant="quiet" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>
+          {asTable ? <Waypoints data-icon="inline-start" aria-hidden /> : <Table2 data-icon="inline-start" aria-hidden />}
           {t(asTable ? "routes.asMap" : "routes.asTable")}
         </Button>}
       >
@@ -60,7 +62,7 @@ export function OverviewPage() {
         {table.unattributed > 0 && <p className="coverage">{t("routes.unattributed", { count: table.unattributed })}</p>}
       </Section>
       <div className="split overview-data">
-        <Section title={t("nav.requests")} tools={<Link to="/requests">{t("overview.allRequests")}</Link>}>
+        <Section title={t("nav.requests")} tools={<Link className="button quiet" to="/requests">{t("overview.allRequests")}<ArrowUpRight size={15} aria-hidden /></Link>}>
           <Loaded result={requests} permission="view_logs" rows={6}>
             {() => logs.length
               ? <>

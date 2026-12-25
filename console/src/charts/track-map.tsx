@@ -11,7 +11,7 @@ import { useWidth } from "./scale"
 const ROW = 36
 const HEAD = 26
 /** Tracks of all calls together, in pixels. */
-const FULL = 26
+const FULL = 16
 const MODELS_SHOWN = 14
 const NARROW = 660
 

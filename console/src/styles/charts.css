@@ -54,7 +54,7 @@
 .stop small { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stop.model { padding-left: 0; }
 .stop.credential { padding-right: 0; }
-.stop.provider { border-color: var(--ink); background: var(--sheet); }
+.stop.provider { border-color: var(--line); background: var(--sheet); border-radius: 6px; }
 .stop .mark { translate: none; }
 .stop.set { padding-inline: 8px; border-color: var(--casing); background: var(--set); color: var(--on-set); }
 .stop.set :is(b, small) { color: inherit; }
@@ -64,7 +64,8 @@
 .lines { min-width: 0; overflow: hidden; }
 .lines svg { display: block; }
 .track, .casing { fill: none; stroke: var(--ink); stroke-linejoin: round; transition: opacity 0.12s; }
-.track.unused { stroke: var(--ink-2); }
+.track { stroke: color-mix(in srgb, var(--ink-2) 76%, var(--sheet)); }
+.track.unused { stroke: var(--line); }
 .track.broken { stroke-dasharray: 5 5; }
 .track.faded { opacity: 0.22; }
 .casing { stroke: var(--casing); }
@@ -73,7 +74,7 @@
 
 .track-list { display: grid; gap: 20px; }
 .track-list > li { position: relative; padding-left: 20px; }
-.track-list > li::before { content: ""; position: absolute; top: 8px; bottom: 6px; left: 4px; width: 4px; background: var(--ink); }
+.track-list > li::before { content: ""; position: absolute; top: 8px; bottom: 6px; left: 4px; width: 3px; background: var(--ink-2); }
 .track-list > li.broken::before { background: repeating-linear-gradient(var(--ink-2) 0 5px, transparent 5px 10px); }
 .track-list h3 { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 16px; }
 .track-list h3 .link { display: inline-flex; align-items: center; min-height: var(--row); min-width: 24px; overflow-wrap: anywhere; }

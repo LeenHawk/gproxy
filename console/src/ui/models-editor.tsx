@@ -1,91 +1,250 @@
-import { Trash2 } from "lucide-react"
-import { useState } from "react"
+import { ArrowRight, ClipboardPaste, ListPlus, Pencil, Plus, Trash2 } from "lucide-react"
+import { useId, useRef, useState, type KeyboardEvent } from "react"
 import { useTranslation } from "react-i18next"
 import type { Provider } from "@/api/types"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { equal } from "@/lib/document"
 import { invalidRows, pendingRows, type ModelRow } from "@/lib/model-rows"
+import { cn } from "@/lib/utils"
+import { Button, Field, IconButton, Menu, type MenuItem } from "./controls"
+import { Dialog } from "./dialog"
+import { Panel, SearchBox } from "./provider-parts"
+import { ErrorText } from "./states"
 import { VendorModels } from "./vendor-models"
-import { Button, IconButton, SelectField, TextField } from "./controls"
-import { Section } from "./page"
 
-/**
- * Rows keep their place while a name is typed. Only complete, distinct names
- * are passed on, because the document stores them as a map.
- */
 interface Props {
   models: Record<string, string>
   provider?: Provider
   onChange: (models: Record<string, string>) => void
   onInvalid?: (invalid: boolean) => void
+  /** Stores the account of a new provider, so that its vendor can be asked. */
+  connect?: { label: string; busy: boolean; error: unknown; run: () => Promise<boolean> }
 }
 
-export function ModelsEditor({ models, provider, onChange, onInvalid }: Props) {
+/** Longer lists start folded and get a search. */
+const FOLDED = 20
+const SEARCHED = 8
+
+const isBlank = ([name, native]: ModelRow) => !name.trim() && !native.trim()
+
+/** Only complete, distinct names fit the map that the document stores. */
+function collect(rows: ModelRow[]) {
+  const filled = new Map<string, string>()
+  let invalid = false
+  for (const [name, native] of rows) {
+    const id = name.trim()
+    if (id && !filled.has(id)) filled.set(id, native.trim() || id)
+    else if (id || native.trim()) invalid = true
+  }
+  return { models: Object.fromEntries(filled), invalid }
+}
+
+function parse(text: string): ModelRow[] {
+  return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line): ModelRow => {
+    const [name = "", native = ""] = line.split(/\s*[=\t]\s*/, 2)
+    return [name, native || name]
+  })
+}
+
+/** Rows keep their place while a name is typed. */
+export function ModelsEditor({ models, provider, onChange, onInvalid, connect }: Props) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<ModelRow[]>(() =>
     (provider && invalidRows.get()[provider.id]) || Object.entries(models))
-  const [bulk, setBulk] = useState<string | null>(null)
-  const [selected, select] = useState("")
-  const credentials = provider?.credentials.map(({ id }) => id) ?? []
-  const credential = credentials.includes(selected) ? selected : credentials[0]
+  const [seen, setSeen] = useState(models)
+  const [dialog, setDialog] = useState<"pick" | "paste" | null>(null)
+  const [bulk, setBulk] = useState("")
+  const [search, setSearch] = useState("")
+  const [editing, setEditing] = useState<number | null>(null)
+  const [unfolded, setUnfolded] = useState(false)
+  const body = useRef<HTMLTableSectionElement>(null)
+  const adder = useRef<HTMLButtonElement>(null)
+  const words = search.toLowerCase().trim()
+
+  // Discarding or merging the draft replaces the models from outside.
+  if (models !== seen) {
+    setSeen(models)
+    const own = collect(rows)
+    if (!own.invalid && !equal(own.models, models)) setRows(Object.entries(models))
+  }
+
   const apply = (next: ModelRow[]) => {
     setRows(next)
-    const filled = new Map<string, string>()
-    let invalid = false
-    for (const [name, native] of next) {
-      const id = name.trim()
-      if (!id || filled.has(id)) {
-        if (id || native.trim()) invalid = true
-        continue
-      }
-      filled.set(id, native.trim() || id)
-    }
+    const { models: filled, invalid } = collect(next)
     onInvalid?.(invalid)
     if (provider) pendingRows(provider.id, invalid ? next : undefined)
-    if (!invalid) onChange(Object.fromEntries(filled))
+    if (!invalid) onChange(filled)
   }
-  const set = (index: number, row: [string, string]) => apply(rows.map((item, i) => (i === index ? row : item)))
-  const paste = () => {
-    const added = (bulk ?? "").split("\n").map((line) => line.trim()).filter(Boolean).map((line): [string, string] => {
-      const [name = "", native = ""] = line.split(/\s*[=\t]\s*/, 2)
-      return [name, native || name]
+  const set = (index: number, row: ModelRow) => apply(rows.map((item, i) => (i === index ? row : item)))
+  const add = () => {
+    setSearch("")
+    setUnfolded(true)
+    setRows([...rows.filter((row) => !isBlank(row)), ["", ""]])
+    requestAnimationFrame(() => body.current?.querySelector<HTMLElement>("tr:last-child textarea")?.focus())
+  }
+  const remove = (index: number) => {
+    apply(rows.filter((_, i) => i !== index))
+    // The button of the last row is gone, and the focus with it.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) adder.current?.focus()
     })
-    const names = new Set(added.map(([name]) => name))
-    apply([...rows.filter(([name]) => name && !names.has(name)), ...added])
-    setBulk(null)
   }
-  const duplicate = (name: string, index: number) => name !== "" && rows.findIndex(([other]) => other.trim() === name.trim()) !== index
+  const pasted = parse(bulk)
+  /** A pasted name that exists already gets the new target. */
+  const paste = () => {
+    const known = new Set(rows.map(([name]) => name.trim()))
+    const targets = new Map(pasted)
+    apply([
+      ...rows.filter((row) => !isBlank(row)).map(([name, native]): ModelRow => [name, targets.get(name.trim()) ?? native]),
+      ...pasted.filter(([name]) => !known.has(name)),
+    ])
+    setBulk("")
+    setDialog(null)
+  }
+  /** Enter walks through the cells and ends in a new row. */
+  const walk = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    const cells = [...(body.current?.querySelectorAll("textarea") ?? [])]
+    const next = cells[cells.indexOf(event.currentTarget) + 1]
+    if (next) next.focus()
+    else if (!words) add()
+  }
+
+  const names = new Set<string>()
+  const listed = rows.map((row, index) => {
+    const name = row[0].trim()
+    const error = name && names.has(name) ? t("provider.duplicateModel")
+      : !name && row[1].trim() ? t("issue.required") : undefined
+    names.add(name)
+    return { row, index, error }
+  })
+  const found = words ? listed.filter(({ row, index, error }) => editing === index || error || isBlank(row) || row.join("\n").toLowerCase().includes(words)) : listed
+  const folded = !words && !unfolded && found.length > FOLDED
+  // A row with a mistake is never folded away.
+  const shown = folded ? found.filter(({ error }, i) => i < FOLDED || error) : found
+
+  const credentials = provider?.profile ? provider.credentials.map(({ id }) => id) : []
+  const pick = async () => {
+    if (credentials.length) setDialog("pick")
+    else if (await connect?.run()) setDialog("pick")
+  }
+
+  const imports: MenuItem[] = []
+  if (credentials.length || connect) imports.push({
+    icon: ListPlus, label: credentials.length || !connect ? t("provider.pick") : connect.label,
+    disabled: connect?.busy, onSelect: () => void pick(),
+  })
+  imports.push({ icon: ClipboardPaste, label: t("provider.paste"), onSelect: () => setDialog("paste") })
+  const edit = (index: number) => {
+    const field = body.current?.querySelector<HTMLTextAreaElement>(`tr[data-index="${index}"] textarea`)
+    field?.focus()
+    field?.select()
+  }
+
+  return (
+    <Panel className="@container/models" title={t("providers.models")} count={rows.filter((row) => !isBlank(row)).length} tools={<>
+      <div className="hidden @lg/models:flex">
+        {imports.map(({ label, icon: Icon, disabled, onSelect }) =>
+          <Button key={label} variant="quiet" busy={disabled} onClick={onSelect}>
+            {Icon && <Icon aria-hidden data-icon="inline-start" />}{label}
+          </Button>)}
+      </div>
+      <div className="@lg/models:hidden">
+        <Menu label={t("provider.import")} named items={imports} />
+      </div>
+      <Button ref={adder} variant={provider ? "primary" : "outline"} onClick={add}><Plus aria-hidden data-icon="inline-start" />{t("provider.addModel")}</Button>
+    </>}>
+      <ErrorText error={connect?.error} />
+      {(rows.length > SEARCHED || search) && <SearchBox className="mb-2 max-w-xs" label={t("provider.searchModels")} value={search} onChange={value => { setEditing(null); setSearch(value) }} />}
+      {rows.length === 0
+        ? <p className="border-y border-border py-6 text-muted-foreground">{t("provider.noModels")}</p>
+        : (
+          <Table className="table-fixed mapping" aria-label={t("providers.models")}>
+            <TableHeader>
+              <TableRow className="border-border hover:bg-transparent">
+                <TableHead scope="col" className="h-8 pl-0 text-xs text-muted-foreground">{t("routes.model")}</TableHead>
+                <TableHead aria-hidden className="w-6 p-0" />
+                <TableHead scope="col" className="h-8 text-xs text-muted-foreground">{t("routes.native")}</TableHead>
+                <TableHead scope="col" className="w-[calc(var(--control)*2)] p-0"><span className="sr-only">{t("provider.actions")}</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody ref={body}>
+              {shown.map(({ row: [name, native], index, error }) => (
+                <TableRow key={index} data-index={index} className="border-border align-top hover:bg-transparent"
+                  onFocus={() => setEditing(index)}>
+                  <TableCell className="p-0 py-0.5 align-top whitespace-normal">
+                    <NameCell label={`${t("routes.model")} ${index + 1}`} value={name} error={error} onKeyDown={walk} onChange={(value) => set(index, [value, native])} />
+                  </TableCell>
+                  <TableCell aria-hidden className="p-0 py-0.5 align-top text-muted-foreground">
+                    <span className="grid h-(--control) place-items-center"><ArrowRight size={14} /></span>
+                  </TableCell>
+                  <TableCell className="p-0 py-0.5 align-top whitespace-normal">
+                    <NameCell label={`${t("routes.native")} ${index + 1}`} value={native} placeholder={name} plain={native.trim() === name.trim()}
+                      onKeyDown={walk} onChange={(value) => set(index, [name, value])} />
+                  </TableCell>
+                  <TableCell className="p-0 py-0.5 text-right align-top text-muted-foreground">
+                    <div className="flex justify-end">
+                      <IconButton icon={Pencil} label={t("provider.editModel", { name })} onClick={() => edit(index)} />
+                      <IconButton icon={Trash2} label={t("provider.removeModel", { name })} onClick={() => remove(index)} />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      {rows.length > 0 && !shown.length && <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>}
+      {folded && <Button variant="quiet" className="mt-2" onClick={() => setUnfolded(true)}>{t("provider.showModels", { count: found.length })}</Button>}
+
+      {dialog === "pick" && provider?.profile && credentials.length > 0 && (
+        <VendorModels profile={provider.profile} credentials={credentials} chosen={rows.map(([name, native]) => native.trim() || name.trim())}
+          onClose={() => setDialog(null)}
+          onAdd={(ids) => {
+            setUnfolded(true)
+            apply([...rows.filter((row) => !isBlank(row)), ...ids.map((id): ModelRow => [id, id])])
+          }} />
+      )}
+      {dialog === "paste" && (
+        <Dialog title={t("provider.paste")} onClose={() => setDialog(null)} footer={<>
+          <Button onClick={() => setDialog(null)}>{t("action.cancel")}</Button>
+          <Button variant="primary" disabled={!pasted.length} onClick={paste}>{t("provider.pasteAdd", { count: pasted.length })}</Button>
+        </>}>
+          <Field label={t("provider.pasteLabel")}>
+            {(field) => <textarea {...field} className="code" rows={10} spellCheck={false} autoCapitalize="none" value={bulk}
+              placeholder={"gpt-5 = openai/gpt-5\nclaude-sonnet-4-5"} onChange={(event) => setBulk(event.target.value)} />}
+          </Field>
+        </Dialog>
+      )}
+    </Panel>
+  )
+}
+
+/** Reads as text until it is edited. A copy of the text behind the input makes long names wrap in full. */
+function NameCell({ label, value, onChange, error, placeholder, plain, onKeyDown }: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  error?: string
+  placeholder?: string
+  /** The name says nothing new. */
+  plain?: boolean
+  onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
+}) {
+  const id = useId()
+  const type = "col-start-1 row-start-1 block w-full min-w-0 rounded-md border px-2 py-[7px] font-mono text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] pointer-coarse:py-[9px] pointer-coarse:text-base pointer-coarse:leading-6"
   return (
     <>
-    {provider?.profile && credential && <>
-      {credentials.length > 1 && <SelectField label={t("routes.credential")} value={credential} onChange={select}
-        options={credentials.map((id) => ({ value: id, label: id }))} />}
-      <VendorModels profile={provider.profile} credential={credential}
-        chosen={rows.map(([name, native]) => native || name)}
-        onAdd={(ids) => apply([...rows.filter(([name, native]) => name || native), ...ids.map((id): ModelRow => [id, id])])} />
-    </>}
-    <Section title={t("providers.models")} tools={<>
-      <Button variant="quiet" onClick={() => setBulk(bulk === null ? "" : null)}>{t("provider.paste")}</Button>
-      <Button onClick={() => setRows([...rows, ["", ""]])}>{t("provider.addModel")}</Button>
-    </>}>
-      {bulk !== null && (
-        <div className="field">
-          <label htmlFor="bulk">{t("provider.pasteLabel")}</label>
-          <textarea id="bulk" className="code" rows={5} spellCheck={false} value={bulk} placeholder={`${t("routes.model")} = ${t("routes.native")}`}
-            onChange={(event) => setBulk(event.target.value)} />
-          <div className="actions"><Button onClick={paste} disabled={!bulk.trim()}>{t("provider.pasteApply")}</Button></div>
-        </div>
-      )}
-      {rows.length === 0 && <p className="hint">{t("provider.noModels")}</p>}
-      <ul className="pairs">
-        {rows.map(([name, native], i) => (
-          <li key={i}>
-            <TextField code label={t("routes.model")} value={name} onChange={(value) => set(i, [value, native])}
-              error={duplicate(name, i) ? t("provider.duplicateModel") : !name.trim() && native.trim() ? t("issue.required") : undefined} />
-            <TextField code label={t("routes.native")} value={native} placeholder={name} onChange={(value) => set(i, [name, value])} />
-            <IconButton icon={Trash2} label={t("provider.removeModel", { name })} onClick={() => apply(rows.filter((_, j) => j !== i))} />
-          </li>
-        ))}
-      </ul>
-    </Section>
+      <div className="grid">
+        <span aria-hidden className={cn(type, "invisible border-transparent")}>{value || placeholder}{"\u200b"}</span>
+        <textarea rows={1} aria-label={label} aria-invalid={error ? true : undefined} aria-describedby={error && id}
+          className={cn(type, "h-full resize-none overflow-hidden border-transparent bg-transparent placeholder:text-muted-foreground",
+            "hover:bg-muted hover:border-input focus:border-ring focus:bg-background focus:text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:hover:border-transparent",
+            plain && "text-muted-foreground", error && "border-destructive")}
+          value={value} placeholder={placeholder} spellCheck={false} autoCapitalize="none" autoCorrect="off" autoComplete="off"
+          onKeyDown={onKeyDown} onChange={(event) => onChange(event.target.value.replace(/\s*\n\s*/g, ""))} />
+      </div>
+      {error && <p id={id} className="px-2 pt-0.5 pb-1 text-xs text-destructive">{error}</p>}
     </>
   )
 }

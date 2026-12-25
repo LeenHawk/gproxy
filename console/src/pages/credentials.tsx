@@ -14,6 +14,7 @@ import { Empty, Loaded } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { CredentialDialog } from "./credential-dialog"
+import { ProviderNavigation } from "@/ui/provider-parts"
 import { setupPath } from "./setup"
 
 export function CredentialsPage() {
@@ -29,12 +30,15 @@ export function CredentialsPage() {
       cell: (item) => <Link to={to("credentials", item.id)}>{item.id}</Link>,
     },
     { id: "state", label: t("credentials.state"), cell: (item) => <CredentialState item={item} upstream={states.get(item.id)} now={upstreams.dataUpdatedAt} /> },
-    { id: "providers", label: t("nav.providers"), cell: (item) => item.providers.join(", ") || <span className="faint">{t("credentials.unbound")}</span> },
+    { id: "providers", label: t("nav.providers"), cell: (item) => item.providers.length ? <span className="flex flex-wrap gap-2">
+      {item.providers.map(id => <Link key={id} to={to("providers", id)}>{id}</Link>)}
+    </span> : <span className="faint">{t("credentials.unbound")}</span> },
     { id: "version", label: t("credentials.version"), numeric: true, cell: (item) => item.version ?? "–", sort: (item) => item.version },
   ]
   return (
     <Page title={t("nav.credentials")} tools={document &&
       <Button variant="primary" disabled={readOnly} onClick={() => setAdding(true)}><Plus size={16} aria-hidden />{t("credentials.add")}</Button>}>
+      <ProviderNavigation selected="credentials" />
       <Loaded result={credentials} permission="manage_credentials" rows={6}>
         {(items) => items.length
           ? <Table label={t("nav.credentials")} columns={columns} rows={items} rowKey={(item) => item.id} />
@@ -50,7 +54,7 @@ export function CredentialState({ item, upstream, now }: { item: CredentialView;
   if (item.version === null) return <Status tone="fault">{t("credentials.notStored")}</Status>
   if (!item.enabled) return <Status tone="idle">{t("state.disabled")}</Status>
   const found = upstream ? problems(upstream, now) : []
-  if (!upstream || !found.length) return <span>{t("state.enabled")}</span>
+  if (!upstream || !found.length) return <Status tone="clear">{t("state.enabled")}</Status>
   return (
     <Status tone={health(upstream, now)}>
       <ProblemText problem={found[0]!} />{found.length > 1 && ` ${t("providers.others", { count: found.length - 1 })}`}

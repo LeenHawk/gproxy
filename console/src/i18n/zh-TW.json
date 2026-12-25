@@ -30,7 +30,7 @@
   "changes": { "absent": "未設定", "added": "新增", "after": "變更後", "before": "變更前", "changed": "修改", "removed": "刪除", "reordered": "調整順序" },
   "channels": {
     "none": "沒有此渠道",
-    "search": "搜尋"
+    "search": "搜尋渠道"
   },
   "completeness": { "complete": "完整", "missing": "未回報", "partial": "不完整" },
   "configuration": {
@@ -44,7 +44,8 @@
     "openai_api_responses": "僅 Responses", "raw": "全部設定（JSON）", "rawHint": "不列出隱藏的值。", "services": "用戶端程式的帳號服務",
     "servicesFull": "能使用此供應商的人都可以更改廠商帳號。", "services_full": "讀取和變更", "services_off": "關閉",
     "services_read": "唯讀", "set_other": "已設定 {{count}} 項", "websocket": "WebSocket",
-    "otherAddress": "其他位址"
+    "otherAddress": "其他位址",
+    "more": "其他設定"
   },
   "connection": {
     "discard": "捨棄",
@@ -322,28 +323,46 @@
   },
   "problem": { "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重設", "failing_other": "連續失敗 {{count}} 次：{{target}}", "invalid": "廠商拒絕此憑證：{{reason}}", "limited": "遭 {{name}} 拒絕", "limitedUntil": "遭 {{name}} 拒絕，{{time}}重試" },
   "provider": {
+    "import": "匯入", "editModel": "編輯 {{name}}",
+    "logs": "請求記錄",
     "addModel": "新增模型",
     "attach": "指派 {{id}}",
     "basics": "基本資訊",
-    "detach": "取消指派 {{id}}",
-    "duplicateModel": "名稱重複，以第一個為準。",
+    "detach": "取消指派",
+    "duplicateModel": "名稱重複，請修改其中一個。",
     "enabled": "啟用",
     "missing": "沒有此供應商",
     "name": "名稱",
     "noCredentials": "沒有憑證時，此供應商不會收到請求。",
     "noModels": "沒有模型時，此供應商不會收到請求。",
     "paste": "貼上清單",
-    "pasteApply": "採用",
     "pasteLabel": "每行一個模型，格式為 公開名稱 = 上游名稱",
     "remove": "移除供應商",
     "removeModel": "移除模型 {{name}}",
-    "slots": "並行數"
+    "slots": "並行數",
+    "actions": "更多操作",
+    "actionsFor": "{{name}} 的操作",
+    "detachBody": "發布後，此供應商不再使用它。憑證會保留，可以重新指派。",
+    "detachTitle": "取消指派 {{id}}？",
+    "noMatch": "沒有相符的模型",
+    "pasteAdd_other": "新增 {{count}} 個模型",
+    "pick": "從上游選擇",
+    "removeBody": "發布後，它不再接收請求。憑證會保留。",
+    "removeTitle": "移除 {{name}}？",
+    "routes": "模型與憑證",
+    "searchModels": "搜尋模型",
+    "settings": "設定",
+    "showModels_other": "顯示全部 {{count}} 個模型"
   },
   "providers": {
+    "allProviders": "供應商列表", "allCredentials": "所有憑證",
     "add": "新增供應商", "channel": "渠道", "continue": "繼續", "empty": "沒有供應商", "id": "供應商 ID",
     "models": "模型", "nothing": "無", "others_other": "等 {{count}} 項", "pool": "集區",
     "state": "狀態", "taken": "此 ID 已存在。", "visible": "可見的供應商",
-    "visibleNote": "你只能檢視。編輯需要 view_configuration 和 manage_configuration 權限。", "weight": "權重"
+    "visibleNote": "你只能檢視。編輯需要 view_configuration 和 manage_configuration 權限。", "weight": "權重",
+    "failing_other": "{{count}} 個異常",
+    "noMatch": "沒有相符的供應商",
+    "search": "搜尋供應商"
   },
   "quota": { "empty": "廠商未回報資訊。", "observed": "截至 {{time}}", "query": "立即查詢", "remaining": "剩餘 {{amount}}", "title": "廠商額度", "unlimited": "不限", "unsupported": "此帳號不支援額度查詢。" },
   "request": {

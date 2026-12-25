@@ -1,9 +1,11 @@
+import { ArrowLeft } from "lucide-react"
 import { useEffect, useRef, type ReactNode } from "react"
 import { Link } from "./controls"
 
-export function Page({ title, back, note, tools, children }: {
+export function Page({ title, back, mark, note, tools, children }: {
   title: string
   back?: { to: string; label: string }
+  mark?: ReactNode
   /** What is shown, in one line. */
   note?: ReactNode
   tools?: ReactNode
@@ -20,11 +22,14 @@ export function Page({ title, back, note, tools, children }: {
   }, [])
   return (
     <div className="page">
+      {back && <Link to={back.to} className="link back"><ArrowLeft size={16} aria-hidden />{back.label}</Link>}
       <header className="page-head">
-        <div>
-          {back && <Link to={back.to} className="link back">{back.label}</Link>}
-          <h1 ref={heading} tabIndex={-1}>{title}</h1>
-          {note && <p>{note}</p>}
+        <div className="flex min-w-0 items-center gap-3">
+          {mark}
+          <div className="min-w-0">
+            <h1 ref={heading} tabIndex={-1}>{title}</h1>
+            {note && <p>{note}</p>}
+          </div>
         </div>
         {tools && <div className="tools">{tools}</div>}
       </header>

@@ -51,7 +51,7 @@
   },
   "channels": {
     "none": "No such channel",
-    "search": "Search"
+    "search": "Search channels"
   },
   "completeness": { "complete": "Complete", "missing": "Not reported", "partial": "Incomplete" },
   "configuration": {
@@ -68,7 +68,8 @@
     "servicesFull": "Everyone with access to this provider can change the vendor account.",
     "services_full": "Read and change",
     "services_off": "Off", "services_read": "Read only", "set_one": "{{count}} set", "set_other": "{{count}} set", "websocket": "WebSocket",
-    "otherAddress": "Other address"
+    "otherAddress": "Other address",
+    "more": "Other settings"
   },
   "connection": {
     "discard": "Discard",
@@ -405,31 +406,52 @@
     "invalid": "The vendor rejects this credential: {{reason}}", "limited": "Refused by {{name}}", "limitedUntil": "Refused by {{name}}, next try {{time}}"
   },
   "provider": {
+    "import": "Import", "editModel": "Edit {{name}}",
+    "logs": "Request log",
     "addModel": "Add model",
     "attach": "Assign {{id}}",
     "basics": "General",
-    "detach": "Unassign {{id}}",
-    "duplicateModel": "This name exists twice. The first one counts.",
+    "detach": "Unassign",
+    "duplicateModel": "This name exists twice. Change one of them.",
     "enabled": "Enabled",
     "missing": "There is no such provider",
     "name": "Name",
     "noCredentials": "Without a credential this provider gets no requests.",
     "noModels": "Without a model this provider gets no requests.",
     "paste": "Paste list",
-    "pasteApply": "Take over",
     "pasteLabel": "One model per line, as public-name = upstream-name",
     "remove": "Remove provider",
     "removeModel": "Remove model {{name}}",
-    "slots": "Slots"
+    "slots": "Slots",
+    "actions": "More actions",
+    "actionsFor": "Actions for {{name}}",
+    "detachBody": "Once published, this provider no longer uses it. The credential is kept and can be assigned again.",
+    "detachTitle": "Unassign {{id}}?",
+    "noMatch": "No model matches",
+    "pasteAdd_one": "Add {{count}} model",
+    "pasteAdd_other": "Add {{count}} models",
+    "pick": "Choose from upstream",
+    "removeBody": "Once published, it gets no more requests. Its credentials are kept.",
+    "removeTitle": "Remove {{name}}?",
+    "routes": "Models and credentials",
+    "searchModels": "Search models",
+    "settings": "Settings",
+    "showModels_one": "Show all {{count}} model",
+    "showModels_other": "Show all {{count}} models"
   },
   "providers": {
+    "allProviders": "All providers", "allCredentials": "All credentials",
     "add": "Add provider", "channel": "Channel", "continue": "Continue", "empty": "No providers",
     "id": "Provider ID",
     "models": "Models",
     "nothing": "None", "others_one": "and {{count}} more", "others_other": "and {{count}} more", "pool": "Pool",
     "state": "State", "taken": "This ID exists already.",
     "visible": "Visible providers",
-    "visibleNote": "You can see but not edit them. Editing takes view_configuration and manage_configuration.", "weight": "Weight"
+    "visibleNote": "You can see but not edit them. Editing takes view_configuration and manage_configuration.", "weight": "Weight",
+    "failing_one": "{{count}} with problems",
+    "failing_other": "{{count}} with problems",
+    "noMatch": "No provider matches",
+    "search": "Search providers"
   },
   "quota": {
     "empty": "The vendor reported nothing.", "observed": "As of {{time}}", "query": "Ask now", "remaining": "{{amount}} left", "title": "Vendor quota", "unlimited": "Unlimited", "unsupported": "This account has no quota query."

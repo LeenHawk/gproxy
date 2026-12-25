@@ -1,4 +1,9 @@
-import { CircleUserRound, KeyRound, Activity, ChartColumn, Menu as MenuIcon, Route, Waypoints, type LucideIcon } from "lucide-react"
+import {
+  Activity, Building2, ChartColumn, CircleUserRound, KeyRound, LayoutDashboard,
+  Menu as MenuIcon, Network, ReceiptText, Settings2, Users, X, type LucideIcon,
+} from "lucide-react"
+import { Button as UiButton } from "@/components/ui/button"
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useEffect, useId, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { session, signOut } from "./api/client"
@@ -17,42 +22,40 @@ import { Status } from "./ui/status"
 import { announce, toast } from "./ui/toast"
 
 type Name = keyof typeof en.nav
+type Entry = { id: string; name: Name; icon: LucideIcon }
+type Group = { group: Name; items: Entry[] }
 
-const NAVIGATION: { group: Name; items: { id: string; name: Name }[] }[] = [
-  { group: "watch", items: [
-    { id: "", name: "overview" },
-    { id: "requests", name: "requests" },
-    { id: "usage", name: "usage" },
-    { id: "billing", name: "billing" },
-  ] },
-  { group: "route", items: [
-    { id: "providers", name: "providers" },
-    { id: "credentials", name: "credentials" },
-  ] },
+const home = { id: "", name: "overview", icon: LayoutDashboard } as const
+const usage = { id: "usage", name: "usage", icon: ChartColumn } as const
+const keys = { id: "keys", name: "keys", icon: KeyRound } as const
+const personalNavigation: Group[] = [{ group: "access", items: [keys, usage] }]
+const navigation: Group[] = [
+  { group: "watch", items: [home, { id: "requests", name: "requests", icon: Activity },
+    usage, { id: "billing", name: "billing", icon: ReceiptText }] },
+  { group: "route", items: [{ id: "providers", name: "providers", icon: Network }] },
   { group: "access", items: [
-    { id: "users", name: "users" },
-    { id: "keys", name: "keys" },
-    { id: "organizations", name: "organizations" },
+    { id: "users", name: "users", icon: Users }, keys,
+    { id: "organizations", name: "organizations", icon: Building2 },
   ] },
-  { group: "system", items: [{ id: "configuration", name: "configuration" }] },
+  { group: "system", items: [{ id: "configuration", name: "configuration", icon: Settings2 }] },
 ]
 
-/** Always reachable by thumb on a phone. The rest is behind "More". */
-const TABS: { id: string; name: Name; icon: LucideIcon }[] = [
-  { id: "", name: "overview", icon: Waypoints },
-  { id: "requests", name: "requests", icon: Activity },
-  { id: "usage", name: "usage", icon: ChartColumn },
-  { id: "providers", name: "providers", icon: Route },
-]
+function Brand({ onNavigate }: { onNavigate?: () => void }) {
+  return <Link to="/" className="brand" onClick={onNavigate}><img src={`${import.meta.env.BASE_URL}icon.svg`} width="25" height="25" alt="" />gpmux</Link>
+}
 
 export function Shell({ children, personal = false }: { children: ReactNode; personal?: boolean }) {
-  const tabs = personal ? [{ id: "keys", name: "keys" as const, icon: KeyRound }, TABS[2]] : TABS
   const signed = useStore(session)
   const { t } = useTranslation()
   const { parts: [requested = ""] } = useRoute()
-  const page = personal && requested !== "usage" ? "keys" : requested
+  const page = personal && requested !== "usage" ? "keys" : requested === "credentials" ? "providers" : requested
   const [dialog, setDialog] = useState<"menu" | "account" | null>(null)
-  const current = (id: string) => (page === id ? "page" as const : undefined)
+  const groups = personal ? personalNavigation : navigation
+  const account = (
+    <button type="button" className="account" aria-haspopup="dialog" onClick={() => setDialog("account")}>
+      <CircleUserRound size={18} aria-hidden /><span>{signed?.user_id ?? t("account.title")}</span>
+    </button>
+  )
   return (
     <div className="shell">
       <a className="skip" href="#main" onClick={(event) => {
@@ -60,59 +63,59 @@ export function Shell({ children, personal = false }: { children: ReactNode; per
         document.getElementById("main")?.focus()
       }}>{t("nav.skip")}</a>
       <nav className="side" aria-label={t("nav.label")}>
-        <Link to="/" className="brand"><img src={`${import.meta.env.BASE_URL}icon.svg`} width="24" height="24" alt="" />gpmux</Link>
-        <Groups page={page} personal={personal} />
+        <Brand />
+        <Groups page={page} groups={groups} />
         <div className="side-foot">
+          {account}
           <Appearance />
-          <button type="button" className="account" aria-haspopup="dialog" onClick={() => setDialog("account")}>
-            <CircleUserRound size={17} aria-hidden />{signed?.user_id ?? t("account.title")}
-          </button>
         </div>
       </nav>
       <div className="content">
-        <div className="compact-bar"><Link to="/" className="brand"><img src={`${import.meta.env.BASE_URL}icon.svg`} width="22" height="22" alt="" />gpmux</Link><Appearance /></div>
+        <div className="compact-bar">
+          <Sheet open={dialog === "menu"} onOpenChange={open => setDialog(open ? "menu" : null)}>
+            <SheetTrigger asChild>
+              <UiButton size="icon" variant="ghost" aria-label={t("nav.label")}><MenuIcon aria-hidden /></UiButton>
+            </SheetTrigger>
+            <SheetContent side="left" className="menu-groups" showCloseButton={false} aria-describedby={undefined}
+              onCloseAutoFocus={event => {
+                if (document.activeElement?.tagName === "H1" || dialog === "account") event.preventDefault()
+              }}>
+              <div className="flex items-center justify-between">
+                <SheetTitle className="sr-only">{t("nav.label")}</SheetTitle>
+                <Brand onNavigate={() => setDialog(null)} />
+                <SheetClose asChild>
+                  <UiButton size="icon" variant="ghost" aria-label={t("action.close")}><X aria-hidden /></UiButton>
+                </SheetClose>
+              </div>
+              <nav aria-label={t("nav.label")}>
+                <Groups page={page} groups={groups} onNavigate={() => setDialog(null)} />
+              </nav>
+              {account}
+            </SheetContent>
+          </Sheet>
+          <Brand />
+          <Appearance />
+        </div>
         <SessionNotice />
         <main id="main" tabIndex={-1}>{children}</main>
         {!personal && <DraftBar />}
       </div>
-      <nav className="bottom" aria-label={t("nav.label")}>
-        <ul>
-          {tabs.map(({ id, name, icon: Icon }) => (
-            <li key={id}>
-              <Link to={`/${id}`} className="" aria-current={current(id)}><Icon size={18} aria-hidden /><span>{t(`nav.${name}`)}</span></Link>
-            </li>
-          ))}
-          <li>
-            <button type="button" aria-haspopup="dialog" aria-current={tabs.some(({ id }) => id === page) ? undefined : "true"}
-              onClick={() => setDialog("menu")}>
-              <MenuIcon size={18} aria-hidden /><span>{t("nav.more")}</span>
-            </button>
-          </li>
-        </ul>
-      </nav>
-      {dialog === "menu" && (
-        <Dialog title={t("nav.label")} onClose={() => setDialog(null)}
-          footer={<Button onClick={() => setDialog("account")}>{t("account.title")}</Button>}>
-          <nav className="menu-groups" aria-label={t("nav.label")}><Groups page={page} personal={personal} onNavigate={() => setDialog(null)} /></nav>
-        </Dialog>
-      )}
       {dialog === "account" && <AccountDialog onClose={() => setDialog(null)} />}
     </div>
   )
 }
 
-function Groups({ page, personal, onNavigate }: { page: string; personal: boolean; onNavigate?: () => void }) {
+function Groups({ page, groups, onNavigate }: { page: string; groups: Group[]; onNavigate?: () => void }) {
   const { t } = useTranslation()
   const id = useId()
-  const groups: typeof NAVIGATION = personal ? [{group:"access", items:[{id:"keys",name:"keys"},{id:"usage",name:"usage"}]}] : NAVIGATION
   return groups.map(({ group, items }) => (
-    <div key={group}>
-      <p className="visually-hidden" id={`${id}${group}`}>{t(`nav.${group}`)}</p>
+    <div key={group} className="nav-group">
+      <span className="visually-hidden" id={`${id}${group}`}>{t(`nav.${group}`)}</span>
       <ul aria-labelledby={`${id}${group}`}>
-        {items.map((item) => (
-          <li key={item.id}>
-            <Link to={`/${item.id}`} className="" aria-current={page === item.id ? "page" : undefined} onClick={onNavigate}>
-              {t(`nav.${item.name}`)}
+        {items.map(({ id: key, name, icon: Icon }) => (
+          <li key={key}>
+            <Link to={`/${key}`} className="nav-item" aria-current={page === key ? "page" : undefined} onClick={onNavigate}>
+              <Icon size={17} aria-hidden />{t(`nav.${name}`)}
             </Link>
           </li>
         ))}

@@ -1,0 +1,104 @@
+import { KeyRound, Link2, Plus } from "lucide-react"
+import { useId, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { useCredentials, useUpstreams } from "@/api/queries"
+import type { CredentialRef, Provider } from "@/api/types"
+import { Input } from "@/components/ui/input"
+import { advanced } from "@/lib/advanced"
+import { useDraft } from "@/lib/draft"
+import { useProfiles } from "@/lib/profiles"
+import { navigate, to } from "@/lib/router"
+import { useStore } from "@/lib/store"
+import { Button, Link, Menu, type MenuItem } from "@/ui/controls"
+import { Confirm } from "@/ui/dialog"
+import { Panel } from "@/ui/provider-parts"
+import { CredentialDialog, type Stored } from "./credential-dialog"
+import { CredentialState } from "./credentials"
+
+/** The accounts of a provider and how they share its requests. */
+export function ProviderCredentials({ provider, change }: { provider: Provider; change: (next: Partial<Provider>) => void }) {
+  const { t } = useTranslation()
+  const { document } = useDraft()
+  const stored = useCredentials()
+  const upstreams = useUpstreams()
+  const profiles = useProfiles()
+  const raw = useStore(advanced)
+  const [dialog, setDialog] = useState<{ stored?: Stored } | null>(null)
+  const [detaching, setDetaching] = useState<string | null>(null)
+  const view = profiles.data?.find((item) => item.name === provider.profile)
+  const taken = new Set(document?.providers.flatMap((item) => item.credentials.map((credential) => credential.id)))
+  // Unassigned ones can come back, unless they were deleted.
+  const free = view?.credential_ids.filter((id) => !taken.has(id) && stored.data?.some((item) => item.id === id && item.version !== null)) ?? []
+  const states = new Map(upstreams.data?.map((item) => [item.credential_id, item]))
+  const { credentials } = provider
+  /** A single credential takes all requests, so it needs no share. */
+  const shared = raw || credentials.length > 1 || credentials.some((item) => item.weight !== null || item.slots !== null)
+  const set = (id: string, next: Partial<CredentialRef>) =>
+    change({ credentials: credentials.map((item) => (item.id === id ? { ...item, ...next } : item)) })
+  return (
+    <Panel title={t("nav.credentials")} count={credentials.length} tools={
+      <Button onClick={() => setDialog({})}><Plus size={16} aria-hidden data-icon="inline-start" />{t("credentials.add")}</Button>
+    }>
+      {credentials.length === 0
+        ? <p className="border-y border-border py-6 text-muted-foreground">{t("provider.noCredentials")}</p>
+        : (
+          <ul className="border-t border-border">
+            {credentials.map((item) => {
+              const { id } = item
+              const known = stored.data?.find((credential) => credential.id === id) ?? { id, version: null, enabled: true, providers: [] }
+              const missing = stored.data !== undefined && known.version === null
+              const items: MenuItem[] = [
+                { label: t("routes.openCredential"), onSelect: () => navigate(to("credentials", id)) },
+                ...(known.version !== null ? [{ label: t("credential.replace"), onSelect: () => setDialog({ stored: known }) }] : []),
+                { label: t("provider.detach"), danger: true, onSelect: () => setDetaching(id) },
+              ]
+              return (
+                <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-border py-3">
+                  <KeyRound size={17} aria-hidden className="text-muted-foreground" />
+                  <div className="min-w-0">
+                    <Link className="font-medium [overflow-wrap:anywhere] text-foreground no-underline hover:underline" to={to("credentials", id)}>{id}</Link>
+                    {stored.data && <p className="mt-0.5 text-[13px] text-muted-foreground"><CredentialState item={known} upstream={states.get(id)} now={upstreams.dataUpdatedAt} /></p>}
+                    {missing && <Button className="mt-2" onClick={() => setDialog({ stored: known })}>{t("credential.add")}</Button>}
+                    {shared && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+                      <Share label={t("providers.weight")} value={item.weight} onChange={(weight) => set(id, { weight })} />
+                      <Share label={t("provider.slots")} value={item.slots} onChange={(slots) => set(id, { slots })} />
+                    </div>}
+                  </div>
+                  <Menu label={t("provider.actionsFor", { name: id })} items={items} />
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      {free.length > 0 && <div className="mt-2 grid justify-items-start">
+        {free.map((id) => (
+          <Button key={id} variant="quiet" onClick={() => change({ credentials: [...credentials, { id, weight: null, slots: null }] })}>
+            <Link2 size={16} aria-hidden data-icon="inline-start" />{t("provider.attach", { id })}
+          </Button>
+        ))}
+      </div>}
+      {dialog && <CredentialDialog provider={provider} stored={dialog.stored} onClose={() => setDialog(null)} />}
+      {detaching !== null && (
+        <Confirm danger title={t("provider.detachTitle", { id: detaching })} action={t("provider.detach")} onClose={() => setDetaching(null)}
+          run={async () => change({ credentials: credentials.filter((item) => item.id !== detaching) })}>
+          <p>{t("provider.detachBody")}</p>
+        </Confirm>
+      )}
+    </Panel>
+  )
+}
+
+/** A short number beside its label. An empty one is not set. */
+function Share({ label, value, onChange }: { label: string; value: number | null; onChange: (value: number | null) => void }) {
+  const id = useId()
+  return (
+    <div className="flex items-center gap-2">
+      <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
+      <Input id={id} type="number" inputMode="numeric" min={0} step={1} className="w-20 tabular-nums" placeholder="–" value={value?.toString() ?? ""}
+        onChange={(event) => {
+          const number = Number(event.target.value)
+          onChange(event.target.value === "" || !Number.isSafeInteger(number) ? null : number)
+        }} />
+    </div>
+  )
+}

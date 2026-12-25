@@ -1,10 +1,43 @@
-/* Credentials of a provider: name and state, then weight and slots if there are several. */
-.attached li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rule); }
-.attached li:first-child { border-top: 0; }
-.attached p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--control); overflow-wrap: anywhere; }
-.attached.shared li { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
-@media (max-width: 719px) {
-  .attached.shared li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
-  .attached.shared p { grid-column: 1 / -1; }
+/* Settings of a channel: fields in columns, then switches, then wide controls. */
+.provider-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.provider-settings > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px 24px; align-items: start; }
+.provider-settings > div:last-child { grid-template-columns: minmax(0, 1fr); }
+.provider-settings > div:empty { display: none; }
+.provider-settings > div > * { min-width: 0; }
+
+/* Channels to choose from. */
+.channel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 2px 8px; }
+
+.provider-basics > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 16px; }
+.provider-settings > div:not(:last-child) > :only-child { grid-column: 1 / -1; }
+.connection-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
-.setup .connect { margin-top: 16px; }
+.content:has(.draft-bar) .connection-save { position: static; }
+
+.mapping td:first-child :is(textarea, span) { padding-inline-start: 0; }
+.mapping td:first-child textarea:focus { border-inline-start-color: transparent; }
+.mapping [data-slot="table-cell"] textarea { font-variant-ligatures: none; }
+.mapping .icon-button { height: var(--control); }
+.mapping td:last-child .icon-button:last-child:hover { color: var(--fault); }
+
+.channel-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+.channel-category { padding: 16px 0 20px; border-top: 1px solid var(--rule); }
+.channel-category h2 { margin-bottom: 10px; }
+.channel-list a { display: flex; gap: 12px; color: inherit; font-weight: 500; text-decoration: none; border-radius: 7px; align-items: center; min-height: 48px; padding: 8px; }
+.channel-list a:hover { background: var(--hover); }
+.channel-list a span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 719px) {
+  .channel-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .channel-list a { align-items: start; padding-inline: 0; gap: 8px; }
+  .channel-tools > [role], .channel-tools a { flex: none; }
+}

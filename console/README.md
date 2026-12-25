@@ -60,3 +60,17 @@ and [TC](https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54d
 into the same directory, keep the original filenames, then run
 `python3 scripts/subset-han.py /path/to/fonts`. Normal builds need no Python or
 font downloads outside package installation.
+
+## Component library
+
+Use Tailwind CSS 4 with the Vite plugin. The existing base stylesheet handles
+resets. Shared controls use shadcn/ui components in `src/components/ui` with
+Radix primitives. The theme maps utilities to the existing light and dark
+tokens. Check registry changes with `pnpm dlx shadcn@latest add <name> --dry-run`.
+Use the local `@/lib/utils` import for `cn`.
+
+Lucide React supplies action and navigation icons. Channel marks come from
+[Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT, © 2023 LobeHub),
+imported individually as local SVGs. Use a neutral Lucide symbol when no
+matching brand mark is available. The product names and trademarks belong
+to their respective owners.

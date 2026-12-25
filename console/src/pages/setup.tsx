@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { call } from "@/api/client"
 import { useChannels, useCredentials } from "@/api/queries"
 import type { Channel, ConfigDocument, CredentialView, Provider } from "@/api/types"
+import { Button as ButtonShape } from "@/components/ui/button"
 import { advanced } from "@/lib/advanced"
 import type { Edit } from "@/lib/draft"
 import { startLogin, useFlows, type Login } from "@/lib/login"
@@ -14,14 +15,16 @@ import { CATEGORIES, categoryOf, issues } from "@/lib/settings"
 import { newSetup, setup, type Setup } from "@/lib/setup"
 import { useStore } from "@/lib/store"
 import { AdvancedToggle } from "@/ui/advanced"
+import { ChannelIcon } from "@/ui/channel-icon"
 import { ConnectionForm } from "@/ui/connection-form"
 import { Button, Link, TextField } from "@/ui/controls"
 import { useSubmit } from "@/ui/dialog"
 import { focusProblem } from "@/ui/entries"
 import { MaterialForm, readyMaterial } from "@/ui/material-form"
 import { ModelsEditor } from "@/ui/models-editor"
-import { Page, Section } from "@/ui/page"
+import { Page } from "@/ui/page"
 import "@/ui/provider-forms.css"
+import { FormSection, SearchBox } from "@/ui/provider-parts"
 import { Empty, ErrorText, Loaded } from "@/ui/states"
 import { toast } from "@/ui/toast"
 import { SignInDialog } from "./credential-sign-in"
@@ -43,15 +46,33 @@ export function ChannelPicker() {
             .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
           return (
             <>
-              <div className="filter-bar"><TextField type="search" label={t("channels.search")} value={search} onChange={setSearch} /></div>
+              <div className="channel-tools">
+                <SearchBox className="w-full max-w-md" label={t("channels.search")} value={search} onChange={setSearch} />
+                {!words && items.some(c => c.id === "custom") && (
+                  <ButtonShape asChild variant="outline">
+                    <Link to={setupPath("custom")} title={t("setup.custom")}>
+                      <ChannelIcon id="custom" size={16} />{t("setup.category_custom")}
+                    </Link>
+                  </ButtonShape>
+                )}
+              </div>
               {CATEGORIES.map((category) => {
+                if (!words && category === "custom") return null
                 const members = found.filter((channel) => categoryOf(channel) === category)
                 return members.length > 0 && (
-                  <Section key={category} title={t(`setup.category_${category}`)}>
-                    <ul className="vendors">
-                      {members.map((channel) => <li key={channel.id}><Link to={setupPath(channel.id)}>{nameOf(channel)}</Link></li>)}
+                  <section key={category} className="channel-category">
+                    <h2>{t(`setup.category_${category}`)}</h2>
+                    <ul className="channel-list">
+                      {members.map((channel) => (
+                        <li key={channel.id}>
+                          <Link to={setupPath(channel.id)} title={nameOf(channel)}>
+                            <ChannelIcon id={channel.id} size={22} />
+                            <span>{words ? nameOf(channel) : nameOf(channel).replace(/ \([^()]+\)$/, "")}</span>
+                          </Link>
+                        </li>
+                      ))}
                     </ul>
-                  </Section>
+                  </section>
                 )
               })}
               {!found.length && <Empty title={t("channels.none")}><Link to={setupPath("custom")}>{t("setup.custom")}</Link></Empty>}
@@ -71,7 +92,8 @@ export function SetupPage({ id, document, edit }: { id: string; document: Config
   const channel = channels.data?.find((item) => item.id === id)
   const name = id === "custom" ? t("setup.custom") : channel?.displayName
   return (
-    <Page title={name ? t("setup.titleFor", { name }) : t("setup.title")} back={{ to: setupPath(), label: t("setup.types") }}>
+    <Page title={name ? t("setup.titleFor", { name }) : t("setup.title")} back={{ to: setupPath(), label: t("setup.types") }} tools={<AdvancedToggle />}
+      note={channel && <span className="flex items-center gap-2"><ChannelIcon id={channel.id} size={20} />{t(`setup.category_${categoryOf(channel)}`)}</span>}>
       <Loaded result={channels} permission="manage_credentials" rows={8}>
         {() => !channel
           ? <Empty title={t("channels.none")}><Link to={setupPath()}>{t("setup.types")}</Link></Empty>
@@ -157,17 +179,26 @@ function Form({ channel, document, edit, stored, taken }: {
   }
   const [connecting, setConnecting] = useState(false)
   const [connectError, setConnectError] = useState<unknown>(null)
+  /** Tells the model list whether the sign-in it waits for went through. */
+  const signInEnded = useRef<((done: boolean) => void) | null>(null)
   /** The form stays, unlike after `useSubmit`. */
   const connect = async () => {
+    if (!isReady(false)) return false
     setConnecting(true)
     setConnectError(null)
+    let done = true
     try {
       const target = await prepare()
-      if (flow !== null) await signIn(target, flow, false)
+      if (flow !== null) {
+        await signIn(target, flow, false)
+        done = await new Promise<boolean>((resolve) => { signInEnded.current = resolve })
+      }
     } catch (reason) {
       setConnectError(reason)
+      done = false
     }
     setConnecting(false)
+    return done
   }
   const signingIn = useRef(false)
   const add = useSubmit(async () => {
@@ -187,11 +218,12 @@ function Form({ channel, document, edit, stored, taken }: {
     finish()
   })
   /** The gateway gets nothing from a form with mistakes. */
-  const attempt = (step: () => void, complete: boolean) => {
+  const isReady = (complete: boolean) => {
     const fine = ready && !Object.keys(issues(channel, applyEdits(null, state.edits), [])).length
-    if (fine && !idIssue && (!complete || !invalidModels)) return step()
+    if (fine && !idIssue && (!complete || !invalidModels)) return true
     setChecked(true)
     focusProblem(form.current)
+    return false
   }
   const cancel = () => {
     const at = version()
@@ -204,45 +236,48 @@ function Form({ channel, document, edit, stored, taken }: {
   }
   const busy = connecting || add.busy
   /** Lets the model list ask the vendor before the provider exists. */
-  const preview: Provider | undefined = connected && state.saved && credentialId ? {
+  const preview: Provider | undefined = connected && !login && state.saved && credentialId ? {
     id, name: state.name, enabled: true, channel: channel.id, pool: "default", weight: null, models: state.models,
     credentials: [{ id: credentialId, weight: null, slots: null }], profile: state.saved.name,
   } : undefined
 
   return (
     <>
-      <form ref={form} noValidate className="setup" onSubmit={(event) => {
+      <form ref={form} noValidate className="max-w-5xl" onSubmit={(event) => {
         event.preventDefault()
-        attempt(add.submit, true)
+        if (isReady(true)) add.submit()
       }}>
-        <Section title={t("provider.basics")}>
-          <div className="form-grid">
-            <TextField label={t("provider.name")} placeholder={id} value={state.name} onChange={(name) => change({ name })} />
-            {(raw || state.id !== null) && <TextField code label={t("providers.id")} readOnly={!!state.saved} value={state.id ?? id} onChange={(next) => change({ id: next })}
-              error={checked || others.includes(id) ? idIssue : undefined} />}
+        <FormSection title={t("provider.basics")} className="border-t-0 pt-0">
+          <div className="provider-settings">
+            <div>
+              <TextField label={t("provider.name")} placeholder={id} value={state.name} onChange={(name) => change({ name })} />
+              {(raw || state.id !== null) && <TextField code label={t("providers.id")} readOnly={!!state.saved} value={state.id ?? id} onChange={(next) => change({ id: next })}
+                error={checked || others.includes(id) ? idIssue : undefined} />}
+            </div>
           </div>
-        </Section>
-        <Section title={t("connection.title")} tools={<AdvancedToggle />}>
-          <ConnectionForm channel={channel} view={null} edits={state.edits} onEdits={(edits) => change({ edits })} checked={checked} />
-        </Section>
-        <Section title={t("setup.account")}>
-          <MaterialForm channel={channel} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
-          {!connected && <div className="actions connect">
-            <Button busy={busy} onClick={() => attempt(() => void connect(), false)}>{t(flow === null ? "setup.storeForModels" : "setup.signInForModels")}</Button>
-          </div>}
-          <ErrorText error={connectError} />
-        </Section>
-        <ModelsEditor provider={preview} onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })} />
-        <div className="submit">
-          <div className="actions">
+        </FormSection>
+        <ConnectionForm compact channel={channel} view={null} edits={state.edits} onEdits={(edits) => change({ edits })} checked={checked}>
+          <FormSection title={t("setup.account")}>
+            <MaterialForm channel={channel} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
+          </FormSection>
+          <div className="border-t border-border py-6">
+            <ModelsEditor provider={preview} onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })}
+              connect={{ label: t(flow === null ? "setup.storeForModels" : "setup.signInForModels"), busy, error: connectError, run: connect }} />
+          </div>
+        </ConnectionForm>
+        <div className="border-t border-border py-4">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" variant="primary" busy={busy}>{t(flow === null || signedIn === flow ? "setup.add" : "setup.addAndSignIn")}</Button>
-            <Link className="button quiet" to="/providers" onClick={cancel}>{t("action.cancel")}</Link>
+            <ButtonShape asChild variant="ghost"><Link to="/providers" onClick={cancel}>{t("action.cancel")}</Link></ButtonShape>
           </div>
           <ErrorText error={add.error} />
         </div>
       </form>
       {login && <SignInDialog login={login.login} flow={login.flow} version={login.version}
-        onClose={login.adding ? finish : () => setLogin(null)}
+        onClose={login.adding ? finish : () => {
+          setLogin(null)
+          signInEnded.current?.(false)
+        }}
         onDone={() => {
           if (login.adding) {
             toast(t("setup.done"))
@@ -250,6 +285,7 @@ function Form({ channel, document, edit, stored, taken }: {
           }
           setSignedIn(login.flow)
           setLogin(null)
+          signInEnded.current?.(true)
         }} />}
     </>
   )

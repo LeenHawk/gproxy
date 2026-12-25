@@ -1,12 +1,14 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { ChevronRight } from "lucide-react"
+import { Fragment, useMemo, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { Channel, ProfileView } from "@/api/types"
 import { advanced } from "@/lib/advanced"
 import { applyEdits, editConnection, editValue, keptSecrets, type Edits } from "@/lib/profiles"
-import { ADDRESSES, FOLDED, GROUPS, issues, placeholderOf, rankOf, settingsOf, type Group, type Setting } from "@/lib/settings"
+import { ADDRESSES, FOLDED, issues, placeholderOf, rankOf, settingsOf, type Group, type Setting } from "@/lib/settings"
 import { useStore } from "@/lib/store"
 import { JsonField } from "./advanced"
 import { SelectField, TextField, Toggle } from "./controls"
+import { FormSection } from "./provider-parts"
 import { isWide, SettingField } from "./setting-field"
 
 interface Props {
@@ -16,10 +18,14 @@ interface Props {
   onEdits: (edits: Edits) => void
   /** Show what is wrong, from the first attempt to save on. */
   checked: boolean
+  /** Folds everything but the connection itself, for a provider that is being added. */
+  compact?: boolean
+  /** Follows the connection. */
+  children?: ReactNode
 }
 
 /** All settings of one type of channel. The caller remounts it to drop edits. */
-export function ConnectionForm({ channel, view, edits, onEdits, checked }: Props) {
+export function ConnectionForm({ channel, view, edits, onEdits, checked, compact, children }: Props) {
   const { t } = useTranslation()
   const raw = useStore(advanced)
   const [replaced, setReplaced] = useState(0)
@@ -38,7 +44,7 @@ export function ConnectionForm({ channel, view, edits, onEdits, checked }: Props
     const blank = setting.shape === "headers" ? {} : ""
     const stored = !hidden ? undefined : masked.includes(name) ? "keep" : name in values ? "replace" : "remove"
     return (
-      <div key={name} className={isWide(setting) ? "wide" : undefined}>
+      <div key={name}>
         <SettingField setting={setting} value={values[name]} issue={found[name]} stored={stored}
           onStored={(next) => {
             const { [name]: _, ...others } = edits.values
@@ -62,47 +68,72 @@ export function ConnectionForm({ channel, view, edits, onEdits, checked }: Props
     {channel.capabilities.services && <SelectField label={t("connect.services")} hint={connection.services === "full" ? t("connect.servicesFull") : undefined}
       value={connection.services} options={(["off", "read", "full"] as const).map((value) => ({ value, label: t(`connect.services_${value}`) }))}
       onChange={(value) => onEdits(editConnection(view, edits, { services: value as typeof connection.services }))} />}
-    {channel.capabilities.websocket && <Toggle label={t("connect.websocket")} checked={connection.websocket}
-      onChange={(websocket) => onEdits(editConnection(view, edits, { websocket }))} />}
   </>
+  const websocket = channel.capabilities.websocket && <Toggle label={t("connect.websocket")} checked={connection.websocket}
+    onChange={(websocket) => onEdits(editConnection(view, edits, { websocket }))} />
   const hasHosted = channel.id === "openai" || channel.capabilities.websocket || channel.capabilities.services
 
-  const group = (name: Group) => {
-    const items = settings.filter((setting) => setting.group === name)
-    const withHosted = name === "requests" && hasHosted
-    if (!items.length && !withHosted && !(name === "connection" && addressField)) return null
+  const membersOf = (name: Group) => settings.filter((setting) => setting.group === name)
+  /** Fields in columns, then switches, then what needs the whole width. */
+  const body = (name: Group) => {
+    const items = membersOf(name)
     const small = items.filter((setting) => !isWide(setting) && setting.shape !== "switch")
+    const switches = items.filter((setting) => setting.shape === "switch")
     const beforeAddress = small.filter((setting) => rankOf(channel, setting.name) < rankOf(channel, "base_url"))
-    const body = (
-      <div className="form-grid settings">
-        {name === "connection" ? <>
-          {beforeAddress.map(field)}
-          {addressField}
-          {small.filter((setting) => !beforeAddress.includes(setting)).map(field)}
-        </> : small.map(field)}
-        {withHosted && hosted}
-        {items.filter((setting) => setting.shape === "switch").map(field)}
-        {items.filter(isWide).map(field)}
+    const requests = name === "requests"
+    return (
+      <div className="provider-settings">
+        <div>
+          {name === "connection" ? <>
+            {beforeAddress.map(field)}
+            {addressField}
+            {small.filter((setting) => !beforeAddress.includes(setting)).map(field)}
+          </> : small.map(field)}
+          {requests && hosted}
+        </div>
+        <div>
+          {requests && websocket}
+          {switches.map(field)}
+        </div>
+        <div>{items.filter(isWide).map(field)}</div>
       </div>
     )
-    if (!FOLDED.includes(name)) return <div key={name} className="settings-group">{name !== "connection" && <h3>{t(`group.${name}`)}</h3>}{body}</div>
-    const set = items.filter((setting) => masked.includes(setting.name) || values[setting.name] !== undefined).length
-    return (
-      <Fold key={name} title={t(`group.${name}`)} note={set ? t("connect.set", { count: set }) : ""}
-        forced={items.some((setting) => found[setting.name])}>{body}</Fold>
-    )
   }
+  const open = (name: "connection" | "requests") => {
+    const empty = !membersOf(name).length && !(name === "requests" ? hasHosted : addressField)
+    return !empty && <FormSection title={t(`group.${name}`)}>{body(name)}</FormSection>
+  }
+  const foldable: Group[] = compact ? ["requests", ...FOLDED] : FOLDED
+  const folds = foldable.filter((name) => membersOf(name).length > 0 || (name === "requests" && hasHosted))
 
   return (
-    <div className="connection" key={replaced}>
-      {GROUPS.map(group)}
-      {raw && <JsonField label={t("connect.raw")} hint={t("connect.rawHint")} value={Object.fromEntries(Object.entries(values).filter(([name]) => !masked.includes(name)))}
-        onApply={(next) => {
-          const removed = Object.keys(values).filter((name) => !(name in next) && !masked.includes(name)).map((name) => [name, undefined] as const)
-          onEdits([...Object.entries(next), ...removed].reduce((all, [name, value]) => editValue(view, all, name, value), edits))
-          setReplaced(replaced + 1)
-        }} />}
-    </div>
+    <>
+      <Fragment key={`open-${replaced}`}>
+        {open("connection")}
+        {!compact && open("requests")}
+      </Fragment>
+      {children}
+      {(folds.length > 0 || raw) && (
+        <FormSection key={`more-${replaced}`} title={t("connect.more")}>
+          {folds.map((name) => {
+            const items = membersOf(name)
+            const set = items.filter((setting) => masked.includes(setting.name) || values[setting.name] !== undefined).length
+            return (
+              <Fold key={name} title={t(`group.${name}`)} note={set ? t("connect.set", { count: set }) : ""}
+                forced={items.some((setting) => found[setting.name])}>{body(name)}</Fold>
+            )
+          })}
+          {raw && <div className="pt-4 first:pt-0">
+            <JsonField label={t("connect.raw")} hint={t("connect.rawHint")} value={Object.fromEntries(Object.entries(values).filter(([name]) => !masked.includes(name)))}
+              onApply={(next) => {
+                const removed = Object.keys(values).filter((name) => !(name in next) && !masked.includes(name)).map((name) => [name, undefined] as const)
+                onEdits([...Object.entries(next), ...removed].reduce((all, [name, value]) => editValue(view, all, name, value), edits))
+                setReplaced(replaced + 1)
+              }} />
+          </div>}
+        </FormSection>
+      )}
+    </>
   )
 }
 
@@ -134,12 +165,17 @@ function AddressField({ known, value, onChange, ...props }: {
   )
 }
 
+/** The body stays mounted while it is folded, so half-typed rows are kept. */
 function Fold({ title, note, forced, children }: { title: string; note: string; forced: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
-    <details className="fold" open={open || forced} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary><span>{title}</span> {note && <small>{note}</small>}</summary>
-      {children}
+    <details className="group border-b border-border first:-mt-2 last:border-b-0" open={open || forced} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="flex min-h-(--row) cursor-pointer list-none items-center gap-2 rounded-md py-2 hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={16} aria-hidden className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</span>
+        {note && <small className="ml-auto text-muted-foreground">{note}</small>}
+      </summary>
+      <div className="pt-2 pb-6 pl-6">{children}</div>
     </details>
   )
 }

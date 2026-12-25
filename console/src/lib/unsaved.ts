@@ -12,7 +12,7 @@ window.addEventListener("hashchange", () => {
   const edits = connectionEdits.get()
   const open = draft.get()?.value.providers.find(({ id }) => Object.hasOwn(edits, id))
   if (!open) return
-  window.history.replaceState(null, "", `#${to("providers", open.id)}`)
+  window.history.replaceState(null, "", `#${to("providers", open.id)}?view=settings`)
   toast(i18next.t("connection.saveFirst", { name: open.name || open.id }), "caution")
   // Runs before the listener of `useRoute`, which then reads the new address.
 }, { capture: true })

@@ -43,7 +43,7 @@
   "changes": { "absent": "не задано", "added": "добавлено", "after": "Стало", "before": "Было", "changed": "изменено", "removed": "удалено", "reordered": "изменён порядок" },
   "channels": {
     "none": "Такого канала нет",
-    "search": "Поиск"
+    "search": "Поиск каналов"
   },
   "completeness": { "complete": "Полные", "missing": "Нет данных", "partial": "Неполные" },
   "configuration": {
@@ -61,7 +61,8 @@
     "services_full": "Чтение и изменение",
     "services_off": "Выключены", "services_read": "Только чтение", "set_few": "задано {{count}}", "set_many": "задано {{count}}",
     "set_one": "задан {{count}}", "set_other": "задано {{count}}", "websocket": "WebSocket",
-    "otherAddress": "Другой адрес"
+    "otherAddress": "Другой адрес",
+    "more": "Другие настройки"
   },
   "connection": {
     "discard": "Отменить",
@@ -380,24 +381,45 @@
     "invalid": "Поставщик отклоняет учётные данные: {{reason}}", "limited": "Отказ: {{name}}", "limitedUntil": "Отказ: {{name}}, следующая попытка {{time}}"
   },
   "provider": {
+    "import": "Импорт", "editModel": "Изменить {{name}}",
+    "logs": "Журнал запросов",
     "addModel": "Добавить модель",
     "attach": "Назначить {{id}}",
     "basics": "Основное",
-    "detach": "Снять {{id}}",
-    "duplicateModel": "Имя повторяется. Действует первое.",
+    "detach": "Снять назначение",
+    "duplicateModel": "Имя повторяется. Измените одно из них.",
     "enabled": "Включён",
     "missing": "Такого провайдера нет",
     "name": "Название",
     "noCredentials": "Без учётных данных провайдер не получает запросов.",
     "noModels": "Без моделей провайдер не получает запросов.",
     "paste": "Вставить список",
-    "pasteApply": "Применить",
     "pasteLabel": "По одной модели в строке: публичное-имя = имя-у-поставщика",
     "remove": "Удалить провайдера",
     "removeModel": "Удалить модель {{name}}",
-    "slots": "Слоты"
+    "slots": "Слоты",
+    "actions": "Другие действия",
+    "actionsFor": "Действия: {{name}}",
+    "detachBody": "После публикации провайдер перестанет их использовать. Учётные данные сохранятся, их можно назначить снова.",
+    "detachTitle": "Снять {{id}}?",
+    "noMatch": "Подходящих моделей нет",
+    "pasteAdd_few": "Добавить {{count}} модели",
+    "pasteAdd_many": "Добавить {{count}} моделей",
+    "pasteAdd_one": "Добавить {{count}} модель",
+    "pasteAdd_other": "Добавить {{count}} модели",
+    "pick": "Выбрать у поставщика",
+    "removeBody": "После публикации он перестанет получать запросы. Учётные данные сохранятся.",
+    "removeTitle": "Удалить {{name}}?",
+    "routes": "Модели и учётные данные",
+    "searchModels": "Поиск моделей",
+    "settings": "Настройки",
+    "showModels_few": "Показать все {{count}} модели",
+    "showModels_many": "Показать все {{count}} моделей",
+    "showModels_one": "Показать {{count}} модель",
+    "showModels_other": "Показать все {{count}} модели"
   },
   "providers": {
+    "allProviders": "Все поставщики", "allCredentials": "Все учётные данные",
     "add": "Добавить провайдера", "channel": "Канал", "continue": "Продолжить", "empty": "Провайдеров нет",
     "id": "ID провайдера",
     "models": "Модели",
@@ -405,7 +427,13 @@
     "others_other": "и ещё {{count}}", "pool": "Пул",
     "state": "Состояние", "taken": "Такой ID уже есть.",
     "visible": "Видимые провайдеры",
-    "visibleNote": "Доступен только просмотр. Для изменений нужны view_configuration и manage_configuration.", "weight": "Вес"
+    "visibleNote": "Доступен только просмотр. Для изменений нужны view_configuration и manage_configuration.", "weight": "Вес",
+    "failing_few": "{{count}} с ошибками",
+    "failing_many": "{{count}} с ошибками",
+    "failing_one": "{{count}} с ошибками",
+    "failing_other": "{{count}} с ошибками",
+    "noMatch": "Подходящих провайдеров нет",
+    "search": "Поиск провайдеров"
   },
   "quota": { "empty": "Поставщик ничего не сообщил.", "observed": "На {{time}}", "query": "Запросить", "remaining": "Осталось {{amount}}", "title": "Квота у поставщика", "unlimited": "Без ограничений", "unsupported": "Для этой учётной записи нет запроса квоты." },
   "request": {

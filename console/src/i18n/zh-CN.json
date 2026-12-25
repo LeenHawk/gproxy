@@ -30,7 +30,7 @@
   "changes": { "absent": "未设置", "added": "新增", "after": "更改后", "before": "更改前", "changed": "修改", "removed": "删除", "reordered": "调整顺序" },
   "channels": {
     "none": "没有此渠道",
-    "search": "搜索"
+    "search": "搜索渠道"
   },
   "completeness": { "complete": "完整", "missing": "未返回", "partial": "不完整" },
   "configuration": {
@@ -44,7 +44,8 @@
     "openai_api_responses": "仅 Responses", "raw": "全部设置（JSON）", "rawHint": "不列出隐藏的值。", "services": "客户端程序的账号服务",
     "servicesFull": "能使用此供应商的人都可以更改厂商账号。", "services_full": "读取和更改", "services_off": "关闭",
     "services_read": "只读", "set_other": "已设置 {{count}} 项", "websocket": "WebSocket",
-    "otherAddress": "其他地址"
+    "otherAddress": "其他地址",
+    "more": "其他设置"
   },
   "connection": {
     "discard": "放弃",
@@ -322,24 +323,39 @@
   },
   "problem": { "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重置", "failing_other": "连续失败 {{count}} 次：{{target}}", "invalid": "厂商拒绝此凭证：{{reason}}", "limited": "被 {{name}} 拒绝", "limitedUntil": "被 {{name}} 拒绝，{{time}}重试" },
   "provider": {
+    "import": "导入", "editModel": "编辑 {{name}}",
+    "logs": "请求记录",
     "addModel": "添加模型",
     "attach": "分配 {{id}}",
     "basics": "基本信息",
-    "detach": "取消分配 {{id}}",
-    "duplicateModel": "名称重复，以第一个为准。",
+    "detach": "取消分配",
+    "duplicateModel": "名称重复，请修改其中一个。",
     "enabled": "启用",
     "missing": "没有此供应商",
     "name": "名称",
     "noCredentials": "没有凭证时，此供应商不会收到请求。",
     "noModels": "没有模型时，此供应商不会收到请求。",
     "paste": "粘贴列表",
-    "pasteApply": "采用",
     "pasteLabel": "每行一个模型，格式为 公开名称 = 上游名称",
     "remove": "移除供应商",
     "removeModel": "移除模型 {{name}}",
-    "slots": "并发数"
+    "slots": "并发数",
+    "actions": "更多操作",
+    "actionsFor": "{{name}} 的操作",
+    "detachBody": "发布后，此供应商不再使用它。凭证会保留，可以重新分配。",
+    "detachTitle": "取消分配 {{id}}？",
+    "noMatch": "没有匹配的模型",
+    "pasteAdd_other": "添加 {{count}} 个模型",
+    "pick": "从上游选择",
+    "removeBody": "发布后，它不再接收请求。凭证会保留。",
+    "removeTitle": "移除 {{name}}？",
+    "routes": "模型与凭证",
+    "searchModels": "搜索模型",
+    "settings": "设置",
+    "showModels_other": "显示全部 {{count}} 个模型"
   },
   "providers": {
+    "allProviders": "供应商列表", "allCredentials": "全部凭证",
     "add": "添加供应商",
     "channel": "渠道类型",
     "continue": "继续",
@@ -353,7 +369,10 @@
     "taken": "此 ID 已存在。",
     "visible": "可见的供应商",
     "visibleNote": "你只能查看。编辑需要 view_configuration 和 manage_configuration 权限。",
-    "weight": "权重"
+    "weight": "权重",
+    "failing_other": "{{count}} 个异常",
+    "noMatch": "没有匹配的供应商",
+    "search": "搜索供应商"
   },
   "quota": { "empty": "厂商未返回信息。", "observed": "截至 {{time}}", "query": "立即查询", "remaining": "剩余 {{amount}}", "title": "厂商额度", "unlimited": "不限", "unsupported": "此账号不支持额度查询。" },
   "request": {

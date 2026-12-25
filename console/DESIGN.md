@@ -24,7 +24,7 @@ in red. The console borrows the grammar, not the costume:
   three columns joined by angled tracks. Width is the share of calls. A
   configured but unused route is a thin line, a disabled one is broken.
   Pointing at any stop lights its complete route.
-- **Yellow means set.** Only the selected thing is yellow: the current page, a
+- **Yellow means set.** Reserve yellow for a
   lit route, a chosen point. It is never a status and never decoration.
 - Everything else is ink on panel, divided by rules. No cards, shadows,
   gradients or pills.
@@ -58,17 +58,10 @@ weights 400 and 600 and tabular figures for numeric columns.
 
 ## Structure
 
-    desktop >= 1080          tablet 720-1079       phone < 720
-    +------+-------------+   +--+-------------+    +-------------+
-    | nav  | title  tools|   |na| title  tools|    | title   ... |
-    | 200  |-------------|   |v |-------------|    |-------------|
-    |      | content     |   |  | content     |    | content     |
-    |      |             |   |  |             |    |-------------|
-    |      | draft bar   |   |  | draft bar   |    | 4 tabs+More |
-    +------+-------------+   +--+-------------+    +-------------+
-
-The tablet rail is the same list at 136 px. Navigation is text. Only the phone
-tabs have icons, because five labels at 12 px are hard to tell apart.
+The desktop sidebar pairs short labels with Lucide icons and uses a neutral
+selection background. Below 720px, open the navigation sheet from the top
+bar. Keep language and theme within reach, and leave the bottom edge free
+for an unpublished draft.
 
 - **Watch**: Overview, Requests, Usage, Billing
 - **Route**: Providers and their credentials
@@ -122,8 +115,7 @@ These design targets follow WCAG 2.2 AA for all four languages.
 
 ## Checked against habit
 
-Keep account names and destinations visible on each route. Use plain text
-for desktop navigation and reserve icons for the small bottom bar. Keep the
+Keep account names and destinations visible on each route. Keep navigation labels beside their icons. Keep the
 overview focused on actionable issues. Show a single status line when all
 checks pass.
 
@@ -140,3 +132,11 @@ Show the reported zeros, leave unknown quantities blank or marked with a dash,
 and identify partially loaded time ranges. Group by actual service tier and
 compare a single call with its request by ID. The live view refreshes every
 30 seconds for up to four loaded pages and slows down for larger selections.
+
+## Editing a provider
+
+Open on the model mapping and credential view. Use one set of column headers,
+let long model names wrap, and keep the public name and upstream ID side by
+side. The import menu combines upstream selection and bulk paste on narrow
+screens. Settings stay mounted across tab switches to preserve edits.
+The provider list also links to the shared credential index.
