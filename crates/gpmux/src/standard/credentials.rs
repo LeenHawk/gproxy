@@ -8,7 +8,7 @@ use tokio::sync::Mutex;
 use crate::{
     channel::{
         Failure,
-        builtin::{Account, Material, Provider, Save},
+        builtin::{Account, Material, Provider, RefreshReason, RenewError, Save},
     },
     client::OutboundClient,
     store::{Error, Store},
@@ -39,6 +39,8 @@ pub enum CredentialError {
     Unrefreshable,
     #[error("credential refresh failed")]
     Refresh,
+    #[error("credential was rejected by the vendor")]
+    Rejected,
 }
 
 impl From<Error> for CredentialError {
@@ -146,7 +148,7 @@ impl Credentials {
         })
     }
 
-    async fn account(&self, id: &str) -> Result<Account> {
+    pub(super) async fn account(&self, id: &str) -> Result<Account> {
         let (secret, version) = self.load(id).await?;
         let material = match secret {
             Secret::Vendor(material) => material,
@@ -170,28 +172,70 @@ impl Credentials {
         if provider.due(&account, now_ms() as i64).is_none() {
             return Ok(Arc::new(account));
         }
+        self.renew(id, provider, None).await
+    }
+
+    /// Replace the version that the vendor refused. Of concurrent callers only
+    /// the first one renews it.
+    pub(super) async fn recover(
+        &self,
+        id: &str,
+        provider: &Arc<Provider>,
+        refused: i64,
+    ) -> Result<()> {
+        self.renew(id, provider, Some(refused)).await.map(drop)
+    }
+
+    async fn renew(
+        &self,
+        id: &str,
+        provider: &Arc<Provider>,
+        refused: Option<i64>,
+    ) -> Result<Arc<Account>> {
         // A cancelled request must not lose a rotated login.
-        let (this, provider, id) = (self.clone(), provider.clone(), account.id);
+        let (this, provider, id) = (self.clone(), provider.clone(), id.to_owned());
         tokio::spawn(async move {
             let stripe = usize::from(blake3::hash(id.as_bytes()).as_bytes()[0]) % STRIPES;
             let _guard = this.0.refreshes[stripe].lock().await;
             let account = this.account(&id).await?;
-            match provider.renew(&account, now_ms() as i64).await {
-                Ok(next) => Ok(Arc::new(next.unwrap_or(account))),
-                Err(_) => {
-                    let current = this.account(&id).await?;
-                    if current.version != account.version
-                        || current
-                            .material
-                            .expires_at_ms
-                            .is_some_and(|at| at > now_ms() as i64)
-                    {
-                        Ok(Arc::new(current))
-                    } else {
-                        Err(CredentialError::Refresh)
-                    }
-                }
+            let reason = match refused {
+                Some(version) if version != account.version => None,
+                Some(_) => Some(RefreshReason::UnauthorizedRecovery),
+                None => provider.due(&account, now_ms() as i64),
+            };
+            let Some(reason) = reason else {
+                return Ok(Arc::new(account));
+            };
+            // Whoever held the lock before may have been rejected for good.
+            let supply = this.0.store.supply(&[id.as_str()]).await?;
+            if supply
+                .credentials
+                .get(&id)
+                .is_some_and(|state| state.invalid.is_some())
+            {
+                return Err(CredentialError::Rejected);
             }
+            let error = match provider.renew(&account, reason).await {
+                Ok(next) => return Ok(Arc::new(next)),
+                Err(error) => error,
+            };
+            let current = this.account(&id).await?;
+            let usable = refused.is_none()
+                && current
+                    .material
+                    .expires_at_ms
+                    .is_some_and(|at| at > now_ms() as i64);
+            if current.version != account.version || usable {
+                return Ok(Arc::new(current));
+            }
+            let RenewError::Rejected(why) = error else {
+                return Err(CredentialError::Refresh);
+            };
+            this.0
+                .store
+                .invalidate_credential(&id, account.version, public_reason(&why))
+                .await?;
+            Err(CredentialError::Rejected)
         })
         .await
         .map_err(|_| CredentialError::Refresh)?
@@ -323,6 +367,15 @@ impl Credentials {
     }
 }
 
+/// Operators see the reason. Keep codes, not text the vendor may have quoted.
+fn public_reason(why: &str) -> &str {
+    let code = (1..=64).contains(&why.len())
+        && why
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'_' | b'-' | b'.'));
+    if code { why } else { "refresh rejected" }
+}
+
 fn make_scope(id: &str) -> Vec<u8> {
     let mut s = Vec::with_capacity(1 + 4 + id.len());
     s.push(FORMAT);
@@ -331,7 +384,7 @@ fn make_scope(id: &str) -> Vec<u8> {
     s
 }
 
-fn now_ms() -> u64 {
+pub(super) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or(Duration::ZERO)
@@ -409,17 +462,33 @@ impl Save for Credentials {
         account: &'a Account,
         next: &'a Material,
     ) -> futures_util::future::BoxFuture<'a, std::result::Result<i64, Failure>> {
+        Box::pin(async move { self.save(account, next).await.map_err(|_| unsaved()) })
+    }
+
+    fn rotate<'a>(
+        &'a self,
+        account: &'a Account,
+        next: &'a Material,
+    ) -> futures_util::future::BoxFuture<'a, std::result::Result<(), Failure>> {
         Box::pin(async move {
-            let failed = || Failure::Transport("cannot persist rotated credential".into());
-            let text = serde_json::to_string(next).map_err(|_| failed())?;
-            self.put(&account.id, &text, Some(account.version))
-                .await
-                .map_err(|_| failed())
+            match self.save(account, next).await {
+                Ok(_) | Err(CredentialError::Conflict) => Ok(()),
+                Err(_) => Err(unsaved()),
+            }
         })
     }
 }
 
+fn unsaved() -> Failure {
+    Failure::Transport("cannot persist rotated credential".into())
+}
+
 impl Credentials {
+    async fn save(&self, account: &Account, next: &Material) -> Result<i64> {
+        let text = serde_json::to_string(next).map_err(|_| CredentialError::Invalid)?;
+        self.put(&account.id, &text, Some(account.version)).await
+    }
+
     pub async fn save_proxy(
         &self,
         url: &str,

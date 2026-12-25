@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 #[cfg(not(target_arch = "wasm32"))]
 pub mod builtin;
+mod refusal;
+pub use refusal::{Reason, Refusal};
 
 use gpmux_protocol::{
     Operation,
@@ -54,7 +56,11 @@ pub trait ChannelUpgrade {
 
 #[derive(Debug)]
 pub enum Failure {
+    /// The credential could not be used. Nothing was sent for the request.
+    Unavailable(String),
     Transport(String),
     Rejected(http::StatusCode),
+    /// A refusal the channel understood, with the vendor's answer.
+    Refused(Refusal, Box<Response<Vec<u8>>>),
     InvalidResponse(String),
 }

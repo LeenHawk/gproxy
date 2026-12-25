@@ -34,6 +34,7 @@ pub struct Provider {
     /// Also names its profile and its credential.
     pub id: String,
     pub channel: String,
+    /// Accepted from older files. Becomes `operation_routes` of the provider.
     #[serde(default)]
     pub openai_api: OpenAiApi,
     #[serde(default)]

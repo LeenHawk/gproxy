@@ -29,10 +29,11 @@ mod condition;
 mod edit;
 mod state;
 
-pub use state::Attempt;
+pub use state::{Attempt, CallerHeaders};
 use state::{Inputs, State};
 
 pub use condition::Facts;
+use condition::Seen;
 pub use gpmux_expression::Expression;
 
 use edit::{Compiled, Effect};
@@ -177,9 +178,23 @@ impl Rules {
             .filter(move |edit| edit.direction == direction)
     }
 
+    /// Keep the headers that any of these conditions reads. Supply the headers of
+    /// the call after its credentials were removed.
+    pub fn caller_headers(&self, headers: &HeaderMap) -> CallerHeaders {
+        let mut kept = Default::default();
+        for edit in self.0.iter() {
+            edit.keep(&Seen::Caller(headers), &mut kept);
+        }
+        CallerHeaders((!kept.is_empty()).then(|| Arc::new(kept)))
+    }
+
     /// Standalone exchange without dependencies on other calls.
     pub fn begin(&self) -> Context {
-        Context::new(self.clone(), None)
+        self.begin_for(&CallerHeaders::default())
+    }
+
+    pub fn begin_for(&self, caller: &CallerHeaders) -> Context {
+        Context::new(self.clone(), caller.clone(), None)
     }
 }
 
@@ -191,11 +206,12 @@ pub struct Context {
 }
 
 impl Context {
-    fn new(rules: Rules, inputs: Option<Inputs>) -> Self {
+    fn new(rules: Rules, caller: CallerHeaders, inputs: Option<Inputs>) -> Self {
         Self {
             rules,
             state: State {
                 inputs,
+                caller,
                 ..State::default()
             },
             request_changed: false,
@@ -203,10 +219,32 @@ impl Context {
     }
 
     /// Whether decoding a body could lead to an edit or a capture, given the same facts.
+    /// A request is also decoded for the conditions that read it later on.
     pub fn needs_json(&self, direction: Direction, facts: &Facts<'_>) -> bool {
-        self.rules
-            .edits(direction)
-            .any(|edit| edit.is_json() && edit.may_match(facts, self.request_changed, &self.state))
+        self.rules.0.iter().any(|edit| {
+            let decodes = edit.direction == direction && edit.is_json()
+                || direction == Direction::Request && edit.reads_request();
+            decodes && edit.may_match(facts, self.request_changed, &self.state)
+        })
+    }
+
+    /// Keep the fields of the decoded request that later conditions read. Call this
+    /// before the first edit, whenever [`Self::needs_json`] had the request decoded.
+    pub fn observe_request(&mut self, body: &Value) {
+        self.observe(&Seen::Request(body));
+    }
+
+    /// Keep the headers of the reply that conditions read. Call this before
+    /// [`Self::needs_json`] for the reply. Until then no condition on it is ruled out.
+    pub fn observe_reply(&mut self, headers: &HeaderMap) {
+        self.observe(&Seen::Reply(headers));
+        self.state.replied = true;
+    }
+
+    fn observe(&mut self, seen: &Seen<'_>) {
+        for edit in self.rules.0.iter() {
+            edit.keep(seen, &mut self.state.known);
+        }
     }
 
     /// Keep the facts that conditions on streamed response records read, so the
@@ -218,7 +256,7 @@ impl Context {
                 edit.retain(facts, self.request_changed, &self.state, &mut known);
             }
         }
-        self.state.known = known;
+        self.state.known.extend(known);
     }
 
     pub fn changed(&self) -> impl Iterator<Item = &str> {

@@ -7,7 +7,7 @@ mod runtime;
 pub use expression::Fields;
 pub use runtime::Runtime;
 
-use policy::Policy;
+use policy::{CredentialStrategy, Policy};
 use web_time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,17 +23,24 @@ pub struct Request<'a> {
     pub streaming: bool,
 }
 
-/// Group by provider before choosing a credential so extra credentials do not boost provider weight.
+/// One native model of a provider. Group by it before choosing a credential so extra credentials
+/// do not boost its weight.
 pub struct Provider<'a> {
     pub id: &'a str,
+    pub model: Option<&'a str>,
+    /// Higher tiers are backups. They serve only while no lower one has an eligible candidate.
+    pub tier: u32,
     pub pool: &'a str,
     pub groups: &'a [&'a str],
     pub metrics: Metrics,
+    /// None follows the policy.
+    pub credential_strategy: Option<CredentialStrategy>,
     pub candidates: &'a [Candidate<'a>],
 }
 
 /// An ID identifies one eligible target in this snapshot. A credential has at
-/// most one, and whether it needs a protocol conversion is not visible here.
+/// most one per native model, and whether it needs a protocol conversion is not
+/// visible here.
 pub struct Candidate<'a> {
     pub id: CandidateId,
     pub credential_id: &'a str,
@@ -56,6 +63,8 @@ pub struct Metrics {
 
 pub struct DecisionView<'a> {
     pub request: Request<'a>,
+    /// Identifies the session across instances.
+    pub session: Option<&'a str>,
     pub providers: &'a [Provider<'a>],
     pub trigger: Trigger<'a>,
     pub attempts_left: u32,
@@ -68,6 +77,7 @@ pub enum Trigger<'a> {
     /// The engine has verified replay safety and excluded conversion failures.
     Retry {
         provider: &'a str,
+        model: Option<&'a str>,
         credential_id: &'a str,
         status: Option<u16>,
     },

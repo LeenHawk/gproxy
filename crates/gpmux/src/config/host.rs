@@ -4,7 +4,7 @@ use crate::{
     cache::Cache,
     engine::{
         LogWriter, Maintenance,
-        execution::{Endpoint, Logging, Runtime},
+        execution::{Endpoint, Logging, Runtime, Table},
     },
     file::Operator,
     management::ManagementError,
@@ -38,6 +38,11 @@ pub trait EndpointFactory: Send + Sync {
             }
             Ok(previous.map(|s| s.network.clone()).unwrap_or_default())
         })
+    }
+    /// Bring a document of an earlier version to its present form. Runs once per
+    /// document, before it is compiled or shown.
+    fn normalize<'a>(&'a self, _document: &'a mut Document) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
     fn configured<'a>(
         &'a self,
@@ -144,6 +149,11 @@ impl Host {
         ))
     }
 
+    pub(super) async fn normalize(&self, document: &mut Document) -> Result<()> {
+        document.merge_network_bindings()?;
+        self.endpoints.normalize(document).await
+    }
+
     pub(super) async fn build(
         &self,
         mut document: Document,
@@ -151,7 +161,7 @@ impl Host {
         previous: Option<&Snapshot>,
         publishing: bool,
     ) -> Result<Snapshot> {
-        document.merge_network_bindings()?;
+        self.normalize(&mut document).await?;
         document.accounting.rules.revision = revision as u64;
         let compiled = document.compile(revision, previous.map(|s| s.runtime.router()))?;
         let enabled = || document.providers.iter().filter(|p| p.enabled);
@@ -185,6 +195,7 @@ impl Host {
         }
         let network = self.endpoints.network(&document, previous).await?;
         let mut endpoints = HashMap::new();
+        let mut routes = HashMap::new();
         for provider in enabled() {
             let reused = previous
                 .filter(|s| {
@@ -192,10 +203,29 @@ impl Host {
                         && old.get(&provider.id).copied() == Some(provider)
                 })
                 .and_then(|s| s.runtime.provider(&provider.id));
-            let endpoint = match reused {
-                Some(ep) => ep,
-                None => self.endpoints.configured(provider, &network).await?,
+            let (endpoint, table) = match reused {
+                Some(reused) => reused,
+                None => {
+                    let endpoint = self.endpoints.configured(provider, &network).await?;
+                    let (table, problem) = Table::compile(
+                        endpoint.as_ref(),
+                        provider.upstream_models(),
+                        provider.operation_routes.as_ref(),
+                    );
+                    if let Some(problem) = problem {
+                        let field =
+                            format!("providers.{}.operation_routes.{}", provider.id, problem.key);
+                        // A stored document stays loadable. The route has no
+                        // upstream until the operator repairs it.
+                        if publishing && old.get(&provider.id).copied() != Some(provider) {
+                            return Err(invalid(field, problem.reason));
+                        }
+                        tracing::warn!(field, reason = problem.reason, "operation unavailable");
+                    }
+                    (endpoint, Arc::new(table))
+                }
             };
+            routes.insert(provider.id.clone(), table);
             endpoints.insert(provider.id.clone(), endpoint);
         }
         let tokenizers = match previous {
@@ -210,6 +240,7 @@ impl Host {
             accounting.clone(),
             compiled.router,
             endpoints,
+            routes,
             compiled.execution,
             previous.map(|s| s.runtime.as_ref()),
         );

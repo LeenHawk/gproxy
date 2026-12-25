@@ -100,9 +100,14 @@ impl Provider {
             .route(&request.method, &request.path)
             .and_then(reach)
             .ok_or_else(super::unsupported)?;
+        let clients: Vec<_> = accounts
+            .iter()
+            .map(|(provider, account)| provider.client(account))
+            .collect();
         let contexts: Vec<CredentialContext<'_>> = accounts
             .iter()
-            .map(|(provider, account)| provider.context(account))
+            .zip(&clients)
+            .map(|((provider, account), client)| provider.context(account, client))
             .collect();
         let account = *contexts
             .first()

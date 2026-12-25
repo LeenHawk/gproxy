@@ -17,7 +17,8 @@ use crate::{
     resource,
     scheduler::{
         Candidate, CandidateId, Decision, DecisionView, Metrics, Provider as ProviderView,
-        Scheduler, Trigger, policy::Policy,
+        Scheduler, Trigger,
+        policy::{CredentialStrategy, Policy},
     },
     store::supply::{self, End, Supply, TargetSupply},
 };
@@ -56,10 +57,92 @@ pub struct Provider {
     pub pool: String,
     #[serde(default)]
     pub weight: Option<u64>,
+    #[serde(default)]
+    pub credential_strategy: Option<CredentialStrategy>,
+    #[serde(default = "crate::config::enabled")]
+    pub forward_thinking: bool,
     pub credentials: Vec<Credential>,
     /// Native model by public product. Other products never reach this provider.
     #[serde(default)]
     pub models: BTreeMap<String, String>,
+    /// Settings and further native models of some products.
+    #[serde(default)]
+    pub model_routes: BTreeMap<String, ModelRoute>,
+}
+
+/// How a provider takes part in serving one public model.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ModelRoute {
+    /// Tier of the model named in `models`. The lowest tier with an eligible
+    /// candidate serves, over all providers of the public model.
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub tier: u32,
+    /// Share within the tier. The provider's weight if omitted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub weight: Option<u64>,
+    /// More native models of this provider for the same public model.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<ModelAlternative>>", optional))]
+    pub alternatives: Vec<ModelAlternative>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ModelAlternative {
+    pub model: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub tier: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub weight: Option<u64>,
+}
+
+#[derive(Clone, Copy)]
+struct Member<'a> {
+    model: Option<&'a String>,
+    tier: u32,
+    weight: Option<u64>,
+}
+
+impl Provider {
+    /// The native models of one public model, the one in `models` first.
+    pub fn natives<'a>(&'a self, product: &str) -> impl Iterator<Item = &'a String> + use<'a> {
+        self.members(Some(product))
+            .filter_map(|member| member.model)
+    }
+
+    /// Every native model that requests can reach. May repeat.
+    pub fn upstream_models(&self) -> impl Iterator<Item = &String> {
+        self.models.keys().flat_map(|product| self.natives(product))
+    }
+
+    /// Without a product the provider takes part once, with its own weight.
+    fn members<'a>(&'a self, product: Option<&str>) -> impl Iterator<Item = Member<'a>> + use<'a> {
+        let unnamed = product.is_none().then_some(Member {
+            model: None,
+            tier: 0,
+            weight: self.weight,
+        });
+        let named = product.and_then(|name| self.models.get(name).map(|model| (name, model)));
+        let route = named.and_then(|(name, _)| self.model_routes.get(name));
+        let first = named.map(|(_, model)| Member {
+            model: Some(model),
+            tier: route.map_or(0, |r| r.tier),
+            weight: route.and_then(|r| r.weight).or(self.weight),
+        });
+        let others = route.into_iter().flat_map(|r| &r.alternatives);
+        let others = others.map(|other| Member {
+            model: Some(&other.model),
+            tier: other.tier,
+            weight: other.weight.or(self.weight),
+        });
+        unnamed.into_iter().chain(first).chain(others)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,27 +258,27 @@ impl Router {
             .and_then(|v| v.as_array_mut())
             .ok_or(Error::NoTarget)?;
         let mut visible = Vec::new();
-        for (product, model) in &provider.models {
-            let candidate = access_policy::Candidate {
-                provider: &provider.id,
-                channel: &provider.channel,
-                upstream_model: Some(model),
-            };
-            if !caller.can_call(
-                "list_models",
-                product,
-                &[(candidate, &target.credential_id)],
-            ) {
-                continue;
-            }
-            if let Some(native) = list.iter().find(|v| {
-                let id = if gemini {
-                    &v["name"]
-                } else {
-                    v.get("id").unwrap_or(&v["slug"])
+        for product in provider.models.keys() {
+            let mut natives = provider.natives(product).filter(|model| {
+                let candidate = access_policy::Candidate {
+                    provider: &provider.id,
+                    channel: &provider.channel,
+                    upstream_model: Some(model),
                 };
-                id.as_str()
-                    .is_some_and(|s| s == model || s.strip_prefix("models/") == Some(model))
+                let candidates = [(candidate, target.credential_id.as_str())];
+                caller.can_call("list_models", product, &candidates)
+            });
+            // Described by the first of its models that the upstream knows.
+            if let Some(native) = natives.find_map(|model| {
+                list.iter().find(|v| {
+                    let id = if gemini {
+                        &v["name"]
+                    } else {
+                        v.get("id").unwrap_or(&v["slug"])
+                    };
+                    id.as_str()
+                        .is_some_and(|s| s == model || s.strip_prefix("models/") == Some(model))
+                })
             }) {
                 let mut public = native.clone();
                 let field = if gemini {
@@ -279,18 +362,18 @@ impl Router {
         let mut authorized = false;
         let mut options = Vec::new();
         let mut groups = Vec::new();
-        for node in &self.nodes {
+        let members = self
+            .nodes
+            .iter()
+            .flat_map(|node| node.config.members(model).map(move |member| (node, member)));
+        for (node, member) in members {
             let Provider {
                 id,
                 channel,
                 credentials,
-                models,
                 ..
             } = &node.config;
-            let native = match model.map(|product| models.get(product)) {
-                Some(None) => continue,
-                native => native.flatten(),
-            };
+            let native = member.model;
             let Ok(allowed) = access.target(access_policy::Candidate {
                 provider: id,
                 channel,
@@ -303,8 +386,10 @@ impl Router {
             };
             let start = options.len();
             for (slot, credential) in credentials.iter().enumerate() {
-                let holds = |entry: &Vec<u8>| entry == credential.id.as_bytes();
-                if !required.as_ref().is_none_or(holds) {
+                if required
+                    .as_ref()
+                    .is_some_and(|holder| holder != credential.id.as_bytes())
+                {
                     continue;
                 }
                 if access.facts(&allowed, &credential.id).is_err() {
@@ -329,9 +414,12 @@ impl Router {
                         target,
                         channel: channel.clone(),
                         path,
+                        forward_thinking: node.config.forward_thinking,
                     },
                     slot,
-                    preferred: preferred.as_ref().is_some_and(|entry| holds(&entry.value)),
+                    preferred: preferred.as_ref().is_some_and(|entry| {
+                        binding::prefers(&entry.value, &credential.id, native.map(String::as_str))
+                    }),
                 });
             }
             if options.len() > start {
@@ -339,6 +427,8 @@ impl Router {
                     provider_groups: allowed.provider_groups().to_vec(),
                     model_groups: allowed.model_groups().to_vec(),
                     node: node.clone(),
+                    tier: member.tier,
+                    weight: member.weight,
                     options: start..options.len(),
                 });
             }
@@ -365,6 +455,8 @@ pub struct Choice {
     pub target: Target,
     pub channel: String,
     pub path: Path,
+    /// Whether the provider receives the reasoning of earlier turns.
+    pub forward_thinking: bool,
 }
 
 struct Entry {
@@ -373,11 +465,13 @@ struct Entry {
     preferred: bool,
 }
 
-/// The options of one provider share its native model.
+/// The options of one provider for one native model.
 struct Group<'a> {
     provider_groups: Vec<&'a str>,
     model_groups: Vec<&'a str>,
     node: Arc<Node>,
+    tier: u32,
+    weight: Option<u64>,
     options: Range<usize>,
 }
 
@@ -407,7 +501,7 @@ impl Plan<'_> {
         self.options.len() > 1
     }
     pub(super) fn exclude_provider(&self, provider: &str, excluded: &mut HashSet<u64>) {
-        if let Some(group) = self.groups.iter().find(|g| g.node.config.id == provider) {
+        for group in self.groups.iter().filter(|g| g.node.config.id == provider) {
             excluded.extend(group.options.clone().map(|index| index as u64));
         }
     }
@@ -422,30 +516,34 @@ impl Plan<'_> {
         let Some(choice) = self.get(id) else {
             return false;
         };
-        match fallback {
-            Fallback::Stop => false,
-            Fallback::SameCredential => true,
-            Fallback::NextProvider | Fallback::NextCredential => {
-                self.options.iter().enumerate().any(|(index, item)| {
-                    let same = item.choice.target.provider == choice.target.provider;
-                    let available = !excluded.contains(&(index as u64));
-                    available
-                        && if matches!(fallback, Fallback::NextProvider) {
-                            !same
-                        } else {
-                            same && index != id.0 as usize
-                        }
-                })
-            }
+        if matches!(fallback, Fallback::SameCredential) {
+            return true;
         }
+        self.options.iter().enumerate().any(|(index, item)| {
+            let index = index as u64;
+            let same = item.choice.target.provider == choice.target.provider;
+            let model = item.choice.target.model == choice.target.model;
+            !excluded.contains(&index)
+                && match fallback {
+                    Fallback::Stop | Fallback::SameCredential => false,
+                    Fallback::NextCredential => same && model && index != id.0,
+                    Fallback::NextProvider => !same,
+                    Fallback::NextCandidate => index != id.0,
+                }
+        })
     }
 
     /// The credentials to load the supply of.
     pub fn credentials(&self) -> Vec<&str> {
-        self.options
+        let mut ids: Vec<_> = self
+            .options
             .iter()
             .map(|option| option.choice.target.credential_id.as_str())
-            .collect()
+            .collect();
+        // Several native models share their credentials.
+        ids.sort_unstable();
+        ids.dedup();
+        ids
     }
 
     pub fn get(&self, id: CandidateId) -> Option<&Choice> {
@@ -464,10 +562,11 @@ impl Plan<'_> {
         ))
     }
 
-    /// Prefer this credential for the session's next request.
+    /// Prefer this credential and native model for the session's next request.
     pub async fn remember(&self, id: CandidateId, cache: &dyn Cache) -> Result<(), Error> {
         if let (Some((key, ttl)), Some(choice)) = (&self.session, self.get(id)) {
-            let holder = choice.target.credential_id.clone().into_bytes();
+            let target = &choice.target;
+            let holder = binding::preference(&target.credential_id, target.model.as_deref());
             cache
                 .put(key, holder, *ttl)
                 .await
@@ -525,7 +624,7 @@ impl Plan<'_> {
                 });
             }
             if !candidates.is_empty() {
-                eligible.push((&group.node.config, group, candidates));
+                eligible.push((group, candidates));
             }
         }
         if eligible.is_empty() {
@@ -537,11 +636,18 @@ impl Plan<'_> {
         }
         let providers: Vec<_> = eligible
             .iter()
-            .map(|(config, target, candidates)| ProviderView {
-                id: &config.id,
-                pool: &config.pool,
-                groups: &target.provider_groups,
-                metrics: pooled(config.weight, candidates),
+            .map(|(group, candidates)| ProviderView {
+                id: &group.node.config.id,
+                model: self.options[group.options.start]
+                    .choice
+                    .target
+                    .model
+                    .as_deref(),
+                tier: group.tier,
+                pool: &group.node.config.pool,
+                groups: &group.provider_groups,
+                metrics: pooled(group.weight, candidates),
+                credential_strategy: group.node.config.credential_strategy,
                 candidates,
             })
             .collect();
@@ -550,6 +656,7 @@ impl Plan<'_> {
                 policy,
                 &DecisionView {
                     request: self.access.scheduling(streaming),
+                    session: self.session.as_ref().map(|(key, _)| key.as_str()),
                     providers: &providers,
                     trigger,
                     attempts_left,

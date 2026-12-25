@@ -1,19 +1,20 @@
 use super::{
     Runtime, Session,
     background::Job,
-    control, conversation, exchange,
+    catalog, control, conversation, exchange,
     history::{Archive, Local, Slot, Thread},
     interaction, managed, new_id, now_ms,
     records::Records,
     session::Verified,
+    thinking,
     vault::Scoped,
 };
 use crate::{
     Call, Connect, Connection, Error, Reply, Resource, Route,
     billing::policy::Applicable,
-    channel::{Failure, Target},
+    channel::{Failure, Reason, Refusal, Target},
     convert::{
-        self, Converter,
+        self,
         state::{Replay, Turn},
     },
     engine::{
@@ -95,6 +96,23 @@ impl<'a> std::ops::Deref for Run<'a> {
     }
 }
 
+const SOCKET: Delivery = Delivery {
+    streaming: true,
+    bridged: false,
+};
+const BRIDGED: Delivery = Delivery {
+    streaming: true,
+    bridged: true,
+};
+
+/// How the reply reaches the client.
+#[derive(Clone, Copy)]
+struct Delivery {
+    streaming: bool,
+    /// Over a Responses connection that runs on HTTP calls.
+    bridged: bool,
+}
+
 impl Session {
     async fn plan<'a>(
         &'a self,
@@ -102,7 +120,7 @@ impl Session {
         verified: &'a Verified,
         access: &'a Access<'a>,
         history: Option<&History>,
-        streaming: bool,
+        delivery: Delivery,
         deadline: Instant,
     ) -> Result<Run<'a>, Error> {
         let rt = &self.runtime;
@@ -111,7 +129,6 @@ impl Session {
             Some(s) => rt.config.strategies.get(s.plan).ok_or(Error::Unavailable)?,
             None => &rt.config.default,
         };
-        let socket = route.operation.transport() == Transport::WebSocket;
         // A conversion cannot send what only the upstream remembers.
         let pinned = route.resources.iter().any(|resource| {
             matches!(
@@ -122,41 +139,30 @@ impl Session {
                     | Resource::Interaction(_)
             )
         });
+        let Delivery { streaming, bridged } = delivery;
         let id = new_id();
         let started = now_ms();
         let plan = rt
             .router
             .plan(route, access, rt.cache.as_ref(), |target| {
-                let endpoint = rt.providers.get(&target.provider)?;
-                let sockets = endpoint.supports_socket();
-                if socket && !sockets {
+                let table = rt.routes.get(&target.provider)?;
+                if catalog::answers(target.operation.kind())
+                    && !table.routed(target.operation, target.model.as_deref())
+                {
                     return None;
                 }
-                let supported = endpoint.operations(target.model.as_deref());
-                let requirements =
-                    |op| endpoint.generation_requirements(target.model.as_deref(), op);
-                let (path, operation) = if supported.contains(&target.operation) {
-                    let requirements = requirements(target.operation);
-                    let path = if requirements.function_tools_only
-                        || requirements.stream_only && !streaming
-                    {
-                        Path::Convert(Converter::adapt_generation(target.operation, requirements))
-                    } else {
-                        Path::Native
-                    };
-                    (path, target.operation)
-                } else {
-                    let converter = Converter::fallback(target.operation, supported, sockets)?;
-                    if pinned && !converter.same_protocol_socket() {
-                        return None;
-                    }
-                    (
-                        Path::Convert(
-                            converter.with_requirements(requirements(converter.target())),
-                        ),
-                        converter.target(),
-                    )
+                let path = table.paths(target.model.as_deref()).get(
+                    target.operation,
+                    streaming,
+                    bridged,
+                )?;
+                let operation = match path {
+                    Path::Native => target.operation,
+                    Path::Convert(converter) => converter.target(),
                 };
+                if pinned && operation != target.operation && !path.preserves_protocol() {
+                    return None;
+                }
                 if let Some(history) = history {
                     // Only a gateway worker can commit a local conversation on completion.
                     if history.background
@@ -287,11 +293,23 @@ impl Session {
             deadline,
         } = input;
         let rt = &self.runtime;
+        let delivery = Delivery {
+            streaming: input.streaming,
+            bridged: connection.is_some(),
+        };
         let kind = route.operation.kind();
         let caller = rt
             .accounting
             .caller(&verified.caller, verified.grant.as_ref())
             .map_err(Error::Accounting)?;
+        if catalog::answers(kind)
+            && let Some(response) = catalog::reply(rt, &caller, &route, &request)?
+        {
+            return Ok(Reply {
+                target: None,
+                response,
+            });
+        }
         let access = Access::new(
             &caller,
             route.operation.kind().as_str(),
@@ -454,7 +472,7 @@ impl Session {
                 &verified,
                 &access,
                 Some(&history),
-                input.streaming,
+                delivery,
                 deadline,
             ),
         )
@@ -509,7 +527,7 @@ impl Session {
                         &verified,
                         &access,
                         Some(&history),
-                        input.streaming,
+                        delivery,
                         deadline,
                     ),
                 )
@@ -627,7 +645,7 @@ impl Session {
             }
         }
         let mut run = self
-            .plan(&route, &verified, &access, None, true, deadline)
+            .plan(&route, &verified, &access, None, SOCKET, deadline)
             .await?;
         if let Some(log) = &run.capture {
             log.socket_dialect(route.operation.dialect());
@@ -663,7 +681,8 @@ impl Session {
         }
     }
 
-    /// Whether some target can serve the route, without sending anything.
+    /// Whether some target can serve a call of a Responses connection, without
+    /// sending anything.
     pub(super) async fn check(&self, route: &Route, deadline: Instant) -> Result<Verified, Error> {
         let rt = &self.runtime;
         let verified = self.entrance.verify(&rt.store).await?;
@@ -678,7 +697,7 @@ impl Session {
                 route.model.as_deref(),
             )
             .map_err(|_| Error::Forbidden)?;
-            self.plan(route, &verified, &access, None, true, deadline)
+            self.plan(route, &verified, &access, None, BRIDGED, deadline)
                 .await?;
         }
         Ok(verified)
@@ -713,6 +732,7 @@ struct Decisions {
     busy: HashSet<u64>,
     wait_until: Option<Instant>,
     last: Option<Error>,
+    renewed: HashSet<String>,
 }
 
 impl DispatchScope<'_> {
@@ -740,6 +760,7 @@ impl Run<'_> {
             busy: HashSet::new(),
             wait_until: None,
             last: None,
+            renewed: HashSet::new(),
         }
     }
 
@@ -782,6 +803,48 @@ impl Run<'_> {
         state.last = Some(Error::Upstream(failure));
     }
 
+    /// Renew a refused credential so that it can take the next attempt. Each
+    /// one is renewed at most once per request.
+    async fn renew(
+        &self,
+        state: &mut Decisions,
+        target: &Target,
+        status: StatusCode,
+        refusal: Refusal,
+    ) -> bool {
+        let rt = self.runtime();
+        let Some(version) = refusal.renewable else {
+            return false;
+        };
+        let failures = state.failures.get(&target.provider).copied();
+        let last = rt
+            .config
+            .provider_limits
+            .get(&target.provider)
+            .and_then(|cap| cap.attempts)
+            .is_some_and(|cap| failures.unwrap_or_default() + 1 >= cap.get());
+        if last
+            || matches!(self.strategy().on_failure, Fallback::Stop)
+            || !state.renewed.insert(target.credential_id.clone())
+        {
+            return false;
+        }
+        let Some(endpoint) = rt.providers.get(&target.provider) else {
+            return false;
+        };
+        if !endpoint.renew(target, version).await {
+            return false;
+        }
+        if let Some(log) = &self.capture {
+            log.trace(Stage::Scheduling, |_| Event::Retry {
+                reason: ErrorKind::http(status.as_u16()),
+            });
+        }
+        *state.failures.entry(target.provider.clone()).or_default() += 1;
+        state.last = Some(Error::Upstream(Failure::Rejected(status)));
+        true
+    }
+
     async fn choose(&self, state: &mut Decisions) -> Result<(CandidateId, Supply), Error> {
         let rt = self.runtime();
         let credentials = self.plan.credentials();
@@ -802,6 +865,7 @@ impl Run<'_> {
                 let prev = &self.plan.get(id).ok_or(Error::NoTarget)?.target;
                 Trigger::Retry {
                     provider: &prev.provider,
+                    model: prev.model.as_deref(),
                     credential_id: &prev.credential_id,
                     status,
                 }
@@ -919,6 +983,9 @@ struct Sent {
     physical: Physical,
     target: Target,
     reply: Response,
+    at: i64,
+    /// Not recorded yet if the credential can be renewed instead.
+    refusal: Option<Refusal>,
     context: Option<rewrite::Context>,
 }
 
@@ -967,6 +1034,11 @@ impl convert::Context for Steps<'_, '_> {
             let status = result.reply.status;
             drop(result.reply);
             result.physical.fail(evidence(status)).await?;
+            if let Some(refusal) = result.refusal.filter(|r| r.renewable.is_some()) {
+                let rt = self.run.runtime();
+                rt.refused(&result.target, result.at, refusal, self.supply)
+                    .await;
+            }
             return Err(Error::Upstream(Failure::Rejected(status)));
         }
         if delivered {
@@ -1146,7 +1218,7 @@ impl Steps<'_, '_> {
         let native = self.choice.path.preserves_protocol();
         let selected = exchange::select(run.access, &target, &self.choice.channel)?;
         let facts = exchange::facts(run.access, &selected, &target, run.streaming)?;
-        let context;
+        let (context, refusal);
         let sent = now_ms();
         let call = outgoing.send(
             physical.metering(if run.streaming {
@@ -1167,33 +1239,34 @@ impl Steps<'_, '_> {
         {
             Ok(result) => {
                 context = result.context;
+                refusal = result.refusal;
                 result.response
             }
             Err(error) => {
                 let cost = match error {
                     Error::Upstream(Failure::Rejected(code)) => evidence(code),
+                    Error::Upstream(Failure::Unavailable(_)) => CostEvidence::Unconsumed,
                     _ => CostEvidence::Metered,
                 };
                 physical.fail(cost).await?;
-                if matches!(error, Error::Upstream(Failure::Transport(_))) {
+                if matches!(
+                    error,
+                    Error::Upstream(Failure::Transport(_) | Failure::Unavailable(_))
+                ) {
                     rt.health(&target, sent, None, self.supply).await;
                 }
                 return Err(error);
             }
         };
         physical.refused = reply.status.is_client_error();
-        if matches!(
-            reply.status,
-            StatusCode::TOO_MANY_REQUESTS | StatusCode::UNAUTHORIZED
-        ) {
-            let seconds = reply
-                .headers
-                .get(http::header::RETRY_AFTER)
-                .and_then(|v| v.to_str().ok()?.parse::<u32>().ok());
-            rt.throttle(&target, sent, reply.status, seconds).await;
-        } else {
-            rt.health(&target, sent, Some(reply.status), self.supply)
-                .await;
+        let refusal = refusal.or_else(|| Refusal::from_status(reply.status, &reply.headers));
+        match refusal {
+            Some(refusal) if refusal.renewable.is_some() => {}
+            Some(refusal) => rt.refused(&target, sent, refusal, self.supply).await,
+            None => {
+                rt.health(&target, sent, Some(reply.status), self.supply)
+                    .await
+            }
         }
         if reply.status.is_success() {
             if operation.kind() == OperationKind::ListModels {
@@ -1299,6 +1372,8 @@ impl Steps<'_, '_> {
             physical,
             target,
             reply,
+            at: sent,
+            refusal,
             context,
         })
     }
@@ -1360,39 +1435,60 @@ fn evidence(status: StatusCode) -> CostEvidence {
 }
 
 impl Runtime {
-    // A generic 401 can be a refreshable credential. Only the channel can
-    // establish permanent invalidity or exhaustion of a subscription.
-    async fn throttle(&self, target: &Target, sent: i64, status: StatusCode, seconds: Option<u32>) {
-        let received = now_ms();
-        let scope = if status == StatusCode::UNAUTHORIZED {
-            supply::Scope::default()
-        } else {
-            supply::Scope {
-                models: target.model.as_ref().map_or(supply::Models::All, |m| {
-                    supply::Models::Only(vec![m.clone()])
-                }),
-                operations: Some(vec![target.operation.kind().as_str().into()]),
-            }
+    /// Rest what the refusal showed to be unusable, for as long as the provider
+    /// said. Nothing here lasts forever: only a rejected renewal does.
+    async fn refused(&self, target: &Target, sent: i64, refusal: Refusal, supply: &Supply) {
+        const LONGEST: Duration = Duration::from_secs(31 * 86_400);
+        let kind = target.operation.kind();
+        let operation = kind.as_str();
+        let model = target.model.as_deref();
+        let here = |name: &str| {
+            (
+                format!("http/{name}/{operation}/{}", model.unwrap_or_default()),
+                supply::Scope {
+                    models: model.map_or(supply::Models::All, |m| {
+                        supply::Models::Only(vec![m.to_owned()])
+                    }),
+                    operations: Some(vec![operation.to_owned()]),
+                },
+            )
         };
+        let everywhere = |name: &str| (format!("http/{name}"), supply::Scope::default());
+        let generates = matches!(
+            kind,
+            OperationKind::GenerateContent | OperationKind::CreateInteraction
+        );
+        let ((dimension, scope), minutes) = match refusal.reason {
+            Reason::Request => return,
+            // Repeated denials without a success add up to a cooldown.
+            Reason::Denied => return self.health(target, sent, None, supply).await,
+            Reason::ModelUnserved if model.is_none() => return,
+            Reason::ModelUnserved => (here("404"), Some(30)),
+            Reason::Unauthorized => (everywhere("401"), None),
+            Reason::Credit => (everywhere("402"), Some(30)),
+            Reason::RateLimited => (here("429"), None),
+            // A quota reset reopens every dimension below http/429.
+            Reason::QuotaExhausted if generates && !refusal.model_only => {
+                (everywhere("429/quota"), Some(15))
+            }
+            Reason::QuotaExhausted => (here("429/quota"), Some(15)),
+        };
+        let received = now_ms();
+        let wait = refusal
+            .retry_after
+            .or(minutes.map(|n| Duration::from_secs(n * 60)));
         let observation = supply::Observation {
             subject: supply::Subject::credential(&target.credential_id),
             reading: supply::Reading {
                 kind: supply::Kind::Rate,
-                dimension: if status == StatusCode::UNAUTHORIZED {
-                    "http/401".into()
-                } else {
-                    format!(
-                        "http/429/{}/{}",
-                        target.operation.kind().as_str(),
-                        target.model.as_deref().unwrap_or_default()
-                    )
-                },
+                dimension,
                 scope,
                 window_secs: None,
                 level: supply::Level::Unknown,
                 exhausted: Some(true),
-                end: seconds
-                    .map(|seconds| supply::End::Resets(received + i64::from(seconds) * 1000)),
+                end: wait.map(|wait| {
+                    supply::End::Resets(received + wait.min(LONGEST).as_millis() as i64)
+                }),
                 overage: false,
                 source: supply::Source::Refusal,
                 sent_at_ms: sent,
@@ -1460,13 +1556,32 @@ impl Run<'_> {
         let mut state = self.decisions();
         let fallback = &self.strategy().on_failure;
         let mut ordinal = 0;
+        let caller = self
+            .runtime()
+            .config
+            .rewrites
+            .caller_headers(&request.headers);
         let mut input = Some(request);
         let safe = matches!(
             input.as_ref().unwrap().method,
             Method::GET | Method::HEAD | Method::OPTIONS
         );
+        let mut held: Option<(Target, Response)> = None;
         loop {
-            let (id, supply) = self.choose(&mut state).await?;
+            let (id, supply) = match self.choose(&mut state).await {
+                Ok(chosen) => chosen,
+                // Nobody else can serve it, so the refusal itself is the answer.
+                Err(error) => {
+                    let refused = matches!(
+                        error,
+                        Error::Upstream(_) | Error::Capacity | Error::CandidateQuota
+                    );
+                    return match held.filter(|_| refused) {
+                        Some((target, reply)) => Ok((target, None, reply)),
+                        None => Err(error),
+                    };
+                }
+            };
             let choice = self.plan.get(id).ok_or(Error::NoTarget)?;
             let mut source = if state.remaining > 1 && !matches!(fallback, Fallback::Stop)
                 || self.plan.multiple()
@@ -1524,6 +1639,14 @@ impl Run<'_> {
                     )
                     .await?;
             }
+            // What the gateway keeps for later turns stays complete.
+            let replay = if !choice.forward_thinking && thinking::carried(self.route.operation) {
+                exchange::buffer(&mut source, limit).await?;
+                thinking::strip_request(self.route.operation, &mut source);
+                replay.map(Replay::unsigned)
+            } else {
+                replay
+            };
             let vault = match choice.target.operation.kind() {
                 OperationKind::GenerateContent | OperationKind::CreateInteraction if converted => {
                     let owner = &self.verified.caller.identity;
@@ -1537,7 +1660,7 @@ impl Run<'_> {
                 supply: &supply,
                 ordinal: &mut ordinal,
                 logical,
-                state: Default::default(),
+                state: rewrite::Attempt::new(caller.clone()),
                 replay,
                 vault,
                 history: Some(history),
@@ -1573,7 +1696,7 @@ impl Run<'_> {
             };
             let start = Instant::now();
             let flight = self.plan.begin(id).ok_or(Error::NoTarget)?;
-            let purpose = if state.failed.is_some() {
+            let purpose = if state.failed.is_some() || !state.renewed.is_empty() {
                 "retry"
             } else {
                 "primary"
@@ -1609,14 +1732,15 @@ impl Run<'_> {
                 Err(e) => Err(e),
             };
             let replayable = input.is_some() && *steps.ordinal <= previous + 1;
-            let retry = replayable
-                && !worker.as_deref().is_some_and(Job::started)
-                && state.remaining > 1
-                && self.plan.can_switch(id, fallback, &state.excluded);
+            let again =
+                replayable && !worker.as_deref().is_some_and(Job::started) && state.remaining > 1;
+            let retry = again && self.plan.can_switch(id, fallback, &state.excluded);
             let Sent {
                 target,
                 physical,
                 mut reply,
+                at,
+                refusal,
                 ..
             } = match result {
                 Ok(sent) => sent,
@@ -1637,6 +1761,7 @@ impl Run<'_> {
                     continue;
                 }
                 Err(Error::Upstream(failure)) if retry && can_replay(safe, &failure) => {
+                    held = None;
                     state.remaining -= 1;
                     self.retry(&mut state, id, failure);
                     continue;
@@ -1644,11 +1769,26 @@ impl Run<'_> {
                 Err(e) => return Err(e),
             };
             let status = reply.status;
-            if retry && can_replay(safe, &Failure::Rejected(status)) {
-                drop(reply);
+            let mut renewed = false;
+            if let Some(refusal) = refusal.filter(|r| r.renewable.is_some()) {
+                renewed = again && self.renew(&mut state, &target, status, refusal).await;
+                if !renewed {
+                    self.runtime().refused(&target, at, refusal, &supply).await;
+                }
+            }
+            let movable = refusal.map_or_else(
+                || can_replay(safe, &Failure::Rejected(status)),
+                |refusal| refusal.movable(),
+            );
+            if renewed || retry && movable {
+                held = keep(reply, translate, limit)
+                    .await
+                    .map(|reply| (target, reply));
                 physical.fail(evidence(status)).await?;
                 state.remaining -= 1;
-                self.retry(&mut state, id, Failure::Rejected(status));
+                if !renewed {
+                    self.retry(&mut state, id, Failure::Rejected(status));
+                }
                 continue;
             }
             let delivered = async {
@@ -1708,15 +1848,16 @@ impl Run<'_> {
     async fn connect(&self, handshake: Handshake) -> Result<Connection, Error> {
         let mut state = self.decisions();
         let rt = self.runtime();
+        let caller = rt.config.rewrites.caller_headers(&handshake.headers);
         loop {
-            let (id, _) = self.choose(&mut state).await?;
+            let (id, supply) = self.choose(&mut state).await?;
             let choice = self.plan.get(id).ok_or(Error::NoTarget)?;
             let target = &choice.target;
             let endpoint = rt.providers.get(&target.provider).ok_or(Error::NoTarget)?;
             let selected = exchange::select(self.access, target, &choice.channel)?;
             let facts = exchange::facts(self.access, &selected, target, true)?;
             let edits = rt.edits(&self.rules, &selected)?;
-            let mut context = edits.begin();
+            let mut context = edits.begin_for(&caller);
             let mut head = Request {
                 method: handshake.method.clone(),
                 path: handshake.path.clone(),
@@ -1776,6 +1917,7 @@ impl Run<'_> {
                 .map_err(Error::Upstream)?;
             let flight = self.plan.begin(id).ok_or(Error::NoTarget)?;
             state.remaining -= 1;
+            let sent = now_ms();
             let mut connection = match rt
                 .config
                 .dispatch(&target.provider, connect, || {
@@ -1784,20 +1926,37 @@ impl Run<'_> {
                 .await
             {
                 Ok(c) => c,
-                Err(failure)
+                Err(failure) => {
+                    let movable = can_replay(true, &failure);
+                    let failure = match failure {
+                        Failure::Refused(refusal, reply) => {
+                            let status = reply.status;
+                            drop(reply);
+                            if state.remaining > 0
+                                && self.renew(&mut state, target, status, refusal).await
+                            {
+                                continue;
+                            }
+                            rt.refused(target, sent, refusal, &supply).await;
+                            Failure::Rejected(status)
+                        }
+                        other => other,
+                    };
                     if state.remaining > 0
-                        && can_replay(true, &failure)
-                        && !matches!(self.strategy().on_failure, Fallback::Stop) =>
-                {
-                    self.retry(&mut state, id, failure);
-                    continue;
+                        && movable
+                        && !matches!(self.strategy().on_failure, Fallback::Stop)
+                    {
+                        self.retry(&mut state, id, failure);
+                        continue;
+                    }
+                    return Err(Error::Upstream(failure));
                 }
-                Err(e) => return Err(Error::Upstream(e)),
             };
             let duplex = Duplex {
                 source: self.route.operation,
                 retired: rt.signal(&self.verified.caller.identity).clone(),
                 edits,
+                headers: caller.clone(),
                 ttl: rt.config.resource_ttl,
                 entrance: self.session.entrance.clone(),
                 store: rt.store.clone(),
@@ -1808,6 +1967,7 @@ impl Run<'_> {
                 target: target.clone(),
                 channel: choice.channel.clone(),
                 product: self.route.model.clone(),
+                strip_thinking: !choice.forward_thinking && thinking::carried(target.operation),
                 connection_id,
                 bounds: (*self.session.bounds).clone(),
             };
@@ -1856,13 +2016,38 @@ fn copy_request(request: &Request) -> Option<Request> {
     })
 }
 
+/// A refused reply in the caller's protocol, in case no other candidate serves
+/// the request.
+async fn keep(
+    mut reply: Response,
+    translate: Option<convert::Reply>,
+    limit: usize,
+) -> Option<Response> {
+    let read = async {
+        exchange::collect(&mut reply, limit).await.ok()?;
+        let reply = match translate {
+            Some(translate) => translate.translate(reply).await.ok()?,
+            None => reply,
+        };
+        // A stream can carry the refusal inside a successful response.
+        (!reply.status.is_success()).then_some(reply)
+    };
+    tokio::time::timeout(Duration::from_secs(5), read)
+        .await
+        .ok()?
+}
+
 fn can_replay(safe: bool, failure: &Failure) -> bool {
     match failure {
+        Failure::Unavailable(_) => true,
+        Failure::Refused(refusal, _) => refusal.movable(),
         Failure::Transport(_) => safe,
         Failure::Rejected(status) => {
             matches!(
                 *status,
-                StatusCode::TOO_MANY_REQUESTS | StatusCode::UNAUTHORIZED
+                StatusCode::TOO_MANY_REQUESTS
+                    | StatusCode::UNAUTHORIZED
+                    | StatusCode::PAYMENT_REQUIRED
             ) || safe && status.is_server_error()
         }
         Failure::InvalidResponse(_) => false,

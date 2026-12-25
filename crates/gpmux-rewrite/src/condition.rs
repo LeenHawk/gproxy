@@ -1,11 +1,11 @@
-//! Only host-projected metadata and the current decoded unit are visible to predicates.
-use crate::{Direction, Edit, edit::lookup, state::State};
+//! Only host-projected metadata, the current decoded unit and the few values kept
+//! from earlier parts of the exchange are visible to predicates.
+use crate::{Direction, Edit, Target, edit::lookup, state::State};
 use gpmux_expression::{Kind, Scalar, Value};
-use http::HeaderMap;
+use http::{HeaderMap, HeaderName};
 use std::collections::BTreeMap;
 
 /// Metadata for the selected upstream operation, before request edits.
-/// Supply only rule-visible headers, never channel credentials or signing material.
 #[derive(Clone, Copy, Default)]
 pub struct Facts<'a> {
     pub model: Option<&'a str>,
@@ -21,12 +21,26 @@ pub struct Facts<'a> {
     pub provider: Option<&'a str>,
     pub channel: Option<&'a str>,
     pub credential_id: Option<&'a str>,
-    pub credential_tags: &'a [&'a str],
     pub status: Option<u16>,
-    pub request_headers: Option<&'a HeaderMap>,
-    pub response_headers: Option<&'a HeaderMap>,
-    pub request_body: Option<&'a Value>,
-    pub response_body: Option<&'a Value>,
+}
+
+/// A value that a condition reads after the unit it comes from has passed.
+pub(super) struct Read {
+    field: String,
+    source: Source,
+}
+
+enum Source {
+    CallerHeader(HeaderName),
+    ReplyHeader(HeaderName),
+    RequestBody(String),
+}
+
+/// One part of the exchange, while it is at hand.
+pub(super) enum Seen<'a> {
+    Caller(&'a HeaderMap),
+    Request(&'a Value),
+    Reply(&'a HeaderMap),
 }
 
 enum Field<'a> {
@@ -46,7 +60,6 @@ enum Field<'a> {
     Provider,
     Channel,
     CredentialId,
-    CredentialTag(&'a str),
     Changed(&'a str),
     Original(&'a str),
     Variable(&'a str),
@@ -60,12 +73,11 @@ type WithKey<'a> = fn(&'a str) -> Field<'a>;
 
 impl<'a> Field<'a> {
     fn parse(name: &'a str) -> Option<Self> {
-        let prefixes: [(&str, WithKey<'a>); 12] = [
+        let prefixes: [(&str, WithKey<'a>); 11] = [
             ("caller.groups.", Self::UserGroup),
             ("model.groups.", Self::ModelGroup),
             ("provider.groups.", Self::ProviderGroup),
             ("upstream.groups.", Self::UpstreamGroup),
-            ("credential.tags.", Self::CredentialTag),
             ("changed.", Self::Changed),
             ("original.", Self::Original),
             ("vars.", Self::Variable),
@@ -97,20 +109,41 @@ impl<'a> Field<'a> {
 
     /// Whether the value is settled before a body of this direction is decoded.
     /// Earlier edits in the same pass can still add records.
-    fn known(&self, direction: Direction) -> bool {
+    fn known(&self, direction: Direction, replied: bool) -> bool {
         match self {
-            Self::EventType | Self::Changed(_) | Self::Original(_) | Self::Variable(_) => false,
-            Self::RequestBody(_) => direction == Direction::Response,
-            Self::ResponseBody(_) => direction == Direction::Request,
+            Self::EventType
+            | Self::Changed(_)
+            | Self::Original(_)
+            | Self::Variable(_)
+            | Self::ResponseBody(_) => false,
+            Self::RequestBody(_) => direction == Direction::Response && replied,
+            Self::RequestChanged | Self::Status | Self::ResponseHeader(_) => replied,
             _ => true,
         }
     }
 
-    fn response_only(&self) -> bool {
-        matches!(
-            self,
-            Self::RequestChanged | Self::Status | Self::ResponseBody(_) | Self::ResponseHeader(_)
-        )
+    /// Headers and queries are edited apart from any record of the reply.
+    fn available(&self, direction: Direction, record: bool) -> bool {
+        match self {
+            Self::RequestChanged | Self::Status | Self::ResponseHeader(_) => {
+                direction == Direction::Response
+            }
+            Self::ResponseBody(_) => direction == Direction::Response && record,
+            Self::EventType => record,
+            _ => true,
+        }
+    }
+
+    /// None if the value is at hand whenever the condition is tested.
+    fn source(&self, direction: Direction, record: bool) -> Option<Source> {
+        match self {
+            Self::RequestHeader(name) => Some(Source::CallerHeader(header_name(name)?)),
+            Self::ResponseHeader(name) => Some(Source::ReplyHeader(header_name(name)?)),
+            Self::RequestBody(path) if direction == Direction::Response || !record => {
+                Some(Source::RequestBody((*path).to_owned()))
+            }
+            _ => None,
+        }
     }
 
     fn kind(&self) -> Kind {
@@ -132,7 +165,6 @@ impl<'a> Field<'a> {
             | Self::UpstreamGroup(_)
             | Self::Streaming
             | Self::RequestChanged
-            | Self::CredentialTag(_)
             | Self::Changed(_) => Kind::Bool,
             Self::Status => Kind::Number,
             Self::Original(_)
@@ -144,19 +176,51 @@ impl<'a> Field<'a> {
 }
 
 impl Edit {
-    pub(super) fn validate_when(&self, direction: Direction) -> Result<(), &'static str> {
+    pub(super) fn validate_when(&self, direction: Direction) -> Result<Vec<Read>, &'static str> {
+        let mut reads = Vec::new();
         let Some(when) = &self.when else {
-            return Ok(());
+            return Ok(reads);
         };
+        let record = matches!(self.target, Target::Json { .. });
         when.validate(Kind::Bool, |name| {
-            Field::parse(name)
-                .filter(|field| direction == Direction::Response || !field.response_only())
-                .map(|field| field.kind())
-        })
+            let field = Field::parse(name).filter(|field| field.available(direction, record))?;
+            if let Some(source) = field.source(direction, record) {
+                reads.push(Read {
+                    field: name.to_owned(),
+                    source,
+                });
+            }
+            Some(field.kind())
+        })?;
+        Ok(reads)
     }
 }
 
 impl crate::edit::Compiled {
+    /// Copy what the condition reads from this part, and nothing else of it.
+    pub(super) fn keep(&self, seen: &Seen<'_>, known: &mut BTreeMap<String, Value>) {
+        for Read { field, source } in &self.reads {
+            let value = match (source, seen) {
+                (Source::CallerHeader(name), Seen::Caller(headers))
+                | (Source::ReplyHeader(name), Seen::Reply(headers)) => header_value(headers, name),
+                (Source::RequestBody(path), Seen::Request(body)) => lookup(body, path.split('.'))
+                    .filter(|value| !value.is_object() && !value.is_array())
+                    .cloned(),
+                _ => None,
+            };
+            if let Some(value) = value {
+                known.insert(field.clone(), value);
+            }
+        }
+    }
+
+    /// Whether the condition needs a value of the request body kept for later.
+    pub(super) fn reads_request(&self) -> bool {
+        self.reads
+            .iter()
+            .any(|read| matches!(read.source, Source::RequestBody(_)))
+    }
+
     pub(super) fn matches(
         &self,
         body: Option<&Value>,
@@ -170,11 +234,14 @@ impl crate::edit::Compiled {
         })
     }
 
-    /// Judge from the metadata alone, before paying for a decoded body.
+    /// Judge from what is settled so far, before paying for a decoded body.
     pub(super) fn may_match(&self, facts: &Facts<'_>, changed: bool, state: &State) -> bool {
         self.when.as_ref().is_none_or(|when| {
             when.may_match(
-                |name| Field::parse(name).is_some_and(|field| field.known(self.direction)),
+                |name| {
+                    Field::parse(name)
+                        .is_some_and(|field| field.known(self.direction, state.replied))
+                },
                 |name| self.read(name, None, None, facts, changed, state),
             )
         })
@@ -191,7 +258,8 @@ impl crate::edit::Compiled {
         // Already validated at compile time. This only visits the fields.
         let _ = when.validate(Kind::Bool, |name| {
             let field = Field::parse(name)?;
-            if field.known(self.direction)
+            if field.known(self.direction, state.replied)
+                && state.kept(name).is_none()
                 && let Some(value) = self.read(name, None, None, facts, changed, state)
             {
                 let value = match value {
@@ -215,16 +283,18 @@ impl crate::edit::Compiled {
         changed: bool,
         state: &'a State,
     ) -> Option<Scalar<'a>> {
-        if let Some(value) = state.known.get(name) {
+        let field = Field::parse(name)?;
+        // The record being edited wins over what was kept of the same body.
+        if let Field::RequestBody(path) = field
+            && self.direction == Direction::Request
+            && self.is_json()
+        {
+            return body_field(body?, path);
+        }
+        if let Some(value) = state.kept(name) {
             return Scalar::from_json(value);
         }
-        let request = self.direction == Direction::Request;
-        let request_body = if request {
-            body.or(facts.request_body)
-        } else {
-            facts.request_body
-        };
-        match Field::parse(name)? {
+        match field {
             Field::Model => facts.model.map(Scalar::Text),
             Field::Operation => facts.operation.map(Scalar::Text),
             Field::Dialect => facts.dialect.map(Scalar::Text),
@@ -241,16 +311,11 @@ impl crate::edit::Compiled {
             Field::Provider => facts.provider.map(Scalar::Text),
             Field::Channel => facts.channel.map(Scalar::Text),
             Field::CredentialId => facts.credential_id.map(Scalar::Text),
-            Field::CredentialTag(tag) => facts
-                .credential_id
-                .map(|_| Scalar::Bool(facts.credential_tags.contains(&tag))),
             Field::Changed(key) => Some(Scalar::Bool(state.changed(key))),
             Field::Original(key) => Scalar::from_json(state.original(key)?),
             Field::Variable(key) => Scalar::from_json(state.variable(key)?),
-            Field::RequestBody(path) => body_field(request_body?, path),
-            Field::ResponseBody(path) => body_field(body.or(facts.response_body)?, path),
-            Field::RequestHeader(name) => header_field(facts.request_headers?, name),
-            Field::ResponseHeader(name) => header_field(facts.response_headers?, name),
+            Field::ResponseBody(path) => body_field(body?, path),
+            Field::RequestBody(_) | Field::RequestHeader(_) | Field::ResponseHeader(_) => None,
         }
     }
 }
@@ -259,10 +324,11 @@ fn body_field<'a>(body: &'a Value, path: &str) -> Option<Scalar<'a>> {
     Scalar::from_json(lookup(body, path.split('.'))?)
 }
 
-fn header_field<'a>(headers: &'a HeaderMap, name: &str) -> Option<Scalar<'a>> {
-    let value = headers.get(name.replace('_', "-"))?;
-    if value.is_sensitive() {
-        return None;
-    }
-    value.to_str().ok().map(Scalar::Text)
+fn header_name(field: &str) -> Option<HeaderName> {
+    HeaderName::from_bytes(field.replace('_', "-").as_bytes()).ok()
+}
+
+fn header_value(headers: &HeaderMap, name: &HeaderName) -> Option<Value> {
+    let value = headers.get(name).filter(|value| !value.is_sensitive())?;
+    value.to_str().ok().map(Value::from)
 }

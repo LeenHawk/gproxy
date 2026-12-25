@@ -11,7 +11,9 @@ use crate::{
     management::ManagementError,
     observability::CaptureConfig,
     rewrite::{self, Rules},
-    scheduler::policy::{Capacity, Fallback, Policy, Select, Selection, Strategy},
+    scheduler::policy::{
+        Capacity, CredentialStrategy, Fallback, Policy, Select, Selection, Strategy,
+    },
     store::Retention,
 };
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,9 @@ pub struct Document {
     pub default_strategy: Policy,
     pub strategies: HashMap<String, Policy>,
     pub rewrites: Vec<rewrite::Rule>,
+    pub rule_sets: Vec<super::RuleSet>,
+    /// Rule sets by provider ID, in execution order.
+    pub provider_rule_sets: BTreeMap<String, Vec<super::RuleSetBinding>>,
     pub execution: Execution,
     pub capture: CaptureConfig,
     pub trace: bool,
@@ -61,19 +66,45 @@ pub struct Provider {
     pub timeouts: Option<super::ProviderTimeouts>,
     #[serde(default)]
     pub weight: Option<u64>,
+    /// How a credential is picked. Follows the scheduling policy if omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub credential_strategy: Option<CredentialStrategy>,
+    /// Send the reasoning of earlier turns that a request carries. Enabled if
+    /// omitted.
+    #[serde(default = "enabled", skip_serializing_if = "is_enabled")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub forward_thinking: bool,
     #[serde(default)]
     pub credentials: Vec<routing::Credential>,
     /// Native model by public product. Other products never reach this provider.
     #[serde(default)]
     pub models: BTreeMap<String, String>,
+    /// Tiers, weights and further native models, by public product in `models`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(
+        feature = "ts",
+        ts(as = "Option<BTreeMap<String, routing::ModelRoute>>", optional)
+    )]
+    pub model_routes: BTreeMap<String, routing::ModelRoute>,
+    /// How client operations are served, by operation key. An empty map uses
+    /// every default. Only a provider without the map takes over the routing
+    /// of a connection from before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub operation_routes: Option<BTreeMap<String, super::OperationRoute>>,
     /// Connection and channel parameters registered by the host under this
     /// name. Secrets belong to the credential store, never to this document.
     #[serde(default)]
     pub profile: Option<String>,
 }
 
-fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     true
+}
+
+fn is_enabled(value: &bool) -> bool {
+    *value
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,11 +152,13 @@ impl Default for Document {
                     providers: selection(),
                     credentials: selection(),
                     on_capacity: Capacity::Stop,
-                    on_failure: Fallback::NextCredential,
+                    on_failure: Fallback::NextCandidate,
                 },
             },
             strategies: HashMap::new(),
             rewrites: Vec::new(),
+            rule_sets: Vec::new(),
+            provider_rule_sets: Default::default(),
             execution: Default::default(),
             capture: Default::default(),
             trace: false,
@@ -177,6 +210,10 @@ impl Document {
 
         let mut accounting = self.accounting.clone();
         accounting.rules.revision = revision as u64;
+        accounting
+            .rules
+            .rewrites
+            .extend(super::rule_sets::applications(self));
         let accounting = accounting.compile().map_err(|error| {
             let field = match error {
                 accounting::Error::Limit(_) => "accounting.rules.limits",
@@ -240,14 +277,33 @@ impl Document {
 }
 
 impl Provider {
+    /// Every public model with each native model that can serve it.
+    pub fn routed_models(&self) -> impl Iterator<Item = (&String, &String)> {
+        self.models.iter().flat_map(|(product, first)| {
+            let route = self.model_routes.get(product).into_iter();
+            let others = route.flat_map(|route| &route.alternatives);
+            std::iter::once(first)
+                .chain(others.map(|other| &other.model))
+                .map(move |native| (product, native))
+        })
+    }
+
+    /// Every native model that requests can reach. May repeat.
+    pub fn upstream_models(&self) -> impl Iterator<Item = &String> {
+        self.routed_models().map(|(_, native)| native)
+    }
+
     fn route(&self) -> routing::Provider {
         routing::Provider {
             id: self.id.clone(),
             channel: self.channel.clone(),
             pool: self.pool.clone(),
             weight: self.weight,
+            credential_strategy: self.credential_strategy,
+            forward_thinking: self.forward_thinking,
             credentials: self.credentials.clone(),
             models: self.models.clone(),
+            model_routes: self.model_routes.clone(),
         }
     }
 }

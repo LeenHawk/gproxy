@@ -1,7 +1,9 @@
 mod credentials;
+mod endpoints;
 mod model;
 mod network;
 mod profiles;
+mod routing;
 pub use profiles::{ProfileView, SaveProfile, SettingValue};
 mod vendor;
 mod wire;
@@ -9,30 +11,33 @@ mod wire;
 pub use credentials::Credentials;
 pub use vendor::models::{VendorModel, VendorModels};
 pub use vendor::service::OPERATION as SERVICE_OPERATION;
+pub use wire::operation_key;
+pub(crate) use wire::{all as known_operations, streams, transport_name};
 
 use crate::{
     Connection,
     channel::{Failure, Target, builtin},
     client::{self, ClientPool, ConnectionConfig, OutboundClient},
-    config::{EndpointFactory, Network, Provider, Snapshot},
+    config::{Document, EndpointFactory, Network, Provider, Snapshot},
     engine::{Capture, execution::Endpoint},
     management::ManagementError,
     protocol::Operation,
     transport::{Handshake, Request, Response},
 };
+use credentials::CredentialError;
 use futures_util::future::BoxFuture;
 use http::header::SEC_WEBSOCKET_PROTOCOL;
 use serde::{Deserialize, Serialize};
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, HashSet},
     net::IpAddr,
     sync::Arc,
 };
 use vendor::Observer;
 
+/// The only OpenAI API of an upstream, from before operations had routes. Read
+/// from stored profiles and seed files, and turned into `operation_routes`.
 #[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum OpenAiApi {
     #[default]
@@ -74,9 +79,15 @@ pub struct Profile {
     pub channel: String,
     pub channel_config: Option<serde_json::Map<String, serde_json::Value>>,
     pub base_url: String,
+    /// Full URLs by operation key; other operations use the base URL.
+    pub endpoints: BTreeMap<String, String>,
+    /// Replaced by `operation_routes` of the provider.
     pub openai_api: OpenAiApi,
     pub websocket: bool,
     pub token_url: Option<String>,
+    /// Plain keys and OAuth JSON instead of vendor accounts. Outlives the
+    /// token URL, so the stored credentials stay readable without one.
+    pub generic: bool,
     pub setup_network: Option<crate::config::NetworkBinding>,
     pub credential_ids: Vec<String>,
     pub services: Services,
@@ -85,7 +96,7 @@ pub struct Profile {
 impl Profile {
     pub fn uses_vendor(&self) -> bool {
         !matches!(self.channel.as_str(), "claude" | "gemini")
-            && !(self.channel == "openai" && self.token_url.is_some())
+            && !(self.channel == "openai" && (self.generic || self.token_url.is_some()))
     }
 }
 
@@ -131,6 +142,8 @@ struct Bound {
     vendor: Option<serde_json::Value>,
     connection: ConnectionConfig,
     base: String,
+    endpoint_urls: BTreeMap<String, String>,
+    endpoints: Arc<builtin::Endpoints>,
     openai_api: OpenAiApi,
     websocket: bool,
     token_url: Option<String>,
@@ -162,20 +175,21 @@ impl Channels {
             .await
     }
 
-    /// The pinned Playground implementation requests periodic renewal even
-    /// when idle. Other vendor credentials refresh when a request uses them.
+    /// Whether credentials of this profile may need `refresh_due` on a timer.
     pub fn refreshable(&self, name: &str) -> bool {
-        self.profiles
-            .get(name)
-            .is_some_and(|p| p.token_url.is_some() || p.channel == "playground")
+        self.profiles.get(name).is_some_and(|p| {
+            p.token_url.is_some() || (p.vendor.is_some() && builtin::renewable(&p.channel))
+        })
     }
 
+    /// Renew the credential if it is due. `false` means that this version needs
+    /// no timer: the channel renews it when a request uses it, if at all.
     pub async fn refresh_due(
         &self,
         snapshot: &Snapshot,
         name: &str,
         id: &str,
-    ) -> Result<(), ManagementError> {
+    ) -> Result<bool, ManagementError> {
         let profile = self.profile(name).await?;
         if !profile.credential_ids.contains(id) {
             return Err(ManagementError::Forbidden);
@@ -193,20 +207,33 @@ impl Channels {
                 .get(&config)
                 .await
                 .map_err(|_| ManagementError::Unavailable)?;
-            return self
-                .credentials
+            self.credentials
                 .refresh_due(id, url, client)
                 .await
-                .map_err(|_| ManagementError::Unavailable);
+                .map_err(|_| ManagementError::Unavailable)?;
+            return Ok(true);
         }
-        if profile.channel == "playground" {
+        let account = match self.credentials.account(id).await {
+            Ok(account) => account,
+            // Only a new version can repair it.
+            Err(error @ (CredentialError::Invalid | CredentialError::Crypto)) => {
+                tracing::warn!(credential = %id, %error, "credential cannot be renewed");
+                return Ok(false);
+            }
+            Err(_) => return Err(ManagementError::Unavailable),
+        };
+        let (channel, owner) = (profile.channel.as_str(), profile.provider_id.as_str());
+        if !account.keepalive(channel, owner) {
+            return Ok(false);
+        }
+        if account.due(channel, owner, credentials::now_ms() as i64) {
             let provider = Arc::new(self.account_provider(snapshot, name, id).await?);
             self.credentials
                 .vendor(id, &provider)
                 .await
                 .map_err(|_| ManagementError::Unavailable)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     async fn clients_for(
@@ -248,6 +275,7 @@ impl Channels {
         let host = builtin::Host {
             http: Arc::new(crate::engine::vendor::Client(client)),
             socket,
+            endpoints: profile.endpoints.clone(),
             cache: self.cache.clone(),
             save: Arc::new(self.credentials.clone()),
         };
@@ -281,7 +309,8 @@ impl Channels {
         let mut owned = HashSet::new();
         let mut bound = BTreeMap::new();
         for (name, profile) in profiles {
-            let profile = Bound::compile(&name, profile)?;
+            let endpoints = endpoints::compile(&profile.endpoints).map_err(|(_, reason)| reason)?;
+            let profile = Bound::compile(&name, profile, endpoints)?;
             if !profile
                 .credential_ids
                 .iter()
@@ -302,7 +331,11 @@ impl Channels {
 }
 
 impl Bound {
-    fn compile(name: &str, profile: Profile) -> Result<Self, &'static str> {
+    fn compile(
+        name: &str,
+        profile: Profile,
+        endpoints: builtin::Endpoints,
+    ) -> Result<Self, &'static str> {
         let vendor = profile.uses_vendor();
         validate_channel(&profile.channel, profile.openai_api)?;
         if !profile.base_url.is_empty() || !vendor || profile.channel == "custom" {
@@ -346,6 +379,8 @@ impl Bound {
             vendor: vendor
                 .then(|| serde_json::Value::Object(profile.channel_config.unwrap_or_default())),
             base,
+            endpoint_urls: profile.endpoints,
+            endpoints: Arc::new(endpoints),
             openai_api: profile.openai_api,
             websocket: profile.websocket,
             token_url: profile.token_url,
@@ -355,15 +390,54 @@ impl Bound {
         };
         Ok(profile)
     }
+
+    /// Points the request at its configured endpoint and returns the origin.
+    fn endpoint(&self, target: &Target, request: &mut Request) -> Result<Option<String>, Failure> {
+        let stream = || wire::streams(target.operation) && builtin::streaming(request);
+        let endpoint = self.endpoints.resolve(target, stream, &request.path)?;
+        Ok(endpoint.map(|endpoint| {
+            let (origin, path) = endpoint.split();
+            request.path = path.to_owned();
+            origin.to_owned()
+        }))
+    }
+
+    fn socket_endpoint(
+        &self,
+        target: &Target,
+        request: &mut Handshake,
+    ) -> Result<Option<String>, Failure> {
+        let endpoint = self.endpoints.resolve(target, || false, &request.path)?;
+        Ok(endpoint.map(|mut endpoint| {
+            endpoint.join(&request.path);
+            let (origin, path) = endpoint.split();
+            request.path = path.to_owned();
+            origin.to_owned()
+        }))
+    }
 }
 
 impl EndpointFactory for Channels {
     fn network<'a>(
         &'a self,
-        document: &'a crate::config::Document,
+        document: &'a Document,
         previous: Option<&'a Snapshot>,
     ) -> BoxFuture<'a, Result<Arc<Network>, ManagementError>> {
         Box::pin(Network::compile(document, previous, &self.credentials))
+    }
+
+    fn normalize<'a>(
+        &'a self,
+        document: &'a mut Document,
+    ) -> BoxFuture<'a, Result<(), ManagementError>> {
+        Box::pin(async move {
+            for provider in &mut document.providers {
+                if provider.operation_routes.is_none() {
+                    provider.operation_routes = self.legacy_routes(provider).await?;
+                }
+            }
+            Ok(())
+        })
     }
 
     fn build<'a>(
@@ -435,17 +509,17 @@ impl Auth {
         client: &Arc<dyn OutboundClient>,
     ) -> Result<(String, bool), Failure> {
         if !self.profile.credential_ids.contains(credential_id) {
-            return Err(Failure::Transport("credential not permitted".into()));
+            return Err(Failure::Unavailable("credential not permitted".into()));
         }
         self.credentials
             .resolve(credential_id, self.profile.token_url.as_deref(), client)
             .await
-            .map_err(|_| Failure::Transport("credential unavailable".into()))
+            .map_err(|_| Failure::Unavailable("credential unavailable".into()))
     }
 }
 
 struct Standard {
-    operations: Cow<'static, [Operation]>,
+    operations: &'static [Operation],
     auth: Auth,
     client: Arc<dyn OutboundClient>,
     socket: Option<Arc<dyn OutboundClient>>,
@@ -453,7 +527,7 @@ struct Standard {
 
 impl Endpoint for Standard {
     fn operations(&self, _: Option<&str>) -> &[Operation] {
-        &self.operations
+        self.operations
     }
 
     fn prepare(
@@ -466,7 +540,8 @@ impl Endpoint for Standard {
         Ok(Box::pin(async move {
             let (secret, oauth) = auth.resolve(&target.credential_id, &client).await?;
             wire::prepare(&target, &mut request, &secret, oauth).await?;
-            let base = &auth.profile.base;
+            let endpoint = auth.profile.endpoint(&target, &mut request)?;
+            let base = endpoint.as_deref().unwrap_or(&auth.profile.base);
             if let Some(c) = &log {
                 c.request(base, &mut request);
             }
@@ -507,7 +582,8 @@ impl Endpoint for Standard {
         Ok(Box::pin(async move {
             let (secret, oauth) = auth.resolve(&target.credential_id, &client).await?;
             wire::handshake(&target, &mut request, &secret, oauth)?;
-            let base = &auth.profile.base;
+            let endpoint = auth.profile.socket_endpoint(&target, &mut request)?;
+            let base = endpoint.as_deref().unwrap_or(&auth.profile.base);
             if let Some(c) = &log {
                 c.request_head(base, &request);
             }
@@ -515,7 +591,7 @@ impl Endpoint for Standard {
                 Some(rest) => format!("wss://{rest}"),
                 None => match base.strip_prefix("http://") {
                     Some(rest) => format!("ws://{rest}"),
-                    None => base.clone(),
+                    None => base.to_owned(),
                 },
             };
             match client.connect(&ws_base, request).await {

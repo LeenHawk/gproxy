@@ -3,7 +3,11 @@ mod document;
 mod host;
 mod impact;
 mod network;
+mod routes;
+mod rule_sets;
 pub use network::*;
+pub use routes::{OperationRoute, OperationRouteRow};
+pub use rule_sets::{RuleSet, RuleSetBinding};
 pub mod organization;
 pub use document::*;
 pub use host::{EndpointFactory, Host, Logs, Registry};
@@ -186,6 +190,14 @@ impl Manager {
             stored_revision,
             rejected_revision: (rejected > active_revision).then_some(rejected),
         })
+    }
+
+    /// A stored revision in the form in which it would be published again.
+    pub(crate) async fn revision(&self, revision: i64) -> Result<Document> {
+        let stored = self.store().config_at::<Document>(revision).await?;
+        let mut document = stored.ok_or(ManagementError::NotFound)?.value;
+        self.instance.host.normalize(&mut document).await?;
+        Ok(document)
     }
 
     /// A manual refresh uses exactly the same path as a remote notification.

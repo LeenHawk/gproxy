@@ -71,6 +71,8 @@ pub fn document(config: &Config) -> Document {
             channel: p.channel.clone(),
             pool: "default".into(),
             weight: None,
+            credential_strategy: None,
+            forward_thinking: true,
             credentials: vec![Credential {
                 id: p.id.clone(),
                 weight: None,
@@ -78,6 +80,8 @@ pub fn document(config: &Config) -> Document {
                 network: None,
             }],
             models: p.models.clone(),
+            model_routes: Default::default(),
+            operation_routes: Default::default(),
             network: None,
             timeouts: None,
             profile: Some(p.id.clone()),

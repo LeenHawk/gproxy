@@ -5,6 +5,7 @@ use crate::{
     Error,
     api::invalid,
     billing::policy,
+    channel::{Failure, Refusal},
     convert::codec,
     engine::{Capture, Metering, access::Access, metering::Format, upstream},
     rewrite::{self, Direction, Facts, Unit},
@@ -114,23 +115,21 @@ pub(super) fn edit(
 ) -> Result<Option<String>, Error> {
     let mut model = None;
     let direction = Direction::Request;
-    context.apply_with(direction, Unit::Query(&mut request.query), facts);
     let alias = product != facts.model;
     let json = context.needs_json(direction, facts);
-    if let Body::Complete(bytes) = &mut request.body
+    let mut changed = false;
+    let mut selector = "model";
+    let mut parsed = None;
+    if let Body::Complete(bytes) = &request.body
         && !bytes.is_empty()
         && (alias || json)
         && upstream::format(&request.headers) == Format::Json
     {
         let mut value: Value =
             serde_json::from_slice(bytes).map_err(|_| invalid("body", "invalid JSON"))?;
-        let mut changed = false;
-        let selector =
-            if facts.operation == Some("create_interaction") && value.get("agent").is_some() {
-                "agent"
-            } else {
-                "model"
-            };
+        if facts.operation == Some("create_interaction") && value.get("agent").is_some() {
+            selector = "agent";
+        }
         if alias
             && let Some(native) = facts.model
             && let Some(field) = value.get_mut(selector)
@@ -138,6 +137,12 @@ pub(super) fn edit(
             *field = Value::String(native.to_owned());
             changed = true;
         }
+        // Conditions of query edits read it too, so it is decoded before them.
+        context.observe_request(&value);
+        parsed = Some(value);
+    }
+    context.apply_with(direction, Unit::Query(&mut request.query), facts);
+    if let Some(mut value) = parsed {
         let had_model = value.get(selector).is_some();
         if json
             && context.apply_with(
@@ -161,9 +166,9 @@ pub(super) fn edit(
             }
         }
         if changed {
-            *bytes = serde_json::to_vec(&value)
-                .map_err(|_| Error::Rewrite("invalid edit".into()))?
-                .into();
+            let bytes =
+                serde_json::to_vec(&value).map_err(|_| Error::Rewrite("invalid edit".into()))?;
+            request.body = Body::Complete(bytes.into());
             request.headers.remove(CONTENT_LENGTH);
         }
     }
@@ -173,6 +178,7 @@ pub(super) fn edit(
 
 pub(super) struct Exchange {
     pub response: Response,
+    pub refusal: Option<Refusal>,
     pub context: rewrite::Context,
 }
 
@@ -239,12 +245,30 @@ impl Prepared {
         if let Some(tap) = &mut tap {
             tap.attach(metering);
         }
-        let mut response = match self.exchanges {
+        let result = match self.exchanges {
             Some(trace) => crate::engine::vendor::send(trace, limit, event_limit, self.send).await,
             None => self.send.await,
-        }
-        .map_err(Error::Upstream)?;
+        };
+        let (mut response, refusal) = match result {
+            Ok(response) => (response, None),
+            Err(Failure::Refused(refusal, reply)) => {
+                let Response {
+                    status,
+                    headers,
+                    body,
+                } = *reply;
+                let body = Body::Complete(body.into());
+                let response = Response {
+                    status,
+                    headers,
+                    body,
+                };
+                (response, Some(refusal))
+            }
+            Err(failure) => return Err(Error::Upstream(failure)),
+        };
         facts.status = Some(response.status.as_u16());
+        self.context.observe_reply(&response.headers);
         if upstream::format(&response.headers) == Format::Json
             && self.context.needs_json(Direction::Response, &facts)
         {
@@ -258,6 +282,7 @@ impl Prepared {
         upstream::observe_response(&mut response, &mut self.context, &facts, &mut tap);
         Ok(Exchange {
             response,
+            refusal,
             context: self.context,
         })
     }

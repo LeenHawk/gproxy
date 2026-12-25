@@ -1,6 +1,7 @@
 //! The [api] and [management] interfaces use independent caller sessions.
 //! [engine] selects targets, [protocol] defines native operations, [convert] translates through [ir], and [channel] handles provider-specific behavior.
 #![forbid(unsafe_code)]
+#![feature(default_field_values)]
 
 pub mod api;
 #[cfg(not(target_arch = "wasm32"))]

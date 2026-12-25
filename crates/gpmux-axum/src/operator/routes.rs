@@ -2,6 +2,7 @@ pub(super) mod channels;
 mod models;
 mod oauth;
 mod profiles;
+mod routing;
 use super::{Operator, bearer, digest, status};
 use crate::contract::{Created, routes};
 use axum::{
@@ -20,13 +21,14 @@ use gpmux::{
     store::{
         LogAccess, LogQuery, UsageQuery, UsageRecord,
         ledger::{self, LedgerAccess, LedgerQuery, Unit},
-        supply::Reading,
+        supply::{LimitBlock, Reading},
     },
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
+    time::UNIX_EPOCH,
 };
 
 const MAX_PAGE: u64 = 500;
@@ -36,6 +38,7 @@ pub(super) fn routes(operator: Operator) -> Router {
         .merge(profiles::routes())
         .merge(models::routes())
         .merge(oauth::routes())
+        .merge(routing::routes())
         .merge(operations())
         .with_state(operator)
 }
@@ -47,6 +50,7 @@ pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
     profiles::describe(contract);
     models::describe(contract);
     oauth::describe(contract);
+    routing::describe(contract);
 }
 
 routes! {
@@ -436,6 +440,8 @@ struct LimitView {
     /// The limit belongs to an account that credentials may share.
     shared: bool,
     reading: Reading,
+    /// Set while the limit stops requests in its scope under the active policy.
+    block: Option<LimitBlock>,
     conflict: bool,
     check_at_ms: Option<i64>,
 }
@@ -449,8 +455,10 @@ async fn upstreams(State(operator): State<Operator>, user: User) -> Reply<Vec<Up
         .collect();
     let ids: Vec<&str> = ids.into_iter().collect();
     let supply = operator.manager.store().supply(&ids).await?;
+    let now_ms = UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64;
     let views = ids.into_iter().filter_map(|id| {
         let state = supply.credentials.get(id)?;
+        let policy = snapshot.accounting.credential_policy(id);
         let subjects = [
             (Some(&state.subject), false),
             (state.account.as_ref(), true),
@@ -462,19 +470,20 @@ async fn upstreams(State(operator): State<Operator>, user: User) -> Reply<Vec<Up
                 limits.iter().map(move |limit| LimitView {
                     shared,
                     reading: limit.reading.clone(),
+                    block: limit.reading.block(policy, now_ms),
                     conflict: limit.conflict,
                     check_at_ms: limit.check_at_ms,
                 })
             });
         Some(Upstream {
             credential_id: id.into(),
-            enabled: !snapshot.accounting.credential_policy(id).disabled,
+            enabled: !policy.disabled,
             invalid: state.invalid.clone(),
             failures: state
                 .failures
                 .iter()
                 .map(|failure| FailureView {
-                    retry_at_ms: failure.retry_at(snapshot.accounting.credential_policy(id)),
+                    retry_at_ms: failure.retry_at(policy),
                     operation: failure.operation.clone(),
                     model: failure.model.clone(),
                     streak: failure.streak,

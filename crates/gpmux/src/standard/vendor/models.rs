@@ -2,7 +2,7 @@
 use crate::{
     channel::{
         Failure, Target,
-        builtin::{Host, Provider},
+        builtin::{Endpoints, Host, Provider},
     },
     client::{ClientFuture, Error as ClientError, OutboundClient},
     config::Manager,
@@ -128,13 +128,14 @@ impl Channels {
             let host = Host {
                 http: client,
                 socket: None,
+                endpoints: profile.endpoints.clone(),
                 cache: self.cache.clone(),
                 save: Arc::new(self.credentials.clone()),
             };
             let base = (!profile.base.is_empty()).then(|| profile.base.clone());
             let provider = Provider::new(name.into(), channel, base, settings.clone(), host)
                 .map_err(|reason| invalid("channel", reason))?;
-            let operation = operation(&provider, channel)
+            let operation = operation(&provider, channel, &profile.endpoints)
                 .ok_or_else(|| invalid("channel", "the channel has no model list"))?;
             let provider = Arc::new(provider);
             let account = auth.account(&provider, id).await.map_err(failed)?;
@@ -152,11 +153,13 @@ impl Channels {
             };
             let (secret, oauth) = auth.resolve(id, &client).await.map_err(failed)?;
             let mut request = request(operation.dialect(), channel, cursor);
-            wire::prepare(&target(operation), &mut request, &secret, oauth)
+            let target = target(operation);
+            wire::prepare(&target, &mut request, &secret, oauth)
                 .await
                 .map_err(failed)?;
+            let endpoint = profile.endpoint(&target, &mut request).map_err(failed)?;
             let response = client
-                .send(&profile.base, request)
+                .send(endpoint.as_deref().unwrap_or(&profile.base), request)
                 .await
                 .map_err(|_| ManagementError::Unavailable)?;
             (operation.dialect(), response)
@@ -174,7 +177,7 @@ impl Channels {
     }
 }
 
-fn operation(provider: &Provider, channel: &str) -> Option<Operation> {
+fn operation(provider: &Provider, channel: &str, endpoints: &Endpoints) -> Option<Operation> {
     let (openai, claude, gemini) = (
         openai::ListModels::OPERATION,
         claude::ListModels::OPERATION,
@@ -187,7 +190,9 @@ fn operation(provider: &Provider, channel: &str) -> Option<Operation> {
     };
     order
         .into_iter()
-        .find(|operation| provider.supports(*operation, None, false))
+        .filter(|operation| provider.supports(*operation, None, false))
+        // Prefer the list that the operator gave a URL.
+        .min_by_key(|operation| !endpoints.contains(*operation))
         .or_else(|| {
             // `openai_chat` names a generation API; its servers list models
             // the OpenAI way.

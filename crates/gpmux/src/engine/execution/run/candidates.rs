@@ -17,6 +17,7 @@ struct Batch {
     route: Route,
     streaming: bool,
     choice: Choice,
+    caller: crate::rewrite::CallerHeaders,
     id: String,
     started: i64,
     deadline: Instant,
@@ -36,6 +37,7 @@ pub(super) fn jobs(
         route: steps.run.route.clone(),
         streaming: steps.run.streaming,
         choice: steps.choice.clone(),
+        caller: steps.state.caller().clone(),
         id: steps.run.id.clone(),
         started: steps.run.started,
         deadline,
@@ -94,7 +96,7 @@ pub(super) fn jobs(
                     supply: &supply,
                     ordinal: &mut ordinal,
                     logical: &mut logical,
-                    state: Default::default(),
+                    state: crate::rewrite::Attempt::new(batch.caller.clone()),
                     replay: None,
                     vault: None,
                     history: None,
@@ -114,6 +116,9 @@ pub(super) fn jobs(
                 };
                 let start = Instant::now();
                 let mut sent = steps.receive(pending, false).await?;
+                if let Some(refusal) = sent.refusal.filter(|r| r.renewable.is_some()) {
+                    rt.refused(&sent.target, sent.at, refusal, &supply).await;
+                }
                 exchange::track(&mut sent.reply, flight, start);
                 Ok::<_, Error>(sent)
             };

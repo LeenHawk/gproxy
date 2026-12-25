@@ -66,6 +66,8 @@ pub(super) fn key(op: Operation, stream: bool) -> Option<OperationKey> {
         K::CreateRealtimeCall => O::CreateRealtimeCall,
         K::HangupRealtimeCall => O::HangupRealtimeCall,
         K::CreateRealtimeClientSecret => O::CreateRealtimeClientSecret,
+        // The v4 contract calls Gemini Live the Gemini dialect of realtime.
+        K::ConnectLive if op.dialect() == Dialect::Gemini => O::ConnectRealtime,
         K::ConnectLive => O::ConnectLive,
         K::CreateLiveSession => O::CreateLiveSession,
         K::HangupLiveSession => O::HangupLiveSession,

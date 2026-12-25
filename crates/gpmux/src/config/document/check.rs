@@ -10,6 +10,7 @@ use crate::{
     engine::accounting::{self, Constraint, Kind},
     expression::{self, Expression},
     management::ManagementError,
+    observability,
     rewrite::{self, Action},
     scheduler::policy::{Order, Policy, Strategy},
     store::ledger::{Enforcement, Measure},
@@ -74,9 +75,28 @@ pub(super) fn references(document: &Document) -> Result {
     for (i, rule) in document.rewrites.iter().enumerate() {
         known.rewrite(rule, format_args!("rewrites.{i}"))?;
     }
+    known.rule_sets(document)?;
+    model_routes(document)?;
     known.access(&document.accounting)?;
     known.selections(document)?;
     limits(&document.accounting)
+}
+
+fn model_routes(document: &Document) -> Result {
+    for provider in &document.providers {
+        for (product, route) in &provider.model_routes {
+            let at = format!("providers.{}.model_routes.{product}", provider.id);
+            let first = provider
+                .models
+                .get(product)
+                .ok_or_else(|| invalid(&at, "not a public model of this provider"))?;
+            let mut natives = Ids::new("native model", [first]);
+            for (i, other) in route.alternatives.iter().enumerate() {
+                natives.define(&other.model, format_args!("{at}.alternatives.{i}.model"))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 impl<'a> Known<'a> {
@@ -157,6 +177,36 @@ impl<'a> Known<'a> {
         }
     }
 
+    fn rule_sets(&self, document: &Document) -> Result {
+        let mut sets = Ids::new("rule set", []);
+        for (i, set) in document.rule_sets.iter().enumerate() {
+            sets.define(&set.id, format_args!("rule_sets.{i}.id"))?;
+            if set.name.trim().is_empty() {
+                return Err(invalid(
+                    format_args!("rule_sets.{i}.name"),
+                    "expected a name",
+                ));
+            }
+            let mut chosen = Ids::new("rewrite", []);
+            for name in &set.rewrites {
+                self.rewrites
+                    .check(name, format_args!("rule_sets.{i}.rewrites"))?;
+                chosen.define(name, format_args!("rule_sets.{i}.rewrites"))?;
+            }
+        }
+        for (provider, bindings) in &document.provider_rule_sets {
+            self.providers
+                .check(provider, format_args!("provider_rule_sets.{provider}"))?;
+            let mut bound = Ids::new("rule set", []);
+            for (i, binding) in bindings.iter().enumerate() {
+                let at = format!("provider_rule_sets.{provider}.{i}.rule_set");
+                sets.check(&binding.rule_set, format_args!("{at}"))?;
+                bound.define(&binding.rule_set, format_args!("{at}"))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Visit the fields only. Their types were checked by the owner.
     fn expression(&self, expression: &Expression, at: Arguments<'_>) -> Result {
         let mut result = Ok(());
@@ -173,6 +223,15 @@ impl<'a> Known<'a> {
         let (scope, key) = name.split_once('.').unwrap_or((name, ""));
         if let "changed" | "original" | "vars" = scope {
             return self.record(key, at);
+        }
+        if let "request" | "response" = scope
+            && let Some(header) = key.strip_prefix("headers.")
+            && observability::is_secret_parameter(header)
+        {
+            return Err(invalid(
+                at,
+                format_args!("{name} can hold a secret, so conditions cannot read it"),
+            ));
         }
         let groups = match scope {
             "caller" => &self.user_groups,
@@ -229,9 +288,20 @@ impl<'a> Known<'a> {
                 ids.check(id, format_args!("accounting.rules.visibility.{name}"))?;
             }
         }
-        for id in config.credentials.keys() {
+        for (id, policy) in &config.credentials {
             self.credentials
                 .check(id, format_args!("accounting.credentials"))?;
+            if policy.account.as_deref().is_some_and(|account| {
+                account.is_empty()
+                    || account.trim() != account
+                    || account.chars().count() > 128
+                    || account.contains(char::is_control)
+            }) {
+                return Err(invalid(
+                    format_args!("accounting.credentials.{id}.account"),
+                    "expected 1 to 128 characters without surrounding spaces",
+                ));
+            }
         }
         for (id, ceiling) in &rules.ceilings {
             self.condition(

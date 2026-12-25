@@ -9,6 +9,7 @@ use crate::{
     Error, StateError,
     api::invalid,
     billing::policy::Candidate,
+    engine::execution::strip_thinking,
     protocol::{Dialect, OperationKind},
     store::ledger::Outcome,
     transport::{Frame, Message, StreamError},
@@ -33,6 +34,12 @@ pub(super) async fn forward(
         return Ok(None);
     }
     let edits = context.begin_edits(Some(&mut frame));
+    if context.strip_thinking
+        && let Some(body) =
+            payload(&frame).and_then(|bytes| strip_thinking(context.target.operation, bytes))
+    {
+        frame = replaced(&frame, body.to_string());
+    }
     let Some(bytes) = payload(&frame) else {
         return Ok(Some(frame));
     };
@@ -227,12 +234,17 @@ impl Context {
             }
             Some(event.to_string())
         });
-        match (edited, frame) {
-            (Some(text), Frame::Data(Message::Binary(_))) => {
-                Frame::Data(Message::Binary(text.into()))
-            }
-            (Some(text), _) => Frame::Data(Message::Text(text)),
-            (None, frame) => frame,
+        match edited {
+            Some(text) => replaced(&frame, text),
+            None => frame,
         }
     }
+}
+
+/// The new content in the kind of message that the client sent.
+fn replaced(frame: &Frame, text: String) -> Frame {
+    Frame::Data(match frame {
+        Frame::Data(Message::Binary(_)) => Message::Binary(text.into()),
+        _ => Message::Text(text),
+    })
 }

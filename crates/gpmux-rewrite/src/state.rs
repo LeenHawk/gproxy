@@ -3,17 +3,35 @@ use crate::{Context, Error, Rules};
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
 
+/// The caller's headers that conditions read, by field name. Taken from the call
+/// itself, since a conversion does not carry them into the upstream request.
+#[derive(Clone, Default)]
+pub struct CallerHeaders(pub(super) Option<Arc<BTreeMap<String, Value>>>);
+
 #[derive(Default)]
 pub struct Attempt {
+    caller: CallerHeaders,
     owner: Arc<()>,
     completed: Arc<BTreeMap<String, Arc<Records>>>,
 }
 
 impl Attempt {
+    pub fn new(caller: CallerHeaders) -> Self {
+        Self {
+            caller,
+            ..Self::default()
+        }
+    }
+
+    pub fn caller(&self) -> &CallerHeaders {
+        &self.caller
+    }
+
     /// Parallel calls can start from the same snapshot without sharing mutable state.
     pub fn begin(&self, rules: &Rules) -> Context {
         Context::new(
             rules.clone(),
+            self.caller.clone(),
             Some(Inputs {
                 owner: self.owner.clone(),
                 completed: self.completed.clone(),
@@ -95,11 +113,19 @@ pub(super) enum Record {
 pub(super) struct State {
     pub local: Records,
     pub inputs: Option<Inputs>,
-    /// Facts retained for a stream, by field name.
+    pub caller: CallerHeaders,
+    /// Values of earlier parts and facts retained for a stream, by field name.
     pub known: BTreeMap<String, Value>,
+    /// The head of the reply was seen, so its values are final.
+    pub replied: bool,
 }
 
 impl State {
+    pub fn kept(&self, field: &str) -> Option<&Value> {
+        let caller = || self.caller.0.as_ref()?.get(field);
+        self.known.get(field).or_else(caller)
+    }
+
     pub fn get(&self, key: &str) -> Option<&Record> {
         match key.split_once('.') {
             Some((step, name)) => self.inputs.as_ref()?.completed.get(step)?.values.get(name),

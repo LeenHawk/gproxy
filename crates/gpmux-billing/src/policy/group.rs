@@ -38,6 +38,8 @@ pub enum ProviderMember {
 pub enum ModelMember {
     Id(String),
     Prefix(String),
+    /// The whole name, where `*` is any run of characters and `?` exactly one.
+    Glob(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +87,7 @@ impl Index {
 struct Models {
     exact: Index,
     prefixes: Vec<(String, String)>,
+    globs: Vec<(String, String)>,
 }
 
 impl Models {
@@ -92,18 +95,58 @@ impl Models {
         match member {
             ModelMember::Id(id) => self.exact.add(id, group),
             ModelMember::Prefix(prefix) => self.prefixes.push((prefix.clone(), group.into())),
+            ModelMember::Glob(name) if !name.contains(['*', '?']) => self.exact.add(name, group),
+            ModelMember::Glob(pattern) => self.globs.push((pattern.clone(), group.into())),
         }
     }
 
     fn get(&self, model: &str) -> Vec<&str> {
         let prefixes = self.prefixes.iter();
-        let matched = prefixes.filter(|(prefix, _)| model.starts_with(prefix.as_str()));
+        let globs = self.globs.iter();
+        let matched = prefixes
+            .filter(|(prefix, _)| model.starts_with(prefix.as_str()))
+            .chain(globs.filter(|(pattern, _)| glob(pattern, model)));
         unique(
             self.exact
                 .get(model)
                 .chain(matched.map(|(_, group)| group.as_str())),
         )
     }
+}
+
+fn glob(pattern: &str, name: &str) -> bool {
+    let (pattern, name) = (pattern.as_bytes(), name.as_bytes());
+    let (mut p, mut n) = (0, 0);
+    // Where to go on when the last `*` has to take one more byte.
+    let mut retry = None;
+    while n < name.len() {
+        match pattern.get(p) {
+            Some(b'*') => {
+                p += 1;
+                retry = Some((p, n));
+            }
+            Some(b'?') => {
+                p += 1;
+                n += 1;
+                // The rest of a multi-byte character.
+                while name.get(n).is_some_and(|byte| byte & 0xC0 == 0x80) {
+                    n += 1;
+                }
+            }
+            Some(byte) if *byte == name[n] => {
+                p += 1;
+                n += 1;
+            }
+            _ => {
+                let Some((after, from)) = &mut retry else {
+                    return false;
+                };
+                *from += 1;
+                (p, n) = (*after, *from);
+            }
+        }
+    }
+    pattern[p..].iter().all(|byte| *byte == b'*')
 }
 
 fn unique<'a>(groups: impl Iterator<Item = &'a str>) -> Vec<&'a str> {

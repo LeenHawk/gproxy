@@ -207,10 +207,14 @@ impl<'a> Fields<'a> {
             .unwrap_or_default()
     }
 
-    pub(crate) fn target(&self) -> (Option<&'a str>, Option<&'a str>) {
+    /// What takes turns: the native models of all providers, or the credentials of one.
+    pub(crate) fn target(&self) -> (Option<&'a str>, Result<&'a str, Option<&'a str>>) {
         (
             self.provider.map(|p| p.id),
-            self.credential.map(|c| c.credential_id),
+            match self.credential {
+                Some(credential) => Ok(credential.credential_id),
+                None => Err(self.provider.and_then(|p| p.model)),
+            },
         )
     }
 

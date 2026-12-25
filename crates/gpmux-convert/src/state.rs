@@ -1,6 +1,7 @@
 //! What a conversion shares with the executor beyond the native messages.
 use crate::Applied;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
@@ -49,6 +50,26 @@ pub struct Block {
     pub content: String,
 }
 
+impl Block {
+    fn unsigned(&self) -> Self {
+        let mut content = self.content.clone();
+        if let Ok(mut value) = serde_json::from_str::<Value>(&content) {
+            let blocks = match &mut value {
+                Value::Array(blocks) => blocks.as_mut_slice(),
+                block => std::slice::from_mut(block),
+            };
+            for block in blocks.iter_mut().filter_map(Value::as_object_mut) {
+                block.remove("thoughtSignature");
+            }
+            content = value.to_string();
+        }
+        Self {
+            item: self.item.clone(),
+            content,
+        }
+    }
+}
+
 impl Replay {
     /// Pass only blocks issued by the selected target.
     pub fn new(saved: impl IntoIterator<Item = Block>) -> Self {
@@ -60,6 +81,12 @@ impl Replay {
 
     pub fn unsaved(mut self) -> Self {
         self.unsaved = true;
+        self
+    }
+
+    /// Forget the signatures of earlier turns, but not the rest of their content.
+    pub fn unsigned(mut self) -> Self {
+        self.saved = self.saved.iter().map(Block::unsigned).collect();
         self
     }
 

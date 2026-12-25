@@ -292,8 +292,7 @@ pub async fn check(config: Config) -> Result<()> {
         let endpoint = channels.build(provider).await.map_err(context("channel"))?;
         if endpoint.operations(None).is_empty()
             && provider
-                .models
-                .values()
+                .upstream_models()
                 .all(|model| endpoint.operations(Some(model)).is_empty())
         {
             return Err(format!("provider {} has no supported operations", provider.id).into());
@@ -408,7 +407,7 @@ async fn upkeep(store: Store, memory: Option<MemoryCache>) {
 }
 
 /// Only enabled providers can schedule refreshes. The channel binding
-/// checks ownership before resolving a secret.
+/// checks ownership before resolving a secret. Maps credentials to profiles.
 fn refreshable<'a>(document: &'a Document, channels: &Channels) -> BTreeMap<&'a str, &'a str> {
     let mut due = BTreeMap::new();
     for provider in document.providers.iter().filter(|p| p.enabled) {
@@ -429,6 +428,9 @@ async fn refresh(manager: Manager, channels: Arc<Channels>, mut stop: oneshot::R
     // Shorter than the minute before expiry in which a token is due.
     let mut ticks = time::interval(Duration::from_secs(30));
     ticks.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
+    // The profile and version of credentials that need no timer. Their secrets
+    // are not read again until either changes.
+    let mut idle = BTreeMap::<String, (String, i64)>::new();
     loop {
         tokio::select! {
             biased;
@@ -446,26 +448,42 @@ async fn refresh(manager: Manager, channels: Arc<Channels>, mut stop: oneshot::R
                 continue;
             }
         };
+        idle.retain(|id, _| live.contains_key(id));
         let mut running = JoinSet::new();
         for (id, name) in due {
-            if !live.contains_key(id) {
+            let Some(&version) = live.get(id) else {
+                continue;
+            };
+            if idle
+                .get(id)
+                .is_some_and(|(profile, seen)| profile == name && *seen == version)
+                || snapshot.accounting.credential_policy(id).disabled
+            {
                 continue;
             }
-            if snapshot.accounting.credential_policy(id).disabled {
-                continue;
-            }
-            if running.len() >= 8 {
-                running.join_next().await;
+            if running.len() >= 8
+                && let Some(Ok(Some((id, seen)))) = running.join_next().await
+            {
+                idle.insert(id, seen);
             }
             let (channels, id, name) = (channels.clone(), id.to_owned(), name.to_owned());
             let snapshot = snapshot.clone();
             running.spawn(async move {
-                if let Err(error) = channels.refresh_due(&snapshot, &name, &id).await {
-                    tracing::warn!(credential = %id, %error, "token refresh failed");
+                match channels.refresh_due(&snapshot, &name, &id).await {
+                    Ok(true) => None,
+                    Ok(false) => Some((id, (name, version))),
+                    Err(error) => {
+                        tracing::warn!(credential = %id, %error, "token refresh failed");
+                        None
+                    }
                 }
             });
         }
-        while running.join_next().await.is_some() {}
+        while let Some(done) = running.join_next().await {
+            if let Ok(Some((id, seen))) = done {
+                idle.insert(id, seen);
+            }
+        }
     }
 }
 

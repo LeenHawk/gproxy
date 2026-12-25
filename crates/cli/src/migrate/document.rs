@@ -3,8 +3,9 @@ use super::{
     prices,
     report::Report,
     source::{
-        ATOMS, ApiKey, ConnectionProfile, Credential, Permission, PriceRate, PriceRule, PriceTier,
-        Provider, ProviderModel, Quota, RateLimit, Route, RouteMember, Settings, Source, Team,
+        ATOMS, ApiKey, ConnectionProfile, Credential, OperationEndpoint, OperationRule, Permission,
+        PriceRate, PriceRule, PriceTier, Provider, ProviderModel, ProviderRuleSet, Quota,
+        RateLimit, RewriteRule, RewriteRuleSet, Route, RouteMember, Settings, Source, Team,
         UsedModel,
     },
 };
@@ -21,10 +22,11 @@ use gpmux::{
     config::{self, Document, ProviderTimeouts},
     engine::{
         accounting::{Constraint, Kind, Window},
-        routing,
+        routing::{self, ModelAlternative, ModelRoute},
     },
+    expression::Expression,
     metering::Metric,
-    scheduler::policy::{Fallback, Rule as Choice},
+    scheduler::{self, policy::Select},
     store::{
         ledger::{Enforcement, Measure},
         supply::CredentialPolicy,
@@ -38,6 +40,8 @@ use std::{
 
 const POOL: &str = "default";
 const UNPRICED: &str = "unpriced";
+/// The public models whose members take turns.
+const TURNS: &str = "v4_round_robin";
 /// Owners of the quotas that limit supply. All others limit callers.
 const CREDENTIAL: &str = "credential";
 const PROVIDER: &str = "provider";
@@ -54,6 +58,12 @@ pub struct Data {
     pub used_models: Vec<UsedModel>,
     pub routes: Vec<Route>,
     pub route_members: Vec<RouteMember>,
+    pub operation_rules: Vec<OperationRule>,
+    pub operation_endpoints: Vec<OperationEndpoint>,
+    pub rewrite_rule_sets: Vec<RewriteRuleSet>,
+    /// In execution order, like the sets of a provider.
+    pub rewrite_rules: Vec<RewriteRule>,
+    pub provider_rule_sets: Vec<ProviderRuleSet>,
     pub permissions: Vec<Permission>,
     pub rate_limits: Vec<RateLimit>,
     pub quotas: Vec<Quota>,
@@ -85,6 +95,21 @@ impl Data {
             route_members: source
                 .all("SELECT * FROM route_members ORDER BY tier, weight DESC, id")
                 .await?,
+            operation_rules: source
+                .all("SELECT * FROM operation_rules ORDER BY id")
+                .await?,
+            operation_endpoints: source
+                .all("SELECT * FROM operation_endpoints ORDER BY id")
+                .await?,
+            rewrite_rule_sets: source
+                .all("SELECT * FROM rewrite_rule_sets ORDER BY name")
+                .await?,
+            rewrite_rules: source
+                .all("SELECT * FROM rewrite_rules ORDER BY sort_order, id")
+                .await?,
+            provider_rule_sets: source
+                .all("SELECT * FROM provider_rewrite_rule_sets ORDER BY sort_order, id")
+                .await?,
             permissions: source
                 .all("SELECT * FROM permissions ORDER BY priority DESC, id")
                 .await?,
@@ -104,7 +129,7 @@ impl Data {
 }
 
 /// `*` and `?` over the whole name.
-fn glob(pattern: &str, name: &str) -> bool {
+pub fn glob(pattern: &str, name: &str) -> bool {
     let (pattern, name): (Vec<char>, Vec<char>) =
         (pattern.chars().collect(), name.chars().collect());
     let (mut p, mut n) = (0, 0);
@@ -131,7 +156,7 @@ fn glob(pattern: &str, name: &str) -> bool {
     pattern[p..].iter().all(|c| *c == '*')
 }
 
-fn matches_all(pattern: &str) -> bool {
+pub fn matches_all(pattern: &str) -> bool {
     pattern.trim().chars().all(|c| c == '*')
 }
 
@@ -180,6 +205,21 @@ fn other_mode(v4: Option<&str>) -> Option<&'static str> {
     Some(GENERATION[1 - index])
 }
 
+/// v4 ignored case and surrounding space. None for the rows it skipped.
+fn effect(row: &Permission) -> Option<Effect> {
+    match row.action.trim().to_ascii_lowercase().as_str() {
+        "allow" => Some(Effect::Allow),
+        "deny" => Some(Effect::Deny),
+        _ => None,
+    }
+}
+
+/// None for every operation.
+fn permitted_operation(row: &Permission) -> Option<String> {
+    let name = row.operation.as_deref()?.trim();
+    (!name.is_empty()).then(|| name.to_ascii_lowercase())
+}
+
 fn seconds(ms: i64) -> Option<NonZeroU32> {
     NonZeroU32::new(u32::try_from((ms + 999) / 1000).ok()?)
 }
@@ -202,22 +242,86 @@ fn enabled_or(report: &mut Report, table: &str, enabled: bool) -> bool {
     enabled
 }
 
+/// A member of a v4 route as v5 schedules it.
+struct Member<'a> {
+    provider: &'a str,
+    model: &'a str,
+    tier: u32,
+    weight: Option<u64>,
+}
+
+/// Best first, and whether some were repeated. The source is ordered by tier,
+/// descending weight and ID, like the candidates of v4.
+fn members<'a>(data: &'a Data, route: &Route) -> (Vec<Member<'a>>, bool) {
+    let mut members: Vec<Member<'a>> = Vec::new();
+    let mut repeated = false;
+    for row in &data.route_members {
+        if !row.enabled
+            || row.route_id != route.id
+            || !data.providers.iter().any(|p| p.id == row.provider_id)
+        {
+            continue;
+        }
+        let tier = u32::try_from(row.tier).unwrap_or_default();
+        let weight = u64::try_from(row.weight).unwrap_or_default();
+        let known = members
+            .iter_mut()
+            .find(|m| m.provider == row.provider_id && m.model == row.upstream_model);
+        if let Some(known) = known {
+            repeated = true;
+            if known.tier == tier {
+                known.weight = known.weight.map(|own| own + weight);
+            }
+            continue;
+        }
+        members.push(Member {
+            provider: &row.provider_id,
+            model: &row.upstream_model,
+            tier,
+            weight: Some(weight),
+        });
+    }
+    let weighted = route.strategy == "weighted"
+        && members
+            .windows(2)
+            .any(|pair| pair[0].weight != pair[1].weight);
+    let lowest = members.first().map_or(0, |member| member.tier);
+    for (rank, member) in members.iter_mut().enumerate() {
+        // Failover tried one member after the other, even within a tier.
+        member.tier = match route.strategy.as_str() {
+            "failover" => rank as u32,
+            _ => member.tier - lowest,
+        };
+        member.weight = member.weight.filter(|_| weighted);
+    }
+    (members, repeated)
+}
+
 /// The configuration under construction.
 pub struct Builder<'a> {
     data: &'a Data,
     keys: &'a [ApiKey],
     teams: &'a [Team],
+    /// The source is an export, which has no users and no permissions.
+    exported: bool,
     pub document: Document,
     /// Keys whose restrictions cannot be kept. They must not work until reviewed.
     pub suspended: BTreeSet<String>,
 }
 
 impl<'a> Builder<'a> {
-    pub fn new(data: &'a Data, keys: &'a [ApiKey], teams: &'a [Team], config: &Config) -> Self {
+    pub fn new(
+        data: &'a Data,
+        keys: &'a [ApiKey],
+        teams: &'a [Team],
+        config: &Config,
+        exported: bool,
+    ) -> Self {
         Self {
             data,
             keys,
             teams,
+            exported,
             document: bootstrap::document(config),
             suspended: BTreeSet::new(),
         }
@@ -302,6 +406,12 @@ impl<'a> Builder<'a> {
 
     fn providers(&mut self, report: &mut Report) {
         let data = self.data;
+        let routes: Vec<_> = data
+            .routes
+            .iter()
+            .filter(|route| route.enabled)
+            .map(|route| (route, members(data, route).0))
+            .collect();
         for provider in &data.providers {
             let name = &provider.name;
             let mut models = BTreeMap::new();
@@ -352,22 +462,26 @@ impl<'a> Builder<'a> {
                     ));
                 }
             }
-            for route in data.routes.iter().filter(|route| route.enabled) {
-                let members = data.route_members.iter().filter(|m| {
-                    m.enabled && m.route_id == route.id && m.provider_id == provider.id
-                });
-                for member in members {
-                    if let Some(kept) = models.get(&route.name)
-                        && *kept != member.upstream_model
-                    {
-                        report.warn(format!(
-                            "route {}: provider {name} can serve one model per name, {} is left \
-                             out and {kept} kept",
-                            route.name, member.upstream_model
-                        ));
-                        continue;
-                    }
-                    models.insert(route.name.clone(), member.upstream_model.clone());
+            let mut model_routes = BTreeMap::new();
+            for (route, members) in &routes {
+                // v4 looked for a route first, whatever a provider called the model.
+                models.remove(&route.name);
+                let mut own = members.iter().filter(|m| m.provider == provider.id);
+                let Some(first) = own.next() else { continue };
+                models.insert(route.name.clone(), first.model.to_owned());
+                let settings = ModelRoute {
+                    tier: first.tier,
+                    weight: first.weight,
+                    alternatives: own
+                        .map(|other| ModelAlternative {
+                            model: other.model.to_owned(),
+                            tier: other.tier,
+                            weight: other.weight,
+                        })
+                        .collect(),
+                };
+                if settings != ModelRoute::default() {
+                    model_routes.insert(route.name.clone(), settings);
                 }
             }
 
@@ -403,8 +517,13 @@ impl<'a> Builder<'a> {
                 channel: provider.channel.clone(),
                 pool: POOL.into(),
                 weight: None,
+                // Both are read with the other channel settings.
+                credential_strategy: None,
+                forward_thinking: true,
                 credentials,
                 models,
+                model_routes,
+                operation_routes: Default::default(),
                 // Both are set once all providers are known.
                 network: None,
                 timeouts: None,
@@ -475,48 +594,62 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Tiers and weights are part of the providers. Only taking turns needs a rule.
     fn strategies(&mut self, report: &mut Report) {
-        for route in &self.data.routes {
+        let data = self.data;
+        let mut turns = Vec::new();
+        for route in &data.routes {
             if !enabled_or(report, "routes", route.enabled) {
                 continue;
             }
             report.migrated("routes");
-            let members: Vec<_> = self
-                .data
-                .route_members
-                .iter()
-                .filter(|m| m.route_id == route.id && m.enabled)
-                .collect();
-            let providers: BTreeSet<_> = members.iter().map(|m| &m.provider_id).collect();
-            if providers.len() < 2 {
-                continue;
-            }
-            let mut strategy = self.document.default_strategy.default.clone();
-            strategy.on_failure = Fallback::NextProvider;
-            let name = serde_json::to_string(&route.name).expect("a string");
-            let when = format!("request.model == {name}");
-            match gpmux::expression::Expression::parse(&when) {
-                Ok(when) => self.document.default_strategy.rules.push(Choice {
-                    name: route.name.clone(),
-                    when,
-                    strategy,
-                }),
-                Err(_) => report.warn(format!(
-                    "route {}: its name cannot be used in a rule, so it does not fail over \
-                     between providers",
-                    route.name
-                )),
-            }
-            let uneven = members
-                .iter()
-                .any(|m| m.tier != members[0].tier || m.weight != members[0].weight);
-            if uneven || route.strategy != "round_robin" {
+            let name = &route.name;
+            let (members, repeated) = members(data, route);
+            if repeated {
                 report.warn(format!(
-                    "route {}: strategy {}, tiers and weights of its members are replaced by a \
-                     random choice with failover. Set pools or provider weights to restore them",
-                    route.name, route.strategy
+                    "route {name}: a provider had the same model more than once. The first one is \
+                     kept, with the weights of its tier added up"
                 ));
             }
+            let mut tiers = BTreeSet::new();
+            if !members.iter().all(|member| tiers.insert(member.tier)) {
+                if route.strategy == "round_robin" {
+                    turns.push(ModelMember::Id(name.clone()));
+                }
+                if !route.session_affinity {
+                    report.warn(format!(
+                        "route {name}: v4 chose a member for every request. v5 keeps a session on \
+                         its member, set prefer_session of the strategy to false to change that"
+                    ));
+                }
+            }
+            if route.max_attempts < data.settings.max_attempts {
+                report.warn(format!(
+                    "route {name}: its limit of {} attempts is not kept, the global one applies",
+                    route.max_attempts
+                ));
+            }
+        }
+        if !turns.is_empty() {
+            self.document
+                .accounting
+                .rules
+                .groups
+                .public_models
+                .push(Group {
+                    id: TURNS.into(),
+                    name: "v4 round robin".into(),
+                    description: "Routes whose members take turns".into(),
+                    members: turns,
+                });
+            let policy = &mut self.document.default_strategy;
+            let mut strategy = policy.default.clone();
+            strategy.providers.select = Select::RoundRobin;
+            policy.rules.push(scheduler::policy::Rule {
+                name: "v4 round robin".into(),
+                when: Expression::parse(&format!("model.groups.{TURNS}")).expect("a field"),
+                strategy,
+            });
         }
         for member in &self.data.route_members {
             let route = self.data.routes.iter().find(|r| r.id == member.route_id);
@@ -528,66 +661,77 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Public models whose name matches. A prefix also covers later models.
+    /// Public models whose name matches, including later ones.
     fn public_models(&mut self, pattern: &str, owner: &str, report: &mut Report) -> Selector {
-        if matches_all(pattern) {
+        let pattern = pattern.trim();
+        // Only these also cover requests without a model.
+        if matches!(pattern, "" | "*") {
             return Selector::default();
+        }
+        let providers = &self.document.providers;
+        let mut names = providers.iter().flat_map(|p| p.models.keys());
+        if !names.any(|name| glob(pattern, name)) {
+            report.warn(format!("{owner}: {pattern:?} matches no migrated model"));
+        } else if !pattern.contains(['*', '?']) {
+            return only([pattern.to_owned()]);
         }
         let prefix = pattern
             .strip_suffix('*')
             .filter(|p| !p.contains(['*', '?']));
-        if let Some(prefix) = prefix {
-            let groups = &mut self.document.accounting.rules.groups.public_models;
-            let member = ModelMember::Prefix(prefix.to_owned());
-            let id = match groups.iter().find(|g| g.members == [member.clone()]) {
-                Some(group) => group.id.clone(),
-                None => {
-                    let id = format!("models_{}", groups.len() + 1);
-                    groups.push(Group {
-                        id: id.clone(),
-                        name: pattern.to_owned(),
-                        description: String::new(),
-                        members: vec![member],
-                    });
-                    id
-                }
-            };
-            return Selector {
-                groups: Some(vec![id]),
-                ..Default::default()
-            };
-        }
-        let names: BTreeSet<_> = self
-            .document
-            .providers
+        let member = match prefix {
+            Some(prefix) => ModelMember::Prefix(prefix.to_owned()),
+            None => ModelMember::Glob(pattern.to_owned()),
+        };
+        let groups = &mut self.document.accounting.rules.groups.public_models;
+        let known = groups
             .iter()
-            .flat_map(|provider| provider.models.keys())
-            .filter(|name| glob(pattern, name))
-            .cloned()
-            .collect();
-        if names.is_empty() {
-            report.warn(format!("{owner}: {pattern:?} matches no migrated model"));
-        } else if pattern.contains(['*', '?']) {
-            report.warn(format!(
-                "{owner}: {pattern:?} is now a fixed list of the {} models it matches",
-                names.len()
-            ));
+            .find(|g| g.members == std::slice::from_ref(&member));
+        let id = match known {
+            Some(group) => group.id.clone(),
+            None => {
+                let id = format!("models_{}", groups.len() + 1);
+                groups.push(Group {
+                    id: id.clone(),
+                    name: pattern.to_owned(),
+                    description: String::new(),
+                    members: vec![member],
+                });
+                id
+            }
+        };
+        Selector {
+            groups: Some(vec![id]),
+            ..Default::default()
         }
-        only(names)
     }
 
+    /// v4 refused whatever no rule allowed, and so does v5. The rule of a fresh
+    /// install that lets every user call must not be kept.
     fn permissions(&mut self, report: &mut Report) {
+        if self.exported {
+            let when = Condition {
+                users: only([bootstrap::ADMIN.to_owned()]),
+                ..Default::default()
+            };
+            let allow = Access {
+                effect: Effect::Allow,
+                priority: 0,
+            };
+            self.document.accounting.rules.permissions =
+                vec![rule("admin-access".into(), when, allow)];
+            return;
+        }
+        report.warn(
+            "permissions: v4 administrators could call every model without a rule. v5 applies the \
+             rules to them and to \"admin\" too, add one for those who need it",
+        );
         let mut access = Vec::new();
-        let count = self.data.permissions.len();
-        for (index, row) in self.data.permissions.iter().enumerate() {
+        let rows = &self.data.permissions;
+        for (index, row) in rows.iter().enumerate() {
             let owner = format!("permission {}", row.id);
-            let effect = match row.action.as_str() {
-                "allow" => Effect::Allow,
-                "deny" => Effect::Deny,
-                _ => {
-                    report.skipped("permissions", "unknown action, ignored by v4");
-                    continue;
-                }
+            let Some(effect) = effect(row) else {
+                report.skipped("permissions", "unknown action, ignored by v4");
+                continue;
             };
             if let Some(key) = &row.api_key_id {
                 self.suspended.insert(key.clone());
@@ -598,25 +742,47 @@ impl<'a> Builder<'a> {
                 ));
                 continue;
             }
-            if let Some(other) = other_mode(row.operation.as_deref()) {
-                let twin = self.data.permissions.iter().any(|twin| {
-                    twin.operation.as_deref().is_none_or(|op| op == other)
+            let operation = permitted_operation(row);
+            let pattern = row.model_pattern.trim();
+            if let Some(other) = other_mode(operation.as_deref()) {
+                let twin = rows.iter().position(|twin| {
+                    permitted_operation(twin).is_none_or(|op| op == other)
                         && twin.api_key_id.is_none()
                         && twin.user_id == row.user_id
                         && twin.provider_id == row.provider_id
-                        && twin.model_pattern == row.model_pattern
-                        && twin.action == row.action
+                        && twin.model_pattern.trim() == pattern
+                        && self::effect(twin).as_ref() == Some(&effect)
                 });
-                if !twin && effect == Effect::Allow {
-                    report.skipped("permissions", "allowed only one of streaming and buffered");
-                    report.warn(format!(
-                        "{owner}: left out, v5 cannot allow only {}",
-                        row.operation.as_deref().unwrap_or_default()
-                    ));
-                    continue;
-                }
-                if !twin {
-                    report.warn(format!("{owner}: now denies streaming and buffered calls"));
+                let mode = operation.as_deref().unwrap_or_default();
+                // Rules in between decided about one mode only.
+                let split = twin.is_some_and(|twin| {
+                    twin > index
+                        && rows[index..twin]
+                            .iter()
+                            .any(|row| self::effect(row).is_some_and(|other| other != effect))
+                });
+                match (&effect, twin) {
+                    (Effect::Allow, None) => {
+                        report.skipped("permissions", "allowed only one of streaming and buffered");
+                        report.warn(format!("{owner}: left out, v5 cannot allow only {mode}"));
+                        continue;
+                    }
+                    // Both modes are allowed once the later rule is reached.
+                    (Effect::Allow, Some(twin)) if twin > index => {
+                        if split {
+                            report.warn(format!(
+                                "{owner}: allows {mode} only from the place of permission {} on, \
+                                 and denials between the two now apply to it",
+                                rows[twin].id
+                            ));
+                        }
+                        report.migrated("permissions");
+                        continue;
+                    }
+                    (Effect::Deny, twin) if twin.is_none() || split => {
+                        report.warn(format!("{owner}: now denies streaming and buffered calls"));
+                    }
+                    _ => {}
                 }
             }
             let when = Condition {
@@ -626,18 +792,18 @@ impl<'a> Builder<'a> {
                     .clone()
                     .map(|id| only([id]))
                     .unwrap_or_default(),
-                public_models: self.public_models(&row.model_pattern, &owner, report),
-                operations: operations(row.operation.as_deref()),
+                public_models: self.public_models(pattern, &owner, report),
+                operations: operations(operation.as_deref()),
                 ..Default::default()
             };
             let access_rule = Access {
                 effect,
-                priority: (count - index) as i32,
+                priority: (rows.len() - index) as i32,
             };
             access.push(rule(format!("v4-permission-{}", row.id), when, access_rule));
             report.migrated("permissions");
         }
-        self.document.accounting.rules.permissions.extend(access);
+        self.document.accounting.rules.permissions = access;
     }
 
     fn limit(&mut self, id: String, when: Condition, scope: quota::Scope, kind: Kind) {
@@ -657,20 +823,27 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let owner = format!("rate limit {}", row.id);
-            let scope = match (row.scope.as_str(), &row.api_key_id, &row.user_id) {
-                ("key", ..) | ("shared", Some(_), _) => quota::Scope::Key,
-                ("user", ..) | ("shared", None, Some(_)) => quota::Scope::User,
-                _ => {
-                    report.warn(format!(
-                        "{owner}: was shared by all users, now each user has the full limit"
-                    ));
-                    quota::Scope::User
+            if row.period_seconds <= 0 {
+                report.skipped("rate_limits", "invalid, ignored by v4");
+                continue;
+            }
+            let scope = match row.scope.as_str() {
+                "user" => quota::Scope::User,
+                "key" => {
+                    if row.api_key_id.is_none() {
+                        report.warn(format!(
+                            "{owner}: v4 counted calls without a key by user, v5 refuses them"
+                        ));
+                    }
+                    quota::Scope::Key
                 }
+                _ => quota::Scope::Shared,
             };
             let maximum = u64::try_from(row.limit_value / ATOMS).unwrap_or(0);
             let seconds = u32::try_from(row.period_seconds)
                 .ok()
-                .and_then(NonZeroU32::new);
+                .and_then(NonZeroU32::new)
+                .unwrap_or(NonZeroU32::MAX);
             let kind = if row.metric.eq_ignore_ascii_case("concurrency") {
                 match u32::try_from(maximum).ok().and_then(NonZeroU32::new) {
                     Some(maximum) => Kind::Concurrent {
@@ -683,10 +856,7 @@ impl<'a> Builder<'a> {
                     },
                 }
             } else {
-                Kind::Rate {
-                    maximum,
-                    seconds: seconds.unwrap_or(NonZeroU32::MIN),
-                }
+                Kind::Rate { maximum, seconds }
             };
             let pattern = row.model_pattern.as_deref().unwrap_or_default();
             let when = Condition {
@@ -777,7 +947,7 @@ impl<'a> Builder<'a> {
                     .document
                     .providers
                     .iter()
-                    .flat_map(|provider| &provider.models)
+                    .flat_map(config::Provider::routed_models)
                     .filter(|(_, native)| glob(pattern, native))
                     .map(|(name, _)| name.clone())
                     .collect();
@@ -841,7 +1011,7 @@ impl<'a> Builder<'a> {
         let pattern = row.model_pattern.as_deref().unwrap_or_default().trim();
         if !matches_all(pattern) {
             let served = self.document.providers.iter().flat_map(|provider| {
-                let names = provider.models.values();
+                let names = provider.upstream_models();
                 names.map(|model| (provider.id.clone(), model.clone()))
             });
             let models: BTreeSet<_> = served.filter(|(_, model)| glob(pattern, model)).collect();
@@ -966,8 +1136,7 @@ impl<'a> Builder<'a> {
                 }
                 let everything = matches_all(&row.model_pattern);
                 let served: Vec<_> = provider
-                    .models
-                    .iter()
+                    .routed_models()
                     .filter(|(_, native)| glob(&row.model_pattern, native))
                     .collect();
                 if served.is_empty() && !everything {
@@ -982,7 +1151,21 @@ impl<'a> Builder<'a> {
                 };
                 let mut native = when.clone();
                 if !everything {
-                    when.public_models = only(served.iter().map(|(name, _)| (*name).clone()));
+                    // Clients pay by public model, whichever native one answers.
+                    let (first, others): (Vec<_>, Vec<_>) = served
+                        .iter()
+                        .partition(|(name, native)| provider.models.get(*name) == Some(*native));
+                    for (name, native) in others {
+                        let first = &provider.models[name];
+                        if !glob(&row.model_pattern, first) {
+                            report.warn(format!(
+                                "{owner}: is only the cost of {native} behind {name}. Clients pay \
+                                 the price of {first}, the first model of provider {}",
+                                provider.name
+                            ));
+                        }
+                    }
+                    when.public_models = only(first.into_iter().map(|(name, _)| (*name).clone()));
                     let models: BTreeSet<_> = served.iter().map(|(_, native)| *native).collect();
                     let models = models.into_iter().map(|model| UpstreamModel {
                         provider: provider.id.clone(),

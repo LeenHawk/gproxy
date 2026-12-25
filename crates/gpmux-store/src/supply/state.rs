@@ -267,30 +267,51 @@ impl Reading {
                 && (moved || self.scope != next.scope || percent(self) != percent(next))
     }
 
-    fn block(&self, policy: &CredentialPolicy, now_ms: i64) -> Option<Block<'_>> {
+    /// Why the limit keeps requests in its scope off the credential.
+    pub fn block(&self, policy: &CredentialPolicy, now_ms: i64) -> Option<LimitBlock> {
         if self.outdated(now_ms) {
             return None;
         }
         let exhausted = self.exhausted() == Some(true);
-        let cause = match self.kind {
-            Kind::Rate if exhausted => Cause::RateLimited(self),
+        let reason = match self.kind {
+            Kind::Rate if exhausted => BlockReason::Limited,
             Kind::Rate => return None,
             Kind::Allowance if exhausted && !(policy.allow_paid_usage && self.payable()) => {
-                Cause::Exhausted(self)
+                BlockReason::Exhausted
             }
             Kind::Allowance => {
                 let ceiling = *policy.max_used.get(&self.dimension)?;
                 if self.used_share()? < ceiling {
                     return None;
                 }
-                Cause::Ceiling(self)
+                BlockReason::Ceiling
             }
         };
-        Some(Block {
-            cause,
+        Some(LimitBlock {
+            reason,
             until_ms: self.resets_at_ms(),
         })
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LimitBlockReason"))]
+pub enum BlockReason {
+    /// Used up, and paid usage is not allowed or not available.
+    Exhausted,
+    /// The operator's own ceiling is reached.
+    Ceiling,
+    /// A short-term rate limit.
+    Limited,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct LimitBlock {
+    pub reason: BlockReason,
+    /// None if only a later reading or an operator can lift it.
+    pub until_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -413,6 +434,12 @@ pub struct CredentialPolicy {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cooldown: Option<FailureCooldown>,
+    /// The upstream account behind this credential. Credentials of the same
+    /// channel with the same ID share the limits counted per account. None
+    /// falls back to the account that the channel reported, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub account: Option<String>,
     pub disabled: bool,
     /// Continue past exhausted limits that the channel reports as extendable.
     /// Ceilings, other limits and refusals still apply.
@@ -433,9 +460,7 @@ pub struct Target<'a> {
 pub enum Cause<'a> {
     Disabled,
     Invalid(&'a str),
-    Exhausted(&'a Reading),
-    Ceiling(&'a Reading),
-    RateLimited(&'a Reading),
+    Limit(BlockReason, &'a Reading),
     Failing(&'a Failure),
 }
 
@@ -517,7 +542,13 @@ impl<'a> TargetSupply<'a> {
             return Some(permanent(Cause::Invalid(reason)));
         }
         self.limits()
-            .filter_map(|state| state.reading.block(policy, now_ms))
+            .filter_map(|State { reading, .. }| {
+                let LimitBlock { reason, until_ms } = reading.block(policy, now_ms)?;
+                Some(Block {
+                    cause: Cause::Limit(reason, reading),
+                    until_ms,
+                })
+            })
             .chain(
                 self.failure()
                     .and_then(|failure| failure.block(policy, now_ms)),

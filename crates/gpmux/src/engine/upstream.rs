@@ -37,10 +37,10 @@ pub fn prepare_with<'a, C: Channel>(
         .and_then(|config| config.start(target.operation))
         .map(Box::new);
     let facts = target_facts(target, facts);
-    context.apply_with(Direction::Request, Unit::Query(&mut request.query), &facts);
     rewrite(
         &mut context,
         Direction::Request,
+        Some(&mut request.query),
         &mut request.headers,
         &mut request.body,
         &facts,
@@ -107,6 +107,7 @@ impl<R: ChannelReply> UpstreamReply<'_, R> {
     pub fn normalize(mut self, response: Response) -> Result<(Response, Context), Failure> {
         let mut response = self.reply.normalize(response)?;
         self.facts.status = Some(response.status.as_u16());
+        self.context.observe_reply(&response.headers);
         observe_response(&mut response, &mut self.context, &self.facts, &mut self.tap);
         Ok((response, self.context))
     }
@@ -134,6 +135,7 @@ pub(super) fn observe_response(
     rewrite(
         context,
         Direction::Response,
+        None,
         &mut response.headers,
         &mut response.body,
         facts,
@@ -143,16 +145,13 @@ pub(super) fn observe_response(
 fn rewrite(
     context: &mut Context,
     direction: Direction,
+    query: Option<&mut Option<String>>,
     headers: &mut HeaderMap,
     body: &mut Body,
     facts: &Facts<'_>,
     tap: &mut Option<Box<Tap>>,
 ) {
     let edit = matches!(body, Body::Complete(_)) && context.needs_json(direction, facts);
-    if !edit && tap.is_none() {
-        context.apply_with(direction, Unit::Headers(headers), facts);
-        return;
-    }
     let format = format(headers);
     let mut parsed = match &*body {
         Body::Complete(bytes) if format == Format::Json && edit => {
@@ -160,6 +159,14 @@ fn rewrite(
         }
         _ => None,
     };
+    if direction == Direction::Request
+        && let Some(value) = &parsed
+    {
+        context.observe_request(value);
+    }
+    if let Some(query) = query {
+        context.apply_with(direction, Unit::Query(query), facts);
+    }
     if direction == Direction::Response
         && let Some(tap) = tap.take()
     {

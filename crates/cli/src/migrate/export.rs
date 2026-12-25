@@ -77,6 +77,11 @@ pub fn read(path: &Path, report: &mut Report) -> Result<Data> {
             let weight = row["weight"].as_i64().map(|weight| -weight);
             (row["tier"].as_i64(), weight, id(row))
         })?,
+        operation_rules: rows(sections, "operationRules", id)?,
+        operation_endpoints: rows(sections, "operationEndpoints", id)?,
+        rewrite_rule_sets: rows(sections, "rewriteRuleSets", |row| text_of(row, "name"))?,
+        rewrite_rules: rows(sections, "rewriteRules", sorted)?,
+        provider_rule_sets: rows(sections, "providerRewriteRuleSets", sorted)?,
         permissions: Vec::new(),
         rate_limits: Vec::new(),
         quotas: rows(sections, "quotas", id)?,
@@ -177,6 +182,10 @@ fn id(row: &Value) -> Option<String> {
 
 fn prioritized(row: &Value) -> (Option<i64>, Option<String>) {
     (row["priority"].as_i64(), id(row))
+}
+
+fn sorted(row: &Value) -> (Option<i64>, Option<String>) {
+    (row["sortOrder"].as_i64(), id(row))
 }
 
 pub fn json<'de, D: Deserializer<'de>>(input: D) -> std::result::Result<String, D::Error> {

@@ -45,12 +45,14 @@ pub(super) struct Duplex {
     pub(crate) entrance: Arc<crate::engine::execution::Entrance>,
     pub(crate) ttl: std::time::Duration,
     pub(crate) edits: crate::rewrite::Rules,
+    pub(crate) headers: crate::rewrite::CallerHeaders,
     pub caller: Caller,
     pub grant: Option<Ceiling>,
     pub target: Target,
     pub source: Operation,
     pub channel: String,
     pub product: Option<String>,
+    pub strip_thinking: bool,
     pub connection_id: String,
     pub bounds: BTreeMap<String, i64>,
 }
@@ -150,7 +152,7 @@ impl Context {
         if self.edits.is_empty() {
             return None;
         }
-        let mut edits = self.edits.begin();
+        let mut edits = self.edits.begin_for(&self.headers);
         let identity = &self.caller.identity;
         let groups = self.accounting.policy.groups();
         let provider = groups.provider(&self.target.provider, &self.channel);
@@ -183,6 +185,8 @@ impl Context {
         {
             *frame = changed;
         }
+        // Frames answer without a head of their own.
+        edits.observe_reply(&http::HeaderMap::new());
         if !edits.needs_json(Direction::Response, &facts) {
             return None;
         }
@@ -204,7 +208,10 @@ fn edit_frame(
     direction: crate::rewrite::Direction,
     facts: &crate::rewrite::Facts<'_>,
 ) -> Option<Frame> {
-    use crate::{rewrite::Unit, transport::Message};
+    use crate::{
+        rewrite::{Direction, Unit},
+        transport::Message,
+    };
     if !edits.needs_json(direction, facts) {
         return None;
     }
@@ -213,6 +220,9 @@ fn edit_frame(
         .get("type")
         .and_then(|v| v.as_str())
         .map(str::to_owned);
+    if direction == Direction::Request {
+        edits.observe_request(&value);
+    }
     if !edits.apply_with(
         direction,
         Unit::Json {

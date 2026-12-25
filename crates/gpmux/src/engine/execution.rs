@@ -2,6 +2,7 @@
 //! session to the authenticated entrance, never to an incoming organization header.
 mod background;
 mod bridge;
+mod catalog;
 mod control;
 mod conversation;
 pub mod endpoint;
@@ -9,16 +10,20 @@ mod exchange;
 mod history;
 mod interaction;
 mod managed;
+mod operations;
 pub(super) use managed::responses_files;
+pub(super) use thinking::strip as strip_thinking;
 mod records;
 mod resources;
 mod responses_socket;
 mod run;
 mod session;
+mod thinking;
 mod upload;
 mod vault;
 
 pub use endpoint::Endpoint;
+pub(crate) use operations::{Table, excluding, rows};
 pub use session::{Entrance, Session};
 
 use super::{Capture, LogWriter, Target, accounting::Accounting, capture::now_ms, routing::Router};
@@ -125,6 +130,7 @@ pub struct Runtime {
     accounting: Arc<Accounting>,
     router: Router,
     providers: HashMap<String, Arc<dyn Endpoint>>,
+    routes: HashMap<String, Arc<Table>>,
     config: Config,
     scheduler: Arc<scheduler::Runtime>,
     sealing: Arc<tokio::sync::OnceCell<[u8; 32]>>,
@@ -153,18 +159,29 @@ impl Runtime {
         for policy in config.strategies.values() {
             policy.validate_expressions().map_err(Error::Policy)?;
         }
+        let routes = router
+            .providers()
+            .filter_map(|provider| {
+                let endpoint = providers.get(&provider.id)?;
+                let (table, _) =
+                    Table::compile(endpoint.as_ref(), provider.upstream_models(), None);
+                Some((provider.id.clone(), Arc::new(table)))
+            })
+            .collect();
         Ok(Self::compiled(
-            store, cache, accounting, router, providers, config, None,
+            store, cache, accounting, router, providers, routes, config, None,
         ))
     }
 
     /// The configuration compiler already checked every expression.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn compiled(
         store: Store,
         cache: Arc<dyn Cache>,
         accounting: Arc<Accounting>,
         router: Router,
         providers: HashMap<String, Arc<dyn Endpoint>>,
+        routes: HashMap<String, Arc<Table>>,
         config: Config,
         previous: Option<&Self>,
     ) -> Self {
@@ -175,6 +192,7 @@ impl Runtime {
             accounting,
             router,
             providers,
+            routes,
             config,
             scheduler: previous.map(|r| r.scheduler.clone()).unwrap_or_default(),
             sealing: previous.map(|r| r.sealing.clone()).unwrap_or_default(),
@@ -196,8 +214,11 @@ impl Runtime {
         self.logs = Some(logs);
         self
     }
-    pub(crate) fn provider(&self, id: &str) -> Option<Arc<dyn Endpoint>> {
-        self.providers.get(id).cloned()
+    pub(crate) fn provider(&self, id: &str) -> Option<(Arc<dyn Endpoint>, Arc<Table>)> {
+        Some((
+            self.providers.get(id)?.clone(),
+            self.routes.get(id)?.clone(),
+        ))
     }
 
     pub fn router(&self) -> &Router {

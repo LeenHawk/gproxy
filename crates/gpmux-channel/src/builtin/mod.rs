@@ -1,13 +1,16 @@
 //! Bind the standalone vendor implementations to v5 operations and clients.
 //! No v4 router, persistence layer or accounting runs here.
 mod account;
+mod endpoints;
 mod fields;
 pub use account::{Callback, Challenge, Login, LoginRequest, Progress};
+pub use endpoints::Endpoints;
 pub use fields::{
     ChannelInfo, CredentialField, CredentialFile, CredentialForm, channel_info, options,
 };
 mod operations;
 mod quota;
+mod rejection;
 pub use quota::{
     End, Level, Limit, Models, Outcome, Quota, QuotaReport, Redeem, Redeemed, ReportAllowance,
     ReportEntry, ReportModels, ReportReset, ReportRow, ReportSubject, ReportValue, ResetError,
@@ -30,10 +33,10 @@ use gpmux_protocol::{
 pub use gproxy_channel::ChannelDescriptor;
 use gproxy_channel::{BaseChannel, ChannelBinding, channels};
 use gproxy_protocol::capability::CapabilityError;
-pub use gproxy_upstream::ConfigKeyKind;
+pub use gproxy_upstream::{ConfigKeyKind, RefreshReason};
 use gproxy_upstream::{
-    CredentialCompletion, CredentialContext, CredentialUpdate, CredentialView, ProviderView,
-    RefreshReason, UpstreamError,
+    CredentialCompletion, CredentialContext, CredentialRefresh, CredentialUpdate, CredentialView,
+    ProviderView, UpstreamError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -52,8 +55,8 @@ static CHANNELS: LazyLock<BTreeMap<&'static str, Arc<dyn BaseChannel>>> = LazyLo
 pub fn catalog() -> impl Iterator<Item = ChannelDescriptor> {
     CHANNELS.values().map(|c| {
         let mut descriptor = c.descriptor();
-        // These options were consumed by v4's host. Do not publish inert
-        // settings as editable vendor features.
+        // The gateway applies these itself. They are fields of its provider, or
+        // have no effect.
         if c.id() == "custom" {
             // The custom implementation supports a socket when the configured
             // dialects include openai_responses_websocket.
@@ -82,6 +85,23 @@ pub fn catalog() -> impl Iterator<Item = ChannelDescriptor> {
 
 pub fn available(id: &str) -> bool {
     CHANNELS.contains_key(id)
+}
+
+/// Whether the channel can renew any of its credentials.
+pub fn renewable(channel: &str) -> bool {
+    CHANNELS
+        .get(channel)
+        .is_some_and(|kind| kind.credential_refresh().is_some())
+}
+
+/// A channel can accept static keys beside logins that it renews.
+fn refresher<'a>(
+    channel: &'a dyn BaseChannel,
+    view: &CredentialView<'_>,
+) -> Option<&'a dyn CredentialRefresh> {
+    channel
+        .credential_refresh()
+        .filter(|refresh| refresh.supports(view))
 }
 
 /// Both transport contracts serialize the same connection settings. Resolve
@@ -220,6 +240,21 @@ impl Account {
             expires_at_ms: self.material.expires_at_ms,
         }
     }
+    /// Whether the channel renews this account on a timer while it is idle.
+    pub fn keepalive(&self, channel: &str, provider_id: &str) -> bool {
+        let view = self.view(provider_id);
+        CHANNELS
+            .get(channel)
+            .and_then(|kind| refresher(kind.as_ref(), &view))
+            .is_some_and(|refresh| refresh.keepalive(&view))
+    }
+    pub fn due(&self, channel: &str, provider_id: &str, now_ms: i64) -> bool {
+        let view = self.view(provider_id);
+        CHANNELS
+            .get(channel)
+            .and_then(|kind| refresher(kind.as_ref(), &view))
+            .is_some_and(|refresh| refresh.proactive_refresh_reason(view, now_ms).is_some())
+    }
     fn updated(&self, update: CredentialUpdate) -> Material {
         Material {
             auth_kind: self.material.auth_kind.clone(),
@@ -238,6 +273,20 @@ pub trait Save: Send + Sync {
         account: &'a Account,
         next: &'a Material,
     ) -> BoxFuture<'a, Result<i64, Failure>>;
+
+    /// Store a credential that arrived with a response. If another writer
+    /// replaced this version first, that credential stays and this is no error.
+    fn rotate<'a>(
+        &'a self,
+        account: &'a Account,
+        next: &'a Material,
+    ) -> BoxFuture<'a, Result<(), Failure>>;
+}
+
+pub enum RenewError {
+    /// The vendor ended this login for good.
+    Rejected(String),
+    Failed,
 }
 
 pub struct Provider {
@@ -245,6 +294,7 @@ pub struct Provider {
     id: String,
     base_url: Option<String>,
     config: Value,
+    endpoints: Arc<Endpoints>,
     client: Arc<transport::Client>,
     cache: Arc<dyn Cache>,
     save: Arc<dyn Save>,
@@ -253,6 +303,7 @@ pub struct Provider {
 pub struct Host {
     pub http: Arc<dyn OutboundClient>,
     pub socket: Option<Arc<dyn OutboundClient>>,
+    pub endpoints: Arc<Endpoints>,
     pub cache: Arc<dyn Cache>,
     pub save: Arc<dyn Save>,
 }
@@ -276,6 +327,7 @@ impl Provider {
             id,
             base_url,
             config,
+            endpoints: host.endpoints,
             client,
             cache: host.cache,
             save: host.save,
@@ -291,17 +343,27 @@ impl Provider {
         }
     }
 
-    fn context<'a>(&'a self, account: &'a Account) -> CredentialContext<'a> {
+    fn context<'a>(
+        &'a self,
+        account: &'a Account,
+        client: &'a transport::Client,
+    ) -> CredentialContext<'a> {
         CredentialContext {
             provider: self.view(),
             credential: account.view(&self.id),
-            client: self.client.as_ref(),
+            client,
         }
     }
 
+    /// A custom upstream has sockets only if its dialects declare them.
     pub fn websocket(&self) -> bool {
         self.client.socket.is_some()
-            && (self.channel.id() == "custom" || self.channel.descriptor().capabilities.websocket)
+            && match self.channel.id() {
+                "custom" => self.config["dialects"]
+                    .as_array()
+                    .is_some_and(|all| all.iter().any(|d| d == "openai_responses_websocket")),
+                _ => self.channel.descriptor().capabilities.websocket,
+            }
     }
 
     pub fn function_tools_only(&self) -> bool {
@@ -314,33 +376,40 @@ impl Provider {
     }
 
     pub fn due(&self, account: &Account, now_ms: i64) -> Option<RefreshReason> {
-        let refresh = self.channel.credential_refresh()?;
         let view = account.view(&self.id);
-        if !refresh.supports(&view) {
-            return None;
-        }
-        refresh.proactive_refresh_reason(view, now_ms)
+        refresher(self.channel.as_ref(), &view)?.proactive_refresh_reason(view, now_ms)
     }
 
-    pub async fn renew(&self, account: &Account, now_ms: i64) -> Result<Option<Account>, Failure> {
-        let Some(reason) = self.due(account, now_ms) else {
-            return Ok(None);
-        };
-        let context = self.context(account);
-        let update = self
+    pub async fn renew(
+        &self,
+        account: &Account,
+        reason: RefreshReason,
+    ) -> Result<Account, RenewError> {
+        let refresh = self
             .channel
             .credential_refresh()
-            .expect("renewable credential")
-            .refresh_with_reason(context, reason)
+            .ok_or(RenewError::Failed)?;
+        let update = refresh
+            .refresh_with_reason(self.context(account, &self.client), reason)
             .await
-            .map_err(failed)?;
+            .map_err(|error| match error {
+                // The vendor implementation knows which verdicts can be lifted.
+                UpstreamError::RefreshRejected(why) if refresh.persist_rejection(&why) => {
+                    RenewError::Rejected(why)
+                }
+                _ => RenewError::Failed,
+            })?;
         let next = account.updated(update);
-        let version = self.save.replace(account, &next).await?;
-        Ok(Some(Account {
+        let version = self
+            .save
+            .replace(account, &next)
+            .await
+            .map_err(|_| RenewError::Failed)?;
+        Ok(Account {
             id: account.id.clone(),
             version,
             material: next,
-        }))
+        })
     }
 
     async fn rotate(
@@ -353,22 +422,28 @@ impl Provider {
             && let Some(update) = refresh.response_update(account.view(&self.id), request, headers)
         {
             self.save
-                .replace(account, &account.updated(update))
+                .rotate(account, &account.updated(update))
                 .await
                 .map_err(|_| state::storage())?;
         }
         Ok(())
     }
 
+    /// The client for calls with a stored account. Renewal does not use it: it
+    /// saves its own result.
+    fn client(self: &Arc<Self>, account: &Arc<Account>) -> Arc<transport::Client> {
+        // A response can only replace a credential that the channel renews.
+        if refresher(self.channel.as_ref(), &account.view(&self.id)).is_none() {
+            return self.client.clone();
+        }
+        Arc::new(transport::Client {
+            http: self.client.http.clone(),
+            socket: self.client.socket.clone(),
+            rotation: Some((self.clone(), account.clone())),
+        })
+    }
+
     fn bind<'a>(self: &'a Arc<Self>, account: &'a Arc<Account>) -> ChannelBinding<'a> {
-        let client = match self.channel.id() {
-            "playground" | "orcaterm" => Arc::new(transport::Client {
-                http: self.client.http.clone(),
-                socket: self.client.socket.clone(),
-                rotation: Some((self.clone(), account.clone())),
-            }),
-            _ => self.client.clone(),
-        };
         let state = state::State {
             cache: self.cache.clone(),
             prefix: format!(
@@ -384,7 +459,7 @@ impl Provider {
             self.channel.as_ref(),
             self.view(),
             account.view(&self.id),
-            client,
+            self.client(account),
         )
         .state(Arc::new(state))
     }
@@ -400,6 +475,7 @@ impl Provider {
             OperationKind::GenerateContent | OperationKind::CreateInteraction
         ) && streaming(&request);
         let key = operations::key(target.operation, stream).ok_or_else(unsupported)?;
+        let endpoint = self.endpoints.resolve(target, || stream, &request.path)?;
         let Request {
             method,
             path,
@@ -414,8 +490,34 @@ impl Provider {
             headers,
             body: transport::body(body),
         };
-        let response = self.bind(&account).send(key, wire).await.map_err(failed)?;
-        Ok(transport::response(response))
+        let response = self
+            .bind(&account)
+            .endpoint(endpoint.as_ref().map(|e| e.url()))
+            .send(key, wire)
+            .await;
+        match response {
+            Ok(response) => Ok(transport::response(response)),
+            // Its error event can follow output that was already charged.
+            Err(UpstreamError::UpstreamResponse { .. }) if self.channel.id() == "commandcode" => {
+                Err(Failure::InvalidResponse("generation failed".into()))
+            }
+            // A preliminary call was refused. It says as much as a direct answer.
+            Err(UpstreamError::UpstreamResponse { status, body }) if status.is_client_error() => {
+                let mut headers = http::HeaderMap::new();
+                if matches!(body.first(), Some(b'{' | b'[')) {
+                    headers.insert(
+                        http::header::CONTENT_TYPE,
+                        http::HeaderValue::from_static("application/json"),
+                    );
+                }
+                Ok(Response {
+                    status,
+                    headers,
+                    body: Body::Complete(body),
+                })
+            }
+            Err(error) => Err(failed(error)),
+        }
     }
 
     pub async fn connect(
@@ -425,8 +527,16 @@ impl Provider {
         request: Handshake,
     ) -> Result<Connection, Failure> {
         let key = operations::key(target.operation, true).ok_or_else(unsupported)?;
+        let mut endpoint = self.endpoints.resolve(target, || false, &request.path)?;
+        // Codex adds the ID of an existing session itself.
+        if let Some(endpoint) = &mut endpoint
+            && self.channel.id() != "codex"
+        {
+            endpoint.join(&request.path);
+        }
         let socket = self
             .bind(&account)
+            .endpoint(endpoint.as_ref().map(|e| e.url()))
             .connect(key, transport::request(request))
             .await
             .map_err(failed)?;
@@ -434,7 +544,7 @@ impl Provider {
     }
 }
 
-fn streaming(request: &Request) -> bool {
+pub fn streaming(request: &Request) -> bool {
     if request.path.ends_with(":streamGenerateContent") {
         return true;
     }

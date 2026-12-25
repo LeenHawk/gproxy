@@ -1,4 +1,6 @@
-use crate::{Action, Direction, Edit, Expression, Facts, Target, Unit, state::State};
+use crate::{
+    Action, Direction, Edit, Expression, Facts, Target, Unit, condition::Read, state::State,
+};
 use http::{HeaderMap, HeaderName, HeaderValue, header::Entry};
 use serde_json::Value;
 use std::sync::Arc;
@@ -8,6 +10,7 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub(super) struct Compiled {
     pub direction: Direction,
     pub when: Option<Expression>,
+    pub reads: Vec<Read>,
     operation: Operation,
     pub name: Arc<str>,
     replacement: Option<Arc<Value>>,
@@ -73,7 +76,7 @@ struct Path {
 
 impl Edit {
     pub(super) fn compile(self, direction: Direction, name: Arc<str>) -> Result<Compiled> {
-        self.validate_when(direction)?;
+        let reads = self.validate_when(direction)?;
         let replacement = match &self.action {
             Action::Set(_) if matches!(&self.target, Target::Json { path, .. } if path.split('.').any(|s| s == "*")) => {
                 None
@@ -127,6 +130,7 @@ impl Edit {
             name,
             direction,
             when: self.when,
+            reads,
             operation,
             replacement,
         })

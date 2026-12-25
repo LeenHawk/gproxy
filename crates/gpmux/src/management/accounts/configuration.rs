@@ -73,15 +73,9 @@ impl Session {
             if revision > snapshot.revision {
                 return Err(ManagementError::NotFound);
             }
-            let mut record = manager
-                .store()
-                .config_at::<Document>(revision)
-                .await?
-                .ok_or(ManagementError::NotFound)?;
-            record.value.merge_network_bindings()?;
             return Ok(Versioned {
                 revision,
-                value: record.value,
+                value: manager.revision(revision).await?,
             });
         }
         Ok(Versioned {

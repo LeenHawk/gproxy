@@ -4,11 +4,14 @@
 //! The source is only read. Everything is written to a staging directory that
 //! takes its final name after the result has been checked.
 mod accounts;
+mod channel;
 mod document;
 mod export;
 mod network;
+mod operations;
 mod prices;
 mod report;
+mod rewrites;
 mod source;
 mod usage;
 
@@ -19,7 +22,7 @@ use gpmux::{
     cache::MemoryCache,
     channel::builtin::Material,
     config::{EndpointFactory, Host, Logs, Manager},
-    engine::LogWriter,
+    engine::{LogWriter, execution::Endpoint},
     file,
     observability::Redactor,
     standard::{Channels, Credentials, Profile},
@@ -206,22 +209,33 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     bootstrap::administrator(&store, dir).await?;
 
     let config = configuration(&data, &mut report);
-    let mut builder = Builder::new(&data, &accounts.keys, &accounts.teams, &config);
+    let exported = source.is_none();
+    let mut builder = Builder::new(&data, &accounts.keys, &accounts.teams, &config, exported);
     builder.build(&mut report)?;
     builder.team_groups(&accounts.team_users());
 
     let ids = credentials(&master, &data, &vault, &mut report).await?;
+    rewrites::convert(&data, &mut builder.document, &mut report);
+    let mut operations = operations::convert(&data, &vault, &mut report);
     let network = Network::convert(&data, &vault, &mut report).await?;
     let mut profiles = BTreeMap::new();
     for provider in &mut builder.document.providers {
         let row = data.providers.iter().find(|row| row.id == provider.id);
-        let profile = document::profile(row.expect("built from it"), &data.credentials)?;
+        let row = row.expect("built from it");
+        let mut profile = document::profile(row, &data.credentials)?;
+        channel::settings(row, provider, &mut profile, &mut report);
+        let settings = operations.remove(&provider.id).unwrap_or_default();
+        provider.operation_routes = Some(settings.routes);
+        profile["endpoints"] = json!(settings.endpoints);
         let usable = match network.refused.get(&provider.id) {
             Some(reason) => Err(reason.clone()),
             None => usable(&vault, provider, &profile).await,
         };
         match usable {
-            Ok(()) => {
+            Ok(endpoint) => {
+                if let Some(endpoint) = endpoint {
+                    operations::settle(provider, endpoint.as_ref(), &mut report);
+                }
                 profiles.insert(provider.id.clone(), serde_json::from_value(profile)?);
             }
             Err(reason) => {
@@ -344,19 +358,20 @@ async fn credentials(
     Ok(ids)
 }
 
+/// The channel of the provider, if it has credentials to build it with.
 async fn usable(
     vault: &Credentials,
     provider: &gpmux::config::Provider,
     profile: &Value,
-) -> std::result::Result<(), String> {
+) -> std::result::Result<Option<Arc<dyn Endpoint>>, String> {
     let parsed: Profile = serde_json::from_value(profile.clone()).map_err(|e| e.to_string())?;
     let profiles = BTreeMap::from([(provider.id.clone(), parsed)]);
     let channels = Channels::new(vault.clone(), profiles).map_err(str::to_owned)?;
     if provider.credentials.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let built = channels.build(provider).await;
-    built.map(drop).map_err(|error| error.to_string())
+    built.map(Some).map_err(|error| error.to_string())
 }
 
 /// Store encrypted connections before publishing their routing references.

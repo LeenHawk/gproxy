@@ -162,6 +162,8 @@ pub struct Route {
     pub id: String,
     pub name: String,
     pub strategy: String,
+    pub session_affinity: bool,
+    pub max_attempts: i64,
     pub enabled: bool,
 }
 
@@ -173,6 +175,68 @@ pub struct RouteMember {
     pub upstream_model: String,
     pub tier: i64,
     pub weight: i64,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationRule {
+    pub provider_id: String,
+    pub operation: String,
+    pub action: String,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub target: Option<String>,
+}
+
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationEndpoint {
+    pub provider_id: String,
+    pub operation: String,
+    pub dialect: String,
+    pub transport: String,
+    pub url: String,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RewriteRuleSet {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RewriteRule {
+    pub id: String,
+    pub rule_set_id: String,
+    pub phase: String,
+    pub action: String,
+    pub target: String,
+    pub target_name: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub paths: Option<String>,
+    pub pattern: String,
+    pub replacement: String,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub filter_operation_keys: Option<String>,
+    pub filter_model_pattern: Option<String>,
+    pub filter_header_pattern: Option<String>,
+    pub filter_event_pattern: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub filter_body: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub filter_header: Option<String>,
+    pub enabled: bool,
+}
+
+#[derive(FromQueryResult, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderRuleSet {
+    pub provider_id: String,
+    pub rule_set_id: String,
     pub enabled: bool,
 }
 

@@ -121,6 +121,17 @@ pub(super) fn session_key(owner: &str, model: Option<&str>, id: &str) -> String 
     key(&("session", owner, model, id))
 }
 
+/// What a session remembers. Neither part contains a NUL.
+pub(super) fn preference(credential: &str, model: Option<&str>) -> Vec<u8> {
+    format!("{credential}\0{}", model.unwrap_or_default()).into_bytes()
+}
+
+pub(super) fn prefers(held: &[u8], credential: &str, model: Option<&str>) -> bool {
+    held.strip_prefix(credential.as_bytes())
+        .and_then(|rest| rest.strip_prefix(b"\0"))
+        .is_some_and(|rest| rest == model.unwrap_or_default().as_bytes())
+}
+
 /// Client-supplied IDs can exceed the key limit of a cache.
 pub(crate) fn key(parts: &impl Serialize) -> String {
     let parts = serde_json::to_vec(parts).expect("strings only");

@@ -338,7 +338,7 @@ pub(crate) fn is_secret_field(name: &str) -> bool {
 
 /// Headers, query parameters and form fields. Their names are less ambiguous
 /// than those in JSON, so shorter endings are enough.
-pub(crate) fn is_secret_parameter(name: &str) -> bool {
+pub fn is_secret_parameter(name: &str) -> bool {
     if is_secret_field(name) {
         return true;
     }

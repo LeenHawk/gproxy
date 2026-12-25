@@ -1,6 +1,7 @@
 //! Vendor operations are compiled against each routed model before publication.
 pub(super) mod models;
 mod quota;
+mod refusal;
 pub(super) mod service;
 mod supply;
 
@@ -30,7 +31,9 @@ use std::{collections::BTreeMap, sync::Arc};
 #[derive(Default, PartialEq, Eq)]
 struct Capabilities {
     operations: Vec<Operation>,
+    /// HTTP generations with only one form of reply.
     stream_only: Vec<Operation>,
+    unary_only: Vec<Operation>,
 }
 
 pub(super) struct Vendor {
@@ -58,37 +61,31 @@ impl Vendor {
                 if operation.transport() == Transport::WebSocket && !websocket {
                     continue;
                 }
-                if config.channel == "openai"
-                    && matches!(
-                        (auth.profile.openai_api, operation.dialect()),
-                        (super::OpenAiApi::Chat, Dialect::OpenAiResponses)
-                            | (super::OpenAiApi::Responses, Dialect::OpenAiChat)
-                    )
-                {
+                let unary = provider.supports(operation, model, false);
+                let stream = matches!(
+                    operation.kind(),
+                    OperationKind::GenerateContent | OperationKind::CreateInteraction
+                ) && provider.supports(operation, model, true);
+                if !unary && !stream {
                     continue;
                 }
-                if provider.supports(operation, model, false) {
-                    result.operations.push(operation);
-                } else if operation.kind() == OperationKind::GenerateContent
-                    && provider.supports(operation, model, true)
-                {
-                    result.operations.push(operation);
-                    result.stream_only.push(operation);
+                result.operations.push(operation);
+                if wire::streams(operation) {
+                    if !unary {
+                        result.stream_only.push(operation);
+                    } else if !stream {
+                        result.unary_only.push(operation);
+                    }
                 }
             }
             result
         };
         let default = compile(None);
         let mut models = BTreeMap::new();
-        if matches!(
-            config.channel.as_str(),
-            "factory" | "copilotcli" | "aws_bedrock" | "vertex"
-        ) {
-            for model in config.models.values() {
-                let capabilities = compile(Some(model));
-                if capabilities != default {
-                    models.insert(model.clone(), capabilities);
-                }
+        for model in config.upstream_models() {
+            let capabilities = compile(Some(model));
+            if capabilities != default {
+                models.insert(model.clone(), capabilities);
             }
         }
         Self {
@@ -97,7 +94,7 @@ impl Vendor {
             websocket,
             function_tools_only: provider.function_tools_only(),
             limits: Limits {
-                models: config.models.values().cloned().collect(),
+                models: config.upstream_models().cloned().collect(),
                 provider: provider.clone(),
                 observer,
             },
@@ -142,12 +139,12 @@ impl Limits {
 impl Auth {
     async fn account(&self, provider: &Arc<Provider>, id: &str) -> Result<Arc<Account>, Failure> {
         if !self.profile.credential_ids.contains(id) {
-            return Err(Failure::Transport("credential not permitted".into()));
+            return Err(Failure::Unavailable("credential not permitted".into()));
         }
         self.credentials
             .vendor(id, provider)
             .await
-            .map_err(|_| Failure::Transport("channel credential unavailable".into()))
+            .map_err(|_| Failure::Unavailable("channel credential unavailable".into()))
     }
 }
 
@@ -177,6 +174,16 @@ impl Endpoint for Vendor {
     }
     fn operations(&self, model: Option<&str>) -> &[Operation] {
         &self.capabilities(model).operations
+    }
+
+    fn serves(&self, model: Option<&str>, operation: Operation, stream: bool) -> bool {
+        let capabilities = self.capabilities(model);
+        let missing = if stream {
+            &capabilities.unary_only
+        } else {
+            &capabilities.stream_only
+        };
+        capabilities.operations.contains(&operation) && !missing.contains(&operation)
     }
 
     fn generation_requirements(&self, model: Option<&str>, operation: Operation) -> Requirements {
@@ -224,7 +231,7 @@ impl Endpoint for Vendor {
                     if let Some(log) = log {
                         log.response(&mut response);
                     }
-                    Ok(response)
+                    refusal::check(&provider, &account, &target, response).await
                 }
                 Err(e) => {
                     if let Some(log) = log {
@@ -234,6 +241,18 @@ impl Endpoint for Vendor {
                 }
             }
         }))
+    }
+
+    fn renew(&self, target: &Target, refused: i64) -> BoxFuture<'static, bool> {
+        let (auth, provider) = (self.auth.clone(), self.provider.clone());
+        let id = target.credential_id.clone();
+        Box::pin(async move {
+            let renewed = auth.credentials.recover(&id, &provider, refused).await;
+            if let Err(error) = &renewed {
+                tracing::warn!(credential = %id, %error, "refused credential not renewed");
+            }
+            renewed.is_ok()
+        })
     }
 
     fn supports_socket(&self) -> bool {
@@ -291,6 +310,8 @@ impl Endpoint for Vendor {
                     if let Some(log) = log {
                         log.response(&mut r);
                     }
+                    r.headers.remove(header::SET_COOKIE);
+                    let r = refusal::check(&provider, &account, &target, r).await?;
                     Err(Failure::Rejected(r.status))
                 }
             }

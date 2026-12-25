@@ -1,9 +1,9 @@
 //! Provider connection settings are encrypted in the store. A draft references
 //! an immutable revision so rollback restores the old destination and settings.
-use super::{Bound, Channels, OpenAiApi, Profile, Services};
+use super::{Bound, Channels, Profile, Services, endpoints};
 use crate::{channel::builtin, management::ManagementError as Error};
 use arc_swap::ArcSwap;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -34,14 +34,20 @@ pub struct SaveProfile {
     pub channel: String,
     pub credential_ids: Vec<String>,
     pub base_url: Option<String>,
-    pub token_url: Option<String>,
-    pub setup_network: Option<crate::config::NetworkBinding>,
+    /// Full URLs by operation key. Omitted URLs keep the previous ones.
+    #[serde(default)]
+    pub endpoints: Option<BTreeMap<String, String>>,
+    /// Omitted keeps the previous URL, null removes it.
+    #[serde(default, deserialize_with = "present")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<String>"))]
+    pub token_url: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<crate::config::NetworkBinding>"))]
+    pub setup_network: Option<Option<crate::config::NetworkBinding>>,
     #[serde(default)]
     pub websocket: bool,
     #[serde(default)]
     pub services: Services,
-    #[serde(default)]
-    pub openai_api: OpenAiApi,
     #[serde(default)]
     pub settings: BTreeMap<String, SettingValue>,
     #[serde(default)]
@@ -49,6 +55,12 @@ pub struct SaveProfile {
     /// Masked values survive an edit unless explicitly removed here.
     #[serde(default)]
     pub clear: Vec<String>,
+}
+
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
 }
 
 #[derive(Serialize)]
@@ -59,11 +71,13 @@ pub struct ProfileView {
     channel: String,
     credential_ids: Vec<String>,
     base_url: Option<String>,
+    endpoints: BTreeMap<String, String>,
     token_url: Option<String>,
+    /// Credentials are plain keys or OAuth JSON instead of vendor accounts.
+    generic: bool,
     setup_network: Option<crate::config::NetworkBinding>,
     websocket: bool,
     services: Services,
-    openai_api: OpenAiApi,
     settings: BTreeMap<String, SettingValue>,
     advanced: BTreeMap<String, Value>,
     redacted: Vec<String>,
@@ -119,7 +133,10 @@ fn scope(revision: i64) -> String {
 impl Snapshot {
     fn insert(&mut self, revision: i64, saved: Saved) -> Result<String> {
         let name = saved.name;
-        let mut bound = Bound::compile(&name, saved.profile).map_err(|e| invalid("profile", e))?;
+        let endpoints = endpoints::compile(&saved.profile.endpoints)
+            .map_err(|(key, reason)| invalid(&format!("endpoints.{key}"), reason))?;
+        let mut bound =
+            Bound::compile(&name, saved.profile, endpoints).map_err(|e| invalid("profile", e))?;
         bound.provider_id = saved.provider_id.unwrap_or_else(|| name.clone());
         for other in self.entries.values() {
             if !bound.credential_ids.is_disjoint(&other.credential_ids)
@@ -296,10 +313,11 @@ impl Bound {
             channel: self.channel.clone(),
             credential_ids,
             base_url: (!self.base.is_empty()).then(|| self.base.clone()),
+            endpoints: self.endpoint_urls.clone(),
             websocket: self.websocket,
             services: self.services,
-            openai_api: self.openai_api,
             token_url: self.token_url.clone(),
+            generic: self.vendor.is_none(),
             setup_network: self.setup_network.clone(),
             settings: Default::default(),
             advanced: Default::default(),
@@ -362,6 +380,20 @@ impl SaveProfile {
                 "this channel has no WebSocket operations",
             ));
         }
+        // An older connection with the unused switch stays editable.
+        if self.websocket
+            && self.channel == "custom"
+            && !declares_socket(settings.get("dialects"))
+            && !source.is_some_and(|old| {
+                old.websocket
+                    && !declares_socket(old.vendor.as_ref().and_then(|v| v.get("dialects")))
+            })
+        {
+            return Err(invalid(
+                "websocket",
+                "add openai_responses_websocket to the dialects of this connection",
+            ));
+        }
         if self.channel == "azure" {
             if self.base_url.as_deref().is_none_or(|s| s.is_empty())
                 && settings
@@ -383,8 +415,10 @@ impl SaveProfile {
         }
         let token_url = self
             .token_url
-            .or_else(|| source.and_then(|s| s.token_url.clone()));
-        if token_url.is_some() && (self.channel != "openai" || !settings.is_empty()) {
+            .unwrap_or_else(|| source.and_then(|s| s.token_url.clone()));
+        // Without its token URL a generic profile still owns generic credentials.
+        let generic = token_url.is_some() || source.is_some_and(|s| s.vendor.is_none());
+        if generic && (self.channel != "openai" || !settings.is_empty()) {
             return Err(invalid(
                 "token_url",
                 "generic OAuth requires OpenAI without vendor settings",
@@ -400,15 +434,28 @@ impl SaveProfile {
         Ok(Profile {
             channel: self.channel,
             base_url: self.base_url.unwrap_or_default(),
+            endpoints: self
+                .endpoints
+                .or_else(|| source.map(|s| s.endpoint_urls.clone()))
+                .unwrap_or_default(),
             credential_ids: self.credential_ids,
             websocket: self.websocket,
-            openai_api: self.openai_api,
+            openai_api: Default::default(),
             services: self.services,
-            channel_config: token_url.is_none().then_some(settings),
+            channel_config: (!generic).then_some(settings),
             token_url,
-            setup_network: self.setup_network,
+            generic,
+            setup_network: self
+                .setup_network
+                .unwrap_or_else(|| source.and_then(|s| s.setup_network.clone())),
         })
     }
+}
+
+fn declares_socket(dialects: Option<&Value>) -> bool {
+    dialects
+        .and_then(Value::as_array)
+        .is_some_and(|all| all.iter().any(|d| d == "openai_responses_websocket"))
 }
 
 fn validate(channel: &builtin::ChannelDescriptor, settings: &Map<String, Value>) -> Result<()> {

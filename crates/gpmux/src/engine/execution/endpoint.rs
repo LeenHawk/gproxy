@@ -17,6 +17,10 @@ pub type Upgrade = BoxFuture<'static, Result<Connection, Failure>>;
 /// Channel implementations can differ between providers in one router.
 pub trait Endpoint: Send + Sync {
     fn operations(&self, model: Option<&str>) -> &[Operation];
+    /// Whether an operation takes a native request for this form of reply.
+    fn serves(&self, model: Option<&str>, operation: Operation, _stream: bool) -> bool {
+        self.operations(model).contains(&operation)
+    }
     fn usage_supplement(&self) -> Option<Arc<dyn crate::metering::Supplement>> {
         None
     }
@@ -36,6 +40,11 @@ pub trait Endpoint: Send + Sync {
         request: Request,
         log: Option<Capture>,
     ) -> Result<SendRequest, Failure>;
+    /// Renew the credential whose version `refused` the provider no longer
+    /// accepts. Returns whether a newer version can be used.
+    fn renew(&self, _: &Target, _refused: i64) -> BoxFuture<'static, bool> {
+        Box::pin(async { false })
+    }
     fn supports_socket(&self) -> bool {
         false
     }

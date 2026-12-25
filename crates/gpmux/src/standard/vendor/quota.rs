@@ -41,15 +41,15 @@ fn models(manager: &Manager, name: &str, id: &str) -> Vec<String> {
                 && p.profile.as_deref() == Some(name)
                 && p.credentials.iter().any(|c| c.id == id)
         })
-        .flat_map(|p| p.models.values().cloned())
+        .flat_map(|p| p.upstream_models().cloned())
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect()
 }
 
 async fn query(
-    provider: &Provider,
-    account: &Account,
+    provider: &Arc<Provider>,
+    account: &Arc<Account>,
     models: &[String],
     observer: &Observer,
 ) -> Result<QuotaReport, ManagementError> {

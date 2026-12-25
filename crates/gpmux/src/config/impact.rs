@@ -73,6 +73,11 @@ impl Impact {
                 true,
             ),
             ("rewrites", old.rewrites != new.rewrites, true),
+            (
+                "rule_sets",
+                old.rule_sets != new.rule_sets || old.provider_rule_sets != new.provider_rule_sets,
+                true,
+            ),
             ("groups", left.groups != right.groups, true),
             (
                 "visibility",

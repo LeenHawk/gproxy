@@ -87,19 +87,19 @@ impl<'a> Access<'a> {
             if provider.is_some_and(|id| id != node.id) {
                 continue;
             }
-            let model = match self.model {
-                Some(product) => match node.models.get(product) {
-                    Some(id) => Some(id.as_str()),
-                    None => continue,
-                },
-                None => None,
+            let permits = |model: Option<&str>| {
+                let candidate = policy::Candidate {
+                    provider: &node.id,
+                    channel: &node.channel,
+                    upstream_model: model,
+                };
+                self.request.authorize(candidate).is_ok()
             };
-            let candidate = policy::Candidate {
-                provider: &node.id,
-                channel: &node.channel,
-                upstream_model: model,
+            let permitted = match self.model {
+                Some(product) => node.natives(product).any(|model| permits(Some(model))),
+                None => permits(None),
             };
-            if self.request.authorize(candidate).is_ok()
+            if permitted
                 && node.credentials.iter().any(|c| {
                     credential.is_none_or(|id| id == c.id) && self.caller.can_use_credential(&c.id)
                 })

@@ -1,14 +1,13 @@
-use super::{OpenAiApi, model};
+use super::model;
 use crate::{
     channel::{Failure, Target},
     protocol::{
-        Dialect, Operation,
+        Dialect, Operation, OperationKind, Transport,
         operation::{DuplexOperation, HttpOperation, claude as c, gemini as g, openai as o},
     },
     transport,
 };
 use http::{HeaderMap, HeaderName, HeaderValue, header};
-use std::borrow::Cow;
 
 static OPENAI: &[Operation] = &[
     o::ChatCompletion::OPERATION,
@@ -104,35 +103,52 @@ static GEMINI: &[Operation] = &[
 ];
 const GEMINI_SOCKETS: usize = 1;
 
-pub(super) fn all() -> impl Iterator<Item = Operation> {
+pub(crate) fn all() -> impl Iterator<Item = Operation> {
     OPENAI.iter().chain(CLAUDE).chain(GEMINI).copied()
 }
 
+/// Whether a channel can support the streamed reply separately.
+pub(crate) fn streams(operation: Operation) -> bool {
+    operation.transport() == Transport::Http
+        && matches!(
+            operation.kind(),
+            OperationKind::GenerateContent | OperationKind::CreateInteraction
+        )
+}
+
+pub(crate) fn transport_name(operation: Operation) -> &'static str {
+    match operation.transport() {
+        Transport::Http => "http",
+        Transport::WebSocket => "websocket",
+    }
+}
+
+/// The name of an operation in provider settings, `kind:dialect:transport`.
+/// `:stream` follows for a streamed reply of an HTTP generation. `stream` has
+/// no effect on other operations.
+pub fn operation_key(operation: Operation, stream: bool) -> String {
+    format!(
+        "{}:{}:{}{}",
+        operation.kind().as_str(),
+        operation.dialect().as_str(),
+        transport_name(operation),
+        if stream && streams(operation) {
+            ":stream"
+        } else {
+            ""
+        }
+    )
+}
+
 /// WebSocket operations are last in each table.
-pub(super) fn operations(
-    channel: &str,
-    websocket: bool,
-    api: OpenAiApi,
-) -> Cow<'static, [Operation]> {
+pub(super) fn operations(channel: &str, websocket: bool) -> &'static [Operation] {
     let (table, sockets) = match channel {
         "openai" => (OPENAI, OPENAI_SOCKETS),
         "claude" => (CLAUDE, 0),
         "gemini" => (GEMINI, GEMINI_SOCKETS),
         _ => unreachable!("validated standard channel"),
     };
-    let supported = &table[..table.len() - if websocket { 0 } else { sockets }];
-    let exclude = match api {
-        OpenAiApi::Both => return Cow::Borrowed(supported),
-        OpenAiApi::Chat => Dialect::OpenAiResponses,
-        OpenAiApi::Responses => Dialect::OpenAiChat,
-    };
-    Cow::Owned(
-        supported
-            .iter()
-            .copied()
-            .filter(|op| op.dialect() != exclude)
-            .collect(),
-    )
+    &table[..table.len() - if websocket { 0 } else { sockets }]
 }
 
 /// Replaces every client credential with the upstream one.

@@ -42,7 +42,7 @@ impl Channels {
         Ok(Arc::new(PerCredential { default, overrides }))
     }
 
-    async fn endpoint(
+    pub(super) async fn endpoint(
         &self,
         provider: &Provider,
         profile: &Arc<Bound>,
@@ -68,7 +68,7 @@ impl Channels {
             .clients_for(profile, &profile.channel, clients, config)
             .await?;
         Ok(Arc::new(Standard {
-            operations: wire::operations(&profile.channel, socket.is_some(), profile.openai_api),
+            operations: wire::operations(&profile.channel, socket.is_some()),
             auth,
             client,
             socket,
@@ -93,6 +93,9 @@ impl Endpoint for PerCredential {
     fn operations(&self, model: Option<&str>) -> &[Operation] {
         self.default.operations(model)
     }
+    fn serves(&self, model: Option<&str>, operation: Operation, stream: bool) -> bool {
+        self.default.serves(model, operation, stream)
+    }
     fn usage_supplement(&self) -> Option<Arc<dyn crate::metering::Supplement>> {
         self.default.usage_supplement()
     }
@@ -105,6 +108,13 @@ impl Endpoint for PerCredential {
         operation: Operation,
     ) -> crate::convert::generation::Requirements {
         self.default.generation_requirements(model, operation)
+    }
+    fn renew(
+        &self,
+        target: &Target,
+        refused: i64,
+    ) -> futures_util::future::BoxFuture<'static, bool> {
+        self.for_target(target).renew(target, refused)
     }
     fn supports_socket(&self) -> bool {
         self.default.supports_socket()

@@ -1,0 +1,583 @@
+//! Rewrite rules. v4 edited text with regular expressions, v5 compares and sets
+//! whole values. A rule is carried over if its edits and all of its filters can
+//! be expressed. Without a filter it would reach requests it was not meant for.
+use super::{
+    document::{Data, glob, matches_all},
+    operations,
+    report::Report,
+    source::RewriteRule,
+};
+use gpmux::{
+    billing::policy::{Group, ModelMember, UpstreamMember},
+    config::{Document, RuleSet, RuleSetBinding},
+    expression::Expression,
+    protocol::operation::{DuplexOperation, openai::ResponsesWebSocket},
+    rewrite::{Action, Edit, Rule, Rules, Target},
+};
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+const SETS: &str = "rewrite_rule_sets";
+const RULES: &str = "rewrite_rules";
+const BINDINGS: &str = "provider_rewrite_rule_sets";
+
+type Result<T> = std::result::Result<T, &'static str>;
+/// How a converted rule differs from the original.
+type Notes = BTreeSet<&'static str>;
+
+const PARENT: &str = "it does nothing where the object around the field is missing, v4 created it";
+const PATCH: &str = "v4 refused messages that the patch did not fit, v5 lets them pass";
+const ERRORS: &str = "it also edits error replies, v4 left them alone";
+const EVENTS: &str = "it edits stream events only, v4 also applied it to whole bodies";
+const SOCKETS: &str = "it also applies to Responses over WebSocket";
+const SCALAR: &str = "its filter only finds a field that holds text, a number, a flag or null";
+const FIXED: &str = "its model filter is now a fixed list of the present models";
+const PRESENT: &str = "its model filter covers the present providers only";
+
+/// Every upstream credential replaces these after the rewrites.
+const CREDENTIALS: [&str; 8] = [
+    "authorization",
+    "x-api-key",
+    "api-key",
+    "x-goog-api-key",
+    "cookie",
+    "proxy-authorization",
+    "openai-organization",
+    "openai-project",
+];
+
+pub fn convert(data: &Data, document: &mut Document, report: &mut Report) {
+    let mut models = Models::default();
+    for set in &data.rewrite_rule_sets {
+        let mut names = Vec::new();
+        for row in data
+            .rewrite_rules
+            .iter()
+            .filter(|r| r.rule_set_id == set.id)
+        {
+            if !row.enabled {
+                report.skipped(RULES, "disabled in v4");
+                continue;
+            }
+            let owner = format!("rewrite rule {} of set {}", row.id, set.name);
+            let mut notes = Notes::new();
+            let number = report.table(RULES).migrated + 1;
+            match rules(row, number, &mut models, document, &mut notes) {
+                Ok(rules) => {
+                    for rule in rules {
+                        let (Rule::Request { name, .. } | Rule::Response { name, .. }) = &rule;
+                        names.push(name.clone());
+                        document.rewrites.push(rule);
+                    }
+                    report.migrated(RULES);
+                    for note in notes {
+                        report.warn(format!("{owner}, now v4_rule_{number}: {note}"));
+                    }
+                }
+                // Values may be secrets and stay out of the report.
+                Err(reason) => {
+                    report.skipped(RULES, "cannot be expressed in v5");
+                    report.warn(format!("{owner}: left out, {reason}"));
+                }
+            }
+        }
+        let name = Some(set.name.trim()).filter(|name| !name.is_empty());
+        document.rule_sets.push(RuleSet {
+            id: set.id.clone(),
+            name: name.unwrap_or(&set.id).to_owned(),
+            enabled: set.enabled,
+            rewrites: names,
+        });
+        report.migrated(SETS);
+    }
+    let known = |id: &str| data.rewrite_rule_sets.iter().any(|set| set.id == id);
+    for _ in data.rewrite_rules.iter().filter(|r| !known(&r.rule_set_id)) {
+        report.skipped(RULES, "its set does not exist");
+    }
+    for row in &data.provider_rule_sets {
+        let provider = data.providers.iter().any(|p| p.id == row.provider_id);
+        if !provider || !known(&row.rule_set_id) {
+            report.skipped(BINDINGS, "its provider or set does not exist");
+            continue;
+        }
+        let bindings = document
+            .provider_rule_sets
+            .entry(row.provider_id.clone())
+            .or_default();
+        if bindings.iter().any(|b| b.rule_set == row.rule_set_id) {
+            report.skipped(BINDINGS, "listed twice");
+            continue;
+        }
+        bindings.push(RuleSetBinding {
+            rule_set: row.rule_set_id.clone(),
+            enabled: row.enabled,
+        });
+        report.migrated(BINDINGS);
+    }
+}
+
+fn rules(
+    row: &RewriteRule,
+    number: u64,
+    models: &mut Models,
+    document: &mut Document,
+    notes: &mut Notes,
+) -> Result<Vec<Rule>> {
+    let phases: &[bool] = match row.phase.as_str() {
+        "request" => &[true],
+        "response" => &[false],
+        "both" => &[true, false],
+        _ => return Err("its phase is unknown"),
+    };
+    let edits = edits(row, notes)?;
+    if row.filter_header.as_deref().is_some_and(|f| f != "null")
+        || row.filter_header_pattern.is_some()
+    {
+        return Err("v4 header patterns and structured header filters require manual conversion");
+    }
+    let mut shared = Vec::new();
+    if let Some(filter) = json::<Vec<OperationKey>>(&row.filter_operation_keys)? {
+        shared.push(operation_filter(&filter, notes)?);
+    }
+    let body = json::<Value>(&row.filter_body)?;
+    if let Some(pattern) = &row.filter_model_pattern {
+        shared.extend(models.filter(pattern, document, notes)?);
+    }
+
+    let mut rules = Vec::new();
+    for &request in phases {
+        let mut conditions = shared.clone();
+        if let Some(filter) = &body {
+            conditions.push(body_filter(filter, request, &edits, notes)?);
+        }
+        let when = match conditions.is_empty() {
+            true => None,
+            false => Some(
+                Expression::parse(&conditions.join(" && "))
+                    .map_err(|_| "its filters do not fit into one condition")?,
+            ),
+        };
+        if !request && row.target == "body" {
+            notes.insert(ERRORS);
+        }
+        for (target, action) in &edits {
+            let name = format!("v4_rule_{number}_{}", rules.len() + 1);
+            let edit = Edit {
+                when: when.clone(),
+                target: target.clone(),
+                action: action.clone(),
+            };
+            rules.push(match request {
+                true => Rule::Request {
+                    name,
+                    request: edit,
+                },
+                false => Rule::Response {
+                    name,
+                    response: edit,
+                },
+            });
+        }
+    }
+    Rules::new(rules.clone()).map_err(|error| error.reason)?;
+    Ok(rules)
+}
+
+fn json<T: DeserializeOwned>(text: &Option<String>) -> Result<Option<T>> {
+    serde_json::from_str(text.as_deref().unwrap_or("null")).map_err(|_| "it is malformed")
+}
+
+fn edits(row: &RewriteRule, notes: &mut Notes) -> Result<Vec<(Target, Action)>> {
+    let name = row.target_name.as_deref().unwrap_or_default().trim();
+    if row.target == "body" {
+        let events = match &row.filter_event_pattern {
+            None => vec![None],
+            Some(pattern) => {
+                let names = literals(pattern)
+                    .ok_or("its event filter is a regular expression, not a list of names")?;
+                notes.insert(EVENTS);
+                names.into_iter().map(Some).collect()
+            }
+        };
+        let fields = fields(row, notes)?;
+        let target = |path: &String, event: &Option<String>| Target::Json {
+            path: path.clone(),
+            event: event.clone(),
+        };
+        return Ok(fields
+            .iter()
+            .flat_map(|(path, action)| {
+                let events = events.iter();
+                events.map(move |event| (target(path, event), action.clone()))
+            })
+            .collect());
+    }
+    let target = match row.target.as_str() {
+        "header" if CREDENTIALS.contains(&name.to_ascii_lowercase().as_str()) => {
+            return Err(
+                "v5 replaces this header with the provider's credential. Set it in the encrypted \
+                 settings of the provider",
+            );
+        }
+        "header" => Target::Header(name.to_ascii_lowercase()),
+        "query" => Target::Query(name.to_owned()),
+        _ => return Err("its target is unknown"),
+    };
+    let actions = match row.action.as_str() {
+        "replace" => replacements(row)?,
+        "header_set" if row.target == "header" => vec![Action::Set(row.replacement.clone().into())],
+        "header_merge" => return Err("v5 cannot add to the value of a header"),
+        _ => return Err("its action does not fit its target"),
+    };
+    Ok(actions
+        .into_iter()
+        .map(|action| (target.clone(), action))
+        .collect())
+}
+
+/// The edits of a JSON body, by path.
+fn fields(row: &RewriteRule, notes: &mut Notes) -> Result<Vec<(String, Action)>> {
+    let value = || {
+        serde_json::from_str::<Value>(&row.replacement).map_err(|_| "its value is not valid JSON")
+    };
+    match row.action.as_str() {
+        "system_text" => return Err("v5 rules cannot insert system text"),
+        "cache_breakpoint" => return Err("v5 rules cannot place cache breakpoints"),
+        "json_patch" => return patch(&row.replacement, notes),
+        _ => {}
+    }
+    let paths: Vec<String> = json(&row.paths)?
+        .ok_or("it edits the text of the whole message, v5 edits single fields")?;
+    let actions = match row.action.as_str() {
+        "replace" => replacements(row)?,
+        "set" => {
+            if paths.iter().any(|path| path.contains('.')) {
+                notes.insert(PARENT);
+            }
+            vec![Action::Set(value()?)]
+        }
+        "delete" => vec![Action::Remove],
+        "merge" => {
+            let Value::Object(fields) = value()? else {
+                return Err("its value is not a JSON object");
+            };
+            notes.insert(PARENT);
+            let mut edits = Vec::new();
+            for path in &paths {
+                leaves(path, &fields, &mut edits)?;
+            }
+            return Ok(edits);
+        }
+        _ => return Err("its action is unknown"),
+    };
+    Ok(paths
+        .iter()
+        .flat_map(|path| {
+            actions
+                .iter()
+                .map(move |action| (path.clone(), action.clone()))
+        })
+        .collect())
+}
+
+/// Merging an object sets each of its values.
+fn leaves(
+    path: &str,
+    fields: &Map<String, Value>,
+    edits: &mut Vec<(String, Action)>,
+) -> Result<()> {
+    for (key, value) in fields {
+        let path = format!("{path}.{}", segment(key)?);
+        match value {
+            Value::Object(fields) => leaves(&path, fields, edits)?,
+            value => edits.push((path, Action::Set(value.clone()))),
+        }
+    }
+    Ok(())
+}
+
+fn segment(key: &str) -> Result<&str> {
+    if key.is_empty() || key == "*" || key.contains('.') {
+        return Err("a v5 path cannot name one of its fields");
+    }
+    Ok(key)
+}
+
+fn patch(text: &str, notes: &mut Notes) -> Result<Vec<(String, Action)>> {
+    #[derive(Deserialize)]
+    struct Step {
+        op: String,
+        path: String,
+        value: Option<Value>,
+    }
+    let steps: Vec<Step> = serde_json::from_str(text)
+        .map_err(|_| "its JSON Patch has steps that v5 cannot express")?;
+    notes.insert(PATCH);
+    steps
+        .into_iter()
+        .map(|step| {
+            let keys = step.path.split('/').skip(1);
+            let keys: Vec<_> = keys
+                .map(|key| key.replace("~1", "/").replace("~0", "~"))
+                .collect();
+            for key in &keys {
+                segment(key)?;
+            }
+            // In a list, adding moves the items behind it.
+            let item = keys
+                .last()
+                .is_none_or(|key| key == "-" || key.bytes().all(|b| b.is_ascii_digit()));
+            let action = match (step.op.as_str(), step.value) {
+                ("add", Some(value)) if !item => Action::Set(value),
+                ("replace", Some(value)) if !keys.is_empty() => Action::Set(value),
+                ("remove", _) if !keys.is_empty() => Action::Remove,
+                _ => return Err("its JSON Patch has steps that v5 cannot express"),
+            };
+            Ok((keys.join("."), action))
+        })
+        .collect()
+}
+
+/// A pattern that only matches whole texts is a comparison.
+fn replacements(row: &RewriteRule) -> Result<Vec<Action>> {
+    let texts = literals(&row.pattern)
+        .ok_or("its pattern is a regular expression, v5 only compares whole values")?;
+    if row.replacement.contains('$') {
+        return Err("its replacement refers to groups of the pattern");
+    }
+    Ok(texts
+        .into_iter()
+        .map(|text| Action::Replace {
+            from: text.into(),
+            to: row.replacement.clone().into(),
+        })
+        .collect())
+}
+
+/// The texts matched by `^text$` or `^(one|two)$`.
+fn literals(pattern: &str) -> Option<Vec<String>> {
+    let inner = pattern.strip_prefix('^')?.strip_suffix('$')?;
+    let group = inner
+        .strip_prefix("(?:")
+        .or_else(|| inner.strip_prefix('('))
+        .and_then(|inner| inner.strip_suffix(')'));
+    match group {
+        Some(group) => group.split('|').map(literal).collect(),
+        None => Some(vec![literal(inner)?]),
+    }
+}
+
+fn literal(pattern: &str) -> Option<String> {
+    let mut text = String::new();
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        text.push(match c {
+            '\\' => chars.next().filter(char::is_ascii_punctuation)?,
+            '.' | '+' | '*' | '?' | '(' | ')' | '|' | '[' | ']' | '{' | '}' | '^' | '$' => {
+                return None;
+            }
+            c => c,
+        });
+    }
+    Some(text)
+}
+
+fn quoted(text: &str) -> String {
+    Value::from(text).to_string()
+}
+
+#[derive(Deserialize)]
+struct OperationKey {
+    operation: String,
+    dialect: String,
+}
+
+fn operation_filter(keys: &[OperationKey], notes: &mut Notes) -> Result<String> {
+    const SOCKET: (&str, &str) = ("generate_content", "openai_responses");
+    let mut groups: BTreeMap<(&str, Option<bool>), BTreeSet<&str>> = BTreeMap::new();
+    let mut socket = false;
+    for key in keys {
+        let (operation, stream) = operations::find(&key.operation, &key.dialect)
+            .ok_or("its operation filter names an unknown operation")?;
+        if operation == ResponsesWebSocket::OPERATION {
+            socket = true;
+            continue;
+        }
+        let stream = operations::streams(operation).then_some(stream);
+        groups
+            .entry((operation.kind().as_str(), stream))
+            .or_default()
+            .insert(operation.dialect().as_str());
+    }
+    let streamed = groups
+        .get(&(SOCKET.0, Some(true)))
+        .is_some_and(|dialects| dialects.contains(SOCKET.1));
+    match (socket, streamed) {
+        (true, false) => {
+            return Err(
+                "it was for Responses over WebSocket only, which v5 rules cannot tell from HTTP",
+            );
+        }
+        (false, true) => {
+            notes.insert(SOCKETS);
+        }
+        _ => {}
+    }
+    let groups: Vec<_> = groups
+        .into_iter()
+        .map(|((operation, stream), dialects)| {
+            let dialects: Vec<_> = dialects
+                .into_iter()
+                .map(|dialect| format!("request.dialect == {}", quoted(dialect)))
+                .collect();
+            let form = stream.map_or(String::new(), |stream| {
+                format!(" && request.streaming == {stream}")
+            });
+            format!(
+                "request.operation == {}{form} && ({})",
+                quoted(operation),
+                dialects.join(" || ")
+            )
+        })
+        .collect();
+    if groups.is_empty() {
+        return Err("its operation filter is empty and matches nothing");
+    }
+    Ok(format!("({})", groups.join(" || ")))
+}
+
+fn body_filter(
+    filter: &Value,
+    request: bool,
+    edits: &[(Target, Action)],
+    notes: &mut Notes,
+) -> Result<String> {
+    if filter.is_string() {
+        return Err("its body filter is a JMESPath expression");
+    }
+    let path = filter["path"].as_str().unwrap_or_default();
+    let plain =
+        |key: &str| !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    if !path.split('.').all(plain) {
+        return Err("a v5 condition cannot name the field of its body filter");
+    }
+    // v4 judged the message once, v5 before every edit.
+    let root = |path: &str| path.split('.').next().map(str::to_owned);
+    let own = edits.iter().any(|(target, _)| match target {
+        Target::Json { path: edited, .. } => edited.starts_with('*') || root(edited) == root(path),
+        _ => false,
+    });
+    if own && edits.len() > 1 {
+        return Err("its edits change the field that its body filter reads");
+    }
+    let side = if request { "request" } else { "response" };
+    let field = format!("{side}.body.{path}");
+    let value = || match &filter["value"] {
+        Value::Array(_) | Value::Object(_) => {
+            Err("its body filter compares with a list or an object")
+        }
+        value => Ok(value.to_string()),
+    };
+    match filter["op"].as_str() {
+        Some("eq") => Ok(format!("{field} == {}", value()?)),
+        Some("ne") => {
+            notes.insert(SCALAR);
+            Ok(format!("{field} != {}", value()?))
+        }
+        Some("exists") => {
+            notes.insert(SCALAR);
+            Ok(format!("({field} == null || {field} != null)"))
+        }
+        Some("not_exists") => Err("a v5 condition cannot ask for a missing field"),
+        _ => Err("its body filter is malformed"),
+    }
+}
+
+/// Conditions by pattern. Rules with the same filter share their model groups.
+#[derive(Default)]
+struct Models(BTreeMap<String, String>);
+
+impl Models {
+    /// v4 looked at the name the client used and at the upstream name.
+    fn filter(
+        &mut self,
+        pattern: &str,
+        document: &mut Document,
+        notes: &mut Notes,
+    ) -> Result<Option<String>> {
+        if !pattern.is_empty() && matches_all(pattern) {
+            return Ok(None);
+        }
+        let exact = !pattern.contains(['*', '?']);
+        let prefix = pattern
+            .strip_suffix('*')
+            .filter(|prefix| !prefix.contains(['*', '?']));
+        if !exact {
+            notes.insert(if prefix.is_some() { PRESENT } else { FIXED });
+        }
+        if let Some(condition) = self.0.get(pattern) {
+            return Ok(Some(condition.clone()));
+        }
+
+        let (mut public, mut upstream) = (Vec::new(), Vec::new());
+        if let Some(prefix) = prefix {
+            let member = ModelMember::Prefix(prefix.to_owned());
+            public.push(member.clone());
+            upstream.extend(document.providers.iter().map(|provider| UpstreamMember {
+                provider: provider.id.clone(),
+                model: member.clone(),
+            }));
+        } else {
+            let names: BTreeSet<_> = document
+                .providers
+                .iter()
+                .flat_map(|provider| provider.models.keys())
+                .filter(|name| glob(pattern, name))
+                .collect();
+            public.extend(names.into_iter().cloned().map(ModelMember::Id));
+        }
+        if !exact && prefix.is_none() {
+            for provider in &document.providers {
+                let names: BTreeSet<_> = provider
+                    .upstream_models()
+                    .filter(|name| glob(pattern, name))
+                    .collect();
+                upstream.extend(names.into_iter().map(|name| UpstreamMember {
+                    provider: provider.id.clone(),
+                    model: ModelMember::Id(name.clone()),
+                }));
+            }
+        }
+
+        let id = format!("v4_rewrite_models_{}", self.0.len() + 1);
+        let groups = &mut document.accounting.rules.groups;
+        let mut conditions = Vec::new();
+        if exact {
+            conditions.push(format!("request.model == {}", quoted(pattern)));
+        }
+        if !public.is_empty() {
+            conditions.push(format!("model.groups.{id}"));
+            groups.public_models.push(group(&id, pattern, public));
+        }
+        if !upstream.is_empty() {
+            conditions.push(format!("upstream.groups.{id}"));
+            groups.upstream_models.push(group(&id, pattern, upstream));
+        }
+        if conditions.is_empty() {
+            return Err("its model filter matches no migrated model");
+        }
+        let condition = format!("({})", conditions.join(" || "));
+        self.0.insert(pattern.to_owned(), condition.clone());
+        Ok(Some(condition))
+    }
+}
+
+fn group<M>(id: &str, pattern: &str, members: Vec<M>) -> Group<M> {
+    Group {
+        id: id.to_owned(),
+        name: pattern.to_owned(),
+        description: "Models of a v4 rewrite rule".into(),
+        members,
+    }
+}

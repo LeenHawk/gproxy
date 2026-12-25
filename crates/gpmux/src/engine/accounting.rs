@@ -7,7 +7,7 @@ use crate::{
     store::{self, Store, identity, ledger, supply},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
+use std::{borrow::Cow, collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -165,6 +165,22 @@ impl Accounting {
         self.credentials.get(id).unwrap_or(&DEFAULT)
     }
 
+    /// The upstream account of a credential. The administrator's ID is only
+    /// unique within a channel and wins over the one in the store.
+    pub fn account<'a>(
+        &self,
+        channel: &str,
+        credential: &str,
+        state: &'a supply::CredentialState,
+    ) -> Option<Cow<'a, supply::Subject>> {
+        match &self.credential_policy(credential).account {
+            Some(id) => Some(Cow::Owned(supply::Subject::account(&format!(
+                "{channel}/{id}"
+            )))),
+            None => state.account.as_ref().map(Cow::Borrowed),
+        }
+    }
+
     pub fn caller<'a>(
         &'a self,
         caller: &'a identity::Caller,
@@ -318,6 +334,15 @@ impl Accounting {
         for id in ids {
             let invalid = || Error::Limit(id.to_owned());
             let constraint = self.constraints.get(id).ok_or_else(invalid)?;
+            if constraint.scope == quota::Scope::Account && route.account.is_none() {
+                // Another credential may still serve the request.
+                tracing::warn!(
+                    limit = id,
+                    credential = route.credential,
+                    "credential refused, its upstream account is unknown"
+                );
+                return Err(Error::Unavailable);
+            }
             let subject = constraint
                 .scope
                 .subject(
@@ -461,11 +486,8 @@ impl Accounting {
         {
             return Err(Error::Unavailable);
         }
-        let account = state
-            .credential()
-            .account
-            .as_ref()
-            .map(supply::Subject::as_str);
+        let account = self.account(channel, credential, state.credential());
+        let account = account.as_deref().map(supply::Subject::as_str);
         let route = Route {
             caller: identity,
             provider: &target.provider,

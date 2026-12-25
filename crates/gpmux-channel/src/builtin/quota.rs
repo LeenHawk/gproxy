@@ -11,7 +11,7 @@ use gproxy_upstream::CredentialView;
 use http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 /// Asks a channel which limits its paid balance can extend. Whether a
 /// credential may do so is decided by the host.
@@ -253,13 +253,17 @@ impl Provider {
 
     /// `models` are the upstream models routed to this provider. They expand
     /// limits that a channel only describes model by model.
-    pub async fn quota(&self, account: &Account, models: &[String]) -> Result<Quota, &'static str> {
+    pub async fn quota(
+        self: &Arc<Self>,
+        account: &Arc<Account>,
+        models: &[String],
+    ) -> Result<Quota, &'static str> {
         let query = self
             .channel
             .quota_query()
             .ok_or("quota query not supported")?;
         let snapshot = query
-            .query(self.context(account))
+            .query(self.context(account, &self.client(account)))
             .await
             .map_err(|_| "quota query failed")?;
         let limits = self.limits(account, &snapshot.entries, models);
@@ -330,10 +334,10 @@ impl Provider {
         self.channel.quota_reset().ok_or(ResetError::Unsupported)
     }
 
-    pub async fn resets(&self, account: &Account) -> Result<Resets, ResetError> {
+    pub async fn resets(self: &Arc<Self>, account: &Arc<Account>) -> Result<Resets, ResetError> {
         let credits = self
             .resetter()?
-            .credits(self.context(account))
+            .credits(self.context(account, &self.client(account)))
             .await
             .map_err(|_| ResetError::Failed)?;
         Ok(Resets {
@@ -363,8 +367,8 @@ impl Provider {
 
     /// Spends one reset credit. The option must be listed as usable right now.
     pub async fn redeem(
-        &self,
-        account: &Account,
+        self: &Arc<Self>,
+        account: &Arc<Account>,
         request: &Redeem,
     ) -> Result<Redeemed, ResetError> {
         let offered = self.resets(account).await?.options.iter().any(|option| {
@@ -378,7 +382,7 @@ impl Provider {
         let result = self
             .resetter()?
             .reset(
-                self.context(account),
+                self.context(account, &self.client(account)),
                 QuotaResetRequest {
                     redeem_request_id: &request.request_id,
                     program: Some(&request.program),

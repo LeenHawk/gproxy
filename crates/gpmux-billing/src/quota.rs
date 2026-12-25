@@ -9,6 +9,8 @@ use std::num::NonZeroU64;
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "QuotaScope"))]
 pub enum Scope {
+    /// Everything the rule matches spends from one window.
+    Shared,
     Personal,
     Organization,
     Member,
@@ -24,6 +26,7 @@ pub enum Scope {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Subject<'a> {
+    Shared,
     Personal(&'a str),
     Organization(&'a str),
     Member(&'a str, &'a str),
@@ -45,6 +48,7 @@ impl Scope {
     ) -> Option<Subject<'a>> {
         let org = caller.organization_id.as_deref();
         Some(match self {
+            Self::Shared => Subject::Shared,
             Self::Personal if org.is_none() => Subject::Personal(&caller.user_id),
             Self::Personal => return None,
             Self::Organization => Subject::Organization(org?),
