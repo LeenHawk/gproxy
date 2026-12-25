@@ -1,12 +1,12 @@
-# Checks and packages gpmux v5. Nothing here publishes: packages are workflow
-# artifacts that expire, and no job has write permission or uses a secret.
+# v5 and manual runs produce internal artifacts only. Only the final job can publish.
 name: gpmux
 
 on:
   pull_request:
-    branches: [v5]
+    branches: [v5, main, dev]
   push:
-    branches: [v5]
+    branches: [v5, main, dev]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +21,10 @@ env:
   NODE_VERSION: 26.11.1
   # BoringSSL's symbol prefix generator is a Go program.
   GO_VERSION: 1.27.1
+  GPMUX_BUILD_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'beta' || startsWith(github.ref, 'refs/tags/') && 'release' || 'dev' }}
+  GPMUX_BUILD_SEQUENCE: ${{ github.run_number }}
+  GPMUX_BUILD_COMMIT: ${{ github.sha }}
+  GPMUX_UPDATE_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
 
 jobs:
   web:
@@ -70,7 +74,7 @@ jobs:
       - name: Install WebView headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libdbus-1-dev
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libdbus-1-dev libayatana-appindicator3-dev
       # The version and components come from rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -124,7 +128,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libdbus-1-dev librsvg2-dev patchelf xdg-utils
+            libwebkit2gtk-4.1-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
       - run: rustup toolchain install
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -183,3 +187,29 @@ jobs:
             target/packages/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && github.ref != 'refs/heads/v5'
+    needs: manifest
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    concurrency:
+      group: gpmux-updates-${{ github.ref == 'refs/heads/dev' && 'dev' || 'stable-and-beta' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: target/packages
+          merge-multiple: true
+      - run: rustup toolchain install
+      - run: bash scripts/publish-updates.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_SIGNING_PRIVATE_KEY_B64: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY_B64 }}
