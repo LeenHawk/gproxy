@@ -77,7 +77,7 @@ export function ProfileDialog({ name: stored, onSaved, onClose }: EntryDialogPro
         options={[unset, ...(["direct", "system", "explicit"] as const).map(value => ({ value, label: say(value) }))]} />
       {mode === "explicit" && <SecretField label={say("address")} value={url} onChange={setUrl}
         required={!existing} placeholder={existing?.address ?? "http://127.0.0.1:8080"}
-        hint={existing ? say("keep_url") : "HTTP · HTTPS · SOCKS5 · SOCKS5h"} />}
+        hint={existing ? say("keep_url") : "HTTP · HTTPS · SOCKS4 · SOCKS4a · SOCKS5 · SOCKS5h"} />}
       <ErrorText error={error} />
       <details className="fold" open={jsonError && checked ? true : undefined}>
         <summary>{t("advanced.mode")}</summary>

@@ -494,10 +494,11 @@ impl Credentials {
         url: &str,
     ) -> std::result::Result<crate::config::ProxyRef, crate::management::ManagementError> {
         use crate::{
-            config::{ProxyRef, proxy_address},
+            config::{ProxyRef, proxy_address, proxy_url},
             management::ManagementError as Error,
         };
-        let address = proxy_address(url)?;
+        let url = proxy_url(url);
+        let address = proxy_address(&url)?;
         // A random JS-safe immutable ID also binds ciphertext to this revision.
         let mut bytes = [0; 8];
         getrandom::fill(&mut bytes).map_err(|_| Error::Unavailable)?;

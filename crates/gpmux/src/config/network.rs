@@ -133,11 +133,15 @@ impl ClientProfile {
             config.emulation = serde_json::from_str(json)
                 .map_err(|_| invalid("network.profiles", "invalid TLS or HTTP fingerprint"))?;
             if let Some(EmulationConfig::Custom(fingerprint)) = &config.emulation
-                && fingerprint.headers.is_some()
+                && fingerprint
+                    .headers
+                    .iter()
+                    .flatten()
+                    .any(|(name, _)| carries_secret(name))
             {
                 return Err(invalid(
                     "network.profiles",
-                    "configure headers in encrypted provider settings",
+                    "headers with a secret belong in the encrypted provider settings",
                 ));
             }
         }
@@ -145,16 +149,43 @@ impl ClientProfile {
     }
 }
 
+/// Client profiles are not encrypted.
+pub fn carries_secret(header: &str) -> bool {
+    let name = header.to_ascii_lowercase();
+    [
+        "auth",
+        "cookie",
+        "credential",
+        "key",
+        "password",
+        "secret",
+        "signature",
+        "token",
+    ]
+    .iter()
+    .any(|word| name.contains(word))
+}
+
+/// `socks://` is a common spelling of SOCKS5 that no client accepts.
+pub(crate) fn proxy_url(url: &str) -> std::borrow::Cow<'_, str> {
+    match url.strip_prefix("socks://") {
+        Some(rest) => format!("socks5://{rest}").into(),
+        None => url.into(),
+    }
+}
+
 pub(crate) fn proxy_address(url: &str) -> Result<String> {
     let error = || {
         invalid(
             "url",
-            "expected an HTTP(S) or SOCKS5 proxy URL without a path, query or fragment",
+            "expected an HTTP(S) or SOCKS proxy URL without a path, query or fragment",
         )
     };
     let parsed = url::Url::parse(url).map_err(|_| error())?;
-    if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h")
-        || !parsed.has_host()
+    if !matches!(
+        parsed.scheme(),
+        "http" | "https" | "socks4" | "socks4a" | "socks5" | "socks5h"
+    ) || !parsed.has_host()
         || !matches!(parsed.path(), "" | "/")
         || parsed.query().is_some()
         || parsed.fragment().is_some()

@@ -6,7 +6,7 @@ use super::{document::Data, report::Report, source::ConnectionProfile};
 use crate::Result;
 use gpmux::{
     client::{Backend, ClientPool, ConnectionConfig, EmulationConfig, ProxyConfig, RetryPolicy},
-    config::{ClientProfile, Document, NetworkBinding, NetworkSettings},
+    config::{ClientProfile, Document, NetworkBinding, NetworkSettings, carries_secret},
     management::ManagementError,
     standard::Credentials,
 };
@@ -126,7 +126,7 @@ impl Network {
             Ok(Some(ProxyConfig::System)) => Some("system".to_owned()),
             Ok(Some(ProxyConfig::Explicit { url })) => match self.proxy(vault, &url).await? {
                 Some(name) => Some(name),
-                None => return Ok(Err("its proxy is not an HTTP(S) or SOCKS5 URL")),
+                None => return Ok(Err("its proxy is not an HTTP(S) or SOCKS URL")),
             },
             Err(_) => return Ok(Err("its proxy setting is malformed")),
         };
@@ -172,13 +172,17 @@ async fn client_profile(
     let mut emulation: Option<EmulationConfig> =
         serde_json::from_str(row.emulation.as_deref().unwrap_or("null")).map_err(|_| malformed)?;
     if let Some(EmulationConfig::Custom(fingerprint)) = &mut emulation
-        && fingerprint.headers.take().is_some_and(|h| !h.is_empty())
+        && let Some(headers) = &mut fingerprint.headers
     {
-        report.warn(format!(
-            "connection profile {}: the default headers of its fingerprint are not carried over. \
-             Set them in the encrypted settings of the providers that need them",
-            row.name
-        ));
+        let all = headers.len();
+        headers.retain(|(name, _)| !carries_secret(name));
+        if headers.len() != all {
+            report.warn(format!(
+                "connection profile {}: default headers that can hold a secret are not carried \
+                 over. Set them in the encrypted settings of the providers that need them",
+                row.name
+            ));
+        }
     }
     if row.redirect_max_hops > 0 {
         report.warn(format!(
