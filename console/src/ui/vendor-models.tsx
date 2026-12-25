@@ -66,7 +66,7 @@ function Picker({ profile, credential, chosen, onAdd }: Props) {
   const refused = error instanceof ApiError && error.kind === "invalid" && error.field === "models"
 
   return (
-    <Section title={text("title")} note={text("note")} tools={
+    <Section title={text("title")} tools={
       <Button busy={load.isPending} onClick={() => load.mutate(null)}>{text(models ? "reload" : "load")}</Button>
     }>
       <div className="vendor-models">
@@ -93,7 +93,6 @@ function Picker({ profile, credential, chosen, onAdd }: Props) {
           )}
           {found.length > SHOWN && <p className="hint">{text("limited", { shown: SHOWN, total: found.length })}</p>}
         </>}
-        {cursor && <p className="hint">{text("partial")}</p>}
         {models && (models.length > 0 || cursor) && (
           <div className="actions">
             <Button variant="primary" disabled={!picked.length} onClick={() => {
@@ -104,29 +103,8 @@ function Picker({ profile, credential, chosen, onAdd }: Props) {
             {cursor && <Button busy={load.isPending} onClick={() => load.mutate(cursor)}>{text("more")}</Button>}
           </div>
         )}
-        <Manual text={text} taken={taken} onAdd={onAdd} />
       </div>
     </Section>
-  )
-}
-
-function Manual({ text, taken, onAdd }: { text: ReturnType<typeof say>; taken: Set<string>; onAdd: Props["onAdd"] }) {
-  const [typed, setTyped] = useState("")
-  const names = [...new Set(typed.split(/[,，\n]/).map((name) => name.trim()).filter(Boolean))]
-  const add = () => {
-    const fresh = names.filter((name) => !taken.has(name))
-    if (fresh.length) onAdd(fresh)
-    setTyped("")
-  }
-  return (
-    <div className="with-action">
-      <TextField code label={text("manual")} hint={text("manualHint")} value={typed} onChange={setTyped} onKeyDown={(event) => {
-        if (event.key !== "Enter" || event.nativeEvent.isComposing) return
-        event.preventDefault()
-        add()
-      }} />
-      <Button disabled={!names.length} onClick={add}>{text("manualAdd")}</Button>
-    </div>
   )
 }
 

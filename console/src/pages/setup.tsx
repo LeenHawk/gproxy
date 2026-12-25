@@ -1,13 +1,16 @@
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { call } from "@/api/client"
 import { useChannels, useCredentials } from "@/api/queries"
-import type { Channel, ConfigDocument, ProfileView, Provider } from "@/api/types"
+import type { Channel, ConfigDocument, CredentialView, Provider } from "@/api/types"
+import { advanced } from "@/lib/advanced"
 import type { Edit } from "@/lib/draft"
 import { startLogin, useFlows, type Login } from "@/lib/login"
-import { methodsOf } from "@/lib/material"
-import { applyEdits, freeCredentialId, freeProviderId, saveProfile, storeCredential, useProfiles } from "@/lib/profiles"
+import {
+  applyEdits, freeCredentialId, freeProviderId, refreshCredentials, saveProfile, storeCredential, useProfiles, type Edits,
+} from "@/lib/profiles"
 import { navigate, to } from "@/lib/router"
-import { issues } from "@/lib/settings"
+import { CATEGORIES, categoryOf, issues } from "@/lib/settings"
 import { newSetup, setup, type Setup } from "@/lib/setup"
 import { useStore } from "@/lib/store"
 import { AdvancedToggle } from "@/ui/advanced"
@@ -15,74 +18,49 @@ import { ConnectionForm } from "@/ui/connection-form"
 import { Button, Link, TextField } from "@/ui/controls"
 import { useSubmit } from "@/ui/dialog"
 import { focusProblem } from "@/ui/entries"
-import { MaterialForm, readyMaterial, useKindName } from "@/ui/material-form"
+import { MaterialForm, readyMaterial } from "@/ui/material-form"
 import { ModelsEditor } from "@/ui/models-editor"
 import { Page, Section } from "@/ui/page"
+import "@/ui/provider-forms.css"
 import { Empty, ErrorText, Loaded } from "@/ui/states"
 import { toast } from "@/ui/toast"
 import { SignInDialog } from "./credential-sign-in"
 
-/** The address of the setup, with or without a chosen vendor. */
+/** The address of the setup, with or without a chosen type of channel. */
 export const setupPath = (channel = "") => `/providers?new=${encodeURIComponent(channel)}`
 
-export function VendorPicker({ document, edit }: { document: ConfigDocument; edit: Edit }) {
+export function ChannelPicker() {
   const { t } = useTranslation()
   const channels = useChannels()
-  const profiles = useProfiles()
   const [search, setSearch] = useState("")
   const words = search.toLowerCase().trim()
-  const used = new Set(document.providers.map((provider) => provider.profile))
-  /** Connections of the host's file that no provider uses yet. */
-  const ready = profiles.data?.filter((view) => !view.managed && !used.has(view.name)) ?? []
-  const take = (view: ProfileView) => {
-    const id = freeProviderId(view.name, document.providers.map((provider) => provider.id))
-    edit((current) => ({ ...current, providers: [...current.providers, {
-      id, name: id, enabled: true, channel: view.channel ?? "openai", pool: "default", weight: null, models: {}, profile: view.name,
-      credentials: view.credential_ids.map((credential) => ({ id: credential, weight: null, slots: null })),
-    }] }))
-    navigate(to("providers", id))
-  }
+  const nameOf = (channel: Channel) => (channel.id === "custom" ? t("setup.custom") : channel.displayName)
   return (
-    <Page title={t("setup.title")} back={{ to: "/providers", label: t("nav.providers") }} note={t("setup.pickNote")}>
+    <Page title={t("setup.title")} back={{ to: "/providers", label: t("nav.providers") }}>
       <Loaded result={channels} permission="manage_credentials" rows={12}>
         {(items) => {
-          const found = items.filter((item) => `${item.id} ${item.displayName}`.toLowerCase().includes(words))
-            .sort((a, b) => Number(b.id === "custom") - Number(a.id === "custom") || a.displayName.localeCompare(b.displayName))
+          const found = items.filter((item) => `${item.id} ${item.displayName} ${nameOf(item)}`.toLowerCase().includes(words))
+            .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
           return (
             <>
               <div className="filter-bar"><TextField type="search" label={t("channels.search")} value={search} onChange={setSearch} /></div>
-              {found.length ? <ul className="vendors">
-                {found.map((channel) => (
-                  <li key={channel.id}>
-                    <Link to={setupPath(channel.id)}>{channel.id === "custom" ? t("setup.custom") : channel.displayName}</Link>
-                    <small>{channel.id === "custom" ? t("setup.customHint") : <Methods channel={channel} />}</small>
-                  </li>
-                ))}
-              </ul> : <Empty title={t("channels.none")}><p>{t("setup.customHint")} <Link to={setupPath("custom")}>{t("setup.custom")}</Link></p></Empty>}
+              {CATEGORIES.map((category) => {
+                const members = found.filter((channel) => categoryOf(channel) === category)
+                return members.length > 0 && (
+                  <Section key={category} title={t(`setup.category_${category}`)}>
+                    <ul className="vendors">
+                      {members.map((channel) => <li key={channel.id}><Link to={setupPath(channel.id)}>{nameOf(channel)}</Link></li>)}
+                    </ul>
+                  </Section>
+                )
+              })}
+              {!found.length && <Empty title={t("channels.none")}><Link to={setupPath("custom")}>{t("setup.custom")}</Link></Empty>}
             </>
           )
         }}
       </Loaded>
-      {ready.length > 0 && (
-        <Section title={t("setup.host")} note={t("setup.hostNote")}>
-          <ul className="vendors">
-            {ready.map((view) => (
-              <li key={view.name}>
-                <button type="button" className="link" onClick={() => take(view)}>{view.name}</button>
-                <small>{view.channel ?? "openai"}{view.base_url && `, ${view.base_url}`}</small>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
     </Page>
   )
-}
-
-/** The ways in, so nobody starts with a vendor they have no account for. */
-function Methods({ channel }: { channel: Channel }) {
-  const kindName = useKindName()
-  return methodsOf(channel).map(({ id }) => kindName(channel, id)).join(", ")
 }
 
 export function SetupPage({ id, document, edit }: { id: string; document: ConfigDocument; edit: Edit }) {
@@ -91,103 +69,188 @@ export function SetupPage({ id, document, edit }: { id: string; document: Config
   const credentials = useCredentials()
   const profiles = useProfiles()
   const channel = channels.data?.find((item) => item.id === id)
-  const taken = [...(credentials.data?.map((item) => item.id) ?? []), ...(profiles.data?.flatMap((item) => item.credential_ids) ?? [])]
+  const name = id === "custom" ? t("setup.custom") : channel?.displayName
   return (
-    <Page title={id === "custom" ? t("setup.custom") : channel ? t("setup.titleFor", { name: channel.displayName }) : t("setup.title")} back={{ to: setupPath(), label: t("setup.vendors") }} note={t("setup.note")}>
+    <Page title={name ? t("setup.titleFor", { name }) : t("setup.title")} back={{ to: setupPath(), label: t("setup.types") }}>
       <Loaded result={channels} permission="manage_credentials" rows={8}>
-        {() => channel
-          ? <Loaded result={profiles} permission="manage_credentials" rows={8}>
-              {() => <Form key={channel.id} channel={channel} document={document} edit={edit} taken={taken} />}
-            </Loaded>
-          : <Empty title={t("channels.none")}><Link to={setupPath()}>{t("setup.vendors")}</Link></Empty>}
+        {() => !channel
+          ? <Empty title={t("channels.none")}><Link to={setupPath()}>{t("setup.types")}</Link></Empty>
+          : <Loaded result={profiles} permission="manage_credentials" rows={8}>
+              {(views) => <Loaded result={credentials} permission="manage_credentials" rows={8}>
+                {(stored) => <Form key={channel.id} channel={channel} document={document} edit={edit} stored={stored}
+                  taken={[...stored.map((item) => item.id), ...views.flatMap((item) => item.credential_ids)]} />}
+              </Loaded>}
+            </Loaded>}
       </Loaded>
     </Page>
   )
 }
 
-function Form({ channel, document, edit, taken }: { channel: Channel; document: ConfigDocument; edit: Edit; taken: string[] }) {
+/** What the gateway already has of this form, so that a repeated step sends only changes. */
+interface Sent {
+  edits?: Edits
+  secret?: string
+  version: number
+}
+
+function Form({ channel, document, edit, stored, taken }: {
+  channel: Channel
+  document: ConfigDocument
+  edit: Edit
+  stored: CredentialView[]
+  taken: string[]
+}) {
   const { t } = useTranslation()
+  const raw = useStore(advanced)
   const [invalidModels, setInvalidModels] = useState(false)
-  const stored = useStore(setup)
-  const others = document.providers.filter((provider) => provider.id !== stored?.added).map((provider) => provider.id)
-  const state = stored?.channel === channel.id ? stored : newSetup(channel.id, channel.id === "custom" ? "" : channel.displayName)
+  const kept = useStore(setup)
+  const others = document.providers.filter((provider) => provider.id !== kept?.added).map((provider) => provider.id)
+  const state = kept?.channel === channel.id ? kept : newSetup(channel.id, channel.id === "custom" ? "" : channel.displayName)
   const change = (next: Partial<Setup>) => {
     const current = setup.get()
     setup.set({ ...(current?.channel === channel.id ? current : state), ...next })
   }
   const form = useRef<HTMLFormElement>(null)
+  const sent = useRef<Sent>({ version: 0 })
   const [checked, setChecked] = useState(false)
-  const [login, setLogin] = useState<Login | null>(null)
+  const [signedIn, setSignedIn] = useState<string | null>(null)
+  /** `adding` if the provider is complete once the sign-in is. */
+  const [login, setLogin] = useState<{ login: Login; flow: string; version: number | null; adding: boolean } | null>(null)
   const flows = useFlows(channel)
-  const id = (state.id ?? freeProviderId(channel.id, others)).trim()
+  const id = state.saved?.provider_id ?? (state.id ?? freeProviderId(channel.id, others)).trim()
   const idIssue = !id ? t("issue.required") : others.includes(id) ? t("providers.taken") : undefined
   const ready = readyMaterial(channel, state.entered, flows[0]?.value ?? "")
   const flow = ready && "flow" in ready ? ready.flow : null
+  const credentialId = state.saved?.credential_ids[0]
+  const listed = stored.find((item) => item.id === credentialId)?.version ?? 0
+  const connected = state.saved !== null && listed > 0
+  const version = () => Math.max(sent.current.version, listed) || null
+
+  /** Stores the settings and the secret. Nothing uses them before the provider is published. */
+  const prepare = async () => {
+    if (!ready) throw new Error(t("issue.required"))
+    const known = state.saved
+    const credential = known?.credential_ids[0] ?? freeCredentialId(id, taken)
+    let profile = known
+    if (!profile || sent.current.edits !== state.edits) {
+      profile = await saveProfile(id, channel, null, state.edits, [credential], known)
+      sent.current.edits = state.edits
+      change({ saved: profile })
+    }
+    if ("secret" in ready) {
+      const secret = JSON.stringify(ready.secret)
+      if (secret !== sent.current.secret) {
+        const result = await storeCredential(credential, version(), ready.secret)
+        sent.current = { ...sent.current, secret, version: result.version }
+      }
+    }
+    return { profile: profile.name, credential }
+  }
+  const signIn = async (target: { profile: string; credential: string }, chosen: string, adding: boolean) => {
+    const at = version()
+    setLogin({ login: await startLogin(target, chosen, at), flow: chosen, version: at, adding })
+  }
 
   const finish = () => {
     setup.set(null)
     navigate(to("providers", id))
   }
+  const [connecting, setConnecting] = useState(false)
+  const [connectError, setConnectError] = useState<unknown>(null)
+  /** The form stays, unlike after `useSubmit`. */
+  const connect = async () => {
+    setConnecting(true)
+    setConnectError(null)
+    try {
+      const target = await prepare()
+      if (flow !== null) await signIn(target, flow, false)
+    } catch (reason) {
+      setConnectError(reason)
+    }
+    setConnecting(false)
+  }
   const signingIn = useRef(false)
-  const { busy, error, submit } = useSubmit(async () => {
-    if (!ready) return
-    const known = setup.get()?.saved
-    const credential = known?.credential_ids[0] ?? freeCredentialId(id, taken)
-    const profile = await saveProfile(channel, null, state.edits, [credential], known ?? null)
-    change({ saved: profile })
-    if ("secret" in ready) await storeCredential(credential, null, ready.secret)
+  const add = useSubmit(async () => {
+    const target = await prepare()
     const provider: Provider = {
       id, name: state.name.trim() || id, enabled: true, channel: channel.id, pool: "default", weight: null,
-      credentials: [{ id: credential, weight: null, slots: null }], models: state.models, profile: profile.name,
+      credentials: [{ id: target.credential, weight: null, slots: null }], models: state.models, profile: target.profile,
     }
     const replaced = setup.get()?.added
     edit((current) => ({ ...current, providers: [...current.providers.filter((item) => item.id !== replaced && item.id !== id), provider] }))
     change({ added: id })
-    signingIn.current = "flow" in ready
-    if ("flow" in ready) setLogin(await startLogin({ profile: profile.name, credential }, ready.flow, null))
+    signingIn.current = flow !== null && signedIn !== flow
+    if (flow !== null && signingIn.current) await signIn(target, flow, true)
   }, () => {
     if (signingIn.current) return
     toast(t("setup.done"))
     finish()
   })
-  const attempt = () => {
-    if (ready && !invalidModels && !idIssue && !Object.keys(issues(channel, applyEdits(null, state.edits), [])).length) return submit()
+  /** The gateway gets nothing from a form with mistakes. */
+  const attempt = (step: () => void, complete: boolean) => {
+    const fine = ready && !Object.keys(issues(channel, applyEdits(null, state.edits), [])).length
+    if (fine && !idIssue && (!complete || !invalidModels)) return step()
     setChecked(true)
     focusProblem(form.current)
   }
+  const cancel = () => {
+    const at = version()
+    setup.set(null)
+    // The secret was only stored for this provider, and no other one can take it over.
+    if (credentialId && at && !state.added) {
+      call("DELETE /operator/credentials/{id}", { path: { id: credentialId } })
+        .then(refreshCredentials, (error: Error) => toast(error.message, "fault"))
+    }
+  }
+  const busy = connecting || add.busy
+  /** Lets the model list ask the vendor before the provider exists. */
+  const preview: Provider | undefined = connected && state.saved && credentialId ? {
+    id, name: state.name, enabled: true, channel: channel.id, pool: "default", weight: null, models: state.models,
+    credentials: [{ id: credentialId, weight: null, slots: null }], profile: state.saved.name,
+  } : undefined
+
   return (
     <>
-    <form ref={form} noValidate className="setup" onSubmit={(event) => {
-      event.preventDefault()
-      attempt()
-    }}>
-      <Section title={t("setup.connection")} note={t("setup.connectionNote")} tools={<AdvancedToggle />}>
-        <ConnectionForm brief channel={channel} view={null} edits={state.edits} onEdits={(edits) => change({ edits })} checked={checked} />
-      </Section>
-      <Section title={t("setup.account")} note={t("setup.accountNote")}>
-        <MaterialForm channel={channel} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
-      </Section>
-      <ModelsEditor onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })} />
-      <Section title={t("setup.naming")}>
-        <div className="form-grid">
-          <TextField label={t("provider.name")} placeholder={id} value={state.name} onChange={(name) => change({ name })} />
-          <TextField code label={t("providers.id")} hint={t("providers.idHint")} value={state.id ?? id} onChange={(next) => change({ id: next })}
-            error={checked || others.includes(id) ? idIssue : undefined} />
+      <form ref={form} noValidate className="setup" onSubmit={(event) => {
+        event.preventDefault()
+        attempt(add.submit, true)
+      }}>
+        <Section title={t("provider.basics")}>
+          <div className="form-grid">
+            <TextField label={t("provider.name")} placeholder={id} value={state.name} onChange={(name) => change({ name })} />
+            {(raw || state.id !== null) && <TextField code label={t("providers.id")} readOnly={!!state.saved} value={state.id ?? id} onChange={(next) => change({ id: next })}
+              error={checked || others.includes(id) ? idIssue : undefined} />}
+          </div>
+        </Section>
+        <Section title={t("connection.title")} tools={<AdvancedToggle />}>
+          <ConnectionForm channel={channel} view={null} edits={state.edits} onEdits={(edits) => change({ edits })} checked={checked} />
+        </Section>
+        <Section title={t("setup.account")}>
+          <MaterialForm channel={channel} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
+          {!connected && <div className="actions connect">
+            <Button busy={busy} onClick={() => attempt(() => void connect(), false)}>{t(flow === null ? "setup.storeForModels" : "setup.signInForModels")}</Button>
+          </div>}
+          <ErrorText error={connectError} />
+        </Section>
+        <ModelsEditor provider={preview} onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })} />
+        <div className="submit">
+          <div className="actions">
+            <Button type="submit" variant="primary" busy={busy}>{t(flow === null || signedIn === flow ? "setup.add" : "setup.addAndSignIn")}</Button>
+            <Link className="button quiet" to="/providers" onClick={cancel}>{t("action.cancel")}</Link>
+          </div>
+          <ErrorText error={add.error} />
         </div>
-      </Section>
-      <div className="submit">
-        <div className="actions">
-          <Button type="submit" variant="primary" busy={busy}>{t(flow === null ? "setup.add" : "setup.addAndSignIn")}</Button>
-          <Link className="button quiet" to="/providers" onClick={() => setup.set(null)}>{t("action.cancel")}</Link>
-        </div>
-        <p className="hint">{t("setup.publishHint")}</p>
-        <ErrorText error={error} />
-      </div>
-    </form>
-    {login && flow !== null && <SignInDialog login={login} flow={flow} version={null} onClose={finish} onDone={() => {
-      toast(t("setup.done"))
-      finish()
-    }} />}
+      </form>
+      {login && <SignInDialog login={login.login} flow={login.flow} version={login.version}
+        onClose={login.adding ? finish : () => setLogin(null)}
+        onDone={() => {
+          if (login.adding) {
+            toast(t("setup.done"))
+            return finish()
+          }
+          setSignedIn(login.flow)
+          setLogin(null)
+        }} />}
     </>
   )
 }

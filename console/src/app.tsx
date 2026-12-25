@@ -7,7 +7,7 @@ import { rebase } from "./lib/draft"
 import { useRoute } from "./lib/router"
 import { useStore } from "./lib/store"
 import { BillingPage } from "./pages/billing"
-import { ChannelPage, ChannelsPage } from "./pages/channels"
+import { UsersPage } from "./pages/users"
 import { ConfigurationPage } from "./pages/configuration"
 import { CredentialPage } from "./pages/credential"
 import { CredentialsPage } from "./pages/credentials"
@@ -35,10 +35,15 @@ export function App() {
   }, [signedIn])
   return (
     <>
-      {signedIn ? <SignedIn /> : <SignInPage />}
+      {!signedIn ? <SignInPage /> : hosted || current?.administrator ? <SignedIn /> : <Personal />}
       <Toasts />
     </>
   )
+}
+
+function Personal() {
+  const { parts: [page] } = useRoute()
+  return <Shell personal>{page === "usage" ? <UsagePage /> : <KeysPage />}</Shell>
 }
 
 function SignedIn() {
@@ -72,7 +77,7 @@ function CurrentPage() {
     case "billing": return <BillingPage />
     case "providers": return id ? <ProviderPage key={id} id={id} /> : <ProvidersPage />
     case "credentials": return id ? <CredentialPage key={id} id={id} /> : <CredentialsPage />
-    case "channels": return id ? <ChannelPage key={id} id={id} /> : <ChannelsPage />
+    case "users": return <UsersPage />
     case "keys": return <KeysPage />
     case "organizations": return id ? <OrganizationPage key={id} id={id} /> : <OrganizationsPage />
     case "configuration":

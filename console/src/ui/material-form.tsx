@@ -35,6 +35,10 @@ export function useKindName() {
   return (channel: Channel | null, id: string) => text(`credentialKind.${channel?.id}_${id}`, text(`credentialKind.${id}`, spoken(id)))
 }
 
+/** With nothing marked required, one of the secrets is still needed. */
+const lacksSecret = (kind: Kind, values: Record<string, string>) =>
+  !kind.parts.some((part) => part.required) && !kind.parts.some((part) => part.secret && values[part.name]?.trim())
+
 type Ready = { flow: string } | { secret: Secret }
 
 /** Null while something is missing or malformed. */
@@ -45,6 +49,7 @@ export function readyMaterial(channel: Channel | null, entered: Entered, default
   const values = entered.values[method.id] ?? {}
   if (method.id === "raw") return values.raw?.trim() ? { secret: { channel: channel?.id ?? null, secret: values.raw.trim() } } : null
   if (method.parts.some((part) => partIssue(channel?.id ?? "", part, values[part.name] ?? ""))) return null
+  if (lacksSecret(method, values)) return null
   const fields = fieldsOf(method, values)
   return { secret: channel ? { channel: channel.id, auth_kind: method.id, fields } : { channel: null, secret: fields.api_key ?? "" } }
 }
@@ -98,8 +103,9 @@ function Parts({ channel, kind, values, set, checked }: {
 }) {
   const { t } = useTranslation()
   const text = useLabel()
+  const missing = lacksSecret(kind, values) ? kind.parts.find((part) => part.secret) : undefined
   const field = (part: Part) => {
-    const issue = checked ? partIssue(channel, part, values[part.name] ?? "") : null
+    const issue = checked ? partIssue(channel, part, values[part.name] ?? "") ?? (part === missing ? "required" : null) : null
     const name = text(`part.${channel}_${part.name}`, text(`part.${part.name}`, spoken(part.name)))
     const props = {
       label: part.required ? name : t("material.optional", { name }),
@@ -142,7 +148,7 @@ function FileReader({ kind, onRead }: { kind: Kind; onRead: (values: Record<stri
       error={state && !state.found.length ? t("material.fileFailed", { file: state.file }) : undefined}>
       {(field) => (
         <div className="stored">
-          <input {...field} ref={input} type="file" className="visually-hidden" tabIndex={-1} accept={kind.file === "cookies" ? ".json,.txt" : ".json"}
+          <input {...field} ref={input} type="file" hidden accept={kind.file === "cookies" ? ".json,.txt" : ".json"}
             onChange={(event) => {
               const file = event.target.files?.[0]
               event.target.value = ""

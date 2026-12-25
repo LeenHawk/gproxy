@@ -16,7 +16,7 @@ import { Coverage } from "@/ui/coverage"
 import { Page, Section } from "@/ui/page"
 import { ProblemText } from "@/ui/problem"
 import { Empty, ErrorState, Loaded, Loading } from "@/ui/states"
-import { Mark, Status, type Tone } from "@/ui/status"
+import { Mark, type Tone } from "@/ui/status"
 import { WindowControl } from "@/ui/window-control"
 
 export function OverviewPage() {
@@ -43,7 +43,6 @@ export function OverviewPage() {
       <Attention />
       <Section
         title={t("routes.title")}
-        note={table.links.length > 0 && !asTable && t("routes.note")}
         tools={table.links.length > 0 && <Button variant="quiet" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>
           {t(asTable ? "routes.asMap" : "routes.asTable")}
         </Button>}
@@ -60,8 +59,8 @@ export function OverviewPage() {
           />}
         {table.unattributed > 0 && <p className="coverage">{t("routes.unattributed", { count: table.unattributed })}</p>}
       </Section>
-      <div className="split">
-        <Section title={t("nav.requests")} note={t("plot.note")} tools={<Link to="/requests">{t("overview.allRequests")}</Link>}>
+      <div className="split overview-data">
+        <Section title={t("nav.requests")} tools={<Link to="/requests">{t("overview.allRequests")}</Link>}>
           <Loaded result={requests} permission="view_logs" rows={6}>
             {() => logs.length
               ? <>
@@ -72,14 +71,15 @@ export function OverviewPage() {
                   <Coverage count={logs.length} oldest={logs.at(-1)?.started_at_ms} busy={requests.isFetching}
                     more={requests.hasNextPage ? () => void requests.fetchNextPage() : undefined} />
                 </>
-              : <Empty title={t("requests.empty")}><p>{t("requests.emptyBody")}</p></Empty>}
+              : <Empty title={t("requests.empty")} />}
           </Loaded>
         </Section>
-        <Section title={t("allowance.title")} note={t("allowance.note")}>
+        {(upstreams.error || upstreams.data?.some(item => item.limits.some(({reading}) =>
+          reading.kind === "allowance" && !isOutdated(reading, upstreams.dataUpdatedAt) && usedShare(reading) !== null))) && <Section title={t("allowance.title")}>
           <Loaded result={upstreams} permission="manage_credentials">
             {(items) => <Allowances items={items} now={upstreams.dataUpdatedAt} />}
           </Loaded>
-        </Section>
+        </Section>}
       </div>
     </Page>
   )
@@ -87,15 +87,7 @@ export function OverviewPage() {
 
 function FirstSteps() {
   const { t } = useTranslation()
-  return (
-    <Empty title={t("firstSteps.title")}>
-      <ol>
-        <li>{t("firstSteps.profile")} <Link to="/providers?new=">{t("firstSteps.channels")}</Link></li>
-        <li>{t("firstSteps.credential")} <Link to="/credentials">{t("nav.credentials")}</Link></li>
-        <li>{t("firstSteps.provider")} <Link to="/providers">{t("nav.providers")}</Link></li>
-      </ol>
-    </Empty>
-  )
+  return <Link className="button primary" to="/providers?new=">{t("providers.add")}</Link>
 }
 
 interface Issue {
@@ -141,9 +133,7 @@ function Attention() {
   // A check without permission is not a passed check.
   const skipped = checks.filter((check) => check.error).length
   const network = checks.find((check) => check.error instanceof ApiError && check.error.kind === "network")?.error
-  if (!loading && !issues.length && !skipped) {
-    return <p className="checks-clear"><Status tone="clear">{t("attention.none")}</Status></p>
-  }
+  if (!loading && !issues.length && !skipped) return null
   return (
     <Section title={t("attention.title")}>
       {network ? <ErrorState error={network} retry={() => checks.forEach((check) => void check.refetch())} />
@@ -172,7 +162,7 @@ function Allowances({ items, now }: { items: Upstream[]; now: number }) {
     .map(({ reading }) => ({ id: item.credential_id, reading, share: usedShare(reading) })))
     .filter((row) => row.share !== null)
     .sort((a, b) => b.share! - a.share!)
-  if (!rows.length) return <Empty title={t("allowance.empty")}><p>{t("allowance.emptyBody")}</p></Empty>
+  if (!rows.length) return <Empty title={t("allowance.empty")} />
   return (
     <ul className="allowances">
       {rows.map(({ id, reading, share }) => {

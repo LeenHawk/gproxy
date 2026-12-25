@@ -26,7 +26,7 @@ export function OrganizationsPage() {
     },
   ]
   return (
-    <Page title={t("nav.organizations")} note={t("organizations.note")} tools={
+    <Page title={t("nav.organizations")} tools={
       <Button variant="primary" onClick={() => setCreating(true)}><Plus size={16} aria-hidden />{t("organizations.create")}</Button>
     }>
       <Loaded result={result} permission="manage_organizations">
@@ -38,7 +38,6 @@ export function OrganizationsPage() {
             : <Empty title={t("organizations.empty")}><p>{t("organizations.emptyBody")}</p></Empty>
         }}
       </Loaded>
-      <UserAccess />
       {creating && <CreateOrganization onClose={() => setCreating(false)} />}
     </Page>
   )
@@ -69,40 +68,6 @@ function CreateOrganization({ onClose }: { onClose: () => void }) {
       <TextField code required label={t("organizations.owner")} hint={t("organizations.ownerHint")} value={owner ?? me ?? ""} onChange={setOwner} />
       <ErrorText error={error} />
     </Dialog>
-  )
-}
-
-/** Users come from the host and cannot be listed, only switched by ID. */
-function UserAccess() {
-  const { t } = useTranslation()
-  const [id, setId] = useState("")
-  const [disabling, setDisabling] = useState(false)
-  const user = id.trim()
-  const change = useAction((enabled: boolean) =>
-    call("PUT /operator/users/{id}/enabled", { path: { id: user }, body: { enabled } }), [])
-  return (
-    <Section title={t("users.title")} note={t("users.note")}>
-      <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault()
-        change.mutate(true, { onSuccess: () => toast(t("users.enabled", { user })) })
-      }}>
-        <TextField code required label={t("filter.user_id")} value={id} onChange={setId} />
-        <Button type="submit" busy={change.isPending}>{t("users.enable")}</Button>
-        <Button variant="danger" disabled={!user} onClick={() => setDisabling(true)}>{t("users.disable")}</Button>
-      </form>
-      {!disabling && <ErrorText error={change.error} />}
-      {disabling && (
-        <Confirm danger title={t("users.disableTitle", { user })} action={t("users.disable")} onClose={() => {
-          change.reset()
-          setDisabling(false)
-        }} run={async () => {
-          await change.mutateAsync(false)
-          toast(t("users.disabled", { user }))
-        }}>
-          <p>{t("users.disableBody")}</p>
-        </Confirm>
-      )}
-    </Section>
   )
 }
 

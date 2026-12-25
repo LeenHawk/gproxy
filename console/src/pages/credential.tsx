@@ -60,13 +60,14 @@ export function CredentialPage({ id }: { id: string }) {
             [t("nav.providers"), item.providers.length
               ? <span key="p" className="list">{item.providers.map((name) => <Link key={name} to={to("providers", name)}>{name}</Link>)}</span>
               : t("credentials.unbound")],
+            ...(channel ? [[t("providers.channel"), channel.displayName] as [string, string]] : []),
             [t("credentials.version"), String(item.version ?? "–")],
             [t("nav.requests"), <Link key="r" to={`/requests?side=upstream&credential_id=${encodeURIComponent(id)}`}>{t("credential.openRequests")}</Link>],
           ]} />
-          <Section title={t("credential.limits")} note={t("credential.limitsNote")}>
+          <Section title={t("credential.limits")}>
             {upstream?.limits.length
               ? <Limits limits={upstream.limits} now={upstreams.dataUpdatedAt} />
-              : <Empty title={t("credential.noLimits")}><p>{t(item.providers.length ? "credential.noLimitsBody" : "credential.noLimitsUnbound")}</p></Empty>}
+              : <p className="hint">{t("credential.noLimits")}</p>}
           </Section>
           {channel?.capabilities.quotaQuery && provider?.profile && <Quota id={id} profile={provider.profile} />}
           {channel?.capabilities.quotaReset && provider?.profile && item.version !== null && <Resets target={{ profile: provider.profile, credential: id }} />}
@@ -167,7 +168,7 @@ function Quota({ id, profile }: { id: string; profile: string }) {
   const query = useAction(() => call("POST /operator/profiles/{name}/credentials/{id}/quota", { path: accountPath({ profile, credential: id }) }), [])
   const number = (value: number | string | null) => (value === null ? null : Number(value))
   return (
-    <Section title={t("quota.title")} note={t("quota.note")}
+    <Section title={t("quota.title")}
       tools={<Button busy={query.isPending} onClick={() => query.mutate()}>{t("quota.query")}</Button>}>
       {query.error instanceof ApiError && query.error.kind === "notFound"
         ? <p className="hint">{t("quota.unsupported")}</p>
@@ -221,14 +222,15 @@ function Policy({ id, dimensions, paid }: { id: string; dimensions: string[]; pa
     },
   }))
   const names = [...new Set([...dimensions, ...Object.keys(policy.max_used)])]
+  if (!paid && !policy.allow_paid_usage && !names.length) return null
   return (
-    <Section title={t("policy.title")} note={t("policy.note")}>
+    <Section title={t("policy.title")}>
       <fieldset className="plain" disabled={readOnly}>
         {(paid || policy.allow_paid_usage) && <Toggle label={t("policy.paid")} hint={t("policy.paidHint")} checked={policy.allow_paid_usage}
           onChange={(allowed) => (allowed ? setAsking(true) : change({ allow_paid_usage: false }))} />}
         {names.length > 0 && <div className="form-grid">
           {names.map((name) => (
-            <NumberField key={name} label={t("policy.ceiling", { name })} hint={t("policy.ceilingHint")} max={100}
+            <NumberField key={name} label={t("policy.ceiling", { name })} max={100}
               value={policy.max_used[name] === undefined ? null : Math.round(policy.max_used[name] / 10_000)}
               onChange={(value) => {
                 const { [name]: _, ...others } = policy.max_used
@@ -236,7 +238,6 @@ function Policy({ id, dimensions, paid }: { id: string; dimensions: string[]; pa
               }} />
           ))}
         </div>}
-        {!paid && !policy.allow_paid_usage && !names.length && <p className="hint">{t("policy.none")}</p>}
       </fieldset>
       {asking && <Confirm title={t("policy.paidTitle", { id })} action={t("policy.paidConfirm")} onClose={() => setAsking(false)}
         run={() => Promise.resolve(change({ allow_paid_usage: true }))}>

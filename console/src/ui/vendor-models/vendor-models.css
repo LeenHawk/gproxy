@@ -7,5 +7,4 @@
 .vendor-models-list input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
 .vendor-models-list :is(code, small) { overflow-wrap: anywhere; }
 .vendor-models-list small { display: block; color: var(--ink-2); font-size: 13px; }
-.vendor-models .with-action > .button { margin-top: 22px; }
 @media (pointer: coarse) { .vendor-models-list label { min-height: 44px; } }

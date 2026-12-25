@@ -65,7 +65,7 @@ export function KeysPage() {
   ]
 
   return (
-    <Page title={t("nav.keys")} note={t("keys.note")} tools={
+    <Page title={t("nav.keys")} tools={
       <Button variant="primary" onClick={() => setAction({ kind: "create" })}><Plus size={16} aria-hidden />{t("keys.create")}</Button>
     }>
       <div className="filter-bar">
@@ -153,8 +153,8 @@ function KeyForm({ account, current, owner, onIssued, onClose }: {
       <Button onClick={onClose}>{t("action.cancel")}</Button>
       <Button type="submit" variant="primary" busy={busy}>{current ? t("action.save") : t("keys.create")}</Button>
     </>}>
-      <TextField required label={t("keys.name")} hint={t("keys.nameHint")} value={name} onChange={setName} />
-      <SelectField label={t("keys.policy")} hint={t("keys.policyHint")} value={policy} onChange={setPolicy}
+      <TextField required label={t("keys.name")} value={name} onChange={setName} />
+      <SelectField label={t("keys.policy")} value={policy} onChange={setPolicy}
         options={[{ value: "", label: t("keys.noPolicy") }, ...policies.map((id) => ({ value: id, label: id }))]} />
       <Field label={t("keys.expiry")} hint={t("keys.expiryHint")}>
         {(field) => <input {...field} type="datetime-local" value={expires} onChange={(event) => setExpires(event.target.value)} />}

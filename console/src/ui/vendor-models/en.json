@@ -1,6 +1,5 @@
 {
   "title": "Models offered by the vendor",
-  "note": "Loading the list sends a request with this account.",
   "load": "Load model list",
   "reload": "Load again",
   "more": "Load more",
@@ -8,12 +7,8 @@
   "all": "Select all shown",
   "add": "Add selected ({{count}})",
   "added": "Added",
-  "empty": "The vendor lists no models for this account. Enter a name below.",
+  "empty": "The vendor lists no models for this account.",
   "none": "No loaded model matches.",
   "limited": "Showing {{shown}} of {{total}}. Search to narrow the list.",
-  "partial": "The vendor has more models than those loaded.",
-  "failed": "The model list could not be loaded: {{reason}}. You can still enter names below.",
-  "manual": "Enter a model name",
-  "manualHint": "Use the name the vendor expects. Separate several names with commas.",
-  "manualAdd": "Add"
+  "failed": "The model list could not be loaded: {{reason}}"
 }

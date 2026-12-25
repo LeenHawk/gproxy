@@ -79,24 +79,24 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
   })
   const retentionField = (name: keyof Retention) => ({
     label: t(`settings.${name}`), value: retention[name], optional: true,
-    hint: name === "max_body_bytes" ? t("settings.unlimitedHint") : t("settings.daysHint"),
+
     onChange: (value: number | null) => setRetention({ [name]: value }),
   })
   return (
     <>
-      <Section title={t("settings.capture")} note={t("settings.captureNote")}>
+      <Section title={t("settings.capture")}>
         <div className="form-grid">
           {(["downstream", "upstream"] as const).map((side) => (
             <div key={side} className="stack">
               <h3>{t(`side.${side}`)}</h3>
               <Toggle label={t("settings.metadata")} checked={capture[side].metadata} onChange={(metadata) => setCapture(side, { metadata })} />
-              <Toggle label={t("settings.body")} hint={t("settings.bodyHint")} checked={capture[side].body} onChange={(body) => setCapture(side, { body })} />
+              <Toggle label={t("settings.body")} hint={capture[side].body ? t("settings.bodyHint") : undefined} checked={capture[side].body} onChange={(body) => setCapture(side, { body })} />
             </div>
           ))}
-          <Toggle label={t("settings.trace")} hint={t("settings.traceHint")} checked={document.trace} onChange={(trace) => edit((current) => ({ ...current, trace }))} />
+          <Toggle label={t("settings.trace")} checked={document.trace} onChange={(trace) => edit((current) => ({ ...current, trace }))} />
         </div>
       </Section>
-      <Section title={t("settings.retention")} note={t("settings.retentionNote")}>
+      <Section title={t("settings.retention")}>
         <div className="form-grid">
           <Quantity kind="time" {...retentionField("records_secs")} />
           <Quantity kind="time" {...retentionField("bodies_secs")} />
@@ -109,12 +109,12 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
         <div className="form-grid">
           <Quantity kind="time" {...required("deadline_secs")} />
           <Quantity kind="time" {...required("stream_idle_secs")} />
-          <NumberField min={1} {...required("attempts")} hint={t("settings.attemptsHint")} />
+          <NumberField min={1} {...required("attempts")} />
           <NumberField min={1} {...required("max_exchanges")} />
           <Quantity kind="bytes" {...required("event_limit")} />
           <Quantity kind="bytes" {...required("document_limit")} />
           <Quantity kind="time" {...required("resource_ttl_secs")} />
-          <Quantity kind="time" label={t("settings.session_ttl_secs")} hint={t("settings.sessionHint")} value={document.session_ttl_secs}
+          <Quantity kind="time" label={t("settings.session_ttl_secs")} value={document.session_ttl_secs}
             onChange={(value) => value && edit((current) => ({ ...current, session_ttl_secs: value }))} />
           <TextField code type="url" label={t("settings.upload_base_url")} hint={t("settings.uploadHint")} value={execution.upload_base_url ?? ""}
             onChange={(value) => edit((current) => {

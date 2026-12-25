@@ -143,7 +143,7 @@ export function RequestPlot({ records, from, until, onOpen, onRange }: {
           {current && <g pointerEvents="none"><Dot {...current} /></g>}
         </>}
       </svg>
-      <p id="plot-reading" className="reading" aria-live="polite">
+      <p id="plot-reading" className={current ? "reading" : "visually-hidden"} aria-live="polite">
         {current ? describe(current) : t(touch ? "plot.hintTouch" : onRange ? "plot.hintRange" : "plot.hint")}
       </p>
     </div>

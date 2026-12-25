@@ -12,12 +12,13 @@ export function Coverage({ count, oldest, more, busy }: {
 }) {
   const { t } = useTranslation()
   const format = useFormat()
+  if (!more) return null
   if (busy && !count) return <p className="coverage">{t("state.loading")}</p>
   const values = { count, value: format.number(count), since: format.minute(oldest) }
   return (
     <p className="coverage">
-      {more ? t("coverage.partial", values) : t("coverage.complete", values)}{" "}
-      {more && <Button variant="quiet" busy={busy} onClick={more}>{t("coverage.more")}</Button>}
+      {t("coverage.partial", values)}{" "}
+      <Button variant="quiet" busy={busy} onClick={more}>{t("coverage.more")}</Button>
     </p>
   )
 }

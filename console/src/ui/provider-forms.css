@@ -1,0 +1,10 @@
+/* Credentials of a provider: name and state, then weight and slots if there are several. */
+.attached li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rule); }
+.attached li:first-child { border-top: 0; }
+.attached p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--control); overflow-wrap: anywhere; }
+.attached.shared li { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
+@media (max-width: 719px) {
+  .attached.shared li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .attached.shared p { grid-column: 1 / -1; }
+}
+.setup .connect { margin-top: 16px; }

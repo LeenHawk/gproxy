@@ -62,7 +62,7 @@ export function ModelsEditor({ models, provider, onChange, onInvalid }: Props) {
         chosen={rows.map(([name, native]) => native || name)}
         onAdd={(ids) => apply([...rows.filter(([name, native]) => name || native), ...ids.map((id): ModelRow => [id, id])])} />
     </>}
-    <Section title={t("providers.models")} note={t("provider.modelsNote")} tools={<>
+    <Section title={t("providers.models")} tools={<>
       <Button variant="quiet" onClick={() => setBulk(bulk === null ? "" : null)}>{t("provider.paste")}</Button>
       <Button onClick={() => setRows([...rows, ["", ""]])}>{t("provider.addModel")}</Button>
     </>}>

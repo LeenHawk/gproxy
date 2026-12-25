@@ -1,12 +1,14 @@
 import { SlidersHorizontal } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useLogs } from "@/api/queries"
-import { OUTCOMES, type LogRecord, type LogSide } from "@/api/types"
+import { useLogs, useUsage } from "@/api/queries"
+import { OUTCOMES, type LogRecord, type LogSide, type UsageRecord } from "@/api/types"
 import { RequestPlot, RequestPlotKey } from "@/charts/request-plot"
 import { durationOf, firstOutput } from "@/lib/exchange"
 import { useFormat } from "@/lib/format"
+import { useLive } from "@/lib/live"
 import { navigate, to, useParams } from "@/lib/router"
+import { KINDS, repeatedReports, tally } from "@/lib/usage"
 import { useWindow } from "@/lib/window"
 import { Button, Link, Segments, SelectField, TextField } from "@/ui/controls"
 import { Coverage } from "@/ui/coverage"
@@ -14,7 +16,9 @@ import { OutcomeText } from "@/ui/outcome"
 import { Page } from "@/ui/page"
 import { Empty, Loaded } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
-import { WindowControl } from "@/ui/window-control"
+import { amount } from "./usage/breakdown"
+import { useMetricLabel } from "./usage/ledger"
+import { LiveControl } from "./usage/live-control"
 
 const FILTERS = ["model", "provider", "credential_id", "user_id", "key_id", "operation", "status"] as const
 type FilterName = (typeof FILTERS)[number]
@@ -28,23 +32,44 @@ const valueOf: Record<Exclude<FilterName, "status">, (record: LogRecord) => stri
   operation: (record) => record.operation,
 }
 
+/** A request may still end some time after the period in which it started. */
+const LATE = 3_600_000
+
 export function RequestsPage() {
   const { t } = useTranslation()
-  const window = useWindow()
+  const base = useWindow()
   const [params, update] = useParams()
   const side: LogSide = params.get("side") === "upstream" ? "upstream" : "downstream"
   // The gateway chooses the provider later, so client requests carry none.
   const names = FILTERS.filter((name) => side === "upstream" || (name !== "provider" && name !== "credential_id"))
   const filter = {
-    side, outcome: OUTCOMES.find((value) => value === params.get("outcome")), from_ms: window.from, until_ms: window.until,
+    side, outcome: OUTCOMES.find((value) => value === params.get("outcome")),
+    from_ms: base.from, until_ms: base.range ? undefined : base.until,
     ...Object.fromEntries(names.map((name) => [name, params.get(name)])),
   }
   const result = useLogs(filter)
-  const records = useMemo(() => result.data?.pages.flat().map((entry) => entry.record) ?? [], [result.data])
-  const more = result.hasNextPage ? () => void result.fetchNextPage() : undefined
+  const usage = useUsage({
+    from_ms: base.from, until_ms: base.range ? undefined : base.until + LATE, user_id: params.get("user_id"), key_id: params.get("key_id"),
+    ...(side === "upstream" ? { provider: params.get("provider"), credential_id: params.get("credential_id") } : {}),
+  })
+  const live = useLive(base, filter, [result, usage])
+  const { window } = live
+  const { from, until } = window
+  const records = useMemo(
+    () => (result.data?.pages.flat() ?? []).map((entry) => entry.record)
+      .filter((record) => record.started_at_ms >= from && record.started_at_ms <= until),
+    [result.data, from, until])
+  const metered = useMemo(() => usage.data && meter(usage.data.pages.flat(), side, usage.hasNextPage), [usage.data, usage.hasNextPage, side])
+  const oldest = result.data?.pages.at(-1)?.at(-1)?.record.started_at_ms
+  const more = result.hasNextPage && oldest !== undefined && oldest >= from
+    ? () => {
+        void result.fetchNextPage()
+        if (usage.hasNextPage) void usage.fetchNextPage()
+      }
+    : undefined
 
   return (
-    <Page title={t("nav.requests")} tools={<WindowControl window={window} busy={result.isFetching} />}>
+    <Page title={t("nav.requests")} tools={<LiveControl live={live} busy={result.isFetching} />}>
       <div className="filter-bar">
         <Segments<LogSide>
           label={t("requests.side")} value={side}
@@ -59,8 +84,8 @@ export function RequestsPage() {
               <RequestPlot records={records} from={window.from} until={window.until}
                 onOpen={(record) => navigate(to("requests", record.id))} onRange={window.setCustom} />
               <RequestPlotKey records={records} />
-              <Coverage count={records.length} oldest={records.at(-1)?.started_at_ms} busy={result.isFetching} more={more} />
-              <RequestTable records={records} side={side} more={more} busy={result.isFetchingNextPage} />
+              <Coverage count={records.length} oldest={records.at(-1)?.started_at_ms} busy={result.isFetchingNextPage} more={more} />
+              <RequestTable records={records} side={side} metered={metered} more={more} busy={result.isFetchingNextPage} />
             </>
           : <Empty title={t("requests.empty")}><p>{t("requests.emptyFilter")}</p></Empty>}
       </Loaded>
@@ -124,14 +149,47 @@ function FilterInput({ name, suggestions }: { name: FilterName; suggestions: str
   )
 }
 
-export function RequestTable({ records, side, more, busy }: {
+interface Metered {
+  /** By the ID of a request on the shown side. Retries of one client request add up. */
+  calls: Map<string, UsageRecord[]>
+  /** Usage that ended before this is not loaded. */
+  since: number
+}
+
+function meter(records: UsageRecord[], side: LogSide, older: boolean): Metered {
+  const calls: Metered["calls"] = new Map()
+  for (const record of records) {
+    for (const id of side === "upstream" ? [record.upstream_id] : record.downstream_ids) {
+      const list = calls.get(id)
+      if (list) list.push(record)
+      else calls.set(id, [record])
+    }
+  }
+  return { calls, since: older ? records.at(-1)?.ended_at_ms ?? 0 : 0 }
+}
+
+export function RequestTable({ records, side, metered, more, busy }: {
   records: LogRecord[]
   side: LogSide
+  /** Absent without permission to see usage. */
+  metered?: Metered
   more?: () => void
   busy?: boolean
 }) {
   const { t } = useTranslation()
   const format = useFormat()
+  const label = useMetricLabel()
+  const used = (record: LogRecord, metric: string) => {
+    const calls = metered?.calls.get(record.id)
+    return calls && amount(tally(calls, repeatedReports(calls)), metric)
+  }
+  const tokens = (metric: string): Column<LogRecord> => ({
+    id: metric, label: label(metric), numeric: true, sort: (r) => used(r, metric) ?? -1,
+    // Empty: nothing was metered. A dash: the vendor did not report this part.
+    cell: (r) => metered?.calls.has(r.id) ? format.number(used(r, metric))
+      : metered && r.ended_at_ms !== null && r.ended_at_ms < metered.since
+        ? <span><span aria-hidden>…</span><span className="visually-hidden">{t("usage.notLoaded")}</span></span> : null,
+  })
   const upstream: Column<LogRecord>[] = [
     { id: "provider", label: t("filter.provider"), cell: (r) => r.provider ?? "–", sort: (r) => r.provider },
     { id: "credential", label: t("filter.credential_id"), cell: (r) => r.credential_id ?? "–", sort: (r) => r.credential_id },
@@ -152,10 +210,15 @@ export function RequestTable({ records, side, more, busy }: {
     },
     { id: "first", label: t("requests.firstOutput"), numeric: true, cell: (r) => format.duration(firstOutput(r)), sort: firstOutput },
     { id: "duration", label: t("requests.duration"), numeric: true, cell: (r) => format.duration(durationOf(r)), sort: durationOf },
+    ...(metered ? KINDS.map(tokens) : []),
     {
       id: "size", label: t("requests.size"), numeric: true, sort: (r) => r.traffic.response_bytes,
       cell: (r) => format.bytes(r.traffic.response_bytes),
     },
   ]
-  return <Table label={t("nav.requests")} columns={columns} rows={records} rowKey={(record) => record.id} more={more} busy={busy} />
+  return (
+    <div className="usage-table">
+      <Table label={t("nav.requests")} columns={columns} rows={records} rowKey={(record) => record.id} more={more} busy={busy} />
+    </div>
+  )
 }

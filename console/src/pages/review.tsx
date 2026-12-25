@@ -70,7 +70,7 @@ export function ReviewPage() {
         </Section>
       )}
       <Section title={t("review.changes", { count: changes.length })}><ChangeList changes={changes} /></Section>
-      <Section title={t("review.effect")} note={t("review.effectNote")}>
+      <Section title={t("review.effect")}>
         {blocked.length > 0 ? blocked.map(({ id, name }) => (
           <p key={id}><Status tone="fault">{t("review.resolveFirst")}</Status>{" "}
             <Link to={`/providers/${encodeURIComponent(id)}`}>{t("review.openProvider", { name: name || id })}</Link></p>
@@ -82,7 +82,7 @@ export function ReviewPage() {
         event.preventDefault()
         submit()
       }}>
-        <TextField required label={t("review.reason")} hint={t("review.reasonHint")} value={reason} onChange={setReason} />
+        <TextField required label={t("review.reason")} value={reason} onChange={setReason} />
         <Button type="submit" variant="primary" busy={busy} disabled={!preview.data || blocked.length > 0 || conflicts.length > 0}>{t("review.publish")}</Button>
         <ErrorText error={error} />
         {error instanceof ApiError && error.kind === "conflict" && (

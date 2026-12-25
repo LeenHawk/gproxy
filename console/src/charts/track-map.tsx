@@ -201,7 +201,7 @@ function Lines({ tracks, height, lit, dim }: { tracks: Track[]; height: number; 
 function Reading({ stop, pinned, table }: { stop: Stop | null; pinned: boolean; table: RouteTable }) {
   const { t } = useTranslation()
   const format = useFormat()
-  if (!stop) return <p className="reading">{t("routes.hint")}</p>
+  if (!stop) return null
   const links = table.links
     .filter((link) => (stop.kind === "model" ? link.model === stop.id : link.provider === stop.id))
     .sort((a, b) => b.calls - a.calls)

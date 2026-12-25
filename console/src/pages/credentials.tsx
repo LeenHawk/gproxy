@@ -33,12 +33,12 @@ export function CredentialsPage() {
     { id: "version", label: t("credentials.version"), numeric: true, cell: (item) => item.version ?? "–", sort: (item) => item.version },
   ]
   return (
-    <Page title={t("nav.credentials")} note={t("credentials.note")} tools={document &&
+    <Page title={t("nav.credentials")} tools={document &&
       <Button variant="primary" disabled={readOnly} onClick={() => setAdding(true)}><Plus size={16} aria-hidden />{t("credentials.add")}</Button>}>
       <Loaded result={credentials} permission="manage_credentials" rows={6}>
         {(items) => items.length
           ? <Table label={t("nav.credentials")} columns={columns} rows={items} rowKey={(item) => item.id} />
-          : <Empty title={t("credentials.empty")}><p>{t("credentials.emptyBody")}</p></Empty>}
+          : <Empty title={t("credentials.empty")} />}
       </Loaded>
       {adding && <AddCredential onClose={() => setAdding(false)} />}
     </Page>
@@ -58,13 +58,13 @@ export function CredentialState({ item, upstream, now }: { item: CredentialView;
   )
 }
 
-/** A credential belongs to a connection, so the first question is which one. */
+/** A credential belongs to a provider, so the first question is which one. */
 function AddCredential({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const { document } = useDraft()
   const providers = document?.providers ?? []
   const [chosen, setChosen] = useState(providers[0]?.id ?? "")
-  const [provider, setProvider] = useState<Provider | null>(null)
+  const [provider, setProvider] = useState<Provider | null>(providers.length === 1 ? providers[0]! : null)
   if (provider) return <CredentialDialog provider={provider} onClose={onClose} />
   return (
     <Dialog title={t("credentials.add")} onClose={onClose} onSubmit={() => setProvider(providers.find((item) => item.id === chosen) ?? null)} footer={<>
@@ -73,7 +73,7 @@ function AddCredential({ onClose }: { onClose: () => void }) {
     </>}>
       {providers.length > 0 && <SelectField label={t("credentials.bind")} value={chosen} onChange={setChosen}
         options={providers.map((item) => ({ value: item.id, label: item.name || item.id }))} />}
-      <p>{t("credentials.otherVendor")} <Link to={setupPath()}>{t("providers.add")}</Link></p>
+      <p><Link to={setupPath()}>{t("providers.add")}</Link></p>
     </Dialog>
   )
 }

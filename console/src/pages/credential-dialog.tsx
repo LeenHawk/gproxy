@@ -4,8 +4,11 @@ import { useChannels, useCredentials } from "@/api/queries"
 import type { Channel, ProfileView, Provider } from "@/api/types"
 import { editProvider, useDraft } from "@/lib/draft"
 import { startLogin, useFlows, type Login } from "@/lib/login"
-import { freeCredentialId, isGeneric, NO_EDITS, saveProfile, storeCredential, useProfiles } from "@/lib/profiles"
-import { Button, Link, SelectField, TextField } from "@/ui/controls"
+import {
+  applyEdits, connectionEdits, freeCredentialId, NO_EDITS, ownedCredentials, saveProfile, setConnectionEdits, storeCredential, useProfiles,
+} from "@/lib/profiles"
+import { issues } from "@/lib/settings"
+import { Button, SelectField, TextField } from "@/ui/controls"
 import { Dialog, useSubmit } from "@/ui/dialog"
 import { focusProblem } from "@/ui/entries"
 import { MaterialForm, NOTHING_ENTERED, readyMaterial } from "@/ui/material-form"
@@ -48,22 +51,27 @@ function Form({ title, provider, view, stored, channels, taken: known, onClose }
   const { document, edit } = useDraft()
   const body = useRef<HTMLDivElement>(null)
   const attached = provider?.credentials.map((item) => item.id) ?? []
-  /** A profile of the host's file fixes the names of its credentials. */
-  const listed = view && !view.managed ? view.credential_ids.filter((id) => !attached.includes(id)) : null
   const taken = [...known, ...(document?.providers ?? []).flatMap((item) => item.credentials.map((credential) => credential.id))]
-  const [id, setId] = useState(() => stored?.id ?? listed?.[0] ?? freeCredentialId(provider?.id ?? "", taken))
-  const [vendor, setVendor] = useState("")
+  const [id, setId] = useState(() => stored?.id ?? freeCredentialId(provider?.id ?? "", taken))
+  const [type, setType] = useState("")
   const [entered, setEntered] = useState(NOTHING_ENTERED)
   const [checked, setChecked] = useState(false)
   const [login, setLogin] = useState<Login | null>(null)
+  /** Assigned by an attempt whose sign-in did not start. */
+  const [assigned, setAssigned] = useState("")
   /** Survives a failed step, so the next attempt continues there. */
   const saved = useRef<ProfileView | null>(null)
-  const channelId = !provider ? vendor : !view ? provider.channel : isGeneric(view) ? null : view.channel
-  const channel = channels.find((item) => item.id === channelId) ?? null
+  const channel = channels.find((item) => item.id === (provider?.channel ?? type)) ?? null
   const flows = useFlows(channel)
-  const ready = readyMaterial(channel, entered, flows[0]?.value ?? "", view !== null)
+  /** Signing in runs with the settings of a provider. */
+  const signIn = provider !== undefined
+  const ready = channel && readyMaterial(channel, entered, flows[0]?.value ?? "", signIn)
   const name = id.trim()
-  const idIssue = stored || listed ? undefined : !name ? t("issue.required") : taken.includes(name) ? t("credentials.taken") : undefined
+  const idIssue = stored || (name && name === assigned) ? undefined : !name ? t("issue.required") : taken.includes(name) ? t("credentials.taken") : undefined
+  // A provider without stored settings takes those of its form along.
+  const edits = provider && !view ? connectionEdits.get()[provider.id] ?? NO_EDITS : NO_EDITS
+  const blocked = provider && !channel ? t("connection.unknownType", { id: provider.channel })
+    : provider && channel && !view && Object.keys(issues(channel, applyEdits(null, edits), [])).length ? t("credentials.settingsFirst") : null
 
   const done = () => {
     toast(t(stored && stored.version !== null ? "credential.replaced" : "credential.stored", { id: name }))
@@ -72,32 +80,34 @@ function Form({ title, provider, view, stored, channels, taken: known, onClose }
   /** The sign-in continues in a dialog of its own. */
   const signingIn = useRef(false)
   const { busy, error, submit } = useSubmit(async () => {
-    if (!ready) return
-    let profile = view?.name ?? ""
-    if (!stored && provider) {
-      if (view?.managed && channel) {
-        if (!saved.current?.credential_ids.includes(name)) {
-          saved.current = await saveProfile(channel, view, NO_EDITS, [...attached, name], saved.current ?? view)
-        }
-        profile = saved.current.name
+    if (!ready || !channel) return
+    let profile = view
+    if (provider && !view?.credential_ids.includes(name)) {
+      if (!saved.current?.credential_ids.includes(name)) {
+        saved.current = await saveProfile(provider.id, channel, view, edits, ownedCredentials(view, [...attached, name]), saved.current ?? view)
       }
-      if ("secret" in ready) await storeCredential(name, null, ready.secret)
+      profile = saved.current
+    }
+    if ("secret" in ready) await storeCredential(name, stored?.version ?? null, ready.secret)
+    if (provider && profile && (profile !== view || !attached.includes(name))) {
       editProvider(edit, provider.id, (current) => ({
-        ...current, profile,
-        credentials: [...current.credentials.filter((item) => item.id !== name), { id: name, weight: null, slots: null }],
+        ...current, profile: profile.name,
+        credentials: current.credentials.some((item) => item.id === name) ? current.credentials : [...current.credentials, { id: name, weight: null, slots: null }],
       }))
-    } else if ("secret" in ready) await storeCredential(name, stored?.version ?? null, ready.secret)
+      if (!view) setConnectionEdits(provider.id, NO_EDITS)
+      setAssigned(name)
+    }
     signingIn.current = "flow" in ready
-    if ("flow" in ready) setLogin(await startLogin({ profile, credential: name }, ready.flow, stored?.version ?? null))
+    if ("flow" in ready && profile) setLogin(await startLogin({ profile: profile.name, credential: name }, ready.flow, stored?.version ?? null))
   }, () => {
     if (!signingIn.current) done()
   })
 
   if (login) return <SignInDialog login={login} flow={ready && "flow" in ready ? ready.flow : ""} version={stored?.version ?? null} onDone={done} onClose={onClose} />
-  if (provider && (!view || listed?.length === 0) && !stored) {
+  if (blocked) {
     return (
       <Dialog title={title} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t("action.close")}</Button>}>
-        <p>{t(view ? "credentials.hostFull" : "credentials.connectFirst")}</p>
+        <p>{blocked}</p>
       </Dialog>
     )
   }
@@ -109,19 +119,16 @@ function Form({ title, provider, view, stored, channels, taken: known, onClose }
   return (
     <Dialog title={title} onClose={onClose} onSubmit={attempt} footer={<>
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary" busy={busy}>{t(ready && "flow" in ready ? "login.start" : "credentials.store")}</Button>
+      <Button type="submit" variant="primary" busy={busy} disabled={!channel}>{t(ready && "flow" in ready ? "login.start" : "credentials.store")}</Button>
     </>}>
       <div ref={body} className="material">
         {stored && stored.version !== null && <p>{t("credential.replaceBody")}</p>}
-        {!provider && <SelectField label={t("material.vendor")} hint={<>{t("material.vendorHint")} <Link to="/providers">{t("nav.providers")}</Link></>} value={vendor} onChange={(next) => {
-          setVendor(next)
+        {!provider && <SelectField label={t("material.vendor")} value={type} onChange={(next) => {
+          setType(next)
           setEntered(NOTHING_ENTERED)
-        }} options={[{ value: "", label: t("material.plain") }, ...channels.map((item) => ({ value: item.id, label: item.displayName }))]} />}
-        <MaterialForm key={channelId} channel={channel} entered={entered} onChange={setEntered} checked={checked} signIn={view !== null} />
-        {!stored && (listed
-          ? listed.length > 1 && <SelectField label={t("credentials.id")} value={id} onChange={setId} options={listed.map((value) => ({ value, label: value }))} />
-          : <TextField code label={t("credentials.id")} hint={t("credentials.idHint")} value={id} onChange={setId} error={checked ? idIssue : undefined} />)}
-        {!stored && <p className="hint">{t("credentials.publishHint")}</p>}
+        }} options={[{ value: "", label: "–" }, ...channels.map((item) => ({ value: item.id, label: item.displayName }))]} />}
+        {channel && <MaterialForm key={channel.id} channel={channel} entered={entered} onChange={setEntered} checked={checked} signIn={signIn} />}
+        {!stored && <TextField code label={t("credentials.id")} value={id} onChange={setId} error={checked ? idIssue : undefined} />}
         <ErrorText error={error} />
       </div>
     </Dialog>

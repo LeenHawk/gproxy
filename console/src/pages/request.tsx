@@ -6,12 +6,15 @@ import { Waterfall } from "@/charts/waterfall"
 import { durationOf, firstOutput, http } from "@/lib/exchange"
 import { useFormat } from "@/lib/format"
 import { to } from "@/lib/router"
+import { repeatedReports, tally } from "@/lib/usage"
 import { CopyButton, Link, Segments, SelectField } from "@/ui/controls"
 import { JsonTree, LongText } from "@/ui/json"
 import { OutcomeText } from "@/ui/outcome"
 import { Facts, Page, Section } from "@/ui/page"
 import { Empty, Loaded } from "@/ui/states"
 import { Status } from "@/ui/status"
+import { Calls } from "./usage/calls"
+import { Ledger } from "./usage/ledger"
 
 export function RequestPage({ id }: { id: string }) {
   const { t } = useTranslation()
@@ -56,7 +59,7 @@ function Detail({ detail, updated }: { detail: LogDetail; updated: number }) {
           </p>
         </div>
       )}
-      <Section title={t("request.timeline")} note={t("request.timelineNote")}>
+      <Section title={t("request.timeline")}>
         <Waterfall now={updated} rows={exchanges.map((item) => ({ label: labels.get(item.record.id)!, record: item.record }))} />
         {linked.some((result) => result.error) && <p className="hint">{t("request.linksMissing")}</p>}
       </Section>
@@ -82,8 +85,8 @@ function Detail({ detail, updated }: { detail: LogDetail; updated: number }) {
             [t("request.received"), format.bytes(shown.record.traffic.response_bytes)],
           ]} />
         </Section>
-        <Section title={t("nav.usage")} note={t("request.usageNote")}>
-          <MeteredUsage calls={exchanges.filter((item) => item.record.side === "upstream")} />
+        <Section title={t("nav.usage")}>
+          <MeteredUsage record={shown.record} />
         </Section>
       </div>
       <Bodies key={shown.record.id} detail={shown} />
@@ -93,30 +96,19 @@ function Detail({ detail, updated }: { detail: LogDetail; updated: number }) {
   )
 }
 
-/** Usage has no filter by request, so look among the calls that ended with it. */
-function MeteredUsage({ calls }: { calls: LogDetail[] }) {
+function MeteredUsage({ record }: { record: LogDetail["record"] }) {
   const { t } = useTranslation()
-  const format = useFormat()
-  const ids = new Set(calls.map((call) => call.record.id))
-  const ends = calls.flatMap((call) => call.record.ended_at_ms ?? [])
-  const result = useUsage({ from_ms: Math.min(...ends) - 5000, until_ms: Math.max(...ends) + 5000 }, ends.length > 0)
-  if (!ends.length) return <p className="hint">{t("request.noUsage")}</p>
+  const result = useUsage(record.side === "upstream" ? { upstream_id: record.id } : { downstream_id: record.id })
   return (
     <Loaded result={result} permission="view_usage" rows={3}>
       {(data) => {
-        const records = data.pages.flat().filter((record) => ids.has(record.upstream_id))
-        const totals = new Map<string, number>()
-        for (const record of records) {
-          for (const [metric, value] of Object.entries(record.usage.quantities)) {
-            if (value !== undefined) totals.set(metric, (totals.get(metric) ?? 0) + value)
-          }
-        }
-        if (!totals.size) return <p className="hint">{t("request.noUsage")}</p>
+        const records = data.pages.flat()
+        if (!records.some((record) => Object.keys(record.usage.quantities).length)) return <p className="hint">{t("request.noUsage")}</p>
         return <>
-          <Facts items={[...totals].map(([metric, value]) => [
-            t(`metric.${metric}` as "metric.input_tokens", { defaultValue: metric }), format.number(value),
-          ])} />
-          {records.some((record) => record.usage.completeness !== "complete") && <p className="hint">{t("request.partialUsage")}</p>}
+          <Ledger tally={tally(records, repeatedReports(records))} />
+          {records.length > 1
+            ? <Calls records={records} />
+            : records[0]?.usage.completeness !== "complete" && <p className="hint">{t("request.partialUsage")}</p>}
         </>
       }}
     </Loaded>

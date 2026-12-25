@@ -189,7 +189,7 @@ button.link:disabled { text-decoration: none; cursor: default; }
 .page > .field { max-width: 320px; }
 .page > .coverage { margin: 10px 0; }
 .tabs + .section, .tabs + .plain > .section:first-child { padding-top: 0; border-top: 0; }
-.section { min-width: 0; padding: 10px 0 32px; border-top: 2px solid var(--ink); }
+.section { min-width: 0; padding: 14px 0 26px; border-top: 1px solid var(--rule); }
 .section > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-bottom: 12px; }
 .section > header p { color: var(--ink-2); font-size: 13px; }
 .section > header .tools { margin-left: auto; }
@@ -241,7 +241,6 @@ button.link:disabled { text-decoration: none; cursor: default; }
 .toasts > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border: 1px solid var(--ink); border-radius: 2px; background: var(--sheet); overflow-wrap: anywhere; }
 @media (max-width: 719px) { .toasts { bottom: calc(120px + env(safe-area-inset-bottom)); } }
 
-.checks-clear { margin-bottom: 20px; }
 .attention li { display: grid; grid-template-columns: 11px minmax(100px, 220px) minmax(0, 1fr); gap: 0 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--rule); }
 .attention li:first-child { border-top: 0; }
 .attention .link { overflow-wrap: anywhere; }
@@ -256,8 +255,8 @@ button.link:disabled { text-decoration: none; cursor: default; }
 /* Tables */
 .table { container-type: inline-size; }
 .table table { width: 100%; border-collapse: collapse; font-size: 14px; font-stretch: semi-condensed; font-variant-numeric: tabular-nums; }
-.table thead th { padding: 4px 24px 4px 0; border-bottom: 1px solid var(--ink); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: start; vertical-align: bottom; }
-.table tbody :is(td, th) { height: var(--row); padding: 5px 24px 5px 0; max-width: 340px; border-bottom: 1px solid var(--rule); font-weight: 400; text-align: start; overflow-wrap: anywhere; }
+.table thead th { padding: 7px 18px 7px 0; border-bottom: 1px solid var(--ink); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: start; vertical-align: bottom; }
+.table tbody :is(td, th) { height: var(--row); padding: 6px 18px 6px 0; max-width: 340px; border-bottom: 1px solid var(--rule); font-weight: 400; text-align: start; overflow-wrap: anywhere; }
 .table :is(th, td).numeric { text-align: end; white-space: nowrap; }
 .table :is(th, td):last-child { padding-right: 0; }
 .table th button { padding: 0; border: 0; background: none; font-weight: inherit; text-align: inherit; }

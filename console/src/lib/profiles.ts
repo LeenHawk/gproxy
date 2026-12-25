@@ -6,12 +6,13 @@ import { equal } from "./document"
 import type { Connection, Values } from "./settings"
 import { createStore } from "./store"
 
-// Connection profiles. The gateway stores every save as a new snapshot with a
-// name of its own, so a published revision keeps the profile it was tested
-// with. Secrets are only ever sent, never read back.
+// The settings of a provider. The gateway stores every save as a new snapshot
+// with a name of its own, so a published revision keeps the settings it was
+// tested with. The pages never show these names. Secrets are only ever sent,
+// never read back.
 
-export const useProfiles = () =>
-  useQuery({ queryKey: ["profiles"], queryFn: ({ signal }) => call("GET /operator/profiles", { signal }) })
+export const useProfiles = (enabled = true) =>
+  useQuery({ enabled, queryKey: ["profiles"], queryFn: ({ signal }) => call("GET /operator/profiles", { signal }) })
 
 /** Only what was changed, so it also applies to a newer snapshot. */
 export interface Edits {
@@ -26,7 +27,7 @@ export interface Edits {
 export const NO_EDITS: Edits = { values: {} }
 
 /**
- * Unsaved connection edits by provider. They can hold header values and client
+ * Unsaved settings by provider. They can hold header values and client
  * secrets, so they stay in memory and go with the session.
  */
 export const connectionEdits = createStore<Record<string, Edits>>({})
@@ -86,7 +87,7 @@ function isFlat(value: unknown): boolean {
  * `source` is the newest snapshot whose credentials the new one takes over. It
  * differs from `view` if a setup is submitted again after an error.
  */
-export async function saveProfile(channel: Channel, view: ProfileView | null, edits: Edits, credentials: string[],
+export async function saveProfile(provider_id: string, channel: Channel, view: ProfileView | null, edits: Edits, credentials: string[],
   source: ProfileView | null = view): Promise<ProfileView> {
   const { values, base_url, ...connection } = applyEdits(view, edits)
   const kept = keptSecrets(view, edits)
@@ -97,7 +98,8 @@ export async function saveProfile(channel: Channel, view: ProfileView | null, ed
   }
   const body = {
     ...connection,
-    source: source?.managed ? source.name : null,
+    provider_id,
+    source: source?.name ?? null,
     channel: channel.id,
     credential_ids: credentials,
     base_url: base_url.trim() || null,
@@ -110,8 +112,9 @@ export async function saveProfile(channel: Channel, view: ProfileView | null, ed
   return saved
 }
 
-/** A profile of this kind sends requests itself, and its secret is plain text. */
-export const isGeneric = (view: ProfileView) => !view.vendor
+/** A credential belongs to one provider for good, so unassigned ones stay listed. */
+export const ownedCredentials = (view: ProfileView | null, attached: string[]) =>
+  [...new Set([...attached, ...(view?.credential_ids ?? [])])]
 
 // Credentials
 

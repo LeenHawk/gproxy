@@ -115,8 +115,11 @@ export function call(endpoint: string, input: object = {}): Promise<unknown> {
   return request(method, url + query(search), options)
 }
 
-export async function signIn(token: string): Promise<void> {
-  session.set(await call("POST /operator/login", { token }))
+export async function signIn(username: string, password: string, bootstrap?: string): Promise<void> {
+  const result = bootstrap
+    ? await call("POST /operator/setup", { token: bootstrap, body: { password } })
+    : await call("POST /operator/login", { body: { username, password } })
+  session.set(result)
   sessionExpired.set(false)
 }
 

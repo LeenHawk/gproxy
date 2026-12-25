@@ -12,6 +12,7 @@
 .skip:focus { top: 8px; }
 
 .side {
+  background: color-mix(in srgb, var(--panel), var(--ink) 4%);
   position: sticky;
   top: 0;
   height: 100dvh;
@@ -90,7 +91,7 @@ html { scroll-padding-block: 12px 72px; }
   .shell { display: flex; flex-direction: column; }
   .side { display: none; }
   .content { flex: 1; padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
-  .page { padding-top: 14px; padding-bottom: 28px; }
+  .page { padding-top: 12px; padding-bottom: 28px; }
   .draft-bar { bottom: calc(56px + env(safe-area-inset-bottom)); }
   .bottom {
     position: fixed;
@@ -140,3 +141,30 @@ html { scroll-padding-block: 12px 72px; }
 .sign-in-tracks { width: 100%; }
 .sign-in-tracks path { fill: none; stroke: var(--ink-2); stroke-width: 2; }
 .sign-in-tracks .set { stroke: var(--set); stroke-width: 6; }
+
+/* Navigation groups use spacing; their names remain available to assistive technology. */
+.side > div:not(.side-foot) { padding-block: 10px; }
+.side > div:not(.side-foot) + div:not(.side-foot) { border-top: 1px solid var(--rule); }
+.side .brand { height: 56px; font-size: 19px; gap: 10px; }
+.side .visually-hidden, .menu-groups .visually-hidden { padding: 0; }
+.side-foot { margin-top: auto; border-top: 1px solid var(--rule); padding-top: 8px; }
+.side-foot .account { gap: 9px; }
+.side-foot .appearance { padding-inline: 8px; }
+.appearance { display: flex; align-items: center; gap: 2px; }
+.appearance .icon-button { width: var(--control); height: var(--control); min-width: 34px; justify-content: center; padding: 0; }
+.menu [role="menuitemradio"] { display: flex; align-items: center; gap: 10px; padding: 5px 12px; min-height: var(--row); outline: none; cursor: pointer; }
+.menu [role="menuitemradio"] > span { margin-left: auto; display: flex; }
+.menu-groups > div + div { border-top: 1px solid var(--rule); }
+.bottom ul:has(> li:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sign-in header { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 20px; }
+.sign-in header .appearance { margin-left: auto; }
+.sign-in form { padding-top: 20px; border-top: 2px solid var(--ink); }
+.sign-in form .button.primary { width: 100%; min-height: 40px; justify-content: center; }
+
+.overview-data > :only-child { grid-column: 1 / -1; }
+.compact-bar { display: none; }
+@media (max-width: 719px) {
+  .compact-bar { display: flex; align-items: center; justify-content: space-between; padding: 4px 12px 4px 16px; border-bottom: 1px solid var(--rule); }
+  .compact-bar .brand { display: inline-flex; gap: 8px; align-items: center; text-decoration: none; color: inherit; font-weight: 600; }
+  h1 { font-size: 20px; }
+}

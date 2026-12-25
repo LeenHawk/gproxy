@@ -4,10 +4,10 @@ import type { Channel } from "@/api/types"
 // strings and five shapes as "json". This table adds what the vendor sources
 // say. A key without an entry gets a control for its declared type.
 
-export type Group = "connection" | "requests" | "quota" | "identity" | "servers"
-export const GROUPS: Group[] = ["connection", "requests", "quota", "identity", "servers"]
+export type Group = "connection" | "requests" | "quota" | "identity" | "servers" | "headers"
+export const GROUPS: Group[] = ["connection", "requests", "quota", "identity", "servers", "headers"]
 /** Only needed by few, so they start folded. */
-export const FOLDED: Group[] = ["quota", "identity", "servers"]
+export const FOLDED: Group[] = ["quota", "identity", "servers", "headers"]
 
 export type Shape =
   | "text" | "long" | "url" | "secret" | "integer" | "switch"
@@ -38,19 +38,19 @@ const requests: Rule = { group: "requests" }
 const quota: Rule = { group: "quota" }
 
 const RULES: Record<string, Rule> = {
-  headers: { shape: "headers" },
-  allowed_headers: { shape: "list" },
+  headers: { group: "headers", shape: "headers" },
+  allowed_headers: { group: "headers", shape: "list" },
   dialects: { shape: "choices" },
   edition: { shape: "choice", initial: "personal" },
   account_type: { shape: "choice" },
   product: { shape: "choice" },
   oauth_provider: { shape: "choice" },
-  control_base_url: { shape: "url" },
-  management_base_url: { shape: "url" },
-  media_base_url: { shape: "url" },
-  speech_base_url: { shape: "url" },
   sso_start_url: { shape: "url" },
+  login_provider: { shape: "choice", initial: "github" },
 
+  client_identity: { ...requests, shape: "choice", initial: "cli" },
+  identity_system_block: requests,
+  synthesize_cli_identity: { ...requests, initial: true },
   function_tools_only: { ...requests, shape: "switch" },
   zero_data_retention: requests,
   enable_claude_magic_cache: requests,
@@ -78,9 +78,6 @@ const RULES: Record<string, Rule> = {
   quota_base_url: { ...quota, shape: "url" },
   usage_base_url: { ...quota, shape: "url" },
 
-  client_identity: { ...identity, shape: "choice", initial: "cli" },
-  synthesize_cli_identity: { ...identity, initial: true },
-  identity_system_block: identity,
   agent_intent: identity,
   originator: identity,
   user_agent: identity,
@@ -99,19 +96,22 @@ const RULES: Record<string, Rule> = {
 
   client_id: { group: "servers" },
   client_secret: { group: "servers", shape: "secret" },
-  login_provider: { group: "servers", shape: "choice", initial: "github" },
   scope: { group: "servers" },
   endpoints: { group: "servers", shape: "pairs" },
   authorize_url: server,
   auth_base_url: server,
   console_base_url: server,
+  control_base_url: server,
   device_authorization_url: server,
   github_api_url: server,
   issuer: server,
+  management_base_url: server,
+  media_base_url: server,
   oauth_device_code_url: server,
   oauth_host: server,
   oauth_token_url: server,
   site_url: server,
+  speech_base_url: server,
   token_url: server,
   workos_base_url: server,
 }
@@ -130,19 +130,13 @@ export function settingsOf(channel: Channel): Setting[] {
     })
 }
 
-/** What someone has to know or decide to connect at all. */
+/** What someone has to know or decide to connect at all. These come first, in this order. */
 const ESSENTIAL: Record<string, string[]> = {
   aws_bedrock: ["region"],
   azure: ["resource", "base_url", "deployment", "api_version"],
   copilotcli: ["account_type"],
   custom: ["base_url", "dialects"],
-  dashscope: ["base_url"],
-  factory: ["base_url"],
-  glm: ["base_url"],
-  glmcode: ["base_url"],
-  kimi: ["base_url"],
-  kiro: ["region", "sso_start_url"],
-  minimax: ["base_url"],
+  kiro: ["region", "sso_start_url", "login_provider"],
   orcaterm: ["international", "oauth_provider"],
   trae: ["international"],
   vertex: ["project", "location"],
@@ -152,10 +146,29 @@ const ESSENTIAL: Record<string, string[]> = {
   workbuddy: ["international"],
 }
 
-export const isEssential = (channel: Channel, name: string) =>
-  (ESSENTIAL[channel.id] ?? []).includes(name) || channel.configKeys.some((key) => key.name === name && key.required)
+/** Position in the form. Settings that nobody has to look at keep their own order after these. */
+export function rankOf(channel: Channel, name: string): number {
+  const at = ESSENTIAL[channel.id]?.indexOf(name) ?? -1
+  return at < 0 ? 99 : at
+}
 
-/** Regions of a vendor that differ only in their address. */
+export type Category = "subscription" | "api" | "cloud" | "gateway" | "custom"
+export const CATEGORIES: Category[] = ["subscription", "api", "cloud", "gateway", "custom"]
+
+const CATEGORY: Record<string, Category> = {
+  custom: "custom",
+  aws_bedrock: "cloud", azure: "cloud", vertex: "cloud", vertexexpress: "cloud",
+  cloudflare_ai_gateway: "gateway", opencodezen: "gateway", opendesign: "gateway", openrouter: "gateway", vercel: "gateway",
+  claudeapi: "api", kimi: "api", xai: "api",
+  claudeweb: "subscription", glmcode: "subscription", opencodego: "subscription", playground: "subscription",
+  volcengine_agent: "subscription", volcengine_coding: "subscription",
+}
+
+/** A channel this console does not know is sorted by how one gets in. */
+export const categoryOf = (channel: Channel): Category =>
+  CATEGORY[channel.id] ?? (channel.loginModes.some((mode) => mode !== "api_key") ? "subscription" : "api")
+
+/** Regions of a vendor that differ only in their address. The first one is the default. */
 export const ADDRESSES: Record<string, string[]> = {
   antigravity: ["https://daily-cloudcode-pa.googleapis.com", "https://cloudcode-pa.googleapis.com"],
   dashscope: ["https://dashscope.aliyuncs.com", "https://dashscope-intl.aliyuncs.com"],

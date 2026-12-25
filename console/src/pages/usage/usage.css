@@ -1,0 +1,46 @@
+/* Quantities beside their course over time */
+.usage-main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px 32px; align-items: start; margin-bottom: 28px; }
+@media (max-width: 1079px) { .usage-main { grid-template-columns: minmax(0, 1fr); } }
+
+.ledger { width: 100%; border-collapse: collapse; font-size: 14px; font-stretch: semi-condensed; font-variant-numeric: tabular-nums; }
+.ledger :is(th, td) { height: calc(var(--row) - 6px); padding: 2px 0 2px 14px; border-bottom: 1px solid var(--rule); font-weight: 400; text-align: end; white-space: nowrap; }
+.ledger :is(th, td):first-child { padding-left: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.ledger thead th { border-color: var(--ink); color: var(--ink-2); font-size: 12px; font-weight: 600; vertical-align: bottom; }
+.ledger .depth-0 { font-weight: 600; }
+.ledger .depth-0 > * { font-weight: inherit; }
+.ledger .depth-1 > th { padding-left: 12px; }
+.ledger .depth-2 > th { padding-left: 41px; }
+.ledger .depth-2 > * { color: var(--ink-2); }
+.ledger .ledger-title > th { padding-top: 12px; color: var(--ink-2); font-size: 12px; font-weight: 600; vertical-align: bottom; }
+.ledger .chosen > * { background: var(--hover); }
+.ledger button.link { min-height: calc(var(--row) - 10px); text-decoration-color: transparent; }
+.ledger button.link:is(:hover, :focus-visible, [aria-pressed="true"]):not(:disabled) { text-decoration-color: currentColor; }
+.ledger button.link:disabled { color: inherit; }
+
+@media (max-width: 479px) {
+  .ledger :is(th, td) { padding-left: 8px; font-size: 13px; }
+  .ledger .depth-1 > th { padding-left: 6px; }
+  .ledger .depth-2 > th { padding-left: 18px; }
+}
+
+.usage-trend { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; margin: 0; }
+.usage-main .coverage { margin-top: 8px; }
+.usage-trend figcaption { font-weight: 600; }
+.usage-trend .plot-key .swatch { margin-right: 0; }
+.usage-trend .plot-key li { min-width: 0; overflow-wrap: anywhere; }
+
+/* Many numeric columns: tighter cells, headings that wrap, and their own scroll area. */
+.usage-table { min-width: 0; margin-bottom: 28px; overflow-x: auto; }
+.usage-table .table thead th { padding-right: 14px; }
+.usage-table .table tbody :is(td, th) { padding-right: 14px; }
+.usage-table .table :is(th, td):last-child { padding-right: 0; }
+.usage-table .table thead th.numeric { max-width: 96px; white-space: normal; }
+.usage-table .table tbody .primary { min-width: 150px; }
+.usage-table .share { grid-template-columns: 48px auto; }
+.section .usage-table { margin-bottom: 0; }
+@container (max-width: 719px) {
+  .usage-table .table thead th, .usage-table .table tbody :is(td, th) { padding-right: 0; }
+  .usage-table .table thead th.numeric { max-width: none; }
+  .usage-table .table tbody .primary { min-width: 0; }
+}
+.stale { opacity: 0.55; }

@@ -100,7 +100,7 @@ export function Columns({ label, series, buckets, from, until, size, format: wri
           })}
         </>}
       </svg>
-      <p id="columns-reading" className="reading" aria-live="polite">
+      <p id="columns-reading" className={current ? "reading" : "visually-hidden"} aria-live="polite">
         {current
           ? <>
               <strong>{format.minute(current.at)}</strong> {write(total(current))}

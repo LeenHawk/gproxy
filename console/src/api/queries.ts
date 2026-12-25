@@ -1,8 +1,9 @@
 import {
   QueryClient, skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient,
 } from "@tanstack/react-query"
+import { hosted } from "./transport"
 import { useEffect } from "react"
-import { ApiError, call } from "./client"
+import { ApiError, call, session } from "./client"
 import type {
   BillingReport, ConfigDocument, Direction, LedgerUnit, LogEntry, LogFilter, PendingFilter, UsageFilter,
   UsageRecord, Versioned,
@@ -28,7 +29,7 @@ interface Context {
 // Configuration
 
 export const useConfig = () =>
-  useQuery({ queryKey: ["config", "current"], queryFn: ({ signal }: Context) => call("GET /config", { signal }) })
+  useQuery({ queryKey: ["config", "current"], enabled: hosted || !!session.get()?.administrator, queryFn: ({ signal }: Context) => call("GET /config", { signal }) })
 
 export const useConfigStatus = () =>
   useQuery({ queryKey: ["config", "status"], queryFn: ({ signal }: Context) => call("GET /config/status", { signal }), refetchInterval: 15_000 })

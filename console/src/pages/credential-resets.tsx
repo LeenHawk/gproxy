@@ -22,7 +22,7 @@ export function Resets({ target }: { target: Target }) {
   const list = useAction(() => call("GET /operator/profiles/{name}/credentials/{id}/resets", { path: accountPath(target) }), [])
   const name = (option: ResetOption) => option.title ?? option.label ?? text(`resets.program_${option.program}`, option.program)
   return (
-    <Section title={t("resets.title")} note={t("resets.note")}
+    <Section title={t("resets.title")}
       tools={<Button busy={list.isPending} onClick={() => list.mutate()}>{t("resets.list")}</Button>}>
       <ErrorText error={list.error} />
       {list.data && !list.data.options.length && <p>{t("resets.empty")}</p>}

@@ -1,11 +1,11 @@
 /* One place for colour, type and spacing. See DESIGN.md. */
 :root {
   color-scheme: light;
-  --panel: #e8ece7;
-  --sheet: #f8faf7;
+  --panel: #fafbf9;
+  --sheet: #ffffff;
   --ink: #17201d;
   --ink-2: #4c5953;
-  --rule: #c5cdc6;
+  --rule: #d4dad5;
   --hover: #dce2dc;
   --set: #ffd12e;
   --on-set: #17201d;
@@ -26,7 +26,7 @@
   --mono: "Noto Sans Mono Variable", ui-monospace, var(--han), monospace;
   --han: "Console SC", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei";
 
-  --row: 34px;
+  --row: 38px;
   --control: 32px;
   --gutter: 28px;
 }

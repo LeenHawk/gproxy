@@ -1,44 +1,93 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ApiError, sessionExpired, signIn } from "@/api/client"
-import { LANGUAGES, setLanguage, type Language } from "@/i18n"
+import { useQuery } from "@tanstack/react-query"
+import { ApiError, call, sessionExpired, signIn } from "@/api/client"
 import { useStore } from "@/lib/store"
-import { Button, SelectField, TextField } from "@/ui/controls"
+import { Appearance } from "@/ui/appearance"
+import { Button, TextField } from "@/ui/controls"
 import { useSubmit } from "@/ui/dialog"
 import { ErrorText } from "@/ui/states"
-import { Status } from "@/ui/status"
 
 export function SignInPage() {
-  const { t, i18n } = useTranslation()
-  const [token, setToken] = useState("")
-  const expired = useStore(sessionExpired)
-  const { busy, error, submit } = useSubmit(() => signIn(token.trim()), () => setToken(""))
-  const rejected = error instanceof ApiError && error.kind === "session"
+  const [setup, setSetup] = useState(false)
   return (
     <main className="sign-in">
-      <svg className="sign-in-tracks" viewBox="0 0 320 96" aria-hidden>
-        <path d="M0 24H96L144 48H320M0 72H96L144 48M184 48L208 24H320M184 48L208 72H320" />
-        <path className="set" d="M0 24H96L144 48H184L208 72H320" />
-      </svg>
-      <form onSubmit={(event) => {
+      <header>
+        <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="28" height="28" />
+        gpmux
+        <Appearance />
+      </header>
+      <LoginForm key={String(setup)} setup={setup} switchMode={() => setSetup(!setup)} />
+    </main>
+  )
+}
+
+function LoginForm({ setup, switchMode }: { setup: boolean; switchMode: () => void }) {
+  const { t } = useTranslation()
+  const [username, setUsername] = useState("admin")
+  const [password, setPassword] = useState("")
+  const [key, setKey] = useState("")
+  const expired = useStore(sessionExpired)
+  const initial = useQuery({
+    queryKey: ["setup"],
+    queryFn: ({ signal }) => call("GET /operator/setup", { signal }),
+    staleTime: Infinity,
+  })
+  const { busy, error, submit } = useSubmit(
+    () => signIn(username.trim(), password, setup ? key.trim() : undefined),
+    () => setPassword(""),
+  )
+  const rejected = error instanceof ApiError && error.kind === "session"
+  return (
+    <form
+      onSubmit={(event) => {
         event.preventDefault()
         submit()
-      }}>
-        <h1>{t("signIn.title")}</h1>
-        {expired && !error && <p><Status tone="caution">{t("signIn.expired")}</Status></p>}
+      }}
+    >
+      <h1>{t(setup ? "users.first" : "signIn.action")}</h1>
+      {expired && !error && <p role="alert">{t("signIn.expired")}</p>}
+      {setup ? (
         <TextField
-          code autoFocus required type="password" name="token" label={t("signIn.token")}
-          hint={<>{t("signIn.hint")} <code>gpmux-data/admin.token</code></>}
-          error={rejected ? t("signIn.rejected") : undefined}
-          value={token} onChange={setToken}
+          required
+          type="password"
+          autoComplete="off"
+          label={t("users.bootstrap")}
+          value={key}
+          onChange={setKey}
         />
-        {!rejected && <ErrorText error={error} />}
-        <Button type="submit" variant="primary" busy={busy}>{t("signIn.action")}</Button>
-        <p className="hint">{t("signIn.storage")}</p>
-      </form>
-      <SelectField label={t("account.language")} value={i18n.language}
-        options={Object.entries(LANGUAGES).map(([value, label]) => ({ value, label }))}
-        onChange={(value) => void setLanguage(value as Language)} />
-    </main>
+      ) : (
+        <TextField
+          required
+          name="username"
+          autoComplete="username"
+          label={t("users.username")}
+          value={username}
+          onChange={setUsername}
+        />
+      )}
+      <TextField
+        required
+        name="password"
+        type="password"
+        autoComplete={setup ? "new-password" : "current-password"}
+        minLength={setup ? 8 : undefined}
+        maxLength={1024}
+        placeholder={setup ? t("users.minLength") : undefined}
+        label={t("users.password")}
+        error={rejected ? t(setup ? "signIn.rejected" : "users.wrong") : undefined}
+        value={password}
+        onChange={setPassword}
+      />
+      {!rejected && <ErrorText error={error} />}
+      <Button type="submit" variant="primary" busy={busy}>
+        {t(setup ? "users.setup" : "signIn.action")}
+      </Button>
+      {(setup || initial.data) && (
+        <Button variant="quiet" onClick={switchMode}>
+          {t(setup ? "signIn.action" : "users.first")}
+        </Button>
+      )}
+    </form>
   )
 }

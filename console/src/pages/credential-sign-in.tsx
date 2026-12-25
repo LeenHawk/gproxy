@@ -52,11 +52,11 @@ function Browser({ login: { session, target }, challenge, onDone, onRestart, onC
             <CopyButton value={challenge.authorize_url} label={t("login.copyLink")} />
           </div>
         </li>
-        <li>
+        {challenge.redirect_uri && <li>
           <p>{t("login.approve")} <code className="wrap">{challenge.redirect_uri}</code></p>
-        </li>
+        </li>}
         <li>
-          <Field label={t("login.callback")} hint={t("login.callbackHint")}>
+          <Field label={t(challenge.manual ? "login.manual" : "login.callback")} hint={challenge.manual ? undefined : t("login.callbackHint")}>
             {(field) => <textarea {...field} className="code" rows={3} required spellCheck={false} autoComplete="off"
               value={callback} onChange={(event) => setCallback(event.target.value)} />}
           </Field>
