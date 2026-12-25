@@ -42,6 +42,21 @@ for the management routes under `/admin/api`. It describes bearer authentication
 the optional organization header, parameters, request and response schemas,
 and success status codes. The headless build does not serve web assets.
 
+## Updating a standalone installation
+
+`gpmux update --check` checks the build channel without installing.
+`gpmux update` downloads and verifies the matching archive, then replaces the
+current executable. Restart a running gateway to pick up the new version.
+The headless edition stays headless. A channel override applies to this command.
+
+```sh
+gpmux update --check --channel dev
+gpmux update --channel beta
+```
+
+See [update channels](../../distribution/README.md#update-channels).
+For a container, replace the image through the container runtime.
+
 ## Migration
 
 Use [the migration guide](migration.md) for an existing v4 SQLite database or v4 configuration export.

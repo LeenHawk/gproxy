@@ -6,6 +6,8 @@ pub mod config;
 pub mod host;
 pub mod migrate;
 mod secrets;
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+pub mod update;
 
 use gpmux_axum::{Api, Listener, Management, Server};
 use std::{error::Error, fmt::Display};

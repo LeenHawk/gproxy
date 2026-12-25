@@ -7,6 +7,10 @@ use std::{
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!(
+        "cargo:rustc-env=GPMUX_TARGET={}",
+        env::var("TARGET").unwrap()
+    );
     if env::var_os("CARGO_FEATURE_CONSOLE").is_none() {
         return;
     }

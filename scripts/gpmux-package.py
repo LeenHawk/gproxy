@@ -2,6 +2,7 @@
 """Build gpmux packages for the host platform. See distribution/README.md."""
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -98,6 +100,11 @@ def build_desktop(out, version, target):
     built = [file for file, stamp in installers().items() if previous.get(file) != stamp]
     if not built:
         sys.exit(f"tauri left no installer in {bundles}")
+    if target.endswith("apple-darwin"):
+        # The DMG is for people. The updater replaces the complete signed bundle.
+        app, = (bundles / "macos").glob("*.app")
+        with tarfile.open(out / f"gpmux-desktop-{version}-{target}.app.tar.gz", "w:gz") as archive:
+            archive.add(app, arcname="gpmux.app")
     for file in built:
         shutil.copy2(file, out / f"gpmux-desktop-{version}-{target}{INSTALLERS[file.suffix]}")
 
@@ -110,13 +117,40 @@ def sha256(file):
     return digest.hexdigest()
 
 
-def write_manifest(out, version):
+def sign(manifest):
+    """The signing secret is available only in the publication job."""
+    key = base64.b64decode(os.environ["UPDATE_SIGNING_PRIVATE_KEY_B64"], validate=True)
+    trusted = (ROOT / "crates/cli/update-key.pub").read_text().strip()
+    public = subprocess.check_output(
+        ["openssl", "pkey", "-pubout", "-outform", "DER"], input=key,
+    )
+    if base64.b64encode(public[-32:]).decode() != trusted:
+        sys.exit("update signing key does not match the public key in the binary")
+    # Ed25519 is one-shot. OpenSSL needs a seekable payload file. Keep the
+    # private key on stdin, never in an argument, artifact or temporary file.
+    with tempfile.TemporaryDirectory() as directory:
+        payload = Path(directory) / "payload"
+        payload.write_bytes(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False).encode())
+        signature = subprocess.check_output(
+            ["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", "/dev/stdin", "-in", payload],
+            input=key,
+        )
+    return base64.b64encode(signature).decode()
+
+
+def write_manifest(out, version, channel=None):
     generated = {"manifest.json", "SHA256SUMS"}
     packages = sorted(f for f in out.iterdir() if f.is_file() and f.name not in generated)
     if not packages:
         sys.exit(f"no packages in {out}")
     entries = [{"name": f.name, "size": f.stat().st_size, "sha256": sha256(f)} for f in packages]
-    manifest = {"version": version, "commit": output("git", "rev-parse", "HEAD"), "files": entries}
+    manifest = {"version": version, "commit": output("git", "rev-parse", "HEAD")}
+    if channel:
+        sequence = int(os.environ["GPMUX_BUILD_SEQUENCE"])
+        manifest.update(channel=channel, sequence=sequence)
+    manifest["files"] = entries
+    if channel:
+        manifest["signature"] = sign(manifest)
     path = out / "manifest.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n", newline="\n")
     sums = [(entry["sha256"], entry["name"]) for entry in entries] + [(sha256(path), path.name)]
@@ -129,6 +163,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("steps", nargs="+", choices=["console", "headless", "desktop", "manifest"])
     parser.add_argument("--out", type=Path, default=ROOT / "target/packages")
+    parser.add_argument("--channel", choices=["release", "beta", "dev"],
+                        help="sign the manifest for this channel (Linux release runner)")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -141,7 +177,7 @@ def main():
         elif step == "desktop":
             build_desktop(out, version, host_target())
         else:
-            write_manifest(out, version)
+            write_manifest(out, version, args.channel)
     print(f"packages are in {out}")
 
 

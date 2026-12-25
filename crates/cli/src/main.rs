@@ -13,6 +13,7 @@ Commands:
   migrate   Import a v4 SQLite database or v4 JSON export into a new directory
   channels  Print the built-in channel catalog as JSON
   check   Validate the configuration without writing anything
+  update [--check] [--channel release|beta|dev]   Check or replace this executable
 
 Options:
   -c, --config FILE   TOML or JSON file (default: GPMUX_CONFIG, then ./gpmux.toml)
@@ -49,6 +50,8 @@ fn run() -> Result<()> {
                 path = Some(PathBuf::from(file));
                 continue;
             }
+            #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+            Some("update") if command.is_none() && path.is_none() => return cli::update::run(args),
             Some("migrate") if command.is_none() && path.is_none() => return migrate::main(args),
             Some("channels") => {
                 let catalog = gpmux::channel::builtin::channel_info().collect::<Vec<_>>();
