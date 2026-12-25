@@ -10,8 +10,8 @@
   --set: #ffd12e;
   --on-set: #17201d;
   --casing: #17201d;
-  --clear: #1b7350;
-  --caution: #9a5200;
+  --clear: #196c4b;
+  --caution: #914d00;
   --fault: #b3261e;
   --focus: #1f5fc4;
   --series-1: #2c62b4;
@@ -19,12 +19,12 @@
   --series-3: #14816c;
   --series-4: #9b4584;
   --series-5: #7d7412;
-  --series-0: #8a958f;
+  --series-0: #7a857f;
 
-  --sans: "Sofia Sans Variable", var(--han), system-ui, sans-serif;
-  --narrow: "Sofia Sans Semi Condensed Variable", var(--han), system-ui, sans-serif;
-  --mono: "JetBrains Mono Variable", ui-monospace, var(--han), monospace;
-  --han: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC";
+  /* Localized Han subsets cover the UI. System fonts fill in user data. */
+  --sans: "Noto Sans Variable", var(--han), system-ui, sans-serif;
+  --mono: "Noto Sans Mono Variable", ui-monospace, var(--han), monospace;
+  --han: "Console SC", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei";
 
   --row: 34px;
   --control: 32px;
@@ -32,7 +32,7 @@
 }
 
 :root:lang(zh-TW) {
-  --han: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC";
+  --han: "Console TC", "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", "PingFang TC", "Microsoft JhengHei";
 }
 
 :root[data-theme="dark"] {
@@ -58,6 +58,11 @@
   --series-0: #76827c;
 }
 
+@media (prefers-contrast: more) {
+  :root { --ink-2: #2f3a35; --rule: #6c7871; }
+  :root[data-theme="dark"] { --ink-2: #ced8d2; --rule: #8a9992; }
+}
+
 @media (pointer: coarse) {
   :root {
     --row: 44px;
@@ -69,4 +74,20 @@
   :root {
     --gutter: 16px;
   }
+}
+
+@font-face {
+  font-family: "Console SC";
+  src: url("./fonts/noto-sc.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+3400-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: "Console TC";
+  src: url("./fonts/noto-tc.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+3400-9FFF, U+F900-FAFF, U+FF00-FFEF;
 }

@@ -4,7 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "packageManager": "pnpm@12.10.1",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && node scripts/openapi.mjs",
@@ -14,9 +16,8 @@
     "check": "tsc -b && eslint . && node scripts/check-i18n.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/jetbrains-mono": "5.3.1",
-    "@fontsource-variable/sofia-sans": "5.3.1",
-    "@fontsource-variable/sofia-sans-semi-condensed": "5.3.1",
+    "@fontsource-variable/noto-sans": "5.3.1",
+    "@fontsource-variable/noto-sans-mono": "5.3.1",
     "@tanstack/react-query": "^5.108.9",
     "@tauri-apps/api": "^2.13.0",
     "i18next": "^27.2.16",

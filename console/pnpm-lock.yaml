@@ -166,13 +166,10 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/jetbrains-mono':
+      '@fontsource-variable/noto-sans':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource-variable/sofia-sans':
-        specifier: 5.3.1
-        version: 5.3.1
-      '@fontsource-variable/sofia-sans-semi-condensed':
+      '@fontsource-variable/noto-sans-mono':
         specifier: 5.3.1
         version: 5.3.1
       '@tanstack/react-query':
@@ -366,14 +363,11 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
-  '@fontsource-variable/jetbrains-mono@5.3.1':
-    resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
+  '@fontsource-variable/noto-sans-mono@5.3.1':
+    resolution: {integrity: sha512-RgJzbamLkmJQSLK5WrDpmX9H58ceFSk+HOm7f8LBBao9aRCt6LZWrAmgR4or9Rm0ceMOJjZuCLlW3j8izIAyYw==}
 
-  '@fontsource-variable/sofia-sans-semi-condensed@5.3.1':
-    resolution: {integrity: sha512-GHX/uOA38yzVt+d3P3G8GJtyco6rZy/Ypz9GuULg8ZPDGX1Rbx94AeGkiK5RNVTtLEMmv2ScMtTo8kAJn030/A==}
-
-  '@fontsource-variable/sofia-sans@5.3.1':
-    resolution: {integrity: sha512-qjgEQNQ1HWPF43WRbzQ76zElXdy1wOmQTOE/yVR1Ako+O+NFp0cVZcEW6yUqsrSkrmkYHgniJI/ijTKZw9uQsQ==}
+  '@fontsource-variable/noto-sans@5.3.1':
+    resolution: {integrity: sha512-0gTcGz9cgdVkek5D/eg611+2tb+cksWMBU76i/FJZmBIUraTDUDJKRiyxWGneubCbOUY1aQURcNzvzMFJBvQug==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2279,11 +2273,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
-  '@fontsource-variable/jetbrains-mono@5.3.1': {}
+  '@fontsource-variable/noto-sans-mono@5.3.1': {}
 
-  '@fontsource-variable/sofia-sans-semi-condensed@5.3.1': {}
-
-  '@fontsource-variable/sofia-sans@5.3.1': {}
+  '@fontsource-variable/noto-sans@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

@@ -51,6 +51,7 @@ fn emit(root: &Path, dir: &Path, out: &mut fs::File) -> std::io::Result<()> {
         let mime = match file.extension().and_then(|s| s.to_str()) {
             Some("html") if name == "index.html" => "text/html; charset=utf-8",
             Some("json") if name == "openapi.json" => "application/json",
+            Some("txt") if name == "fonts-OFL.txt" => "text/plain; charset=utf-8",
             Some("js") => "text/javascript; charset=utf-8",
             Some("css") => "text/css; charset=utf-8",
             Some("svg") => "image/svg+xml",

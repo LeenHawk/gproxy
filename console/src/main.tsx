@@ -1,6 +1,5 @@
-import "@fontsource-variable/sofia-sans/wght.css"
-import "@fontsource-variable/sofia-sans-semi-condensed/wght.css"
-import "@fontsource-variable/jetbrains-mono/wght.css"
+import "@fontsource-variable/noto-sans/standard.css"
+import "@fontsource-variable/noto-sans-mono/wght.css"
 import "./styles/tokens.css"
 import "./styles/base.css"
 import "./styles/shell.css"
