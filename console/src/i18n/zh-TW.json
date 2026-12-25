@@ -301,7 +301,7 @@
   "signIn": { "action": "登入", "expired": "工作階段已結束，未發布的變更仍保留。", "hint": "閘道首次啟動時已將它寫入", "rejected": "閘道不認得此權杖。", "storage": "權杖僅用於換取八小時的工作階段，不會保存。", "title": "登入 gpmux", "token": "管理權杖" },
   "stage": { "admission": "准入", "authentication": "驗證", "channel": "渠道", "connect": "連線", "conversion": "轉換", "download": "下載", "request_rewrite": "請求改寫", "response_head": "回應標頭", "response_rewrite": "回應改寫", "scheduling": "排程", "settlement": "結算", "upload": "上傳", "web_socket": "WebSocket" },
   "state": { "disabled": "已停用", "enabled": "已啟用", "loading": "載入中", "no": "否", "yes": "是" },
-  "table": { "actions": "操作", "more": "顯示更多" },
+  "table": { "actions": "操作", "more": "顯示更多", "shown": "已顯示 {{rows}} 列", "sort": "排序" },
   "theme": { "dark": "深色", "light": "淺色", "system": "跟隨系統" },
   "traceAction": { "authenticated": "已驗證", "completed": "已完成", "converted": "已轉換", "failed": "失敗", "retry": "重試，原因", "rewrite": "已改寫，規則", "selected": "已選定目標" },
   "usage": {

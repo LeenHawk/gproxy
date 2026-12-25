@@ -1,8 +1,8 @@
 import { Check, Copy, MoreHorizontal, type LucideIcon } from "lucide-react"
 import { DropdownMenu } from "radix-ui"
-import { useEffect, useId, useState, type ComponentProps, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "./toast"
+import { announce, toast } from "./toast"
 
 type Variant = "primary" | "outline" | "quiet" | "danger"
 
@@ -11,14 +11,16 @@ interface ButtonProps extends ComponentProps<"button"> {
   busy?: boolean
 }
 
-export function Button({ variant = "outline", busy, disabled, className = "", children, ...props }: ButtonProps) {
+/** A busy button keeps the keyboard focus, which `disabled` would drop. */
+export function Button({ variant = "outline", busy, onClick, className = "", children, ...props }: ButtonProps) {
   return (
     <button
       type="button"
       {...props}
       className={`button ${variant} ${className}`}
-      disabled={disabled || busy}
+      aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
+      onClick={busy ? (event) => event.preventDefault() : onClick}
     >
       {children}
     </button>
@@ -49,6 +51,7 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
     try {
       await navigator.clipboard.writeText(value)
       setCopied(true)
+      announce(t("copy.done"))
     } catch {
       // Plain HTTP beyond loopback has no clipboard access.
       toast(t("copy.failed"), "fault")
@@ -67,16 +70,28 @@ export interface MenuItem {
   disabled?: boolean
 }
 
+/** The choice runs once the menu is closed, so a dialog it opens can return the focus to the trigger. */
 export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const chosen = useRef<(() => void) | null>(null)
+  const run = (event: Event) => {
+    const action = chosen.current
+    if (!action) return
+    event.preventDefault()
+    chosen.current = null
+    trigger.current?.focus()
+    action()
+  }
   return (
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger className="icon-button" aria-label={label} title={label}>
+      <DropdownMenu.Trigger ref={trigger} className="icon-button" aria-label={label} title={label}>
         <MoreHorizontal size={16} aria-hidden />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu" align="end" sideOffset={2} collisionPadding={8}>
+        <DropdownMenu.Content className="menu" align="end" sideOffset={2} collisionPadding={8} onCloseAutoFocus={run}>
           {items.map(({ label, onSelect, danger, disabled }) => (
-            <DropdownMenu.Item key={label} className={danger ? "danger" : undefined} disabled={disabled} onSelect={onSelect}>
+            <DropdownMenu.Item key={label} className={danger ? "danger" : undefined} disabled={disabled}
+              onSelect={() => { chosen.current = onSelect }}>
               {label}
             </DropdownMenu.Item>
           ))}

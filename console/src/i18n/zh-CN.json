@@ -301,7 +301,7 @@
   "signIn": { "action": "登录", "expired": "会话已结束，未发布的更改仍保留。", "hint": "网关首次启动时已将它写入", "rejected": "网关不认识此令牌。", "storage": "令牌仅用于换取八小时的会话，不会保存。", "title": "登录 gpmux", "token": "管理令牌" },
   "stage": { "admission": "准入", "authentication": "认证", "channel": "渠道", "connect": "连接", "conversion": "转换", "download": "下载", "request_rewrite": "请求改写", "response_head": "响应头", "response_rewrite": "响应改写", "scheduling": "调度", "settlement": "结算", "upload": "上传", "web_socket": "WebSocket" },
   "state": { "disabled": "已停用", "enabled": "已启用", "loading": "加载中", "no": "否", "yes": "是" },
-  "table": { "actions": "操作", "more": "显示更多" },
+  "table": { "actions": "操作", "more": "显示更多", "shown": "已显示 {{rows}} 行", "sort": "排序" },
   "theme": { "dark": "深色", "light": "浅色", "system": "跟随系统" },
   "traceAction": { "authenticated": "已认证", "completed": "已完成", "converted": "已转换", "failed": "失败", "retry": "重试，原因", "rewrite": "已改写，规则", "selected": "已选定目标" },
   "usage": {

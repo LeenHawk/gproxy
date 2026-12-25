@@ -17,31 +17,33 @@
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: 16px 0 8px;
+  padding: 12px 0 8px;
   border-right: 1px solid var(--rule);
   overflow-y: auto;
 }
 
-.side h2, .menu-groups h2 { padding: 14px 16px 4px; font: 600 12px/1.4 var(--narrow); color: var(--ink-2); }
+.side p, .menu-groups p { padding: 14px 16px 4px; font-size: 12px; color: var(--ink-2); }
 
 .side a, .side button, .menu-groups a {
   display: flex;
   align-items: center;
-  gap: 10px;
+  width: 100%;
   min-height: var(--row);
   padding: 4px 16px;
   color: inherit;
   text-decoration: none;
-  font-size: 15px;
+  overflow-wrap: anywhere;
 }
-.side svg, .menu-groups svg { flex: none; stroke-width: 1.6; }
 .side a:hover, .side button:hover, .menu-groups a:hover { background: var(--hover); }
-.side a:focus-visible, .side button:focus-visible, .bottom :focus-visible { outline-offset: -2px; }
-.side a[aria-current], .menu-groups a[aria-current] { background: var(--set); color: var(--on-set); font-weight: 650; }
+.side :focus-visible, .menu-groups :focus-visible, .bottom :focus-visible { outline-offset: -3px; }
+.side a[aria-current], .menu-groups a[aria-current] { background: var(--set); color: var(--on-set); font-weight: 600; }
 
-.side .brand { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+/* The focus blue disappears on yellow. */
+:is(.side, .menu-groups, .bottom) [aria-current]:focus-visible { outline-color: var(--on-set); }
+
+.side .brand { font-size: 16px; font-weight: 600; }
 .side .brand:hover { background: none; }
-.side .account { margin-top: auto; border: 0; background: none; text-align: start; }
+.side .account { flex: none; margin-top: auto; border: 0; background: none; text-align: start; }
 
 .content { display: flex; flex-direction: column; min-width: 0; }
 main { flex: 1; min-width: 0; }
@@ -51,8 +53,8 @@ main { flex: 1; min-width: 0; }
 .page-head > div:first-child { min-width: 0; }
 .page-head h1 { overflow-wrap: anywhere; }
 .page-head p { margin-top: 2px; color: var(--ink-2); }
-.back { display: inline-block; margin-bottom: 4px; font-size: 13px; }
-.back::before { content: "← "; }
+.back { display: inline-block; margin-bottom: 4px; }
+.back::before { content: "← " / ""; }
 
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
@@ -75,16 +77,16 @@ main { flex: 1; min-width: 0; }
 .bottom { display: none; }
 
 @media (max-width: 1079px) {
-  .shell { grid-template-columns: 92px minmax(0, 1fr); }
-  .side { padding-top: 12px; }
-  .side h2 { height: 1px; margin: 6px 16px; padding: 0; overflow: hidden; background: var(--rule); color: transparent; }
-  .side a, .side button { flex-direction: column; justify-content: center; gap: 2px; padding: 5px 4px; }
-  .side a, .side button { font: 12px/1.15 var(--narrow); text-align: center; }
-  .side a span, .side button span { max-width: 100%; hyphens: auto; }
-  .side .brand { font: 700 17px/1.4 var(--sans); }
+  .shell { grid-template-columns: 136px minmax(0, 1fr); }
+  .side p { padding-inline: 12px; }
+  .side a, .side button { padding-inline: 12px; font-stretch: semi-condensed; hyphens: auto; }
 }
 
+/* Keep a focused field clear of the bars at the bottom edge. */
+html { scroll-padding-block: 12px 72px; }
+
 @media (max-width: 719px) {
+  html { scroll-padding-bottom: 144px; }
   .shell { display: flex; flex-direction: column; }
   .side { display: none; }
   .content { flex: 1; padding-bottom: calc(57px + env(safe-area-inset-bottom)); }
@@ -94,31 +96,30 @@ main { flex: 1; min-width: 0; }
     position: fixed;
     z-index: 4;
     inset: auto 0 0;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    display: block;
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--ink);
     background: var(--panel);
   }
+  .bottom ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .bottom a, .bottom button {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 3px;
+    width: 100%;
     height: 56px;
     padding: 0 2px;
     border: 0;
     background: none;
     color: inherit;
     text-decoration: none;
-    font: 12px/1.1 var(--narrow);
+    font: semi-condensed 12px/1.15 var(--sans);
   }
   .bottom span { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
-  .bottom [aria-current] { background: var(--set); color: var(--on-set); font-weight: 650; }
+  .bottom [aria-current] { background: var(--set); color: var(--on-set); font-weight: 600; }
 }
-
-@media (max-width: 359px) { .bottom a, .bottom button { font-size: 11px; } }
 
 .menu-groups { margin: -8px -16px; }
 .menu-groups a { min-height: 44px; }

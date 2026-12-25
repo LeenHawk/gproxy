@@ -39,27 +39,36 @@ in red. The console borrows the grammar, not the costume:
 | ink-2 (secondary) | #4C5953 | #A0AEA7 |
 | rule | #C5CDC6 | #35403B |
 | set (selection fill) | #FFD12E, ink text | #F2C22B, dark text |
-| clear / caution / fault | #1B7350 / #9A5200 / #B3261E | #5CC095 / #E79A4B / #F2857B |
+| clear / caution / fault | #196C4B / #914D00 / #B3261E | #5CC095 / #E79A4B / #F2857B |
 | focus | #1F5FC4 | #8AB8FF |
 
 Series: blue, rust, teal, plum, olive, then grey for the rest. A status always
 has a shape and a word next to its colour.
 
-Type: Sofia Sans (DIN-like, with Cyrillic) for text, its Semi Condensed cut for
-tables and labels, JetBrains Mono for identifiers and JSON. Han text uses the
-system face of the interface language. Sizes 12, 13, 14, 16, 22. Tabular figures
-in every column. Radius 2. Spacing 4, 8, 12, 16, 24, 40.
+Use Noto Sans for text and Noto Sans Mono for identifiers and JSON. Tables,
+charts and the tablet rail use the 87.5% width of Noto Sans. Latin and Cyrillic are packaged in full. For Chinese
+only the characters of the interface text are packaged, as Noto Sans SC and TC
+subsets chosen by the interface language. Other Han characters, such as names
+typed by users, use system fonts such as Noto, Source Han,
+PingFang, YaHei or JhengHei. README.md explains how to refresh the subsets.
+
+Use 12px for axis and column labels, 13px for hints and field labels, 14px for
+text and tables, 16px for section headings and 20px for page headings. Use
+weights 400 and 600 and tabular figures for numeric columns.
 
 ## Structure
 
     desktop >= 1080          tablet 720-1079       phone < 720
     +------+-------------+   +--+-------------+    +-------------+
-    | nav  | title  tools|   |ic| title  tools|    | title   ... |
-    | 200  |-------------|   |92|-------------|    |-------------|
+    | nav  | title  tools|   |na| title  tools|    | title   ... |
+    | 200  |-------------|   |v |-------------|    |-------------|
     |      | content     |   |  | content     |    | content     |
     |      |             |   |  |             |    |-------------|
     |      | draft bar   |   |  | draft bar   |    | 4 tabs+More |
     +------+-------------+   +--+-------------+    +-------------+
+
+The tablet rail is the same list at 136 px. Navigation is text. Only the phone
+tabs have icons, because five labels at 12 px are hard to tell apart.
 
 - **Watch**: Overview, Requests, Usage, Billing
 - **Route**: Providers, Credentials, Channels, Configuration
@@ -91,9 +100,28 @@ published meanwhile the draft is merged, and overlapping edits are listed.
 - Charts are readable by keyboard and have a table with the same numbers.
 - Motion: route lighting only, 120 ms, off with reduced motion.
 
+## Accessibility
+
+These design targets follow WCAG 2.2 AA for all four languages.
+
+- Aim for at least 4.5:1 contrast for text, including on hover, and 3:1 for
+  control borders, marks and focus outlines. On yellow the outline is ink.
+  `prefers-contrast: more` darkens secondary text and rules. In forced colours
+  the selected item uses the system highlight.
+- A page change puts the focus on the page heading. A dialog starts at its first
+  field and returns the focus to the control that opened it, including a menu.
+  A rejected form moves to the first invalid field.
+- A busy button keeps the focus and says that it is busy.
+- A confirmation is an alert dialog, so its consequence is read with its title.
+- Copying, loading more rows, draft changes and messages go through one live
+  region. An open dialog has its own copy, because the page behind it is inert.
+  Success disappears after 6 seconds. A caution or fault stays until dismissed.
+- Tables name each row by its primary cell. When the rows are stacked, the
+  sortable columns stay visible as buttons above them.
+
 ## Checked against habit
 
-Dropped while planning: a row of large number tiles (counts say little without a
-question), bezier sankey ribbons (hide which account serves a call), coloured
-status pills in each row (only exceptions deserve colour), sidebar icons in
-tinted squares.
+Keep account names and destinations visible on each route. Use plain text
+for desktop navigation and reserve icons for the small bottom bar. Keep the
+overview focused on actionable issues. Show a single status line when all
+checks pass.

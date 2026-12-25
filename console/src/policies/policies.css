@@ -45,7 +45,7 @@ ol.policy-rows > li { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .policy-kept li { color: var(--ink-2); overflow-wrap: anywhere; }
 
 .policy-card { display: grid; gap: 14px; padding: 6px 14px 14px; border: 1px solid var(--ink-2); }
-.policy-card > legend { padding: 0 6px; font-weight: 650; }
+.policy-card > legend { padding: 0 6px; font-weight: 600; }
 .policy-card-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-bottom: -10px; }
 .policy-price { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; padding-top: 10px; border-top: 1px solid var(--rule); }
 .policy-price > div { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: start; }

@@ -500,7 +500,7 @@
     "response_head": "Reply headers", "response_rewrite": "Reply rewrite", "scheduling": "Scheduling", "settlement": "Settlement", "upload": "Upload", "web_socket": "WebSocket"
   },
   "state": { "disabled": "Disabled", "enabled": "Enabled", "loading": "Loading", "no": "No", "yes": "Yes" },
-  "table": { "actions": "Actions", "more": "Show more" },
+  "table": { "actions": "Actions", "more": "Show more", "shown": "Rows shown: {{rows}}", "sort": "Sort" },
   "theme": { "dark": "Dark", "light": "Light", "system": "Same as system" },
   "traceAction": { "authenticated": "authenticated", "completed": "completed", "converted": "converted", "failed": "failed", "retry": "retried after", "rewrite": "rewritten by", "selected": "target selected" },
   "usage": {

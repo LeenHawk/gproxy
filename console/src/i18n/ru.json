@@ -424,7 +424,7 @@
   "signIn": { "action": "Войти", "expired": "Сеанс закончился. Неопубликованные изменения сохранены.", "hint": "При первом запуске шлюз записал его в", "rejected": "Шлюз не знает этот токен.", "storage": "Токен обменивается на сеанс длиной восемь часов и не сохраняется.", "title": "Вход в gpmux", "token": "Токен оператора" },
   "stage": { "admission": "Допуск", "authentication": "Аутентификация", "channel": "Канал", "connect": "Соединение", "conversion": "Преобразование", "download": "Получение", "request_rewrite": "Замены в запросе", "response_head": "Заголовки ответа", "response_rewrite": "Замены в ответе", "scheduling": "Планирование", "settlement": "Расчёт", "upload": "Отправка", "web_socket": "WebSocket" },
   "state": { "disabled": "Отключено", "enabled": "Включено", "loading": "Загрузка", "no": "Нет", "yes": "Да" },
-  "table": { "actions": "Действия", "more": "Показать ещё" },
+  "table": { "actions": "Действия", "more": "Показать ещё", "shown": "Показано строк: {{rows}}", "sort": "Сортировка" },
   "theme": { "dark": "Тёмное", "light": "Светлое", "system": "Как в системе" },
   "traceAction": { "authenticated": "проверено", "completed": "завершено", "converted": "преобразовано", "failed": "ошибка", "retry": "повтор после", "rewrite": "изменено правилом", "selected": "цель выбрана" },
   "usage": {

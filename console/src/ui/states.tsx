@@ -37,14 +37,14 @@ export function ErrorState({ error, retry, permission }: { error: unknown; retry
   if (error instanceof ApiError && error.kind === "forbidden") {
     return (
       <div className="state" role="alert">
-        <h3>{t("error.forbiddenTitle")}</h3>
+        <p className="state-title">{t("error.forbiddenTitle")}</p>
         <p>{t("error.forbiddenBody")} {permission && <code>{permission}</code>}</p>
       </div>
     )
   }
   return (
     <div className="state" role="alert">
-      <h3>{t("error.loadTitle")}</h3>
+      <p className="state-title">{t("error.loadTitle")}</p>
       <p>{text(error)}</p>
       {retry && <Button onClick={retry}>{t("action.retry")}</Button>}
     </div>
@@ -54,7 +54,7 @@ export function ErrorState({ error, retry, permission }: { error: unknown; retry
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="state">
-      <h3>{title}</h3>
+      <p className="state-title">{title}</p>
       {children && <div>{children}</div>}
       {action}
     </div>

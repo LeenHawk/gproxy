@@ -43,7 +43,7 @@ export function OverviewPage() {
       <Attention />
       <Section
         title={t("routes.title")}
-        note={t("routes.note")}
+        note={table.links.length > 0 && !asTable && t("routes.note")}
         tools={table.links.length > 0 && <Button variant="quiet" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>
           {t(asTable ? "routes.asMap" : "routes.asTable")}
         </Button>}
@@ -141,6 +141,9 @@ function Attention() {
   // A check without permission is not a passed check.
   const skipped = checks.filter((check) => check.error).length
   const network = checks.find((check) => check.error instanceof ApiError && check.error.kind === "network")?.error
+  if (!loading && !issues.length && !skipped) {
+    return <p className="checks-clear"><Status tone="clear">{t("attention.none")}</Status></p>
+  }
   return (
     <Section title={t("attention.title")}>
       {network ? <ErrorState error={network} retry={() => checks.forEach((check) => void check.refetch())} />
@@ -155,7 +158,6 @@ function Attention() {
                   </li>
                 ))}
               </ul>}
-              {!issues.length && !skipped && <p><Status tone="clear">{t("attention.none")}</Status></p>}
               {skipped > 0 && <p className="hint">{t("attention.skipped", { count: skipped })}</p>}
             </>}
     </Section>

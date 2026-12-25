@@ -1,8 +1,5 @@
-import {
-  Activity, Building2, CircleUser, GitCompareArrows, KeyRound, LayoutGrid, Menu as MenuIcon, Receipt, Route, Settings2,
-  ShieldCheck, Waypoints, type LucideIcon,
-} from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { Activity, ChartColumn, Menu as MenuIcon, Route, Waypoints, type LucideIcon } from "lucide-react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { session, signOut } from "./api/client"
 import { useAccount } from "./api/queries"
@@ -17,45 +14,42 @@ import { useStore } from "./lib/store"
 import { Button, Link, SelectField } from "./ui/controls"
 import { Dialog } from "./ui/dialog"
 import { Status } from "./ui/status"
-import { toast } from "./ui/toast"
+import { announce, toast } from "./ui/toast"
 
 type Name = keyof typeof en.nav
 
-const NAVIGATION: { group: Name; items: { id: string; name: Name; icon: LucideIcon }[] }[] = [
+const NAVIGATION: { group: Name; items: { id: string; name: Name }[] }[] = [
   { group: "watch", items: [
-    { id: "", name: "overview", icon: Waypoints },
-    { id: "requests", name: "requests", icon: Activity },
-    { id: "usage", name: "usage", icon: LayoutGrid },
-    { id: "billing", name: "billing", icon: Receipt },
+    { id: "", name: "overview" },
+    { id: "requests", name: "requests" },
+    { id: "usage", name: "usage" },
+    { id: "billing", name: "billing" },
   ] },
   { group: "route", items: [
-    { id: "providers", name: "providers", icon: Route },
-    { id: "credentials", name: "credentials", icon: ShieldCheck },
-    { id: "channels", name: "channels", icon: GitCompareArrows },
-    { id: "configuration", name: "configuration", icon: Settings2 },
+    { id: "providers", name: "providers" },
+    { id: "credentials", name: "credentials" },
+    { id: "channels", name: "channels" },
+    { id: "configuration", name: "configuration" },
   ] },
   { group: "access", items: [
-    { id: "keys", name: "keys", icon: KeyRound },
-    { id: "organizations", name: "organizations", icon: Building2 },
+    { id: "keys", name: "keys" },
+    { id: "organizations", name: "organizations" },
   ] },
 ]
 
 /** Always reachable by thumb on a phone. The rest is behind "More". */
-const PRIMARY = ["", "requests", "usage", "providers"]
+const TABS: { id: string; name: Name; icon: LucideIcon }[] = [
+  { id: "", name: "overview", icon: Waypoints },
+  { id: "requests", name: "requests", icon: Activity },
+  { id: "usage", name: "usage", icon: ChartColumn },
+  { id: "providers", name: "providers", icon: Route },
+]
 
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const { parts: [page = ""] } = useRoute()
   const [dialog, setDialog] = useState<"menu" | "account" | null>(null)
-  const items = NAVIGATION.flatMap((group) => group.items)
-  const link = ({ id, name, icon: Icon }: (typeof items)[number]) => (
-    <Link key={id} to={`/${id}`} className="" aria-current={page === id ? "page" : undefined} onClick={() => setDialog(null)}>
-      <Icon size={18} aria-hidden /><span>{t(`nav.${name}`)}</span>
-    </Link>
-  )
-  const groups = NAVIGATION.map(({ group, items }) => (
-    <div key={group}><h2>{t(`nav.${group}`)}</h2>{items.map(link)}</div>
-  ))
+  const current = (id: string) => (page === id ? "page" as const : undefined)
   return (
     <div className="shell">
       <a className="skip" href="#main" onClick={(event) => {
@@ -64,9 +58,9 @@ export function Shell({ children }: { children: ReactNode }) {
       }}>{t("nav.skip")}</a>
       <nav className="side" aria-label={t("nav.label")}>
         <Link to="/" className="brand">gpmux</Link>
-        {groups}
-        <button type="button" className="account" onClick={() => setDialog("account")}>
-          <CircleUser size={18} aria-hidden /><span>{t("account.title")}</span>
+        <Groups page={page} />
+        <button type="button" className="account" aria-haspopup="dialog" onClick={() => setDialog("account")}>
+          {t("account.title")}
         </button>
       </nav>
       <div className="content">
@@ -75,20 +69,48 @@ export function Shell({ children }: { children: ReactNode }) {
         <DraftBar />
       </div>
       <nav className="bottom" aria-label={t("nav.label")}>
-        {items.filter((item) => PRIMARY.includes(item.id)).map(link)}
-        <button type="button" aria-current={PRIMARY.includes(page) ? undefined : "page"} onClick={() => setDialog("menu")}>
-          <MenuIcon size={18} aria-hidden /><span>{t("nav.more")}</span>
-        </button>
+        <ul>
+          {TABS.map(({ id, name, icon: Icon }) => (
+            <li key={id}>
+              <Link to={`/${id}`} className="" aria-current={current(id)}><Icon size={18} aria-hidden /><span>{t(`nav.${name}`)}</span></Link>
+            </li>
+          ))}
+          <li>
+            <button type="button" aria-haspopup="dialog" aria-current={TABS.some(({ id }) => id === page) ? undefined : "true"}
+              onClick={() => setDialog("menu")}>
+              <MenuIcon size={18} aria-hidden /><span>{t("nav.more")}</span>
+            </button>
+          </li>
+        </ul>
       </nav>
       {dialog === "menu" && (
         <Dialog title={t("nav.label")} onClose={() => setDialog(null)}
-          footer={<Button onClick={() => setDialog("account")}><CircleUser size={16} aria-hidden />{t("account.title")}</Button>}>
-          <div className="menu-groups">{groups}</div>
+          footer={<Button onClick={() => setDialog("account")}>{t("account.title")}</Button>}>
+          <nav className="menu-groups" aria-label={t("nav.label")}><Groups page={page} onNavigate={() => setDialog(null)} /></nav>
         </Dialog>
       )}
       {dialog === "account" && <AccountDialog onClose={() => setDialog(null)} />}
     </div>
   )
+}
+
+function Groups({ page, onNavigate }: { page: string; onNavigate?: () => void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return NAVIGATION.map(({ group, items }) => (
+    <div key={group}>
+      <p id={`${id}${group}`}>{t(`nav.${group}`)}</p>
+      <ul aria-labelledby={`${id}${group}`}>
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link to={`/${item.id}`} className="" aria-current={page === item.id ? "page" : undefined} onClick={onNavigate}>
+              {t(`nav.${item.name}`)}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))
 }
 
 function AccountDialog({ onClose }: { onClose: () => void }) {
@@ -140,19 +162,27 @@ function SessionNotice() {
     const timer = setTimeout(() => setNear(true), Math.max(0, expiry - WARNING_MS - Date.now()))
     return () => clearTimeout(timer)
   }, [expiry])
-  if (!near || !expiry) return null
-  return <p className="notice"><Status tone="caution">{t("account.ending", { time: format.minute(expiry) })}</Status></p>
+  return (
+    <div role="status">
+      {near && expiry && <p className="notice"><Status tone="caution">{t("account.ending", { time: format.minute(expiry) })}</Status></p>}
+    </div>
+  )
 }
 
 function DraftBar() {
   const { t } = useTranslation()
   const { parts: [page, sub] } = useRoute()
   const { changes, conflicts, discard } = useDraft()
-  if (!changes.length || (page === "configuration" && sub === "review")) return null
+  const shown = changes.length > 0 && !(page === "configuration" && sub === "review")
+  const count = t("draft.changes", { count: changes.length })
+  useEffect(() => {
+    if (shown) announce(count)
+  }, [shown, count])
+  if (!shown) return null
   return (
     <aside className="draft-bar" aria-label={t("draft.label")}>
       <p>
-        {t("draft.changes", { count: changes.length })}
+        {count}
         {conflicts.length > 0 && <Status tone="caution">{t("draft.conflicts", { count: conflicts.length })}</Status>}
       </p>
       <Button variant="quiet" onClick={discard}>{t("draft.discard")}</Button>

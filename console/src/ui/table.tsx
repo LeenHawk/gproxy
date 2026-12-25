@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "./controls"
+import { announce } from "./toast"
 
 export interface Column<T> {
   id: string
@@ -45,13 +46,18 @@ export function Table<T>({ label, columns, rows, rowKey, more, busy }: {
   const by = columns.find((column) => column.id === order?.id)?.sort
   const sorted = by ? [...rows].sort((a, b) => compare(by(a), by(b)) * (order?.down ? -1 : 1)) : rows
   const visible = sorted.slice(0, shown)
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current) announce(t("table.shown", { rows: visible.length }))
+    asked.current = false
+  }, [t, visible.length])
   const toggle = (column: Column<T>) =>
     setOrder((current) => ({ id: column.id, down: current?.id === column.id ? !current.down : !!column.numeric }))
 
   return (
     <div className="table">
       <table role="table" aria-label={label} aria-busy={busy || undefined}>
-        <thead role="rowgroup">
+        <thead role="rowgroup" data-label={t("table.sort")}>
           <tr role="row">
             {columns.map((column) => {
               const active = order?.id === column.id
@@ -76,17 +82,19 @@ export function Table<T>({ label, columns, rows, rowKey, more, busy }: {
         <tbody role="rowgroup">
           {visible.map((row) => (
               <tr key={rowKey(row)} role="row">
-                {columns.map((column) => (
-                  <td
+                {columns.map((column) => {
+                  const Cell = column.primary ? "th" : "td"
+                  return <Cell
                     key={column.id}
-                    role="cell"
+                    role={column.primary ? "rowheader" : "cell"}
+                    scope={column.primary ? "row" : undefined}
                     data-label={column.label}
                     className={[column.numeric && "numeric", column.primary && "primary", column.aside && "aside"]
                       .filter(Boolean).join(" ") || undefined}
                   >
                     {column.cell(row)}
-                  </td>
-                ))}
+                  </Cell>
+                })}
               </tr>
           ))}
         </tbody>
@@ -96,6 +104,7 @@ export function Table<T>({ label, columns, rows, rowKey, more, busy }: {
           <Button
             busy={busy}
             onClick={() => {
+              asked.current = true
               if (shown + STEP > rows.length) more?.()
               setShown(shown + STEP)
             }}

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { useTranslation } from "react-i18next"
 import { Button, CopyButton, IconButton } from "./controls"
 import { ErrorText } from "./states"
+import { Toasts } from "./toast"
 
 interface DialogProps {
   title: string
@@ -14,25 +15,33 @@ interface DialogProps {
   /** Closing would lose something that cannot be shown again. */
   sticky?: boolean
   wide?: boolean
+  /** Asks before something happens. The body is read out together with the title. */
+  alert?: boolean
 }
 
+const FIRST_FIELD = '.dialog-body :is(input:not([type="radio"]:not(:checked)), select, textarea):not(:disabled)'
+
 /** Mount it to open it. The native element traps focus and restores it. */
-export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wide }: DialogProps) {
+export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wide, alert }: DialogProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useId()
+  const body = useId()
   useEffect(() => {
     const dialog = ref.current
     const opener = document.activeElement
     dialog?.showModal()
+    dialog?.querySelector<HTMLElement>(FIRST_FIELD)?.focus()
     return () => {
       dialog?.close()
-      if (opener instanceof HTMLElement) opener.focus()
+      const back = opener !== document.body && opener?.isConnected ? opener : document.querySelector("main h1")
+      if (back instanceof HTMLElement) back.focus()
     }
   }, [])
   const submit = (event: FormEvent) => {
     event.preventDefault()
     onSubmit?.()
+    requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
   }
   const content = (
     <>
@@ -40,7 +49,7 @@ export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wid
         <h2 id={heading}>{title}</h2>
         {!sticky && <IconButton icon={X} label={t("action.close")} onClick={onClose} />}
       </header>
-      <div className="dialog-body">{children}</div>
+      <div id={body} className="dialog-body">{children}</div>
       {footer && <footer>{footer}</footer>}
     </>
   )
@@ -48,7 +57,9 @@ export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wid
     <dialog
       ref={ref}
       className={wide ? "wide" : undefined}
+      role={alert ? "alertdialog" : undefined}
       aria-labelledby={heading}
+      aria-describedby={alert ? body : undefined}
       onCancel={(event) => {
         event.preventDefault()
         if (!sticky) onClose()
@@ -63,6 +74,7 @@ export function Dialog({ title, onClose, children, footer, onSubmit, sticky, wid
       }}
     >
       {onSubmit ? <form onSubmit={submit}>{content}</form> : <div>{content}</div>}
+      <Toasts />
     </dialog>
   )
 }
@@ -82,6 +94,7 @@ export function Confirm({ title, children, action, danger, run, onClose }: Confi
   const { busy, error, submit } = useSubmit(run, onClose)
   return (
     <Dialog
+      alert
       title={title}
       onClose={onClose}
       onSubmit={submit}
