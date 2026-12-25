@@ -93,7 +93,7 @@ function LogSettings({ document, edit }: { document: ConfigDocument; edit: Edit 
   return (
     <>
       <Section title={t("settings.capture")}>
-        <div className="form-grid">
+        <div className="grid items-start gap-x-6 gap-y-4 sm:grid-cols-2">
           {(["downstream", "upstream"] as const).map((side) => (
             <div key={side} className="stack">
               <h3>{t(`side.${side}`)}</h3>
@@ -101,6 +101,8 @@ function LogSettings({ document, edit }: { document: ConfigDocument; edit: Edit 
               <Toggle label={t("settings.body")} hint={capture[side].body ? t("settings.bodyHint") : undefined} checked={capture[side].body} onChange={(body) => setCapture(side, { body })} />
             </div>
           ))}
+        </div>
+        <div className="mt-4 border-t border-border pt-3">
           <Toggle label={t("settings.trace")} checked={document.trace} onChange={(trace) => edit((current) => ({ ...current, trace }))} />
         </div>
       </Section>

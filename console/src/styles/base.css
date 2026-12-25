@@ -28,9 +28,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 svg.lucide { stroke-width: 1.8; }
 button { cursor: pointer; }
+button, label, summary, a { -webkit-user-select: text; user-select: text; }
 button:disabled, input:disabled, select:disabled { cursor: not-allowed; }
 
-a { text-underline-offset: 0.2em; }
+a { text-underline-offset: 0.2em; -webkit-user-drag: none; }
 
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 h1:focus, main:focus { outline: none; }

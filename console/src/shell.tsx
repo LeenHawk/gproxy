@@ -4,7 +4,7 @@ import {
 } from "lucide-react"
 import { Button as UiButton } from "@/components/ui/button"
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { useEffect, useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { session, signOut } from "./api/client"
 import { useAccount } from "./api/queries"
@@ -45,6 +45,7 @@ function Brand({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function Shell({ children, personal = false }: { children: ReactNode; personal?: boolean }) {
+  const press = useRef<{ x: number; y: number } | null>(null)
   const signed = useStore(session)
   const { t } = useTranslation()
   const { parts: [requested = ""] } = useRoute()
@@ -57,7 +58,20 @@ export function Shell({ children, personal = false }: { children: ReactNode; per
     </button>
   )
   return (
-    <div className="shell">
+    <div className="shell"
+      onMouseDownCapture={event => { press.current = { x: event.clientX, y: event.clientY } }}
+      onClickCapture={event => {
+        // Dragging across a short label can still fire a click on the same control.
+        const start = press.current
+        press.current = null
+        if (!start || !event.detail || !(event.target instanceof Element)) return
+        const control = event.target.closest("a, button, label, summary")
+        if (!control || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5) return
+        event.preventDefault()
+        event.stopPropagation()
+        const selection = window.getSelection()
+        if (selection?.isCollapsed && control.textContent) selection.selectAllChildren(control)
+      }}>
       <a className="skip" href="#main" onClick={(event) => {
         event.preventDefault()
         document.getElementById("main")?.focus()
