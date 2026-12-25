@@ -113,7 +113,7 @@ export function TrackMap({ table, tones }: { table: RouteTable; tones: Map<strin
     && (track.model === undefined || reach.names.has(track.model))
     && (track.credential === undefined || lit.kind !== "credential" || lit.id === track.credential)
 
-  const stop = (kind: Stop["kind"], id: string, y: number, content: ReactNode, name: string) => {
+  const stop = (kind: Stop["kind"], id: string, y: number, content: ReactNode, count: number) => {
     const same = (other: Stop | null) => other?.kind === kind && other.id === id
     const reached = !!reach && (kind === "model" ? reach.names.has(id)
       : kind === "provider" ? reach.providers.has(id)
@@ -125,7 +125,7 @@ export function TrackMap({ table, tones }: { table: RouteTable; tones: Map<strin
         className={`stop ${kind}${same(lit) ? " set" : ""}${lit && !reached ? " faded" : ""}`}
         style={{ top: y - ROW / 2 }}
         aria-pressed={same(pinned)}
-        aria-label={name}
+        aria-description={calls(count)}
         onMouseEnter={() => setHover({ kind, id })}
         onMouseLeave={() => setHover(null)}
         onFocus={() => setHover({ kind, id })}
@@ -146,21 +146,21 @@ export function TrackMap({ table, tones }: { table: RouteTable; tones: Map<strin
           <div className="stops">
             <h3>{t("routes.model")}</h3>
             {models.map(({ name, calls: count }) => stop("model", name, layout.modelY.get(name)!,
-              <><span>{name}</span><b>{format.compact(count)}</b></>, `${name}, ${calls(count)}`))}
+              <><span>{name}</span><b>{format.compact(count)}</b></>, count))}
           </div>
           <Lines tracks={layout.left} height={layout.height} lit={onRoute} dim={!!lit} />
           <div className="stops">
             <h3>{t("routes.provider")}</h3>
             {table.providers.map((provider) => stop("provider", provider.id, layout.providerY.get(provider.id)!,
               <><span>{provider.name}</span><small>{provider.gone ? t("routes.gone") : provider.enabled ? provider.channel : t("state.disabled")}</small></>,
-              `${provider.name}, ${provider.enabled ? provider.channel : t("state.disabled")}, ${calls(provider.calls)}`))}
+              provider.calls))}
           </div>
           <Lines tracks={layout.right} height={layout.height} lit={onRoute} dim={!!lit} />
           <div className="stops">
             <h3>{t("routes.credential")}</h3>
             {table.credentials.map((item, i) => stop("credential", item.id, layout.credentialY[i]!,
               <><Mark tone={tones.get(item.id) ?? "idle"} /><span>{item.id}</span><b>{format.compact(item.calls)}</b></>,
-              `${item.id}, ${calls(item.calls)}`))}
+              item.calls))}
           </div>
         </div>
         {(hidden > 0 || all) && (
