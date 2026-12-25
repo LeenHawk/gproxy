@@ -346,7 +346,7 @@
     "syncModelsHint": "每小時查詢一次，將廠商的新模型以原名開放並直接發布。不會修改或刪除已有模型；手動刪除的模型會在下次同步時恢復。",
     "forwardThinking": "轉送先前的思考",
     "forwardThinkingHint": "關閉後，傳送前會移除先前輪次的思考區塊與簽章。新回覆仍可思考。",
-    "operation_routes": "操作路由", "route_native": "原生", "route_disabled": "已停用",
+    "operation_routes": "操作路由", "route_local": "由閘道回應", "route_native": "原生", "route_disabled": "已停用",
     "routing": "路由表", "rules": "規則",
     "network": "網路", "limits": "上游限制", "tokenUrl": "OAuth 權杖更新網址",
     "import": "匯入", "editModel": "編輯 {{name}}",

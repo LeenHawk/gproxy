@@ -7,6 +7,7 @@
   "actions": "操作按鈕",
   "native": "原生",
   "catalog": "由閘道列出",
+  "counted": "由閘道計算",
   "disabled": "已停用",
   "unsupported": "不支援",
   "converted_to": "轉換為",

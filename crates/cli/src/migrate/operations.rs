@@ -228,6 +228,10 @@ fn cataloged(operation: Operation) -> bool {
     )
 }
 
+fn counts(operation: Operation) -> bool {
+    operation.kind() == OperationKind::CountTokens
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "implementation", rename_all = "snake_case")]
 enum Mapping {
@@ -251,7 +255,8 @@ fn route(source: Variant, mapping: &Mapping) -> Converted {
         Mapping::Unsupported => return Ok(Some(OperationRoute::Disabled)),
         _ if cataloged(source.0) => return Ok(None),
         Mapping::Passthrough => return Ok(Some(OperationRoute::Native)),
-        Mapping::Local => return Err("v5 cannot answer it without the upstream"),
+        Mapping::Local if counts(source.0) => return Ok(Some(OperationRoute::Local)),
+        Mapping::Local => return Err("the gateway cannot answer it"),
         Mapping::TransformTo { target } => {
             find(&target.operation, &target.dialect).ok_or("its target is unknown")?
         }
@@ -526,6 +531,15 @@ pub fn settle(provider: &mut config::Provider, endpoint: &dyn Endpoint, report: 
             };
             channel.reaches(source)
         });
+        if !supported && counts(source.0) {
+            routes.insert(name, OperationRoute::Local);
+            continue;
+        }
+        if !supported && routes.get(&name) == Some(&OperationRoute::Native) {
+            // v4 sent these to the channel, which refused every one.
+            routes.remove(&name);
+            continue;
+        }
         if !supported {
             report.warn(format!(
                 "provider {}: {name} is disabled, channel {} cannot serve it the way v4 was told to",
@@ -571,13 +585,13 @@ impl Channel<'_> {
     fn withheld(&self, target: Variant) -> bool {
         matches!(
             self.routes.get(&key(target)),
-            Some(OperationRoute::Disabled | OperationRoute::Convert(_))
+            Some(OperationRoute::Disabled | OperationRoute::Local | OperationRoute::Convert(_))
         )
     }
 
     fn reaches(&self, source: Variant) -> bool {
         match self.routes.get(&key(source)) {
-            Some(OperationRoute::Disabled) => true,
+            Some(OperationRoute::Disabled | OperationRoute::Local) => true,
             Some(OperationRoute::Native) => self.generates(source.0, source.1),
             Some(OperationRoute::Convert(_)) if source.0 == SOCKET => {
                 self.routes.get(&key(BRIDGE)) != Some(&OperationRoute::Disabled)

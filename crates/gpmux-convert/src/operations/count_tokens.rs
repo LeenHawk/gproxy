@@ -17,7 +17,7 @@ use gpmux_protocol::{
 };
 use http::HeaderValue;
 use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) fn prepare(
     source: Operation,
@@ -86,37 +86,22 @@ pub(super) fn prepare(
     let reply = Reply::new(source, move |response| async move {
         let response = collect(response, turn.limit).await?;
         let count = tokens(upstream, &response.body, &turn.applied)?;
-        match client {
-            Dialect::Claude => json_response(
-                response,
-                &c::CountTokensResponseBody {
-                    context_management: None,
-                    input_tokens: count,
-                    rest: Rest::new(),
-                },
-            ),
-            Dialect::Gemini => json_response(
-                response,
-                &g::CountTokensResponseBody {
-                    total_tokens: Some(count),
-                    ..
-                },
-            ),
-            _ => json_response(
-                response,
-                &o::CountTokensResponseBody {
-                    input_tokens: count,
-                    object: o::CountTokensObject::ResponseInputTokens,
-                    rest: Rest::new(),
-                },
-            ),
-        }
+        json_response(response, &answer(client, count))
     });
     Ok((versioned(native, target), reply))
 }
 
+/// The reply to a count request of this dialect.
+pub fn answer(dialect: Dialect, count: i64) -> Value {
+    match dialect {
+        Dialect::Claude => json!({ "input_tokens": count }),
+        Dialect::Gemini => json!({ "totalTokens": count }),
+        _ => json!({ "object": "response.input_tokens", "input_tokens": count }),
+    }
+}
+
 /// Gemini counts bare contents or a whole request.
-fn embedded(mut body: Map<String, Value>) -> Result<Map<String, Value>> {
+pub(super) fn embedded(mut body: Map<String, Value>) -> Result<Map<String, Value>> {
     let whole = body
         .remove("generateContentRequest")
         .or_else(|| body.remove("generate_content_request"));
@@ -136,7 +121,7 @@ fn embedded(mut body: Map<String, Value>) -> Result<Map<String, Value>> {
 }
 
 /// Controls of the output and of its delivery do not change the prompt.
-fn countable(input: Input) -> Input {
+pub(super) fn countable(input: Input) -> Input {
     let mut context = input.context;
     context.edits = Field::Absent;
     Input {

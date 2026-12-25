@@ -53,9 +53,10 @@ export function RouteDialog({ row, rows, provider, connection, update, onClose }
   const wrong = !!target && url !== "" && !isEndpoint(url, socket)
 
   const options = [
-    { value: "", label: say("default_is", { value: describe(row.default_route, row, row.default_local) }) },
+    { value: "", label: say("default_is", { value: describe(row.default_route, row) }) },
     ...(row.native ? [{ value: "native", label: describe("native", row) }] : []),
     ...row.targets.map((convert) => ({ value: CONVERT + convert, label: say("convert_to", { value: describe({ convert }, row) }) })),
+    ...(row.operation === "count_tokens" && !row.default_local ? [{ value: "local", label: describe("local", row) }] : []),
     { value: "disabled", label: say("disabled") },
   ]
   if (route !== undefined && !options.some((option) => option.value === value)) {

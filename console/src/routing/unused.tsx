@@ -48,7 +48,7 @@ export function Unused({ provider, view, rows, readOnly, onRoute, onEndpoint }: 
       <p className="hint mb-2">{say("unused_hint")}</p>
       <ul className="border-t border-border">
         {routes.map(([key, route]) => item(`route:${key}`, key, typeof route === "object"
-          ? say("convert_to", { value: dialectName(parseKey(route.convert).dialect) }) : say(route), () => onRoute(key)))}
+          ? say("convert_to", { value: dialectName(parseKey(route.convert).dialect) }) : say(route === "local" ? "counted" : route), () => onRoute(key)))}
         {endpoints.map(([key, url]) => item(`endpoint:${key}`, key, url, () => void removeEndpoint(key)))}
       </ul>
       <ErrorText error={error} />

@@ -6,8 +6,9 @@ import { useOperation, useSay } from "./text"
 export function useDescribe() {
   const say = useSay()
   const operation = useOperation()
-  return (route: OperationRoute, from: OperationRouteRow, local = false): string => {
-    if (route === "native") return say(local ? "catalog" : "native")
+  return (route: OperationRoute, from: OperationRouteRow): string => {
+    if (route === "native") return say("native")
+    if (route === "local") return say(from.operation === "count_tokens" ? "counted" : "catalog")
     if (route === "disabled") return say(from.native || from.targets.length ? "disabled" : "unsupported")
     const target = parseKey(route.convert)
     return [

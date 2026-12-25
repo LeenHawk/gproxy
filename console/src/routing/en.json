@@ -7,6 +7,7 @@
   "actions": "Actions",
   "native": "Native",
   "catalog": "Listed by the gateway",
+  "counted": "Counted by the gateway",
   "disabled": "Disabled",
   "unsupported": "Not supported",
   "converted_to": "Converted to",

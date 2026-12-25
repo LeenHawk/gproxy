@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub enum OperationRoute {
     Native,
     Disabled,
+    /// The gateway answers. It can count tokens and list its models.
+    Local,
     /// The key of the native operation to send instead.
     Convert(String),
 }
@@ -22,10 +24,10 @@ pub struct OperationRouteRow {
     pub dialect: String,
     pub transport: String,
     pub stream: bool,
-    /// The gateway answers from its own model catalog. This is the default of
-    /// model lists, where `default_route` is `native` without an upstream.
+    /// The gateway answers. This is the default of model lists, and of token
+    /// counts that the provider has no operation for.
     pub local: bool,
-    /// Whether restoring this entry would select a gateway-local operation.
+    /// Whether the gateway answers without a route of its own.
     pub default_local: bool,
     /// The provider can serve the operation without a conversion.
     pub native: bool,

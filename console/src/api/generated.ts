@@ -1929,16 +1929,16 @@ before_sell: string | null, before_strategy: string | null, before_rewrite: stri
  * Applies to the operation the client calls. Without one the provider uses
  * its native operation, or else the converter's preferred target.
  */
-export type OperationRoute = "native" | "disabled" | { "convert": string };
+export type OperationRoute = "native" | "disabled" | "local" | { "convert": string };
 
 export type OperationRouteRow = { key: string, operation: string, dialect: string, transport: string, stream: boolean,
 /**
- * The gateway answers from its own model catalog. This is the default of
- * model lists, where `default_route` is `native` without an upstream.
+ * The gateway answers. This is the default of model lists, and of token
+ * counts that the provider has no operation for.
  */
 local: boolean,
 /**
- * Whether restoring this entry would select a gateway-local operation.
+ * Whether the gateway answers without a route of its own.
  */
 default_local: boolean,
 /**

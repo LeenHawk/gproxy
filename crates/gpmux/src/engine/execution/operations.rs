@@ -5,11 +5,11 @@ use crate::{
     config::{OperationRoute, OperationRouteRow},
     convert::{Converter, generation::Requirements},
     engine::Path,
-    protocol::{Dialect, Operation, Transport},
+    protocol::{Dialect, Operation, OperationKind, Transport},
     standard::{known_operations, operation_key, streams},
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, LazyLock},
 };
 
@@ -53,7 +53,13 @@ pub(crate) struct Problem {
 enum Rule {
     Native,
     Disabled,
+    Local,
     Convert(Operation),
+}
+
+/// The gateway counts what no upstream does.
+fn counts(operation: Operation) -> bool {
+    operation.kind() == OperationKind::CountTokens
 }
 
 struct Rules(HashMap<Variant, Rule>);
@@ -77,6 +83,13 @@ impl Rules {
             let rule = match route {
                 OperationRoute::Native => Rule::Native,
                 OperationRoute::Disabled => Rule::Disabled,
+                OperationRoute::Local if counts(source.0) => Rule::Local,
+                // This is what happens without a route.
+                OperationRoute::Local if catalog::answers(source.0.kind()) => continue,
+                OperationRoute::Local => {
+                    report(key, "the gateway cannot answer this operation");
+                    Rule::Disabled
+                }
                 OperationRoute::Convert(target) => match KEYS.get(target) {
                     Some(&target) if target == form(source, target.0) => Rule::Convert(target.0),
                     _ => {
@@ -93,7 +106,10 @@ impl Rules {
     /// An upstream operation the operator turned off or replaced is not
     /// chosen for other sources. An explicit conversion can still name it.
     fn withholds(&self, target: Variant) -> bool {
-        matches!(self.0.get(&target), Some(Rule::Disabled | Rule::Convert(_)))
+        matches!(
+            self.0.get(&target),
+            Some(Rule::Disabled | Rule::Local | Rule::Convert(_))
+        )
     }
 }
 
@@ -215,12 +231,26 @@ impl<'a> Capabilities<'a> {
             None => self.automatic(source, rules),
             Some(Rule::Native) => self.native(source),
             Some(Rule::Convert(target)) => self.convert(source, *target),
-            Some(Rule::Disabled) => None,
+            Some(Rule::Disabled | Rule::Local) => None,
         }
+    }
+
+    /// The answer comes from the gateway if the operator says so or if the
+    /// channel has nothing to count with.
+    fn local(&self, source: Variant, rules: &Rules) -> bool {
+        counts(source.0)
+            && match rules.0.get(&source) {
+                Some(rule) => matches!(rule, Rule::Local),
+                None => self.automatic(source, rules).is_none(),
+            }
     }
 
     fn compile(&self, rules: &Rules) -> Paths {
         Paths {
+            local: variants()
+                .filter(|variant| self.local(*variant, rules))
+                .map(|variant| variant.0)
+                .collect(),
             paths: variants()
                 .filter_map(|variant| Some((variant, self.resolve(variant, rules)?)))
                 .collect(),
@@ -235,11 +265,16 @@ impl<'a> Capabilities<'a> {
 
 pub(crate) struct Paths {
     paths: HashMap<Variant, Path>,
+    local: HashSet<Operation>,
     /// Responses connections may run over HTTP calls.
     bridge: bool,
 }
 
 impl Paths {
+    pub fn local(&self, operation: Operation) -> bool {
+        self.local.contains(&operation)
+    }
+
     /// `bridged` marks a call made for a Responses connection.
     pub fn get(&self, operation: Operation, stream: bool, bridged: bool) -> Option<Path> {
         if bridged && !self.bridge {
@@ -251,7 +286,7 @@ impl Paths {
 
     fn applies(&self, source: Variant, rule: Rule) -> bool {
         match rule {
-            Rule::Disabled => true,
+            Rule::Disabled | Rule::Local => true,
             Rule::Convert(_) if source.0 == bridge::SOCKET => {
                 self.bridge && self.paths.contains_key(&BRIDGED)
             }
@@ -401,26 +436,21 @@ pub(crate) fn rows(
             };
             // The gateway's own catalog comes before any upstream list.
             let cataloged = catalog::answers(operation.kind());
-            let default_route = if cataloged {
-                OperationRoute::Native
+            let automatic = capabilities.automatic(source, &rules);
+            let default_route = if cataloged || counts(operation) && automatic.is_none() {
+                OperationRoute::Local
             } else {
-                describe(source, capabilities.automatic(source, &rules))
+                describe(source, automatic)
             };
-            let mut local = false;
             let effective = match rules.0.get(&source) {
-                None => {
-                    local = cataloged;
-                    default_route.clone()
-                }
+                None => default_route.clone(),
                 Some(&rule) if paths.applies(source, rule) => match rule {
                     Rule::Native => OperationRoute::Native,
                     Rule::Disabled => OperationRoute::Disabled,
+                    Rule::Local => OperationRoute::Local,
                     Rule::Convert(target) => convert(form(source, target)),
                 },
-                Some(_) if cataloged => {
-                    local = true;
-                    default_route.clone()
-                }
+                Some(_) if cataloged => default_route.clone(),
                 Some(_) => OperationRoute::Disabled,
             };
             OperationRouteRow {
@@ -429,8 +459,8 @@ pub(crate) fn rows(
                 dialect: operation.dialect().as_str().into(),
                 transport: crate::standard::transport_name(operation).into(),
                 stream,
-                local,
-                default_local: cataloged,
+                local: effective == OperationRoute::Local,
+                default_local: default_route == OperationRoute::Local,
                 native: capabilities.native(source).is_some(),
                 targets: targets
                     .into_iter()

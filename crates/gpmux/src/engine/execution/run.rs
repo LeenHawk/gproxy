@@ -1,7 +1,7 @@
 use super::{
     Runtime, Session,
     background::Job,
-    catalog, control, conversation, exchange,
+    catalog, control, conversation, count, exchange,
     history::{Archive, Local, Slot, Thread},
     interaction, managed, new_id, now_ms,
     records::Records,
@@ -489,6 +489,19 @@ impl Session {
             {
                 self.local_access(&route, &access).await?;
                 let response = conversation::create(Records::new(rt, owner), request).await?;
+                return Ok(Reply {
+                    target: None,
+                    response,
+                });
+            }
+
+            Err(Error::NoTarget) if let Some(model) = count::model(rt, &access, &route) => {
+                let saved = history.thread.iter().flat_map(Thread::saved_items);
+                let text = count::text(route.operation, &request, saved)?;
+                let counted = count::reply(rt, route.operation, model, text);
+                let response = tokio::time::timeout_at(deadline.into(), counted)
+                    .await
+                    .map_err(|_| Error::Limit)??;
                 return Ok(Reply {
                     target: None,
                     response,

@@ -42,7 +42,7 @@ export function Operations({ provider, connection, rows, settling, readOnly, mod
   const visible = rows.filter((row) => {
     if (shown === "changed" && !(row.key in routes) && !(row.key in endpoints)) return false
     if (shown === "available" && row.effective === "disabled" && !canEdit(row)) return false
-    const text = `${operation(row.operation)} ${row.key} ${dialectName(row.dialect)} ${describe(row.effective, row, row.local)}`.toLowerCase()
+    const text = `${operation(row.operation)} ${row.key} ${dialectName(row.dialect)} ${describe(row.effective, row)}`.toLowerCase()
     return words.every((word) => text.includes(word))
   })
 
@@ -56,12 +56,12 @@ export function Operations({ provider, connection, rows, settling, readOnly, mod
       const endpoint = !row.local && row.effective !== "disabled" && endpoints[target]
       return (
         <div className="grid min-w-0 justify-items-start gap-0.5 text-start">
-          {row.effective === "native" ? <span>{describe(row.effective, row, row.local)}</span>
-            : row.effective === "disabled" ? <Status tone="idle">{describe(row.effective, row, row.local)}</Status>
+          {row.effective === "native" || row.effective === "local" ? <span>{describe(row.effective, row)}</span>
+            : row.effective === "disabled" ? <Status tone="idle">{describe(row.effective, row)}</Status>
               : <span className="flex items-baseline gap-1.5"><ArrowRight size={14} aria-hidden className="shrink-0 self-center text-muted-foreground" />
-                  <span className="sr-only">{say("converted_to")}</span>{describe(row.effective, row, row.local)}</span>}
+                  <span className="sr-only">{say("converted_to")}</span>{describe(row.effective, row)}</span>}
           {endpoint && <code className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{endpoint}</code>}
-          {own !== undefined && !equal(own, row.default_route) && <small className="text-muted-foreground">{say("changed_from", { value: describe(row.default_route, row, row.default_local) })}</small>}
+          {own !== undefined && !equal(own, row.default_route) && <small className="text-muted-foreground">{say("changed_from", { value: describe(row.default_route, row) })}</small>}
           {own !== undefined && !settling && !equal(own, row.effective) && <Status tone="caution">{say("not_applied", { value: describe(own, row) })}</Status>}
         </div>
       )

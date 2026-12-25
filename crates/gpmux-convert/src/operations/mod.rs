@@ -8,6 +8,7 @@ mod embeddings;
 mod generate;
 mod memory;
 mod models;
+mod prompt;
 mod time;
 mod web_search;
 
@@ -22,6 +23,9 @@ use gpmux_protocol::{
     transport::{Request, Response},
 };
 use http::HeaderValue;
+
+pub use count_tokens::answer;
+pub use prompt::prompt;
 
 type Result<T, E = ConversionError> = std::result::Result<T, E>;
 

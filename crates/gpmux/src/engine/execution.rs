@@ -5,6 +5,7 @@ mod bridge;
 mod catalog;
 mod control;
 mod conversation;
+mod count;
 pub mod endpoint;
 mod exchange;
 mod history;
@@ -135,6 +136,7 @@ pub struct Runtime {
     scheduler: Arc<scheduler::Runtime>,
     sealing: Arc<tokio::sync::OnceCell<[u8; 32]>>,
     logs: Option<Logging>,
+    tokenizers: crate::TokenizerManager,
     retired: AtomicBool,
     // Ongoing work in unchanged scopes keeps the same signal across revisions.
     global: Arc<AtomicBool>,
@@ -197,6 +199,7 @@ impl Runtime {
             scheduler: previous.map(|r| r.scheduler.clone()).unwrap_or_default(),
             sealing: previous.map(|r| r.sealing.clone()).unwrap_or_default(),
             logs: None,
+            tokenizers: Default::default(),
             retired: Default::default(),
             global: Default::default(),
             organizations: HashMap::new(),
@@ -207,6 +210,11 @@ impl Runtime {
     /// small objects are retained in the caller-scoped cache.
     pub fn with_files(mut self, files: crate::file::Operator) -> Self {
         self.files = Some(files);
+        self
+    }
+
+    pub fn with_tokenizers(mut self, tokenizers: crate::TokenizerManager) -> Self {
+        self.tokenizers = tokenizers;
         self
     }
 

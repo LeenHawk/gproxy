@@ -51,6 +51,25 @@ impl<'a> Access<'a> {
         self.authorize_in(catalog, None, None)
     }
 
+    /// Whether the caller may use this model of the provider.
+    pub fn serves(&self, catalog: &super::routing::Router, provider: &str, model: &str) -> bool {
+        catalog
+            .providers()
+            .filter(|node| node.id == provider)
+            .any(|node| {
+                let candidate = policy::Candidate {
+                    provider: &node.id,
+                    channel: &node.channel,
+                    upstream_model: Some(model),
+                };
+                self.request.authorize(candidate).is_ok()
+                    && node
+                        .credentials
+                        .iter()
+                        .any(|c| self.caller.can_use_credential(&c.id))
+            })
+    }
+
     /// Visibility of a source copy is independent of permission to generate
     /// on its provider. The destination still needs full authorization.
     pub fn visible(&self, provider: Option<&str>, credential: &str) -> Result<(), crate::Error> {

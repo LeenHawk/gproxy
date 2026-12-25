@@ -33,6 +33,7 @@ pub fn video_operation(id: &str) -> Option<String> {
     media::video::Job::parse(id).ok().map(|job| job.operation)
 }
 pub use mapping::{Action, Applied, ConversionError, Mapping};
+pub use operations::{answer as count_reply, prompt};
 
 use gpmux_protocol::{
     Dialect, DuplexOperation, HttpOperation, Operation, Transport,

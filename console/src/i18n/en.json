@@ -426,7 +426,7 @@
     "syncModelsHint": "Asks the vendor every hour and publishes its new models under their own names. Existing models are never changed or removed. A model you delete returns with the next sync.",
     "forwardThinking": "Forward earlier thinking",
     "forwardThinkingHint": "If disabled, thinking blocks and signatures of earlier turns are removed before sending. New answers can still think.",
-    "operation_routes": "Operation routes", "route_native": "Native", "route_disabled": "Disabled",
+    "operation_routes": "Operation routes", "route_local": "Answered by the gateway", "route_native": "Native", "route_disabled": "Disabled",
     "routing": "Routing table", "rules": "Rules",
     "network": "Network", "limits": "Upstream limits", "tokenUrl": "OAuth token endpoint",
     "import": "Import", "editModel": "Edit {{name}}",

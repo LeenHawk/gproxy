@@ -244,6 +244,7 @@ impl Host {
             compiled.execution,
             previous.map(|s| s.runtime.as_ref()),
         );
+        runtime = runtime.with_tokenizers(tokenizers.clone());
         if let Some(files) = self.file_storage.clone() {
             runtime = runtime.with_files(files);
         }
