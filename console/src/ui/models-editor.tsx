@@ -1,5 +1,5 @@
 import { ArrowRight, ClipboardPaste, Layers2, ListPlus, Pencil, Plus, Trash2 } from "lucide-react"
-import { useId, useRef, useState, type KeyboardEvent } from "react"
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { ModelRoute, Provider } from "@/api/types"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -26,6 +26,7 @@ interface Props {
   connect?: { label: string; busy: boolean; error: unknown; run: () => Promise<boolean> }
   /** Lays the list out as a section of the form around it. */
   section?: boolean
+  footer?: ReactNode
 }
 
 /** Longer lists start folded and get a search. */
@@ -66,7 +67,7 @@ function parse(text: string): ModelRow[] {
 }
 
 /** Rows keep their place while a name is typed. */
-export function ModelsEditor({ models, routes, provider, onChange, onInvalid, connect, section }: Props) {
+export function ModelsEditor({ models, routes, provider, onChange, onInvalid, connect, section, footer }: Props) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<ModelRow[]>(() =>
     (provider && invalidRows.get()[provider.id]) || rowsOf(models, routes))
@@ -257,6 +258,7 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
       <div className="@container/models">
         <div className="mb-3 flex flex-wrap items-center gap-2">{tools}</div>
         {content}
+        {footer && <div className="mt-5">{footer}</div>}
       </div>
     </FormSection>
   )

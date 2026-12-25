@@ -64,7 +64,7 @@ bar. Keep language and theme within reach, and leave the bottom edge free
 for an unpublished draft.
 
 - **Watch**: Overview, Requests, Usage, Billing
-- **Route**: Providers and their credentials
+- **Route**: Providers and their credentials, Models
 - **Access**: Users, API keys, Organizations
 - **System**: Settings, scheduling, policies, prices and history
 

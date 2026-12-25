@@ -1,5 +1,5 @@
 import {
-  Activity, Building2, ChartColumn, CircleUserRound, KeyRound, LayoutDashboard,
+  Activity, Boxes, Building2, ChartColumn, CircleUserRound, KeyRound, LayoutDashboard,
   Menu as MenuIcon, Network, ReceiptText, Settings2, Users, X, type LucideIcon,
 } from "lucide-react"
 import { Button as UiButton } from "@/components/ui/button"
@@ -32,7 +32,7 @@ const personalNavigation: Group[] = [{ group: "access", items: [keys, usage] }]
 const navigation: Group[] = [
   { group: "watch", items: [home, { id: "requests", name: "requests", icon: Activity },
     usage, { id: "billing", name: "billing", icon: ReceiptText }] },
-  { group: "route", items: [{ id: "providers", name: "providers", icon: Network }] },
+  { group: "route", items: [{ id: "providers", name: "providers", icon: Network }, { id: "models", name: "models", icon: Boxes }] },
   { group: "access", items: [
     { id: "users", name: "users", icon: Users }, keys,
     { id: "organizations", name: "organizations", icon: Building2 },

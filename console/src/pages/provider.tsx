@@ -158,6 +158,8 @@ function General({ provider, change }: PartProps) {
     value ? { ...rest, credential_strategy: value as CredentialStrategy } : rest)
   const setThinking = (forward: boolean) => editProvider(edit, provider.id, ({ forward_thinking: _, ...rest }) =>
     forward ? rest : { ...rest, forward_thinking: false })
+  const setSync = (sync: boolean) => editProvider(edit, provider.id, ({ sync_models: _, ...rest }) =>
+    sync ? { ...rest, sync_models: true } : rest)
   return (
     <FormSection title={t("provider.basics")} tools={<AdvancedToggle />} className="border-t-0 pt-0">
       <div className="provider-basics">
@@ -175,6 +177,8 @@ function General({ provider, change }: PartProps) {
           )}
           <Toggle label={t("provider.forwardThinking")} hint={t("provider.forwardThinkingHint")}
             checked={provider.forward_thinking ?? true} onChange={setThinking} />
+          {provider.profile && <Toggle label={t("provider.syncModels")} hint={t("provider.syncModelsHint")}
+            checked={provider.sync_models ?? false} onChange={setSync} />}
         </div>
       </div>
     </FormSection>

@@ -13,13 +13,14 @@ export interface Setup {
   edits: Edits
   entered: Entered
   models: Record<string, string>
+  sync: boolean
   /** Survives a failed step, so the next attempt continues there. */
   saved: ProfileView | null
   added: string | null
 }
 
 export const newSetup = (channel: string, name: string): Setup =>
-  ({ channel, name, id: null, edits: NO_EDITS, entered: NOTHING_ENTERED, models: {}, saved: null, added: null })
+  ({ channel, name, id: null, edits: NO_EDITS, entered: NOTHING_ENTERED, models: {}, sync: false, saved: null, added: null })
 
 export const setup = createStore<Setup | null>(null)
 session.subscribe(() => {

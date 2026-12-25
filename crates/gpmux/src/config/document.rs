@@ -87,6 +87,11 @@ pub struct Provider {
         ts(as = "Option<BTreeMap<String, routing::ModelRoute>>", optional)
     )]
     pub model_routes: BTreeMap<String, routing::ModelRoute>,
+    /// Publish models that the vendor newly lists under their own names.
+    /// Existing entries are never changed or removed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub sync_models: bool,
     /// How client operations are served, by operation key. An empty map uses
     /// every default. Only a provider without the map takes over the routing
     /// of a connection from before it existed.

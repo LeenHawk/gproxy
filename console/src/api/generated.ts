@@ -2155,6 +2155,11 @@ models: { [key in string]: string },
  */
 model_routes?: { [key in string]: ModelRoute },
 /**
+ * Publish models that the vendor newly lists under their own names.
+ * Existing entries are never changed or removed.
+ */
+sync_models?: boolean,
+/**
  * How client operations are served, by operation key. An empty map uses
  * every default. Only a provider without the map takes over the routing
  * of a connection from before it existed.

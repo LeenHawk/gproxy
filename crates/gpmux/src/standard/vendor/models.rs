@@ -25,6 +25,8 @@ use std::{collections::HashSet, sync::Arc, time::Duration};
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY: usize = 8 * 1024 * 1024;
 const MAX_NAME: usize = 256;
+/// Bounds a vendor that keeps sending cursors.
+const MAX_PAGES: usize = 20;
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -89,6 +91,89 @@ impl Channels {
         )
         .await
         .map_err(|_| ManagementError::Unavailable)?
+    }
+
+    /// Publishes models that the vendors of these providers newly list. Entries
+    /// of the operator are kept as they are.
+    pub async fn sync_models(&self, manager: &Manager, providers: &[String]) {
+        let snapshot = manager.snapshot();
+        let mut listed = Vec::new();
+        for provider in &snapshot.document.providers {
+            if !providers.contains(&provider.id) {
+                continue;
+            }
+            let Some(profile) = provider.profile.as_deref() else {
+                continue;
+            };
+            for credential in &provider.credentials {
+                match self.every_model(manager, profile, &credential.id).await {
+                    Ok(models) => {
+                        listed.push((provider.id.clone(), profile.to_owned(), models));
+                        break;
+                    }
+                    Err(error) => tracing::warn!(
+                        provider = %provider.id, credential = %credential.id, %error,
+                        "model sync cannot list models"
+                    ),
+                }
+            }
+        }
+        for _ in 0..3 {
+            let snapshot = manager.snapshot();
+            let mut document = snapshot.document.clone();
+            let mut added = 0;
+            for (id, profile, models) in &listed {
+                // The operator may have changed the provider during the request.
+                if let Some(provider) = document
+                    .providers
+                    .iter_mut()
+                    .find(|p| p.id == *id && p.sync_models && p.profile.as_ref() == Some(profile))
+                {
+                    added += add_models(provider, models);
+                }
+            }
+            if added == 0 {
+                return;
+            }
+            let reason = format!("model sync added {added} models");
+            match manager
+                .publish(snapshot.revision, document, "system", &reason)
+                .await
+            {
+                Ok(revision) => {
+                    tracing::info!(revision, added, "model sync published new models");
+                    return;
+                }
+                Err(ManagementError::Conflict { .. }) => {
+                    let _ = manager.refresh().await;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "model sync cannot publish");
+                    return;
+                }
+            }
+        }
+    }
+
+    async fn every_model(
+        &self,
+        manager: &Manager,
+        profile: &str,
+        credential: &str,
+    ) -> Result<Vec<String>, ManagementError> {
+        let mut models = Vec::new();
+        let mut cursor = None;
+        for _ in 0..MAX_PAGES {
+            let page = self
+                .models(manager, profile, credential, cursor.as_deref())
+                .await?;
+            models.extend(page.models.into_iter().map(|model| model.id));
+            cursor = page.next_cursor;
+            if cursor.is_none() {
+                break;
+            }
+        }
+        Ok(models)
     }
 
     async fn list(
@@ -175,6 +260,18 @@ impl Channels {
         parse(dialect, &document, cursor)
             .ok_or_else(|| invalid("models", "the vendor's reply is not a model list"))
     }
+}
+
+fn add_models(provider: &mut crate::config::Provider, listed: &[String]) -> usize {
+    let served: HashSet<String> = provider.upstream_models().cloned().collect();
+    let before = provider.models.len();
+    for model in listed.iter().filter(|model| !served.contains(*model)) {
+        provider
+            .models
+            .entry(model.clone())
+            .or_insert_with(|| model.clone());
+    }
+    provider.models.len() - before
 }
 
 fn operation(provider: &Provider, channel: &str, endpoints: &Endpoints) -> Option<Operation> {

@@ -74,7 +74,11 @@ before switching clients.
 For a first connection, open **Providers**, choose **Add provider** and select
 the vendor. Enter its connection settings and credential, then add the public
 model names. The vendor list can be fetched once an account has been stored.
-Review and publish the changes to switch traffic. An advanced editor is
+Review and publish the changes to switch traffic. **Models** lists the public
+models and everything the vendors offer. **Sync upstream models** on a provider
+is off by default. If enabled, the gateway asks the vendor every hour and
+publishes newly listed models under their own names. It never changes or
+removes existing entries. An advanced editor is
 available for settings unsupported by the forms.
 
 Managed connection revisions are encrypted in the gateway database. Keep the

@@ -12,6 +12,7 @@ import { ConfigurationPage } from "./pages/configuration"
 import { CredentialPage } from "./pages/credential"
 import { CredentialsPage } from "./pages/credentials"
 import { KeysPage } from "./pages/keys"
+import { ModelsPage } from "./pages/models"
 import { OrganizationPage, OrganizationsPage } from "./pages/organizations"
 import { OverviewPage } from "./pages/overview"
 import { ProviderPage } from "./pages/provider"
@@ -77,6 +78,7 @@ function CurrentPage() {
     case "billing": return <BillingPage />
     case "providers": return id ? <ProviderPage key={id} id={id} /> : <ProvidersPage />
     case "credentials": return id ? <CredentialPage key={id} id={id} /> : <CredentialsPage />
+    case "models": return <ModelsPage />
     case "users": return <UsersPage />
     case "keys": return <KeysPage />
     case "organizations": return id ? <OrganizationPage key={id} id={id} /> : <OrganizationsPage />

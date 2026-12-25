@@ -220,6 +220,7 @@
     "minLength": "至少 8 個字元"
   },
   "nav": {
+    "models": "模型",
     "users": "使用者管理",
     "system": "系統",
     "access": "存取",
@@ -341,6 +342,8 @@
     "strategy_sticky": "依工作階段固定",
     "strategy_round_robin_affinity": "輪流分配，工作階段內保持",
     "credentialStrategyHint": "在排程策略的篩選與排序之後生效。",
+    "syncModels": "自動同步上游模型",
+    "syncModelsHint": "每小時查詢一次，將廠商的新模型以原名開放並直接發布。不會修改或刪除已有模型；手動刪除的模型會在下次同步時恢復。",
     "forwardThinking": "轉送先前的思考",
     "forwardThinkingHint": "關閉後，傳送前會移除先前輪次的思考區塊與簽章。新回覆仍可思考。",
     "operation_routes": "操作路由", "route_native": "原生", "route_disabled": "已停用",
@@ -378,6 +381,24 @@
     "searchModels": "搜尋模型",
     "settings": "設定",
     "showModels_other": "顯示全部 {{count}} 個模型"
+  },
+  "models": {
+    "addOne": "新增模型 {{name}}",
+    "addShown_other": "新增未對應的 {{count}} 個",
+    "allProviders": "全部供應商",
+    "failed": "無法載入模型清單：{{reason}}",
+    "noCredential": "沒有可用憑證",
+    "none": "還沒有可用模型",
+    "noneBody": "新供應商預設沒有模型。請在「上游模型」中選擇要開放的模型，發布後生效。",
+    "providerOff": "供應商已停用",
+    "public": "可用模型",
+    "ready": "可用",
+    "reload": "重新載入",
+    "taken": "同名公開模型已指向其他上游模型",
+    "unlisted": "廠商清單中沒有",
+    "unpublished": "未發布",
+    "upstream": "上游模型",
+    "upstreamNote": "開啟此頁時向廠商查詢。需要自動開放新模型時，可在供應商設定中開啟同步。每個供應商使用一個可用憑證，不同憑證的模型可能不同。"
   },
   "providers": {
     "allProviders": "供應商列表", "allCredentials": "所有憑證",

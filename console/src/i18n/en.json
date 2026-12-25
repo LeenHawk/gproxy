@@ -291,6 +291,7 @@
     "minLength": "At least 8 characters"
   },
   "nav": {
+    "models": "Models",
     "users": "User management",
     "system": "System",
     "access": "Access",
@@ -421,6 +422,8 @@
     "strategy_sticky": "By session, fixed",
     "strategy_round_robin_affinity": "In turn, kept for the session",
     "credentialStrategyHint": "Applies after the filters and order of the policy.",
+    "syncModels": "Sync upstream models",
+    "syncModelsHint": "Asks the vendor every hour and publishes its new models under their own names. Existing models are never changed or removed. A model you delete returns with the next sync.",
     "forwardThinking": "Forward earlier thinking",
     "forwardThinkingHint": "If disabled, thinking blocks and signatures of earlier turns are removed before sending. New answers can still think.",
     "operation_routes": "Operation routes", "route_native": "Native", "route_disabled": "Disabled",
@@ -460,6 +463,25 @@
     "settings": "Settings",
     "showModels_one": "Show all {{count}} model",
     "showModels_other": "Show all {{count}} models"
+  },
+  "models": {
+    "addOne": "Add model {{name}}",
+    "addShown_one": "Add {{count}} unmapped",
+    "addShown_other": "Add {{count}} unmapped",
+    "allProviders": "All providers",
+    "failed": "Could not load the models: {{reason}}",
+    "noCredential": "No usable credential",
+    "none": "No models available yet",
+    "noneBody": "A new provider starts without models. Choose the ones to offer under Upstream models, then publish.",
+    "providerOff": "Provider disabled",
+    "public": "Available models",
+    "ready": "Available",
+    "reload": "Reload",
+    "taken": "This public name leads to another upstream model",
+    "unlisted": "Not in the vendor list",
+    "unpublished": "Not published",
+    "upstream": "Upstream models",
+    "upstreamNote": "Asked from the vendors when this page opens. To offer new models automatically, turn on the sync in the provider settings. One usable credential per provider is asked. Others may offer different models."
   },
   "providers": {
     "allProviders": "All providers", "allCredentials": "All credentials",

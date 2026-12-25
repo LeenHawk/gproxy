@@ -73,6 +73,7 @@ pub fn document(config: &Config) -> Document {
             weight: None,
             credential_strategy: None,
             forward_thinking: true,
+            sync_models: false,
             credentials: vec![Credential {
                 id: p.id.clone(),
                 weight: None,

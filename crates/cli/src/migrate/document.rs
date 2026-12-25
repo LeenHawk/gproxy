@@ -520,6 +520,7 @@ impl<'a> Builder<'a> {
                 // Both are read with the other channel settings.
                 credential_strategy: None,
                 forward_thinking: true,
+                sync_models: false,
                 credentials,
                 models,
                 model_routes,

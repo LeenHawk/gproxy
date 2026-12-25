@@ -1,0 +1,223 @@
+import { useQueries } from "@tanstack/react-query"
+import { Plus, RotateCw } from "lucide-react"
+import { useState } from "react"
+import { useTranslation } from "react-i18next"
+import { ApiError, call } from "@/api/client"
+import { useUpstreams } from "@/api/queries"
+import type { ConfigDocument, Provider, Upstream, VendorModel } from "@/api/types"
+import { editProvider, useDraft } from "@/lib/draft"
+import { membersOf } from "@/lib/model-routes"
+import { to, useParams } from "@/lib/router"
+import { Button, Link, Segments } from "@/ui/controls"
+import { Page } from "@/ui/page"
+import { SearchBox } from "@/ui/provider-parts"
+import { SearchableSelect } from "@/ui/searchable-select"
+import { Empty, Loaded, Loading } from "@/ui/states"
+import { Status } from "@/ui/status"
+import { Table, type Column } from "@/ui/table"
+import { setupPath } from "./setup"
+
+type View = "public" | "upstream"
+
+/** What clients can ask for, and what the vendors offer. */
+export function ModelsPage() {
+  const { t } = useTranslation()
+  const { config, document, base } = useDraft()
+  const [params, update] = useParams()
+  const view: View = params.get("view") === "upstream" ? "upstream" : "public"
+  const chosen = document?.providers.find(({ id }) => id === params.get("provider"))
+  const [search, setSearch] = useState("")
+  const words = search.toLowerCase().trim()
+  const providers = chosen ? [chosen] : document?.providers ?? []
+  return (
+    <Page title={t("nav.models")}>
+      {document
+        ? !document.providers.length
+          ? <Empty title={t("providers.empty")} action={<Link to={setupPath()}>{t("providers.add")}</Link>} />
+          : <>
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <Segments label={t("nav.models")} value={view} onChange={(next) => update({ view: next === "public" ? null : next })}
+                  options={[{ value: "public", label: t("models.public") }, { value: "upstream", label: t("models.upstream") }]} />
+                <SearchBox className="w-full max-w-xs" label={t("provider.searchModels")} value={search} onChange={setSearch} />
+                <div className="w-full max-w-60">
+                  <SearchableSelect id="model-provider" label={t("filter.provider")} value={chosen?.id ?? ""} onChange={(id) => update({ provider: id || null })}
+                    options={[{ value: "", label: t("models.allProviders") }, ...document.providers.map(({ id, name }) => ({ value: id, label: name || id }))]} />
+                </div>
+              </div>
+              {view === "public"
+                ? <PublicModels providers={providers} published={base?.value} words={words} />
+                : <UpstreamModels providers={providers} words={words} />}
+            </>
+        : <Loaded result={config} permission="view_configuration" rows={6}>{() => null}</Loaded>}
+    </Page>
+  )
+}
+
+const ProviderLink = ({ provider: { id, name } }: { provider: Provider }) => <Link to={to("providers", id)}>{name || id}</Link>
+
+/** The gateway reports no state for credentials of an unpublished provider. */
+const usableCredential = ({ credentials }: Provider, upstreams: Upstream[] = []) => credentials.find(({ id }) => {
+  const upstream = upstreams.find((item) => item.credential_id === id)
+  return !upstream || (upstream.enabled && upstream.invalid === null)
+})
+
+interface PublicModel {
+  name: string
+  sources: { provider: Provider; natives: string[] }[]
+}
+
+function PublicModels({ providers, published, words }: { providers: Provider[]; published?: ConfigDocument; words: string }) {
+  const { t } = useTranslation()
+  const upstreams = useUpstreams()
+  const live = new Set(published?.providers.flatMap(({ models }) => Object.keys(models)))
+  const rows = new Map<string, PublicModel>()
+  for (const provider of providers) {
+    for (const [name, native] of Object.entries(provider.models)) {
+      const row = rows.get(name) ?? { name, sources: [] }
+      row.sources.push({ provider, natives: membersOf(native, provider.model_routes?.[name]).map(({ model }) => model) })
+      rows.set(name, row)
+    }
+  }
+  const found = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name)).filter(({ name, sources }) =>
+    [name, ...sources.flatMap(({ provider, natives }) => [provider.id, provider.name, ...natives])].join("\n").toLowerCase().includes(words))
+  const state = ({ name, sources }: PublicModel) => {
+    if (!live.has(name)) return <Status tone="idle">{t("models.unpublished")}</Status>
+    const enabled = sources.filter(({ provider }) => provider.enabled)
+    if (!enabled.length) return <Status tone="caution">{t("models.providerOff")}</Status>
+    if (!enabled.some(({ provider }) => usableCredential(provider, upstreams.data))) return <Status tone="fault">{t("models.noCredential")}</Status>
+    return <Status tone="clear">{t("models.ready")}</Status>
+  }
+  const columns: Column<PublicModel>[] = [
+    { id: "name", label: t("routes.model"), primary: true, sort: ({ name }) => name, cell: ({ name }) => <code>{name}</code> },
+    {
+      id: "sources", label: `${t("routes.provider")} → ${t("routes.native")}`,
+      cell: ({ sources }) => <ul>{sources.map(({ provider, natives }) => (
+        <li key={provider.id}><ProviderLink provider={provider} /> → <code>{natives.join(", ")}</code></li>
+      ))}</ul>,
+    },
+    { id: "state", label: t("providers.state"), aside: true, cell: state },
+  ]
+  if (!rows.size) return <Empty title={t("models.none")}><p>{t("models.noneBody")}</p></Empty>
+  if (!found.length) return <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>
+  return <Table label={t("models.public")} columns={columns} rows={found} rowKey={({ name }) => name} />
+}
+
+/** A vendor that keeps sending cursors must not keep the page busy. */
+const PAGES = 20
+
+async function vendorModels(name: string, id: string, signal: AbortSignal) {
+  const models = new Map<string, VendorModel>()
+  let cursor: string | null = null
+  for (let page = 0; page < PAGES; page++) {
+    const reply: { models: VendorModel[]; next_cursor: string | null } =
+      await call("GET /operator/profiles/{name}/credentials/{id}/models", { path: { name, id }, query: { cursor }, signal })
+    for (const model of reply.models) models.set(model.id, model)
+    cursor = reply.next_cursor
+    if (!cursor) break
+  }
+  return { models: [...models.values()], complete: !cursor }
+}
+
+interface UpstreamModel {
+  provider: Provider
+  id: string
+  label: string | null
+  /** Public names that lead here. */
+  names: string[]
+  /** False if only the configuration knows this model. */
+  listed: boolean
+}
+
+function UpstreamModels({ providers, words }: { providers: Provider[]; words: string }) {
+  const { t } = useTranslation()
+  const { edit, readOnly } = useDraft()
+  const upstreams = useUpstreams()
+  const settled = !upstreams.isPending
+  const asked = providers.map((provider) => (
+    { provider, credential: provider.profile ? usableCredential(provider, upstreams.data)?.id : undefined }
+  ))
+  const lists = useQueries({
+    queries: asked.map(({ provider, credential }) => ({
+      queryKey: ["vendor-catalog", provider.profile, credential],
+      queryFn: ({ signal }: { signal: AbortSignal }) => vendorModels(provider.profile!, credential!, signal),
+      enabled: settled && credential !== undefined,
+      staleTime: Infinity,
+      refetchOnReconnect: false,
+      retry: false,
+    })),
+  })
+  const rows = asked.flatMap(({ provider }, index): UpstreamModel[] => {
+    const names = new Map<string, string[]>()
+    for (const [name, native] of Object.entries(provider.models)) {
+      for (const { model } of membersOf(native, provider.model_routes?.[name])) names.set(model, [...(names.get(model) ?? []), name])
+    }
+    const list = lists[index]?.data
+    const listed = new Set(list?.models.map(({ id }) => id))
+    return [
+      ...(list?.models ?? []).map(({ id, label }) => ({ provider, id, label, names: names.get(id) ?? [], listed: true })),
+      // An incomplete or failed list says nothing about what is missing from it.
+      ...[...names].filter(([id]) => !listed.has(id)).map(([id, own]) => ({ provider, id, label: null, names: own, listed: !list?.complete })),
+    ]
+  })
+  const found = rows.filter(({ provider, id, label, names }) =>
+    [id, label ?? "", provider.id, provider.name, ...names].join("\n").toLowerCase().includes(words))
+  /** Adding must not redirect a public name that is in use. */
+  const free = ({ provider, id, names }: UpstreamModel) => !names.length && !Object.hasOwn(provider.models, id)
+  const add = (models: UpstreamModel[]) => {
+    for (const { provider } of asked) {
+      const own = models.filter((model) => model.provider.id === provider.id)
+      if (own.length) editProvider(edit, provider.id, (current) =>
+        ({ ...current, models: { ...Object.fromEntries(own.map(({ id }) => [id, id])), ...current.models } }))
+    }
+  }
+  const missing = found.filter(free)
+  const loading = !settled || lists.some((list) => list.isFetching)
+  const columns: Column<UpstreamModel>[] = [
+    {
+      id: "id", label: t("routes.native"), primary: true, sort: ({ id }) => id,
+      cell: ({ id, label }) => <><code>{id}</code>{label && <small className="block font-normal text-muted-foreground">{label}</small>}</>,
+    },
+    { id: "provider", label: t("routes.provider"), sort: ({ provider }) => provider.name || provider.id, cell: ({ provider }) => <ProviderLink provider={provider} /> },
+    {
+      id: "names", label: t("routes.model"), sort: ({ names }) => names[0] ?? null,
+      cell: (row) => <div className="flex flex-wrap items-center gap-x-3">
+        {row.names.length > 0 && <code>{row.names.join(", ")}</code>}
+        {!row.listed && <Status tone="caution">{t("models.unlisted")}</Status>}
+        {!row.names.length && (free(row)
+          ? <Button variant="quiet" className="-ml-2.5" disabled={readOnly} aria-label={t("models.addOne", { name: row.id })} onClick={() => add([row])}>
+              <Plus aria-hidden data-icon="inline-start" />{t("provider.addModel")}
+            </Button>
+          : <span className="text-muted-foreground">{t("models.taken")}</span>)}
+      </div>,
+    },
+  ]
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <p className="hint mr-auto">{t("models.upstreamNote")}</p>
+        <Button disabled={readOnly || !missing.length} onClick={() => add(missing)}>
+          <Plus aria-hidden data-icon="inline-start" />{t("models.addShown", { count: missing.length })}
+        </Button>
+        <Button variant="quiet" busy={loading} onClick={() => {
+          lists.forEach((list, index) => { if (asked[index]?.credential) void list.refetch() })
+        }}><RotateCw aria-hidden data-icon="inline-start" />{t("models.reload")}</Button>
+      </div>
+      {settled && <ul className="mb-3 grid gap-1">
+        {asked.map(({ provider, credential }, index) => {
+          const error = lists[index]?.error
+          if (credential && !error) return null
+          const reason = error instanceof ApiError ? error.reason || t(`error.${error.kind === "invalid" ? "unavailable" : error.kind}`, { reason: "" }) : String(error)
+          return (
+            <li key={provider.id}>
+              <ProviderLink provider={provider} />{" "}
+              {error ? <Status tone="fault">{t("models.failed", { reason })}</Status> : <Status tone="caution">{t("models.noCredential")}</Status>}
+            </li>
+          )
+        })}
+      </ul>}
+      {found.length > 0 && <Table label={t("models.upstream")} columns={columns} rows={found} rowKey={({ provider, id }) => JSON.stringify([provider.id, id])} busy={loading} />}
+      {loading && !found.length && <Loading rows={6} />}
+      {!loading && !found.length && <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>}
+    </>
+  )
+}

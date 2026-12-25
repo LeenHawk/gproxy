@@ -18,7 +18,7 @@ import { useStore } from "@/lib/store"
 import { AdvancedToggle } from "@/ui/advanced"
 import { ChannelIcon } from "@/ui/channel-icon"
 import { ConnectionForm } from "@/ui/connection-form"
-import { Button, Link, TextField } from "@/ui/controls"
+import { Button, Link, TextField, Toggle } from "@/ui/controls"
 import { Dialog, useSubmit } from "@/ui/dialog"
 import { focusProblem } from "@/ui/entries"
 import { MaterialForm, readyMaterial } from "@/ui/material-form"
@@ -217,6 +217,7 @@ function Form({ channel, document, edit, stored, taken }: {
       id, name: state.name.trim() || id, enabled: true, channel: channel.id, pool: "default", weight: null,
       ...(state.network && Object.keys(state.network).length ? { network: state.network } : {}),
       credentials: [{ id: target.credential, weight: null, slots: null }], models: state.models, profile: target.profile,
+      ...(state.sync ? { sync_models: true } : {}),
     }
     const replaced = setup.get()?.added
     edit((current) => ({ ...current, providers: [...current.providers.filter((item) => item.id !== replaced && item.id !== id), provider] }))
@@ -277,6 +278,7 @@ function Form({ channel, document, edit, stored, taken }: {
             <MaterialForm key={material?.id} channel={material} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
           </FormSection>
           <ModelsEditor section provider={preview} onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })}
+            footer={<Toggle label={t("provider.syncModels")} hint={t("provider.syncModelsHint")} checked={state.sync} onChange={(sync) => change({ sync })} />}
             connect={{ label: t(flow === null ? "setup.storeForModels" : "setup.signInForModels"), busy, error: connectError, run: connect }} />
         </ConnectionForm>
         <div className="connection-save @container">

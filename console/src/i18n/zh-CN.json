@@ -220,6 +220,7 @@
     "minLength": "至少 8 个字符"
   },
   "nav": {
+    "models": "模型",
     "users": "用户管理",
     "system": "系统",
     "access": "访问",
@@ -341,6 +342,8 @@
     "strategy_sticky": "按会话固定",
     "strategy_round_robin_affinity": "轮流分配，会话内保持",
     "credentialStrategyHint": "在调度策略的筛选和排序之后生效。",
+    "syncModels": "自动同步上游模型",
+    "syncModelsHint": "每小时查询一次，将厂商的新模型以原名开放并直接发布。不会修改或删除已有模型；手动删除的模型会在下次同步时恢复。",
     "forwardThinking": "转发历史思考",
     "forwardThinkingHint": "关闭后，发送前会移除历史轮次的思考块和签名。新回复仍可思考。",
     "operation_routes": "操作路由", "route_native": "原生", "route_disabled": "已禁用",
@@ -378,6 +381,24 @@
     "searchModels": "搜索模型",
     "settings": "设置",
     "showModels_other": "显示全部 {{count}} 个模型"
+  },
+  "models": {
+    "addOne": "添加模型 {{name}}",
+    "addShown_other": "添加未映射的 {{count}} 个",
+    "allProviders": "全部供应商",
+    "failed": "无法加载模型列表：{{reason}}",
+    "noCredential": "没有可用凭证",
+    "none": "还没有可用模型",
+    "noneBody": "新供应商默认没有模型。请在“上游模型”中选择要开放的模型，发布后生效。",
+    "providerOff": "供应商已停用",
+    "public": "可用模型",
+    "ready": "可用",
+    "reload": "重新加载",
+    "taken": "同名公开模型已指向其他上游模型",
+    "unlisted": "厂商列表中没有",
+    "unpublished": "未发布",
+    "upstream": "上游模型",
+    "upstreamNote": "打开此页时向厂商查询。需要自动开放新模型时，可在供应商设置中开启同步。每个供应商使用一个可用凭证，不同凭证的模型可能不同。"
   },
   "providers": {
     "allProviders": "供应商列表", "allCredentials": "全部凭证",

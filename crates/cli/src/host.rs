@@ -497,6 +497,36 @@ async fn recheck(manager: &Manager, channels: &Channels) {
     }
 }
 
+/// Providers that opt in are asked within a minute, then once per hour.
+async fn sync_models(manager: &Manager, channels: &Channels) {
+    const EVERY: Duration = Duration::from_secs(3600);
+    let mut ticks = time::interval(Duration::from_secs(60));
+    ticks.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
+    let mut asked = BTreeMap::<String, time::Instant>::new();
+    loop {
+        ticks.tick().await;
+        let snapshot = manager.snapshot();
+        let wanted: Vec<&String> = snapshot
+            .document
+            .providers
+            .iter()
+            .filter(|provider| provider.enabled && provider.sync_models)
+            .map(|provider| &provider.id)
+            .collect();
+        asked.retain(|id, _| wanted.contains(&id));
+        let due: Vec<String> = wanted
+            .into_iter()
+            .filter(|id| asked.get(*id).is_none_or(|at| at.elapsed() >= EVERY))
+            .cloned()
+            .collect();
+        if due.is_empty() {
+            continue;
+        }
+        channels.sync_models(manager, &due).await;
+        asked.extend(due.into_iter().map(|id| (id, time::Instant::now())));
+    }
+}
+
 pub async fn serve(config: Config) -> Result<()> {
     let instance = start(config).await?;
     let signal = stop_signal().map_err(context("listen for stop signals"))?;
@@ -612,6 +642,7 @@ impl Instance {
             }
             () = upkeep(manager.store().clone(), memory) => Ok(()),
             () = recheck(&manager, &channels) => Ok(()),
+            () = sync_models(&manager, &channels) => Ok(()),
         };
         let _ = halt.send(());
         // A token request gives up after 10 seconds.
