@@ -192,7 +192,7 @@
     "raw": "JSON 或文本", "rawHint": "加密保存，之后无法再次查看。", "vendor": "渠道"
   },
   "metric": {
-    "audio_characters": "音频字符", "audio_input_tokens": "音频输入 token", "audio_milliseconds": "音频（毫秒）", "audio_output_tokens": "音频输出 token", "cache_read_tokens": "缓存读取", "cache_write12h_tokens": "缓存写入 12 小时", "cache_write1h_tokens": "缓存写入 1 小时", "cache_write30m_tokens": "缓存写入 30 分钟",
+    "audio_characters": "音频字符", "audio_input_tokens": "音频输入 token", "cached_audio_input_tokens": "缓存音频输入 token", "audio_milliseconds": "音频（毫秒）", "audio_output_tokens": "音频输出 token", "cache_read_tokens": "缓存读取", "cache_write12h_tokens": "缓存写入 12 小时", "cache_write1h_tokens": "缓存写入 1 小时", "cache_write30m_tokens": "缓存写入 30 分钟",
     "cache_write5m_tokens": "缓存写入 5 分钟", "cache_write_untimed_tokens": "缓存写入 时长未返回", "cache_write_tokens": "缓存写入", "calls": "调用", "image_input_tokens": "图像输入 token", "image_output_tokens": "图像输出 token", "images": "图像", "input_tokens": "输入 token", "live_milliseconds": "实时会话（毫秒）", "output_tokens": "输出 token", "reasoning_tokens": "推理 token", "requests": "请求",
     "tokens": "全部 token", "tool_input_tokens": "工具输入 token", "video_input_tokens": "视频输入 token", "video_milliseconds": "视频（毫秒）", "video_output_tokens": "视频输出 token", "videos": "视频", "web_fetches": "网页抓取", "web_searches": "网页搜索"
   },

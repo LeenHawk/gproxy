@@ -552,6 +552,7 @@ impl Observe for LiveUsageMetadata {
         m.set(ReasoningTokens, self.thoughts_token_count);
         m.set(ToolInputTokens, self.tool_use_prompt_token_count);
         m.modalities(self.prompt_tokens_details.as_deref(), true);
+        m.cached_audio(self.cache_tokens_details.as_deref());
         m.modalities(self.response_tokens_details.as_deref(), false);
         m.usage.actual_service_tier = wire_name(&self.service_tier);
     }

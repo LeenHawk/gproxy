@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 fn parent(metric: &Metric) -> Option<Metric> {
     Some(match metric {
         ImageInputTokens | VideoInputTokens | AudioInputTokens => InputTokens,
+        CachedAudioInputTokens => CacheReadTokens,
         ReasoningTokens | ImageOutputTokens | VideoOutputTokens | AudioOutputTokens => OutputTokens,
         CacheWrite5mTokens | CacheWrite30mTokens | CacheWrite1hTokens | CacheWrite12hTokens => {
             CacheWriteTokens
@@ -141,7 +142,7 @@ impl<'a> Pricer<'a> {
     /// Bill the details that have their own price. Returns what is left of the
     /// total, or None if it cannot be told.
     fn details(&mut self, metric: &Metric, total: u64) -> Result<Option<u64>> {
-        let priced: Vec<_> = self
+        let mut priced: Vec<_> = self
             .quantities
             .iter()
             .filter(|(m, n)| **n > 0 && parent(m).as_ref() == Some(metric))
@@ -152,11 +153,18 @@ impl<'a> Pricer<'a> {
         }
         let cached = |m| self.quantities.get(&m).is_some_and(|n| *n > 0);
         if *metric == InputTokens && (cached(CacheReadTokens) || cached(CacheWriteTokens)) {
-            if self.card.mixed_cache == MixedCache::Total {
-                return Ok(Some(total));
+            let known = self.quantities.get(&CachedAudioInputTokens);
+            match (&mut priced[..], known) {
+                // The provider says how much of the audio was cached.
+                ([(AudioInputTokens, audio, _)], Some(known)) if !cached(CacheWriteTokens) => {
+                    *audio = audio.saturating_sub(*known);
+                }
+                _ if self.card.mixed_cache == MixedCache::Total => return Ok(Some(total)),
+                _ => {
+                    self.tally.issue(Issue::MixedCache(metric.clone()));
+                    return Ok(None);
+                }
             }
-            self.tally.issue(Issue::MixedCache(metric.clone()));
-            return Ok(None);
         }
         let Some(rest) = priced
             .iter()

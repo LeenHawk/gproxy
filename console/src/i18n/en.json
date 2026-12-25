@@ -260,7 +260,7 @@
     "rawHint": "Stored encrypted. It cannot be shown again.", "vendor": "Channel"
   },
   "metric": {
-    "audio_characters": "Audio characters", "audio_input_tokens": "Audio input tokens", "audio_milliseconds": "Audio (ms)", "audio_output_tokens": "Audio output tokens",
+    "audio_characters": "Audio characters", "audio_input_tokens": "Audio input tokens", "cached_audio_input_tokens": "Cached audio input tokens", "audio_milliseconds": "Audio (ms)", "audio_output_tokens": "Audio output tokens",
     "cache_read_tokens": "Cache reads", "cache_write12h_tokens": "Cache writes, 12 h", "cache_write1h_tokens": "Cache writes, 1 h", "cache_write30m_tokens": "Cache writes, 30 min",
     "cache_write5m_tokens": "Cache writes, 5 min", "cache_write_untimed_tokens": "Cache writes, lifetime not reported", "cache_write_tokens": "Cache writes", "calls": "Calls", "image_input_tokens": "Image input tokens", "image_output_tokens": "Image output tokens",
     "images": "Images", "input_tokens": "Input tokens", "live_milliseconds": "Live (ms)", "output_tokens": "Output tokens", "reasoning_tokens": "Reasoning tokens", "requests": "Requests",

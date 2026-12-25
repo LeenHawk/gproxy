@@ -50,6 +50,7 @@ pub fn metric(name: &str) -> Metric {
         "image_input_tokens" => Metric::ImageInputTokens,
         "image_output_tokens" => Metric::ImageOutputTokens,
         "audio_input_tokens" => Metric::AudioInputTokens,
+        "cached_audio_input_tokens" => Metric::CachedAudioInputTokens,
         "audio_output_tokens" => Metric::AudioOutputTokens,
         "video_input_tokens" => Metric::VideoInputTokens,
         "video_tokens" => Metric::VideoOutputTokens,

@@ -49,6 +49,14 @@ impl Meter {
             self.set(metric, detail.token_count);
         }
     }
+
+    pub(crate) fn cached_audio(&mut self, details: Option<&[ModalityTokenCount]>) {
+        for detail in details.unwrap_or_default() {
+            if detail.modality == Some(Modality::Audio) {
+                self.set(CachedAudioInputTokens, detail.token_count);
+            }
+        }
+    }
 }
 
 impl Observe for embeddings::CreateEmbeddingResponseBody {

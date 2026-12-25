@@ -236,7 +236,7 @@
     "rawHint": "Хранится зашифрованно. Показать снова нельзя.", "vendor": "Канал"
   },
   "metric": {
-    "audio_characters": "Символы аудио", "audio_input_tokens": "Входные токены аудио", "audio_milliseconds": "Аудио (мс)", "audio_output_tokens": "Выходные токены аудио", "cache_read_tokens": "Чтение кэша", "cache_write12h_tokens": "Запись в кэш, 12 ч", "cache_write1h_tokens": "Запись в кэш, 1 ч", "cache_write30m_tokens": "Запись в кэш, 30 мин",
+    "audio_characters": "Символы аудио", "audio_input_tokens": "Входные токены аудио", "cached_audio_input_tokens": "Входные токены аудио из кэша", "audio_milliseconds": "Аудио (мс)", "audio_output_tokens": "Выходные токены аудио", "cache_read_tokens": "Чтение кэша", "cache_write12h_tokens": "Запись в кэш, 12 ч", "cache_write1h_tokens": "Запись в кэш, 1 ч", "cache_write30m_tokens": "Запись в кэш, 30 мин",
     "cache_write5m_tokens": "Запись в кэш, 5 мин", "cache_write_untimed_tokens": "Запись в кэш, срок не указан", "cache_write_tokens": "Запись в кэш", "calls": "Вызовы", "image_input_tokens": "Входные токены изображений", "image_output_tokens": "Выходные токены изображений", "images": "Изображения", "input_tokens": "Входные токены", "live_milliseconds": "Live (мс)", "output_tokens": "Выходные токены", "reasoning_tokens": "Токены рассуждений", "requests": "Запросы",
     "tokens": "Все токены", "tool_input_tokens": "Входные токены инструментов", "video_input_tokens": "Входные токены видео", "video_milliseconds": "Видео (мс)", "video_output_tokens": "Выходные токены видео", "videos": "Видео", "web_fetches": "Загрузка страниц", "web_searches": "Веб-поиск"
   },

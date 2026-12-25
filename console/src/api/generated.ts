@@ -1843,7 +1843,7 @@ export type Membership = { organization: Organization, role: Role, };
  * Integer quantities. Input excludes cache reads and writes, output includes
  * reasoning. Detail counters overlap their parent and must not be added again.
  */
-export type Metric = "input_tokens" | "output_tokens" | "cache_read_tokens" | "cache_write_tokens" | "cache_write5m_tokens" | "cache_write30m_tokens" | "cache_write1h_tokens" | "cache_write12h_tokens" | "reasoning_tokens" | "image_input_tokens" | "image_output_tokens" | "video_input_tokens" | "video_output_tokens" | "audio_input_tokens" | "audio_output_tokens" | "tool_input_tokens" | "web_searches" | "web_fetches" | "images" | "videos" | "audio_characters" | "live_milliseconds" | "audio_milliseconds" | "video_milliseconds" | "requests" | string;
+export type Metric = "input_tokens" | "output_tokens" | "cache_read_tokens" | "cache_write_tokens" | "cache_write5m_tokens" | "cache_write30m_tokens" | "cache_write1h_tokens" | "cache_write12h_tokens" | "reasoning_tokens" | "image_input_tokens" | "image_output_tokens" | "video_input_tokens" | "video_output_tokens" | "audio_input_tokens" | "cached_audio_input_tokens" | "audio_output_tokens" | "tool_input_tokens" | "web_searches" | "web_fetches" | "images" | "videos" | "audio_characters" | "live_milliseconds" | "audio_milliseconds" | "video_milliseconds" | "requests" | string;
 
 /**
  * Media input counts include cached tokens without saying how many. This

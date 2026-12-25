@@ -193,8 +193,14 @@ struct Input {
     cached_tokens: Option<i64>,
     cache_write_tokens: Option<i64>,
     cache_write_tokens_details: Option<responses::CacheWriteTokensDetails>,
+    cached_tokens_details: Option<Cached>,
     audio_tokens: Option<i64>,
     image_tokens: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct Cached {
+    audio_tokens: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -222,6 +228,9 @@ impl Observe for OpenAiUsage {
         if let Some(i) = i {
             m.set(AudioInputTokens, i.audio_tokens);
             m.set(ImageInputTokens, i.image_tokens);
+            if let Some(cached) = &i.cached_tokens_details {
+                m.set(CachedAudioInputTokens, cached.audio_tokens);
+            }
             if let Some(t) = &i.cache_write_tokens_details {
                 t.observe(m);
             }
@@ -529,6 +538,7 @@ impl Observe for gemini::UsageMetadata {
         m.set(ReasoningTokens, self.thoughts_token_count);
         m.set(ToolInputTokens, self.tool_use_prompt_token_count);
         m.modalities(self.prompt_tokens_details.as_deref(), true);
+        m.cached_audio(self.cache_tokens_details.as_deref());
         m.modalities(self.candidates_tokens_details.as_deref(), false);
         m.usage.actual_service_tier = wire_name(&self.service_tier);
     }

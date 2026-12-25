@@ -42,6 +42,8 @@ pub enum Metric {
     VideoInputTokens,
     VideoOutputTokens,
     AudioInputTokens,
+    /// Both a cache read and part of the audio input.
+    CachedAudioInputTokens,
     AudioOutputTokens,
     ToolInputTokens,
     WebSearches,
