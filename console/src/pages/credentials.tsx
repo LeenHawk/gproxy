@@ -11,6 +11,7 @@ import { Button, Link, SelectField } from "@/ui/controls"
 import { Dialog } from "@/ui/dialog"
 import { Page } from "@/ui/page"
 import { CredentialPage, CredentialState } from "./credential"
+import { Cycles } from "./cycles"
 import { Empty, Loaded } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
 import { CredentialDialog } from "./credential-dialog"
@@ -52,6 +53,7 @@ export function CredentialsPage() {
           ? <Table label={t("nav.credentials")} columns={columns} rows={items} rowKey={(item) => item.id} />
           : <Empty title={t("credentials.empty")} />}
       </Loaded>
+      <Cycles />
       {details && <CredentialPage id={details} onClose={() => setDetails(null)} />}
       {adding && <AddCredential onClose={() => setAdding(false)} />}
     </Page>

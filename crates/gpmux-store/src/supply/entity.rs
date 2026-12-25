@@ -89,3 +89,39 @@ pub mod history {
 
     impl ActiveModelBehavior for ActiveModel {}
 }
+
+pub mod cycle {
+    use sea_orm::entity::prelude::*;
+
+    #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
+    #[sea_orm(table_name = "gpmux_supply_cycles")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub id: String,
+        #[sea_orm(indexed)]
+        pub credential_id: String,
+        pub dimension: String,
+        /// The models the limit covers, as JSON.
+        pub models: String,
+        pub starts_at_ms: i64,
+        /// When the vendor announced the reset.
+        pub ends_at_ms: Option<i64>,
+        /// None for the present cycle.
+        pub closed_at_ms: Option<i64>,
+        pub opened_by: String,
+        /// The start was worked out here instead of reported by the vendor.
+        pub estimated: bool,
+        /// The last reported share, in millionths.
+        pub used: Option<i64>,
+        pub used_at_ms: Option<i64>,
+        /// Spent before `counted_from_ms`, in billionths of USD. The ledger
+        /// has the rest.
+        pub carried_nanos: i64,
+        pub counted_from_ms: i64,
+    }
+
+    #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}

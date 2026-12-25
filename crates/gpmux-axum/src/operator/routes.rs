@@ -22,7 +22,7 @@ use gpmux::{
     store::{
         LogAccess, LogQuery, UsageQuery, UsageRecord,
         ledger::{self, LedgerAccess, LedgerQuery, Unit},
-        supply::{LimitBlock, Reading},
+        supply::{Cycle, LimitBlock, Reading},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -69,6 +69,7 @@ routes! {
     put "/admin/api/operator/credentials/{id}/enabled" => enable_credential;
     put "/admin/api/operator/users/{id}/enabled" => enable_user;
     get "/admin/api/operator/upstreams" => upstreams;
+    get "/admin/api/operator/cycles" => cycles;
     get "/admin/api/operator/logs" => logs;
     get "/admin/api/operator/logs/{id}" => log;
     get "/admin/api/operator/logs/{id}/bodies/{direction}" => log_body;
@@ -498,6 +499,32 @@ async fn upstreams(State(operator): State<Operator>, user: User) -> Reply<Vec<Up
         })
     });
     Ok(Json(views.collect()))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "CyclesPage", optional_fields = nullable))]
+struct CyclesPage {
+    credential_id: Option<String>,
+    /// Start of the last cycle of the previous page.
+    before_ms: Option<i64>,
+    before_id: Option<String>,
+    limit: Option<u64>,
+}
+
+async fn cycles(
+    State(operator): State<Operator>,
+    user: User,
+    Query(page): Query<CyclesPage>,
+) -> Reply<Vec<Cycle>> {
+    let id = page.credential_id.as_deref();
+    user.authorize(Action::ManageCredentials, id)?;
+    user.authorize(Action::ViewCosts, None)?;
+    let now_ms = UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64;
+    let before = before(page.before_ms, &page.before_id)?;
+    let store = operator.manager.store();
+    let limit = limit(page.limit).min(100);
+    Ok(Json(store.supply_cycles(id, before, limit, now_ms).await?))
 }
 
 /// The keyset cursor of the previous page needs both of its parts.

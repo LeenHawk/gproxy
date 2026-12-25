@@ -383,6 +383,21 @@
     "settings": "設定",
     "showModels_other": "顯示全部 {{count}} 個模型"
   },
+  "cycles": {
+    "title": "額度週期",
+    "note": "每個週期內透過本閘道產生的費用。不同額度的週期會重疊，不能相加。",
+    "period": "週期",
+    "present": "至今（{{time}} 重置）",
+    "opened": "開始原因",
+    "by_first_use": "首次使用",
+    "by_rollover": "到期重置",
+    "by_server_reset": "廠商提前重置",
+    "by_manual_reset": "手動重置",
+    "cost": "費用",
+    "whole": "推算總額度",
+    "none": "還沒有週期記錄",
+    "deleted": "{{id}}（已刪除）"
+  },
   "models": {
     "context": "上下文",
     "output": "最大輸出",

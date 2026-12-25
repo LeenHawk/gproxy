@@ -383,6 +383,21 @@
     "settings": "设置",
     "showModels_other": "显示全部 {{count}} 个模型"
   },
+  "cycles": {
+    "title": "额度周期",
+    "note": "每个周期内通过本网关产生的费用。不同额度的周期会重叠，不能相加。",
+    "period": "周期",
+    "present": "至今（{{time}} 重置）",
+    "opened": "开始原因",
+    "by_first_use": "首次使用",
+    "by_rollover": "到期重置",
+    "by_server_reset": "厂商提前重置",
+    "by_manual_reset": "手动重置",
+    "cost": "费用",
+    "whole": "推算总额度",
+    "none": "还没有周期记录",
+    "deleted": "{{id}}（已删除）"
+  },
   "models": {
     "context": "上下文",
     "output": "最大输出",

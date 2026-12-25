@@ -48,6 +48,10 @@ impl Subject {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub fn credential_id(&self) -> Option<&str> {
+        self.0.strip_prefix("credential:")
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,7 +125,7 @@ pub enum Models {
 }
 
 impl Models {
-    fn cover(&self, model: Option<&str>) -> bool {
+    pub(super) fn cover(&self, model: Option<&str>) -> bool {
         let listed = |models: &[String]| model.is_some_and(|m| models.iter().any(|x| x == m));
         match self {
             Self::All => true,

@@ -21,6 +21,7 @@ import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
 import { CredentialDialog } from "./credential-dialog"
 import { Resets } from "./credential-resets"
+import { Cycles } from "./cycles"
 
 export function CredentialState({ item, upstream, now }: { item: CredentialView; upstream?: Upstream; now: number }) {
   const { t } = useTranslation()
@@ -87,6 +88,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
           </Section>
           {channel?.capabilities.quotaQuery && provider?.profile && <Quota id={id} profile={provider.profile} />}
           {channel?.capabilities.quotaReset && provider?.profile && item.version !== null && <Resets target={{ profile: provider.profile, credential: id }} />}
+          <Cycles credential={id} />
           {upstream && upstream.failures.length > 0 && <Section title={t("credential.failures")}><Failures failures={upstream.failures} /></Section>}
           <Policy id={id} paid={channel?.capabilities.paidUsage ?? false} dimensions={(upstream?.limits ?? []).filter((limit) => limit.reading.kind === "allowance").map((limit) => limit.reading.dimension)} />
         </> : <Empty title={t("credential.missing")}><Link to="/credentials">{t("nav.credentials")}</Link></Empty>}

@@ -1,9 +1,11 @@
 //! What providers report about their limits, and whether a credential can
 //! serve a target. Locally counted limits are in the ledger.
 
+mod cycles;
 pub(crate) mod entity;
 mod state;
 
+pub use cycles::*;
 pub use state::*;
 
 use crate::{Result, Store, database, entity::credential};
@@ -227,6 +229,7 @@ impl Store {
                 .await
                 .map_err(database)?;
         }
+        cycles::track(&tx, &notable).await?;
         tx.commit().await.map_err(database)?;
         Ok(Some(notable.iter().map(|x| x.subject.clone()).collect()))
     }

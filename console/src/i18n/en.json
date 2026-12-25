@@ -465,6 +465,21 @@
     "showModels_one": "Show all {{count}} model",
     "showModels_other": "Show all {{count}} models"
   },
+  "cycles": {
+    "title": "Allowance periods",
+    "note": "What this gateway spent in each period. Periods of different limits overlap, so do not add them up.",
+    "period": "Period",
+    "present": "now (resets {{time}})",
+    "opened": "Started by",
+    "by_first_use": "First use",
+    "by_rollover": "Scheduled reset",
+    "by_server_reset": "Early reset by the vendor",
+    "by_manual_reset": "Manual reset",
+    "cost": "Cost",
+    "whole": "Estimated allowance",
+    "none": "No periods recorded yet",
+    "deleted": "{{id}} (deleted)"
+  },
   "models": {
     "context": "Context",
     "output": "Max output",

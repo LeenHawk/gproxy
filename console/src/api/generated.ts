@@ -30,6 +30,7 @@ export interface Api {
   "DELETE /operator/credentials/{id}": { path: { id: string }; status: 204; response: void }
   "PUT /operator/credentials/{id}": { path: { id: string }; body: RotateCredential; status: 200; response: CredentialVersion }
   "PUT /operator/credentials/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 200; response: CredentialVersion }
+  "GET /operator/cycles": { query: CyclesPage; status: 200; response: Array<AllowanceCycle> }
   "POST /operator/login": { body: SignInPassword; status: 200; response: Session }
   "POST /operator/logout": { status: 204; response: void }
   "GET /operator/logs": { query: LogFilter; status: 200; response: Array<LogEntry> }
@@ -1188,6 +1189,36 @@ export type Accounting = { rules: PolicyRules, constraints: { [key in string]: C
 export type Allocation = "full" | "shared";
 export const AllocationValues = ["full", "shared"] as const
 
+export type AllowanceCycle = { id: string,
+/**
+ * The credential may have been deleted since.
+ */
+credential_id: string, dimension: string, models: ModelScope, starts_at_ms: number,
+/**
+ * When the vendor announced the reset.
+ */
+ends_at_ms: number | null,
+/**
+ * None for the present cycle.
+ */
+closed_at_ms: number | null,
+/**
+ * `first_use`, `rollover`, `server_reset` or `manual_reset`.
+ */
+opened_by: string,
+/**
+ * The start was worked out by the gateway instead of reported.
+ */
+estimated: boolean,
+/**
+ * The last reported share, in millionths.
+ */
+used: number | null, used_at_ms: number | null,
+/**
+ * In billionths, by currency.
+ */
+cost: { [key in string]: number }, };
+
 /**
  * Where an amount comes from.
  */
@@ -1517,6 +1548,12 @@ export type CredentialView = { id: string,
  * None if the configuration names a credential that is not stored.
  */
 version: number | null, enabled: boolean, providers: Array<string>, };
+
+export type CyclesPage = { credential_id?: string | null,
+/**
+ * Start of the last cycle of the previous page.
+ */
+before_ms?: number | null, before_id?: string | null, limit?: number | null, };
 
 export type Decoded = { "json": JsonValue } | { "text": string } | "media" | { "close": { code: number, reason: string, } } | { "withheld": { size: number, } };
 

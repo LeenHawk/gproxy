@@ -55,6 +55,7 @@ impl Store {
             .register(crate::supply::entity::failure::Entity)
             .register(crate::supply::entity::reading::Entity)
             .register(crate::supply::entity::history::Entity)
+            .register(crate::supply::entity::cycle::Entity)
             .register(crate::ledger::entity::unit::Entity)
             .register(crate::ledger::entity::claim::Entity)
             .register(crate::ledger::entity::entry::Entity)
