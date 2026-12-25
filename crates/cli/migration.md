@@ -55,7 +55,7 @@ contain:
 - Rate limits of users and keys.
 - Usage, and what budgets have already spent. Every budget starts at zero.
 - Models that were used but never listed. Only listed models are served.
-- OAuth clients and grants, files, captures and audit events.
+- OAuth clients and grants, allowance history, files, captures and audit events.
 
 The run prints this list and writes it to the report. As a result:
 
@@ -88,26 +88,32 @@ skipped. The run fails if they do not add up.
 
 | v4 | v5 |
 | --- | --- |
-| Providers | Providers and their encrypted channel settings |
-| Credentials | Same ID and content, encrypted with the v5 key. Dead and disabled ones stay disabled |
+| Providers | Providers and their encrypted channel settings. The display name becomes the name |
+| Credentials | Same ID, label and content, encrypted with the v5 key. Dead and disabled ones stay disabled |
 | Proxies of the instance, providers and credentials | Each effective proxy and transport pair becomes a client profile. The URL is encrypted |
 | Connection profiles | Client profiles with the same name, selected in the same places |
 | Timeouts of providers | Timeouts of the provider, in whole seconds |
 | Credential owners | Visible to the user, organization or team that owned them |
-| Provider models | Public name `provider/model`, as in v4 |
+| Provider models | Public name `provider/model`, as in v4. Variants are public names of the same upstream model, and rewrites recognize them |
+| Model metadata | Kept per provider and upstream model. Model lists pass it on in the formats of OpenAI, Claude, Gemini and Codex |
+| Automatic model refresh | The hourly model sync of the provider |
 | Models used but never listed | Listed, because v5 only serves listed models |
 | Routes | Public names, ordered tiers, weights, and alternative upstream models, including several on one provider |
 | Operation rules | Explicit routes for the source operation, protocol, transport and streaming mode |
 | Operation endpoints | Full method URLs on encrypted connection revisions |
 | Rule sets | Ordered provider bindings and the rewrites representable in v5 |
+| Request body, stream event and WebSocket frame limits | `execution.document_limit` and `execution.event_limit` |
 | Users | Same ID, enabled state, username and supported Argon2id password hash. Reserved or empty names are listed in the report |
+| Administrators | Full management, and every model without a further grant |
 | Organizations and members | Same ID and role. The owner is the new user `admin` |
 | Teams | A user group. Their keys become keys of the organization |
-| API keys | Same ID and secret. Disabled keys and keys with individual permission rules are imported expired |
+| API keys | Same ID and secret. Keys for management carry the key policy `v4-management`, which allows every management action. Disabled keys and keys with individual permission rules are imported expired |
+| OAuth clients | Same ID, name, redirect URIs and state. Users sign in again |
 | Permissions | Matching grants and denials in priority order, with no default grant |
 | Rate limits, budgets | Limits, with the amount already spent in the present window |
 | Limits of credentials and providers | Limits on each credential, for cost or requests. They start at zero |
 | Price rules | One price book and plan each, for sale and cost |
+| Allowance history of credentials | Periods with their cost and last reported share, also of deleted credentials |
 | Usage records | Usage, and a settled cost and sale in the ledger. The v4 row is kept as evidence |
 
 Amounts are billionths of a dollar in both versions and are copied as integers.
@@ -122,8 +128,9 @@ to the ledger.
 
 ## Access after migration
 
-A database import uses the converted model permissions only. A user without
-a matching grant cannot call a model. This includes administrators. A JSON
+A database import uses the converted model permissions. A user without a
+matching grant cannot call a model. The v4 administrators and the new user
+`admin` can call all of them through the rule `v4-administrators`. A JSON
 export has no user permissions, so only the initial administrator can call
 models until new grants are published.
 
@@ -144,8 +151,8 @@ The report has a warning for each case it finds.
 - A price that v5 cannot express is replaced by a plan that counts but does not
   bill. A budget refuses such calls until there is a price. Models that v4 did
   not price stay free.
-- v5 does not count search units, file searches, code interpreter sessions, tool
-  calls or cached audio. Prices for them are kept but bill nothing.
+- v5 does not count search units, file searches, code interpreter sessions or tool
+  calls. Prices for them are kept but bill nothing.
 - When part of a prompt is cached, v5 bills separately priced audio or image input
   at the plain input price.
 - v5 uses the requested service tier if the response names none.
@@ -167,15 +174,22 @@ The report has a warning for each case it finds.
   require manual review. The OpenCode preset gains the tool names of Responses in
   sets bound to a Codex or OpenAI provider, where v4 never restored them. A
   skipped rewrite can change what an upstream receives.
-- Additional vendor account services default to read-only. Model refresh jobs
-  and host-side fallback chains are not recreated.
-- v5 has HTTP, HTTPS and SOCKS5 proxies. A provider is disabled and has no profile if
-  it or one of its credentials used another kind, such as SOCKS4, or a connection
-  profile that v5 cannot build. Select a client profile with the appropriate proxy before
+- Additional vendor account services default to read-only. Host-side fallback
+  chains are not recreated.
+- v4 ignored a proxy with a `socks://` URL and connected directly. v5 uses it as
+  SOCKS5. Remove the proxy to keep connecting directly.
+- A provider is disabled and has no profile if it or one of its credentials used a
+  proxy that is not HTTP, HTTPS or SOCKS, or a connection profile that v5 cannot
+  build. Select a client profile with the appropriate proxy before
   enabling it again. If the global proxy or profile is the
   problem, the run fails: change it in v4 first.
-- Default headers in the fingerprint of a connection profile are left out. Set them
-  in the encrypted settings of the provider. Redirects are no longer followed.
+- Default headers in the fingerprint of a connection profile are kept, except those
+  that can carry a secret. Set these in the encrypted settings of the provider.
+  Redirects are no longer followed.
+- Token counting that v4 did itself is done by the gateway in v5 as well. It also
+  applies where the channel cannot count, which v4 answered with an error.
+- An operation that v4 sent on unchanged although the channel refused it is
+  converted to one that the channel has.
 - A provider's timeout can only be shorter than the global one. If one was longer,
   the global timeout is raised to it and the other providers get the old value as
   their own. Set it on new providers too.
@@ -184,11 +198,10 @@ The report has a warning for each case it finds.
 
 ## What is not carried over
 
-Password hashes other than Argon2id, administrator rights,
-management keys, keys issued to OAuth clients, OAuth clients and sessions,
-model variants that rely on v4 rewrites,
-trusted proxies, captured requests, audit events, credential quota
-history, MCP settings, files, tokenizer settings and other instance settings.
+Password hashes other than Argon2id, keys issued to OAuth clients, sessions,
+trusted proxies, CORS and header filters, separate limits for uploads and response
+bodies, captured requests, audit events, MCP settings, files, tokenizer settings and
+other instance settings.
 
 PostgreSQL and MySQL databases are not read, only their configuration export.
 

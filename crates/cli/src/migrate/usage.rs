@@ -7,7 +7,7 @@ use super::{
     document::{self, Data},
     prices,
     report::Report,
-    source::{ATOMS, QuotaWindow, Source, Totals, Usage},
+    source::{ATOMS, CredentialCycle, QuotaWindow, Source, Totals, Usage},
 };
 use crate::{Result, bootstrap::ADMIN, context};
 use gpmux::{
@@ -20,6 +20,7 @@ use gpmux::{
             Adjustment, Admission, Attempt, Basis, Call, Charge, Enforcement, Limit, Measure,
             Outcome, Period, Settlement, Side,
         },
+        supply::{ImportedCycle, Models},
     },
 };
 use sea_orm::{DatabaseConnection, DbBackend, FromQueryResult, Statement};
@@ -283,6 +284,63 @@ pub async fn import(
 ///
 /// The amount is settled to fill the window and taken back without touching it.
 /// The ledger total stays that of the usage records.
+/// The history of upstream allowances. What v4 spent in a period still open is
+/// a fixed amount, and the ledger counts on from the import.
+pub async fn cycles(
+    source: &Source,
+    store: &Store,
+    data: &Data,
+    now: i64,
+    report: &mut Report,
+) -> Result<()> {
+    let rows: Vec<CredentialCycle> = source
+        .all("SELECT * FROM credential_cycles ORDER BY id")
+        .await?;
+    let mut cycles = Vec::with_capacity(rows.len());
+    for row in rows {
+        let scope: Value = serde_json::from_str(&row.scope).unwrap_or_default();
+        let names = |field: &str| -> Option<Vec<String>> {
+            serde_json::from_value(scope.get(field)?.clone()).ok()
+        };
+        let models = if let Some(names) = names("models") {
+            Models::Only(names)
+        } else if let Some(prefixes) = names("model_prefixes") {
+            Models::Families(prefixes)
+        } else if scope == "all" {
+            Models::All
+        } else {
+            report.skipped("credential_cycles", "unknown scope");
+            continue;
+        };
+        let kept = data.credentials.iter().any(|c| c.id == row.credential_id);
+        // Nothing will close the last period of a deleted credential.
+        let closed_at_ms = row
+            .closed_at_ms
+            .or((!kept).then(|| row.ends_at_ms.unwrap_or(now).min(now)));
+        cycles.push(ImportedCycle {
+            counted_from_ms: closed_at_ms.unwrap_or(now),
+            id: row.id,
+            credential_id: row.credential_id,
+            dimension: row.dimension_id.unwrap_or(row.window_id),
+            models,
+            starts_at_ms: row.starts_at_ms,
+            ends_at_ms: row.ends_at_ms,
+            closed_at_ms,
+            opened_by: row.opened_by,
+            estimated: row.boundary == "local",
+            // From billionths of a percent to millionths of the whole.
+            used: row.sample_used_percent.map(|used| used / 100_000),
+            used_at_ms: row.sample_at_ms,
+            cost_nanos: row.cost_usd,
+        });
+        report.migrated("credential_cycles");
+    }
+    store
+        .import_cycles(cycles)
+        .await
+        .map_err(context("import allowance history"))
+}
+
 pub async fn windows(
     source: &Source,
     store: &Store,

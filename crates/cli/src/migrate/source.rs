@@ -25,10 +25,36 @@ pub const ATOMS: i64 = 1_000_000_000;
 pub struct Settings {
     pub public_base_url: Option<String>,
     pub max_attempts: i64,
+    #[serde(default)]
+    pub max_request_body_bytes: Option<i64>,
+    #[serde(default)]
+    pub max_stream_event_bytes: Option<i64>,
+    #[serde(default)]
+    pub max_ws_frame_bytes: Option<i64>,
     pub request_timeout_ms: i64,
     pub stream_idle_timeout_ms: i64,
     pub enable_downstream_log: bool,
     pub enable_upstream_log: bool,
+    #[serde(default)]
+    pub enable_downstream_log_body: bool,
+    #[serde(default)]
+    pub enable_upstream_log_body: bool,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub trusted_proxies: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub cors_origins: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub allowed_headers: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub request_header_blacklist: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub response_header_blacklist: Option<String>,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub query_parameter_blacklist: Option<String>,
+    #[serde(default)]
+    pub default_vocabulary_file_id: Option<String>,
+    #[serde(default)]
+    pub footer_text: Option<String>,
     pub retention_days: Option<i64>,
     pub usage_retention_days: Option<i64>,
     pub connection_profile_id: Option<String>,
@@ -85,6 +111,15 @@ pub struct Member {
 }
 
 #[derive(FromQueryResult)]
+pub struct OAuthClient {
+    pub id: String,
+    pub name: String,
+    pub redirect_uris: String,
+    pub enabled: bool,
+    pub deleted_at_ms: Option<i64>,
+}
+
+#[derive(FromQueryResult)]
 pub struct ApiKey {
     pub id: String,
     pub user_id: String,
@@ -105,6 +140,8 @@ pub struct ApiKey {
 pub struct Provider {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
     pub channel: String,
     pub base_url: Option<String>,
     pub connection_profile_id: Option<String>,
@@ -125,6 +162,8 @@ pub struct Credential {
     pub organization_id: Option<String>,
     pub team_id: Option<String>,
     pub user_id: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
     pub auth_kind: String,
     /// Sealed. Empty if a configuration export left it out.
     #[serde(default, deserialize_with = "export::secret")]
@@ -147,6 +186,24 @@ pub struct ProviderModel {
     #[serde(deserialize_with = "export::json")]
     pub metadata: String,
     pub enabled: bool,
+}
+
+/// One period of an upstream allowance.
+#[derive(FromQueryResult)]
+pub struct CredentialCycle {
+    pub id: String,
+    pub credential_id: String,
+    pub window_id: String,
+    pub dimension_id: Option<String>,
+    pub scope: String,
+    pub starts_at_ms: i64,
+    pub ends_at_ms: Option<i64>,
+    pub closed_at_ms: Option<i64>,
+    pub boundary: String,
+    pub opened_by: String,
+    pub cost_usd: i64,
+    pub sample_used_percent: Option<i64>,
+    pub sample_at_ms: Option<i64>,
 }
 
 /// A model that served requests, whether or not it was listed.

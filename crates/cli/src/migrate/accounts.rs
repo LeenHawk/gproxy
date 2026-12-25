@@ -1,19 +1,27 @@
 //! Users, organizations and gateway keys.
 use super::{
     report::Report,
-    source::{ApiKey, MasterKey, Member, Organization, Source, Team, User, execute, hex},
+    source::{
+        ApiKey, MasterKey, Member, OAuthClient, Organization, Source, Team, User, execute, hex,
+    },
 };
 use crate::{Result, bootstrap::ADMIN, context};
-use gpmux::store::{
-    Store,
-    identity::{Operator, Role},
+use gpmux::{
+    oauth::Client,
+    store::{
+        Store,
+        identity::{Operator, Role},
+    },
 };
+use gpmux_axum::oauth::{GRANTS, INFERENCE, MODELS_READ, check};
 use sea_orm::{DatabaseConnection, DbBackend, Statement};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// An expiry in the past stops a key and can be lifted again.
 const SUSPENDED: i64 = 1;
+/// The key policy of the v4 keys that gave access to management.
+pub const MANAGEMENT: &str = "v4-management";
 
 /// Empty for a configuration export.
 #[derive(Default)]
@@ -24,6 +32,7 @@ pub struct Accounts {
     pub keys: Vec<ApiKey>,
     members: Vec<Member>,
     team_members: Vec<Member>,
+    clients: Vec<OAuthClient>,
 }
 
 impl Accounts {
@@ -40,6 +49,9 @@ impl Accounts {
                 .await?,
             team_members: source
                 .all("SELECT team_id AS owner_id, user_id, role FROM team_members")
+                .await?,
+            clients: source
+                .all("SELECT * FROM oauth_clients ORDER BY id")
                 .await?,
         };
         if accounts
@@ -58,6 +70,11 @@ impl Accounts {
 
     fn team(&self, id: &str) -> Option<&Team> {
         self.teams.iter().find(|team| team.id == id)
+    }
+
+    pub fn administrators(&self) -> Vec<String> {
+        let rows = self.users.iter().filter(|user| user.role == "admin");
+        rows.map(|user| user.id.clone()).collect()
     }
 
     /// v5 has no teams. A team key belongs to the organization of its team.
@@ -99,12 +116,6 @@ impl Accounts {
                     .await
                     .map_err(context("import user"))?;
             }
-            if user.role == "admin" && user.id != ADMIN {
-                report.warn(format!(
-                    "user {}: was an instance administrator. Grant management in v5 if needed",
-                    user.id
-                ));
-            }
             let mut name = user.name.trim().to_owned();
             if user.id == ADMIN {
                 name = ADMIN.to_owned();
@@ -130,6 +141,7 @@ impl Accounts {
             report.migrated("users");
         }
         self.organizations(store, report).await?;
+        self.oauth_clients(store, report).await?;
         self.keys(db, master, suspended, report).await
     }
 
@@ -205,6 +217,42 @@ impl Accounts {
         Ok(())
     }
 
+    /// v4 clients were public and could use every flow it had.
+    async fn oauth_clients(&self, store: &Store, report: &mut Report) -> Result<()> {
+        for row in &self.clients {
+            if row.deleted_at_ms.is_some() {
+                report.skipped("oauth_clients", "deleted in v4");
+                continue;
+            }
+            let client = Client {
+                id: row.id.clone(),
+                name: row.name.clone(),
+                secret: None,
+                redirect_uris: serde_json::from_str(&row.redirect_uris)
+                    .map_err(|_| format!("OAuth client {}: malformed redirect URIs", row.id))?,
+                grant_types: GRANTS.into(),
+                scopes: vec![INFERENCE.into(), MODELS_READ.into()],
+                resources: Vec::new(),
+                introspection: None,
+            };
+            if let Err(error) = check(&client) {
+                report.skipped("oauth_clients", "refused by v5");
+                report.warn(format!("OAuth client {}: left out: {error}", row.id));
+                continue;
+            }
+            store
+                .add_client(&client)
+                .await
+                .map_err(context("import OAuth client"))?;
+            store
+                .set_client_enabled(&row.id, row.enabled)
+                .await
+                .map_err(context("import OAuth client"))?;
+            report.migrated("oauth_clients");
+        }
+        Ok(())
+    }
+
     async fn keys(
         &self,
         db: &DatabaseConnection,
@@ -242,12 +290,6 @@ impl Accounts {
                     key.id
                 ));
             }
-            if key.management {
-                report.warn(format!(
-                    "key {}: no longer gives access to management",
-                    key.id
-                ));
-            }
             let hint = secret.as_deref().and_then(|secret| {
                 let start = secret.char_indices().rev().nth(3)?.0;
                 Some(secret[start..].to_owned())
@@ -261,13 +303,15 @@ impl Accounts {
                 hint.unwrap_or_else(|| key.prefix.clone()).into(),
                 now.into(),
                 expires.into(),
+                key.management.then_some(MANAGEMENT).into(),
             ];
             execute(
                 db,
                 Statement::from_sql_and_values(
                     DbBackend::Sqlite,
                     "INSERT INTO gpmux_api_keys (id, digest, user_id, organization_id, name, \
-                     hint, created_at_ms, expires_at_ms, revoked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                     hint, created_at_ms, expires_at_ms, policy_id, revoked) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
                     values,
                 ),
             )

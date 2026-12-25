@@ -213,6 +213,7 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     let mut builder = Builder::new(&data, &accounts.keys, &accounts.teams, &config, exported);
     builder.build(&mut report)?;
     builder.team_groups(&accounts.team_users());
+    builder.administrators(accounts.administrators());
 
     let ids = credentials(&master, &data, &vault, &mut report).await?;
     rewrites::convert(&data, &mut builder.document, &mut report);
@@ -249,6 +250,12 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         }
     }
     network.apply(&mut builder.document);
+    for (provider, facts) in document::facts(&data)? {
+        store
+            .set_model_facts(provider, &facts)
+            .await
+            .map_err(context("import model metadata"))?;
+    }
 
     let mut options = ConnectOptions::new(url);
     options.max_connections(1).sqlx_logging(false);
@@ -262,6 +269,7 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         usage::import(&source, &store, &accounts, &mut report).await?;
         usage::windows(&source, &store, &data, &accounts, now, &mut report).await?;
         usage::reconcile(&source, &db, &mut report).await?;
+        usage::cycles(&source, &store, &data, now, &mut report).await?;
         source.close().await?;
     }
 

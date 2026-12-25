@@ -1,6 +1,6 @@
 //! Providers, access rules, limits and prices of a v4 instance.
 use super::{
-    prices,
+    accounts, prices,
     report::Report,
     source::{
         ATOMS, ApiKey, ConnectionProfile, Credential, OperationEndpoint, OperationRule, Permission,
@@ -13,8 +13,8 @@ use crate::{Result, bootstrap, config::Config};
 use gpmux::{
     billing::{
         policy::{
-            Audience, Condition, Effect, Group, ModelMember, Permission as Access, Rule, Scope,
-            Selector, Side, UpstreamModel,
+            Audience, Ceiling, Condition, Effect, Group, ModelMember, Permission as Access, Rule,
+            Scope, Selector, Side, UpstreamModel,
         },
         pricing::{Book, Card, Edition, MixedCache, Plan, Price, Rounding, Settlement},
         quota,
@@ -28,6 +28,7 @@ use gpmux::{
     metering::Metric,
     scheduler::{self, policy::Select},
     store::{
+        Facts,
         ledger::{Enforcement, Measure},
         supply::CredentialPolicy,
     },
@@ -353,11 +354,24 @@ impl<'a> Builder<'a> {
         {
             execution.attempts = value;
         }
+        let bytes = |value: Option<i64>| value.and_then(|n| u32::try_from(n).ok());
+        if let Some(value) = bytes(settings.max_request_body_bytes).and_then(NonZeroU32::new) {
+            execution.document_limit = value;
+        }
+        let framed = settings
+            .max_stream_event_bytes
+            .max(settings.max_ws_frame_bytes);
+        if let Some(value) = bytes(framed).and_then(NonZeroU32::new) {
+            execution.event_limit = value;
+        }
         self.document.capture.downstream.metadata = settings.enable_downstream_log;
         self.document.capture.upstream.metadata = settings.enable_upstream_log;
-        if let Some(days) = settings.retention_days.and_then(|n| u64::try_from(n).ok()) {
-            self.document.retention.records_secs = Some(days * 86400);
-        }
+        self.document.capture.downstream.body = settings.enable_downstream_log_body;
+        self.document.capture.upstream.body = settings.enable_upstream_log_body;
+        self.document.retention.records_secs = settings
+            .retention_days
+            .and_then(|n| u64::try_from(n).ok())
+            .map(|days| days * 86400);
         if let Some(days) = settings.usage_retention_days {
             report.warn(format!(
                 "settings: v4 kept usage for {days} days. v5 keeps all imported usage until \
@@ -365,11 +379,36 @@ impl<'a> Builder<'a> {
             ));
         }
         report.migrated("settings");
-        report.warn(
-            "settings: only the proxy, connection profile, timeouts, attempts, log metadata, log \
-             retention and the public URL are carried over. Body logging, trusted proxies, CORS, \
-             header rules, tokenizer and update settings are not",
-        );
+        let set = |value: &Option<String>| {
+            let text = value.as_deref().unwrap_or_default().trim();
+            !matches!(text, "" | "[]" | "null")
+        };
+        let unused: Vec<_> = [
+            ("trusted proxies", &settings.trusted_proxies),
+            ("CORS origins", &settings.cors_origins),
+            ("allowed headers", &settings.allowed_headers),
+            ("request header filter", &settings.request_header_blacklist),
+            (
+                "response header filter",
+                &settings.response_header_blacklist,
+            ),
+            (
+                "query parameter filter",
+                &settings.query_parameter_blacklist,
+            ),
+            ("default vocabulary", &settings.default_vocabulary_file_id),
+            ("footer", &settings.footer_text),
+        ]
+        .into_iter()
+        .filter(|(_, value)| set(value))
+        .map(|(name, _)| name)
+        .collect();
+        if !unused.is_empty() {
+            report.warn(format!(
+                "settings: v5 has no counterpart for: {}",
+                unused.join(", ")
+            ));
+        }
     }
 
     fn timeouts(&mut self, report: &mut Report) {
@@ -424,23 +463,12 @@ impl<'a> Builder<'a> {
                     continue;
                 }
                 let metadata: Value = serde_json::from_str(&model.metadata).unwrap_or_default();
-                if metadata["variants"]
-                    .as_array()
-                    .is_some_and(|v| !v.is_empty())
-                {
-                    report.warn(format!(
-                        "model {name}/{}: its variants depended on rewrite rules and are gone",
-                        model.upstream_name
-                    ));
+                // Rewrite rules tell the variants of a model apart.
+                let variants = metadata["variants"].as_array().into_iter().flatten();
+                let base = (metadata["expose_base"] != false).then_some(&*model.upstream_name);
+                for public in variants.filter_map(Value::as_str).chain(base) {
+                    models.insert(format!("{name}/{public}"), model.upstream_name.clone());
                 }
-                if metadata["expose_base"] == false {
-                    report.skipped("provider_models", "only its variants were public");
-                    continue;
-                }
-                models.insert(
-                    format!("{name}/{}", model.upstream_name),
-                    model.upstream_name.clone(),
-                );
                 report.migrated("provider_models");
             }
             // v4 also accepted names it had never been told about.
@@ -518,7 +546,13 @@ impl<'a> Builder<'a> {
             report.migrated("providers");
             self.document.providers.push(config::Provider {
                 id: provider.id.clone(),
-                name: name.clone(),
+                name: provider
+                    .display_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|shown| !shown.is_empty())
+                    .unwrap_or(name)
+                    .to_owned(),
                 enabled,
                 channel: provider.channel.clone(),
                 pool: POOL.into(),
@@ -585,6 +619,41 @@ impl<'a> Builder<'a> {
             };
             let visibility = &mut self.document.accounting.rules.visibility;
             visibility.credentials.insert(id.clone(), audience);
+        }
+    }
+
+    /// v4 administrators managed the instance and could call every model
+    /// without a rule.
+    pub fn administrators(&mut self, users: Vec<String>) {
+        let rules = &mut self.document.accounting.rules;
+        for rule in &mut rules.management {
+            if let Some(ids) = rule.when.users.ids.as_mut() {
+                ids.extend(users.iter().filter(|id| *id != bootstrap::ADMIN).cloned());
+            }
+        }
+        if !self.exported {
+            let mut ids = users;
+            ids.retain(|id| id != bootstrap::ADMIN);
+            ids.push(bootstrap::ADMIN.to_owned());
+            let when = Condition {
+                users: only(ids),
+                ..Default::default()
+            };
+            let first = self.data.permissions.len() as i32 + 1;
+            let allow = Access {
+                effect: Effect::Allow,
+                priority: first,
+            };
+            rules
+                .permissions
+                .insert(0, rule("v4-administrators".into(), when, allow));
+        }
+        if self.keys.iter().any(|key| key.management) {
+            let ceiling = Ceiling {
+                when: Condition::default(),
+                management: bootstrap::ACTIONS.to_vec(),
+            };
+            rules.ceilings.insert(accounts::MANAGEMENT.into(), ceiling);
         }
     }
 
@@ -728,10 +797,6 @@ impl<'a> Builder<'a> {
                 vec![rule("admin-access".into(), when, allow)];
             return;
         }
-        report.warn(
-            "permissions: v4 administrators could call every model without a rule. v5 applies the \
-             rules to them and to \"admin\" too, add one for those who need it",
-        );
         let mut access = Vec::new();
         let rows = &self.data.permissions;
         for (index, row) in rows.iter().enumerate() {
@@ -1266,6 +1331,25 @@ fn edition<T>(id: String, terms: T) -> Edition<T> {
 
 pub fn quota_rule(id: &str) -> String {
     format!("v4-quota-{id}")
+}
+
+/// What v4 knew about each model, by provider. The operator could edit all of
+/// it, so none of it may be replaced by what the vendor lists.
+pub fn facts(data: &Data) -> Result<BTreeMap<&str, Vec<(String, Facts)>>> {
+    let mut found: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+    for row in &data.provider_models {
+        let mut facts: Facts = serde_json::from_str(&row.metadata)
+            .map_err(|_| format!("model {}: malformed metadata", row.upstream_name))?;
+        // Both are public names now.
+        facts.retain(|key, value| {
+            !value.is_null() && !matches!(key.as_str(), "variants" | "expose_base")
+        });
+        if !facts.is_empty() {
+            let models = found.entry(&row.provider_id).or_default();
+            models.push((row.upstream_name.clone(), facts));
+        }
+    }
+    Ok(found)
 }
 
 /// None for the rows v4 skipped.

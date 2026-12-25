@@ -39,12 +39,7 @@ pub fn settings(
             }
         }
         config.remove("auto_refresh_models_pattern");
-        if config.remove("auto_refresh_models") == Some(true.into()) {
-            report.warn(format!(
-                "{owner}: v4 added new upstream models by itself. v5 serves the models listed now, \
-                 import later ones in the provider"
-            ));
-        }
+        target.sync_models = config.remove("auto_refresh_models") == Some(true.into());
         target.forward_thinking = config.remove("forward_thinking") != Some(false.into());
         if HOST_FALLBACK.contains(&channel.id) {
             for prefix in ["", "claude_"] {

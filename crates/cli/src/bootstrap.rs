@@ -25,7 +25,7 @@ pub fn now_ms() -> i64 {
     UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64
 }
 
-const ACTIONS: [Action; 20] = [
+pub const ACTIONS: [Action; 20] = [
     Action::ViewConfiguration,
     Action::ManageConfiguration,
     Action::ManageKeys,

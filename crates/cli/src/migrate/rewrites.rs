@@ -62,7 +62,14 @@ const RESPONSES_RESPONSE: [(&str, Option<&str>); 4] = [
 const RESPONSES_CHANNELS: [&str; 2] = ["codex", "openai"];
 
 pub fn convert(data: &Data, document: &mut Document, report: &mut Report) {
-    let mut models = Models::default();
+    let names = data
+        .providers
+        .iter()
+        .map(|p| (p.id.clone(), p.name.clone()));
+    let mut models = Models {
+        providers: names.collect(),
+        ..Default::default()
+    };
     for set in &data.rewrite_rule_sets {
         let mut names = Vec::new();
         let responses = data.provider_rule_sets.iter().any(|binding| {
@@ -675,7 +682,11 @@ fn body_filter(
 
 /// Conditions by pattern. Rules with the same filter share their model groups.
 #[derive(Default)]
-struct Models(BTreeMap<String, String>);
+struct Models {
+    conditions: BTreeMap<String, String>,
+    /// The v4 name of each provider, which starts its public names.
+    providers: BTreeMap<String, String>,
+}
 
 impl Models {
     /// v4 looked at the name the client used and at the upstream name.
@@ -695,10 +706,25 @@ impl Models {
         if !exact {
             notes.insert(if prefix.is_some() { PRESENT } else { FIXED });
         }
-        if let Some(condition) = self.0.get(pattern) {
+        if let Some(condition) = self.conditions.get(pattern) {
             return Ok(Some(condition.clone()));
         }
 
+        // v4 compared the name without the provider. Only variants differ from
+        // the upstream name, which has its own condition.
+        let variants: BTreeSet<String> = document
+            .providers
+            .iter()
+            .filter_map(|provider| Some((self.providers.get(&provider.id)?, &provider.models)))
+            .flat_map(|(owner, models)| {
+                models.iter().filter(move |(name, native)| {
+                    name.strip_prefix(owner.as_str())
+                        .and_then(|rest| rest.strip_prefix('/'))
+                        .is_some_and(|bare| bare != *native && glob(pattern, bare))
+                })
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
         let (mut public, mut upstream) = (Vec::new(), Vec::new());
         if let Some(prefix) = prefix {
             let member = ModelMember::Prefix(prefix.to_owned());
@@ -716,6 +742,12 @@ impl Models {
                 .collect();
             public.extend(names.into_iter().cloned().map(ModelMember::Id));
         }
+        for name in variants {
+            let member = ModelMember::Id(name);
+            if !public.contains(&member) {
+                public.push(member);
+            }
+        }
         if !exact && prefix.is_none() {
             for provider in &document.providers {
                 let names: BTreeSet<_> = provider
@@ -729,7 +761,7 @@ impl Models {
             }
         }
 
-        let id = format!("v4_rewrite_models_{}", self.0.len() + 1);
+        let id = format!("v4_rewrite_models_{}", self.conditions.len() + 1);
         let groups = &mut document.accounting.rules.groups;
         let mut conditions = Vec::new();
         if exact {
@@ -747,7 +779,8 @@ impl Models {
             return Err("its model filter matches no migrated model");
         }
         let condition = format!("({})", conditions.join(" || "));
-        self.0.insert(pattern.to_owned(), condition.clone());
+        self.conditions
+            .insert(pattern.to_owned(), condition.clone());
         Ok(Some(condition))
     }
 }

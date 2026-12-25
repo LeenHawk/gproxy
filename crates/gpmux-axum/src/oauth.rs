@@ -15,11 +15,11 @@ use gpmux::{
 use std::{collections::HashSet, sync::Arc};
 
 /// Every proxy operation the user may perform.
-pub(crate) const INFERENCE: &str = "inference";
+pub const INFERENCE: &str = "inference";
 /// Listing and reading models only.
-pub(crate) const MODELS_READ: &str = "models.read";
+pub const MODELS_READ: &str = "models.read";
 
-const GRANTS: [GrantType; 3] = [
+pub const GRANTS: [GrantType; 3] = [
     GrantType::AuthorizationCode,
     GrantType::RefreshToken,
     GrantType::DeviceCode,
@@ -35,7 +35,7 @@ struct Inner {
 }
 
 /// What this gateway supports, for clients from any source.
-pub(crate) fn check(client: &Client) -> Result<(), IssuerError> {
+pub fn check(client: &Client) -> Result<(), IssuerError> {
     client.validate()?;
     if client
         .scopes

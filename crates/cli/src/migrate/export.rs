@@ -24,7 +24,7 @@ const MISSING: &[&str] = &[
     "rate limits of users and keys",
     "usage records, and what budgets have already spent: every budget starts at zero",
     "names of models that were used without being listed: v5 only serves listed models",
-    "OAuth clients and grants, files, captures and audit events",
+    "OAuth clients and grants, allowance history, files, captures and audit events",
 ];
 
 pub fn is_database(path: &Path) -> Result<bool> {
