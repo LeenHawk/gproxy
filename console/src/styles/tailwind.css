@@ -1,0 +1,66 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source("../");
+@import "tw-animate-css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* shadcn's Radix components expose states through data-state and orientation. */
+@custom-variant data-checked (&[data-state="checked"]);
+@custom-variant data-unchecked (&[data-state="unchecked"]);
+@custom-variant data-open (&[data-state="open"]);
+@custom-variant data-closed (&[data-state="closed"]);
+@custom-variant data-active (&[data-state="active"]);
+@custom-variant data-disabled (&:is([data-disabled],:disabled));
+@custom-variant data-horizontal (&[data-orientation="horizontal"]);
+@custom-variant data-vertical (&[data-orientation="vertical"]);
+
+@theme inline {
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --color-background: var(--sheet);
+  --color-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--sheet);
+  --color-secondary: var(--soft);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--soft);
+  --color-muted-foreground: var(--ink-2);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--ink);
+  --color-popover: var(--sheet);
+  --color-popover-foreground: var(--ink);
+  --color-card: var(--sheet);
+  --color-card-foreground: var(--ink);
+  --color-destructive: var(--fault);
+  --color-border: var(--rule);
+  --color-input: var(--line);
+  --color-ring: var(--focus);
+  --color-selection: var(--set);
+  --color-success: var(--clear);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 7px;
+  --radius-xl: 10px;
+}
+
+/* Preserve native typography and chart geometry outside the component layer. */
+@layer base {
+  :where([data-slot], [data-slot] *) {
+    border: 0 solid var(--rule);
+    margin: 0;
+    padding: 0;
+  }
+  :where(button, input, [role="menuitem"])[data-slot] {
+    color: inherit;
+    background: transparent;
+  }
+  a[data-slot] { color: inherit; text-decoration: none; }
+  :where([data-slot="table"]) { border-collapse: collapse; }
+  [data-slot="button"], [data-slot="input"] { min-height: var(--control); }
+  [data-slot="button"][aria-disabled="true"] { opacity: .6; cursor: progress; }
+  [data-slot="button"][aria-pressed="true"] { background: var(--hover); }
+  @media (pointer: coarse) {
+    [data-slot="button"] { min-width: var(--control); }
+    [data-slot="input"] { font-size: 16px; }
+  }
+}

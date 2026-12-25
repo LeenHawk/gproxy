@@ -1,10 +1,18 @@
-import { Check, Copy, MoreHorizontal, type LucideIcon } from "lucide-react"
-import { DropdownMenu } from "radix-ui"
+import { Check, ChevronDown, Copy, MoreHorizontal, type LucideIcon } from "lucide-react"
+import { Button as UiButton } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { Field as UiField, FieldLabel } from "@/components/ui/field"
+import { Label } from "@/components/ui/label"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { announce, toast } from "./toast"
 
 type Variant = "primary" | "outline" | "quiet" | "danger"
+
+const variants = { primary: "default", outline: "outline", quiet: "ghost", danger: "destructive" } as const
 
 interface ButtonProps extends ComponentProps<"button"> {
   variant?: Variant
@@ -14,16 +22,17 @@ interface ButtonProps extends ComponentProps<"button"> {
 /** A busy button keeps the keyboard focus, which `disabled` would drop. */
 export function Button({ variant = "outline", busy, onClick, className = "", children, ...props }: ButtonProps) {
   return (
-    <button
+    <UiButton
       type="button"
       {...props}
-      className={`button ${variant} ${className}`}
+      variant={variants[variant]}
+      className={cn("button", variant, className)}
       aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
       onClick={busy ? (event) => event.preventDefault() : onClick}
     >
       {children}
-    </button>
+    </UiButton>
   )
 }
 
@@ -33,9 +42,9 @@ export function Link({ to, className = "link", ...props }: { to: string } & Omit
 
 export function IconButton({ icon: Icon, label, ...props }: { icon: LucideIcon; label: string } & ComponentProps<"button">) {
   return (
-    <button type="button" className="icon-button" aria-label={label} title={label} {...props}>
-      <Icon size={16} aria-hidden />
-    </button>
+    <UiButton type="button" className="icon-button" variant="ghost" size="icon" aria-label={label} title={label} {...props}>
+      <Icon aria-hidden />
+    </UiButton>
   )
 }
 
@@ -59,11 +68,12 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
   }
   const Icon = copied ? Check : Copy
   return label
-    ? <Button onClick={copy}><Icon size={14} aria-hidden />{copied ? t("copy.done") : label}</Button>
+    ? <Button onClick={copy}><Icon data-icon="inline-start" aria-hidden />{copied ? t("copy.done") : label}</Button>
     : <IconButton icon={Icon} label={copied ? t("copy.done") : t("copy.action")} onClick={copy} />
 }
 
 export interface MenuItem {
+  icon?: LucideIcon
   label: string
   onSelect: () => void
   danger?: boolean
@@ -71,7 +81,7 @@ export interface MenuItem {
 }
 
 /** The choice runs once the menu is closed, so a dialog it opens can return the focus to the trigger. */
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+export function Menu({ label, items, named = false }: { label: string; items: MenuItem[]; named?: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const chosen = useRef<(() => void) | null>(null)
   const run = (event: Event) => {
@@ -83,21 +93,24 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
     action()
   }
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger ref={trigger} className="icon-button" aria-label={label} title={label}>
-        <MoreHorizontal size={16} aria-hidden />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu" align="end" sideOffset={2} collisionPadding={8} onCloseAutoFocus={run}>
-          {items.map(({ label, onSelect, danger, disabled }) => (
-            <DropdownMenu.Item key={label} className={danger ? "danger" : undefined} disabled={disabled}
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <UiButton type="button" ref={trigger} variant={named ? "outline" : "ghost"} size={named ? "default" : "icon"}
+          aria-label={label} title={label} className={named ? undefined : "icon-button"}>
+          {named ? <>{label}<ChevronDown data-icon="inline-end" aria-hidden /></> : <MoreHorizontal aria-hidden />}
+        </UiButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={4} collisionPadding={8} onCloseAutoFocus={run}>
+        <DropdownMenuGroup>
+          {items.map(({ label, onSelect, danger, disabled, icon: Icon }) => (
+            <DropdownMenuItem key={label} variant={danger ? "destructive" : "default"} disabled={disabled}
               onSelect={() => { chosen.current = onSelect }}>
-              {label}
-            </DropdownMenu.Item>
+              {Icon && <Icon aria-hidden />}{label}
+            </DropdownMenuItem>
           ))}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -112,12 +125,12 @@ export function Field({ label, hint, error, children }: FieldProps) {
   const id = useId()
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ")
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
+    <UiField className="field" data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       {children({ id, "aria-describedby": described || undefined, "aria-invalid": error ? true : undefined })}
       {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
       {error && <p id={`${id}-error`} className="error">{error}</p>}
-    </div>
+    </UiField>
   )
 }
 
@@ -138,7 +151,7 @@ export function TextField({ label, hint, error, value, onChange, code, suggestio
     <Field label={label} hint={hint} error={error}>
       {(field) => (
         <>
-          <input
+          <Input
             {...(code ? { spellCheck: false, autoCapitalize: "none", autoCorrect: "off", autoComplete: "off" } : {})}
             {...props}
             {...field}
@@ -199,16 +212,14 @@ export function Toggle({ label, hint, checked, onChange, disabled }: {
   const id = useId()
   return (
     <div className="toggle">
-      <input
+      <Switch
         id={id}
-        type="checkbox"
-        role="switch"
         checked={checked}
         disabled={disabled}
         aria-describedby={hint && `${id}-hint`}
-        onChange={(event) => onChange(event.target.checked)}
+        onCheckedChange={onChange}
       />
-      <label htmlFor={id}>{label}</label>
+      <Label htmlFor={id}>{label}</Label>
       {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
     </div>
   )

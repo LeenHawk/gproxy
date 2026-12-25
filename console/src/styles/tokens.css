@@ -1,15 +1,26 @@
 /* One place for colour, type and spacing. See DESIGN.md. */
 :root {
   color-scheme: light;
-  --panel: #fafbf9;
+  --panel: #ffffff;
+  --soft: #f6f7f8;
+  --switch-on: #262b30;
+  --switch-off: #838c97;
+  --line: #c3c8cc;
+  --primary: var(--ink);
+  --foreground: var(--ink);
+  --secondary: var(--soft);
+  --muted: var(--soft);
+  --input: var(--line);
+  --background: var(--sheet);
+  --border: var(--rule);
   --sheet: #ffffff;
-  --ink: #17201d;
-  --ink-2: #4c5953;
-  --rule: #d4dad5;
-  --hover: #dce2dc;
-  --set: #ffd12e;
-  --on-set: #17201d;
-  --casing: #17201d;
+  --ink: #181c21;
+  --ink-2: #58606a;
+  --rule: #e1e4e7;
+  --hover: #edf0f2;
+  --set: #ffd342;
+  --on-set: #181c21;
+  --casing: #181c21;
   --clear: #196c4b;
   --caution: #914d00;
   --fault: #b3261e;
@@ -26,9 +37,9 @@
   --mono: "Noto Sans Mono Variable", ui-monospace, var(--han), monospace;
   --han: "Console SC", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei";
 
-  --row: 38px;
-  --control: 32px;
-  --gutter: 28px;
+  --row: 40px;
+  --control: 36px;
+  --gutter: clamp(24px, 3.1vw, 52px);
 }
 
 :root:lang(zh-TW) {
@@ -37,12 +48,16 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --panel: #141a18;
-  --sheet: #1b2220;
-  --ink: #e3eae5;
-  --ink-2: #a0aea7;
-  --rule: #35403b;
-  --hover: #252e2a;
+  --panel: #17191c;
+  --soft: #202328;
+  --switch-on: #a57b00;
+  --switch-off: #596370;
+  --line: #505761;
+  --sheet: #1b1e22;
+  --ink: #eceef0;
+  --ink-2: #a8afb9;
+  --rule: #34393f;
+  --hover: #2a2e34;
   --set: #f2c22b;
   --on-set: #141a18;
   --casing: #141a18;
