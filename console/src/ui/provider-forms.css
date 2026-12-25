@@ -5,9 +5,6 @@
 .provider-settings > div:empty { display: none; }
 .provider-settings > div > * { min-width: 0; }
 
-/* Channels to choose from. */
-.channel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 2px 8px; }
-
 .provider-basics > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 16px; }
 .provider-settings > div:not(:last-child) > :only-child { grid-column: 1 / -1; }
 .connection-save {
@@ -30,14 +27,36 @@
 .mapping .icon-button { height: var(--control); }
 .mapping td:last-child .icon-button:last-child:hover { color: var(--fault); }
 
-.channel-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-.channel-category { padding: 16px 0 20px; border-top: 1px solid var(--rule); }
-.channel-category h2 { margin-bottom: 10px; }
-.channel-list a { display: flex; gap: 12px; color: inherit; font-weight: 500; text-decoration: none; border-radius: 7px; align-items: center; min-height: 48px; padding: 8px; }
-.channel-list a:hover { background: var(--hover); }
-.channel-list a span { min-width: 0; overflow-wrap: anywhere; }
-@media (max-width: 719px) {
+.channel-tools {
+  position: sticky;
+  top: -16px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: -16px;
+  padding-block: 16px;
+  background: var(--panel);
+}
+.channel-category { border-top: 1px solid var(--rule); padding-top: 12px; }
+.channel-category h3 { margin-bottom: 8px; }
+.channel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr)); gap: 2px 8px; }
+.channel-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: start;
+  scroll-margin-top: 88px;
+}
+.channel-list button:hover, .channel-list button:focus-visible { background: var(--hover); }
+.channel-list span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 519px) {
   .channel-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-  .channel-list a { align-items: start; padding-inline: 0; gap: 8px; }
-  .channel-tools > [role], .channel-tools a { flex: none; }
+  .channel-list button { padding-inline: 0; gap: 8px; }
 }

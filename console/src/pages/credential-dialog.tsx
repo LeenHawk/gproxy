@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useChannels, useCredentials } from "@/api/queries"
 import type { Channel, ProfileView, Provider } from "@/api/types"
@@ -23,7 +23,7 @@ export interface Stored {
 }
 
 /** Adds a credential to a provider, or gives an existing one another secret. */
-export function CredentialDialog({ provider, stored, onClose }: { provider?: Provider; stored?: Stored; onClose: () => void }) {
+export function CredentialDialog({ provider, picker, stored, onClose }: { provider?: Provider; picker?: ReactNode; stored?: Stored; onClose: () => void }) {
   const { t } = useTranslation()
   const profiles = useProfiles()
   const channels = useChannels()
@@ -35,12 +35,13 @@ export function CredentialDialog({ provider, stored, onClose }: { provider?: Pro
   }
   const view = profiles.data.find((item) => item.name === provider?.profile) ?? null
   const taken = [...credentials.data.map((item) => item.id), ...profiles.data.flatMap((item) => item.credential_ids)]
-  return <Form {...{ title, provider, view, stored, taken, onClose }} channels={channels.data} />
+  return <Form {...{ title, provider, picker, view, stored, taken, onClose }} channels={channels.data} />
 }
 
-function Form({ title, provider, view, stored, channels, taken: known, onClose }: {
+function Form({ title, provider, picker, view, stored, channels, taken: known, onClose }: {
   title: string
   provider?: Provider
+  picker?: ReactNode
   view: ProfileView | null
   stored?: Stored
   channels: Channel[]
@@ -107,6 +108,7 @@ function Form({ title, provider, view, stored, channels, taken: known, onClose }
   if (blocked) {
     return (
       <Dialog title={title} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t("action.close")}</Button>}>
+        {picker}
         <p>{blocked}</p>
       </Dialog>
     )
@@ -121,9 +123,10 @@ function Form({ title, provider, view, stored, channels, taken: known, onClose }
       <Button onClick={onClose}>{t("action.cancel")}</Button>
       <Button type="submit" variant="primary" busy={busy} disabled={!channel}>{t(ready && "flow" in ready ? "login.start" : "credentials.store")}</Button>
     </>}>
+      {picker && <fieldset disabled={busy}>{picker}</fieldset>}
       <div ref={body} className="material">
         {stored && stored.version !== null && <p>{t("credential.replaceBody")}</p>}
-        {!provider && <SelectField label={t("material.vendor")} value={type} onChange={(next) => {
+        {!provider && <SelectField searchable label={t("material.vendor")} value={type} onChange={(next) => {
           setType(next)
           setEntered(NOTHING_ENTERED)
         }} options={[{ value: "", label: "–" }, ...channels.map((item) => ({ value: item.id, label: item.displayName }))]} />}

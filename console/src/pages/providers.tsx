@@ -7,7 +7,7 @@ import { advanced } from "@/lib/advanced"
 import { equal } from "@/lib/document"
 import { useDraft } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
-import { navigate, to, useParams } from "@/lib/router"
+import { to, useParams } from "@/lib/router"
 import { useStore } from "@/lib/store"
 import { problems } from "@/lib/upstream"
 import { ChannelIcon } from "@/ui/channel-icon"
@@ -18,7 +18,7 @@ import { useProfiles } from "@/lib/profiles"
 import { Empty, ErrorState, Loaded } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
-import { ChannelPicker, SetupPage, setupPath } from "./setup"
+import { ChannelPicker, SetupPage } from "./setup"
 
 /** Shorter lists are read faster than searched. */
 const SEARCHED = 8
@@ -26,19 +26,23 @@ const SEARCHED = 8
 export function ProvidersPage() {
   const { t } = useTranslation()
   const { config, document, base, edit, readOnly } = useDraft()
-  const [params] = useParams()
+  const [params, update] = useParams()
   const adding = params.get("new")
   // Listing providers is a smaller right than reading the configuration.
   const denied = config.error !== null && !document
   const list = useProviderList(denied)
-  const add = () => navigate(setupPath())
-  if (adding !== null && document && !readOnly) {
-    return adding ? <SetupPage key={adding} id={adding} document={document} edit={edit} /> : <ChannelPicker />
+  const [picking, setPicking] = useState(false)
+  if (adding && document && !readOnly) {
+    return <SetupPage key={adding} id={adding} document={document} edit={edit} />
   }
-  const adder = <Button variant="primary" disabled={readOnly} onClick={add}><Plus size={16} aria-hidden data-icon="inline-start" />{t("providers.add")}</Button>
+  const adder = <Button variant="primary" disabled={readOnly} onClick={() => setPicking(true)}><Plus size={16} aria-hidden data-icon="inline-start" />{t("providers.add")}</Button>
   return (
     <Page title={t("nav.providers")} tools={document && document.providers.length > 0 && adder}>
       <ProviderNavigation selected="providers" />
+      {(picking || adding === "") && document && !readOnly && <ChannelPicker onClose={() => {
+        setPicking(false)
+        if (adding === "") update({ new: null })
+      }} />}
       {readOnly && <p><Status tone="caution">{t("draft.readOnly")}</Status></p>}
       {document
         ? document.providers.length

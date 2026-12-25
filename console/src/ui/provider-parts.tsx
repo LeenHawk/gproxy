@@ -45,17 +45,22 @@ export function FormSection({ title, tools, className, children }: { title: stri
 }
 
 /** Its label is spoken and doubles as the placeholder. */
-export function SearchBox({ label, value, onChange, className }: {
+export function SearchBox({ label, value, onChange, onEnter, className }: {
   label: string
   value: string
   onChange: (value: string) => void
+  onEnter?: () => void
   className?: string
 }) {
   return (
     <div className={cn("relative min-w-0", className)}>
       <Search size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" className="pl-8" aria-label={label} placeholder={label} value={value} spellCheck={false} autoCapitalize="none" autoComplete="off"
-        onKeyDown={keepForm} onChange={(event) => onChange(event.target.value)} />
+        onKeyDown={event => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          onEnter?.()
+        }} onChange={(event) => onChange(event.target.value)} />
     </div>
   )
 }

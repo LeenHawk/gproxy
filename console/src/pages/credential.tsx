@@ -2,26 +2,40 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { useAction, useChannels, useConfig, useCredentials, useUpstreams } from "@/api/queries"
-import type { CredentialPolicy, UpstreamFailure, UpstreamLimit } from "@/api/types"
+import type { CredentialPolicy, CredentialView, Upstream, UpstreamFailure, UpstreamLimit } from "@/api/types"
 import { Meter } from "@/charts/meter"
 import { useDraft } from "@/lib/draft"
 import { useFormat, type Format } from "@/lib/format"
 import { accountPath } from "@/lib/login"
 import { navigate, to } from "@/lib/router"
-import { isOutdated, resetsAt, usedShare } from "@/lib/upstream"
+import { health, problems, isOutdated, resetsAt, usedShare } from "@/lib/upstream"
 import { Button, Link, NumberField, Toggle } from "@/ui/controls"
-import { Confirm } from "@/ui/dialog"
+import { Confirm, Dialog } from "@/ui/dialog"
 import { Facts, Page, Section } from "@/ui/page"
+import { ProblemText } from "@/ui/problem"
+import { Status } from "@/ui/status"
 import { Empty, ErrorText, Loaded } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
 import { CredentialDialog } from "./credential-dialog"
 import { Resets } from "./credential-resets"
-import { CredentialState } from "./credentials"
+
+export function CredentialState({ item, upstream, now }: { item: CredentialView; upstream?: Upstream; now: number }) {
+  const { t } = useTranslation()
+  if (item.version === null) return <Status tone="fault">{t("credentials.notStored")}</Status>
+  if (!item.enabled) return <Status tone="idle">{t("state.disabled")}</Status>
+  const found = upstream ? problems(upstream, now) : []
+  if (!upstream || !found.length) return <Status tone="clear">{t("state.enabled")}</Status>
+  return (
+    <Status tone={health(upstream, now)}>
+      <ProblemText problem={found[0]!} />{found.length > 1 && ` ${t("providers.others", { count: found.length - 1 })}`}
+    </Status>
+  )
+}
 
 type DialogName = "replace" | "disable" | "remove"
 
-export function CredentialPage({ id }: { id: string }) {
+export function CredentialPage({ id, onClose }: { id: string; onClose?: () => void }) {
   const { t } = useTranslation()
   const credentials = useCredentials()
   const upstreams = useUpstreams()
@@ -38,27 +52,24 @@ export function CredentialPage({ id }: { id: string }) {
   const remove = useAction(() => call("DELETE /operator/credentials/{id}", { path: { id } }), ["credentials", "upstreams"])
   const close = () => setDialog(null)
 
-  return (
-    <Page
-      title={id}
-      back={{ to: "/credentials", label: t("nav.credentials") }}
-      note={item && <CredentialState item={item} upstream={upstream} now={upstreams.dataUpdatedAt} />}
-      tools={item && <>
-        {item.version !== null && (item.enabled
-          ? <Button onClick={() => setDialog("disable")}>{t("credential.disable")}</Button>
-          : <Button busy={enable.isPending} onClick={() => enable.mutate(true, {
-              onSuccess: () => toast(t("credential.enabled", { id })),
-              onError: (error) => toast(error.message, "fault"),
-            })}>{t("credential.enable")}</Button>)}
-        <Button onClick={() => setDialog("replace")}>{t(item.version === null ? "credential.add" : "credential.replace")}</Button>
-        {item.version !== null && <Button variant="danger" onClick={() => setDialog("remove")}>{t("credential.remove")}</Button>}
-      </>}
-    >
+  const note = item && <CredentialState item={item} upstream={upstream} now={upstreams.dataUpdatedAt} />
+  const actions = item && <>
+    {item.version !== null && (item.enabled
+      ? <Button onClick={() => setDialog("disable")}>{t("credential.disable")}</Button>
+      : <Button busy={enable.isPending} onClick={() => enable.mutate(true, {
+          onSuccess: () => toast(t("credential.enabled", { id })),
+          onError: (error) => toast(error.message, "fault"),
+        })}>{t("credential.enable")}</Button>)}
+    <Button onClick={() => setDialog("replace")}>{t(item.version === null ? "credential.add" : "credential.replace")}</Button>
+    {item.version !== null && <Button variant="danger" onClick={() => setDialog("remove")}>{t("credential.remove")}</Button>}
+  </>
+  const details = (
+    <>
       <Loaded result={credentials} permission="manage_credentials">
         {() => item ? <>
           <Facts items={[
             [t("nav.providers"), item.providers.length
-              ? <span key="p" className="list">{item.providers.map((name) => <Link key={name} to={to("providers", name)}>{name}</Link>)}</span>
+              ? <span key="p" className="list">{item.providers.map((name) => <Link key={name} onClick={onClose} to={to("providers", name)}>{name}</Link>)}</span>
               : t("credentials.unbound")],
             ...(channel ? [[t("providers.channel"), channel.displayName] as [string, string]] : []),
             [t("credentials.version"), String(item.version ?? "–")],
@@ -90,13 +101,17 @@ export function CredentialPage({ id }: { id: string }) {
           run={async () => {
             await remove.mutateAsync()
             toast(t("credential.removed", { id }))
-            navigate("/credentials")
+            if (onClose) onClose()
+            else navigate("/credentials")
           }}>
           <p>{t("credential.removeBody")}</p>
         </Confirm>
       )}
-    </Page>
+    </>
   )
+  return onClose
+    ? <Dialog wide title={id} onClose={onClose} footer={actions}>{note}{details}</Dialog>
+    : <Page title={id} back={{ to: "/credentials", label: t("nav.credentials") }} note={note} tools={actions}>{details}</Page>
 }
 
 function levelText({ reading }: UpstreamLimit, format: Format): string {

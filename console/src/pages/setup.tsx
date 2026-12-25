@@ -18,7 +18,7 @@ import { AdvancedToggle } from "@/ui/advanced"
 import { ChannelIcon } from "@/ui/channel-icon"
 import { ConnectionForm } from "@/ui/connection-form"
 import { Button, Link, TextField } from "@/ui/controls"
-import { useSubmit } from "@/ui/dialog"
+import { Dialog, useSubmit } from "@/ui/dialog"
 import { focusProblem } from "@/ui/entries"
 import { MaterialForm, readyMaterial } from "@/ui/material-form"
 import { ModelsEditor } from "@/ui/models-editor"
@@ -32,55 +32,59 @@ import { SignInDialog } from "./credential-sign-in"
 /** The address of the setup, with or without a chosen type of channel. */
 export const setupPath = (channel = "") => `/providers?new=${encodeURIComponent(channel)}`
 
-export function ChannelPicker() {
+export function ChannelPicker({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const channels = useChannels()
   const [search, setSearch] = useState("")
   const words = search.toLowerCase().trim()
   const nameOf = (channel: Channel) => (channel.id === "custom" ? t("setup.custom") : channel.displayName)
+  const found = (channels.data ?? []).filter(item => `${item.id} ${item.displayName} ${nameOf(item)}`.toLowerCase().includes(words))
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+  const groups = CATEGORIES.map(category => ({
+    category, items: found.filter(channel => categoryOf(channel) === category),
+  }))
+  const choose = (channel: string) => {
+    onClose()
+    navigate(setupPath(channel))
+  }
   return (
-    <Page title={t("setup.title")} back={{ to: "/providers", label: t("nav.providers") }}>
-      <Loaded result={channels} permission="manage_credentials" rows={12}>
-        {(items) => {
-          const found = items.filter((item) => `${item.id} ${item.displayName} ${nameOf(item)}`.toLowerCase().includes(words))
-            .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
-          return (
-            <>
-              <div className="channel-tools">
-                <SearchBox className="w-full max-w-md" label={t("channels.search")} value={search} onChange={setSearch} />
-                {!words && items.some(c => c.id === "custom") && (
-                  <ButtonShape asChild variant="outline">
-                    <Link to={setupPath("custom")} title={t("setup.custom")}>
-                      <ChannelIcon id="custom" size={16} />{t("setup.category_custom")}
-                    </Link>
-                  </ButtonShape>
-                )}
-              </div>
-              {CATEGORIES.map((category) => {
-                if (!words && category === "custom") return null
-                const members = found.filter((channel) => categoryOf(channel) === category)
-                return members.length > 0 && (
-                  <section key={category} className="channel-category">
-                    <h2>{t(`setup.category_${category}`)}</h2>
-                    <ul className="channel-list">
-                      {members.map((channel) => (
-                        <li key={channel.id}>
-                          <Link to={setupPath(channel.id)} title={nameOf(channel)}>
-                            <ChannelIcon id={channel.id} size={22} />
-                            <span>{words ? nameOf(channel) : nameOf(channel).replace(/ \([^()]+\)$/, "")}</span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )
-              })}
-              {!found.length && <Empty title={t("channels.none")}><Link to={setupPath("custom")}>{t("setup.custom")}</Link></Empty>}
-            </>
-          )
-        }}
+    <Dialog wide title={t("setup.title")} onClose={onClose}>
+      <div className="channel-tools">
+        <SearchBox className="flex-1" label={t("channels.search")} value={search} onChange={setSearch}
+          onEnter={() => {
+            const first = found.find(item => item.id === words) ?? groups.find(group => group.items.length)?.items[0]
+            if (words && first) choose(first.id)
+          }} />
+        {!words && found.some(c => c.id === "custom") && (
+          <Button onClick={() => choose("custom")} title={t("setup.custom")}>
+            <ChannelIcon id="custom" size={16} />{t("setup.category_custom")}
+          </Button>
+        )}
+      </div>
+      <Loaded result={channels} permission="manage_credentials" rows={8}>
+        {() => <>
+          {groups.map(({ category, items }) => {
+            if ((!words && category === "custom") || !items.length) return null
+            return (
+              <section key={category} className="channel-category">
+                <h3>{t(`setup.category_${category}`)}</h3>
+                <ul className="channel-list">
+                  {items.map(channel => (
+                    <li key={channel.id}>
+                      <button type="button" onClick={() => choose(channel.id)} title={nameOf(channel)}>
+                        <ChannelIcon id={channel.id} size={20} />
+                        <span>{words ? nameOf(channel) : nameOf(channel).replace(/ \([^()]+\)$/, "")}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
+          {!found.length && <Empty title={t("channels.none")}><Button onClick={() => choose("custom")}>{t("setup.custom")}</Button></Empty>}
+        </>}
       </Loaded>
-    </Page>
+    </Dialog>
   )
 }
 
@@ -92,7 +96,7 @@ export function SetupPage({ id, document, edit }: { id: string; document: Config
   const channel = channels.data?.find((item) => item.id === id)
   const name = id === "custom" ? t("setup.custom") : channel?.displayName
   return (
-    <Page title={name ? t("setup.titleFor", { name }) : t("setup.title")} back={{ to: setupPath(), label: t("setup.types") }} tools={<AdvancedToggle />}
+    <Page title={name ? t("setup.titleFor", { name }) : t("setup.title")} back={{ to: "/providers", label: t("nav.providers") }} tools={<AdvancedToggle />}
       note={channel && <span className="flex items-center gap-2"><ChannelIcon id={channel.id} size={20} />{t(`setup.category_${categoryOf(channel)}`)}</span>}>
       <Loaded result={channels} permission="manage_credentials" rows={8}>
         {() => !channel
@@ -175,7 +179,7 @@ function Form({ channel, document, edit, stored, taken }: {
 
   const finish = () => {
     setup.set(null)
-    navigate(to("providers", id))
+    navigate(to("providers", id), true)
   }
   const [connecting, setConnecting] = useState(false)
   const [connectError, setConnectError] = useState<unknown>(null)

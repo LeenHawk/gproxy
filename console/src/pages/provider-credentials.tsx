@@ -7,13 +7,12 @@ import { Input } from "@/components/ui/input"
 import { advanced } from "@/lib/advanced"
 import { useDraft } from "@/lib/draft"
 import { useProfiles } from "@/lib/profiles"
-import { navigate, to } from "@/lib/router"
 import { useStore } from "@/lib/store"
-import { Button, Link, Menu, type MenuItem } from "@/ui/controls"
+import { Button, Menu, type MenuItem } from "@/ui/controls"
 import { Confirm } from "@/ui/dialog"
 import { Panel } from "@/ui/provider-parts"
 import { CredentialDialog, type Stored } from "./credential-dialog"
-import { CredentialState } from "./credentials"
+import { CredentialPage, CredentialState } from "./credential"
 
 /** The accounts of a provider and how they share its requests. */
 export function ProviderCredentials({ provider, change }: { provider: Provider; change: (next: Partial<Provider>) => void }) {
@@ -24,6 +23,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
   const profiles = useProfiles()
   const raw = useStore(advanced)
   const [dialog, setDialog] = useState<{ stored?: Stored } | null>(null)
+  const [details, setDetails] = useState<string | null>(null)
   const [detaching, setDetaching] = useState<string | null>(null)
   const view = profiles.data?.find((item) => item.name === provider.profile)
   const taken = new Set(document?.providers.flatMap((item) => item.credentials.map((credential) => credential.id)))
@@ -48,7 +48,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
               const known = stored.data?.find((credential) => credential.id === id) ?? { id, version: null, enabled: true, providers: [] }
               const missing = stored.data !== undefined && known.version === null
               const items: MenuItem[] = [
-                { label: t("routes.openCredential"), onSelect: () => navigate(to("credentials", id)) },
+                { label: t("routes.openCredential"), onSelect: () => setDetails(id) },
                 ...(known.version !== null ? [{ label: t("credential.replace"), onSelect: () => setDialog({ stored: known }) }] : []),
                 { label: t("provider.detach"), danger: true, onSelect: () => setDetaching(id) },
               ]
@@ -56,7 +56,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
                 <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-border py-3">
                   <KeyRound size={17} aria-hidden className="text-muted-foreground" />
                   <div className="min-w-0">
-                    <Link className="font-medium [overflow-wrap:anywhere] text-foreground no-underline hover:underline" to={to("credentials", id)}>{id}</Link>
+                    <button type="button" className="link font-medium" onClick={() => setDetails(id)}>{id}</button>
                     {stored.data && <p className="mt-0.5 text-[13px] text-muted-foreground"><CredentialState item={known} upstream={states.get(id)} now={upstreams.dataUpdatedAt} /></p>}
                     {missing && <Button className="mt-2" onClick={() => setDialog({ stored: known })}>{t("credential.add")}</Button>}
                     {shared && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
@@ -77,6 +77,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
           </Button>
         ))}
       </div>}
+      {details && <CredentialPage id={details} onClose={() => setDetails(null)} />}
       {dialog && <CredentialDialog provider={provider} stored={dialog.stored} onClose={() => setDialog(null)} />}
       {detaching !== null && (
         <Confirm danger title={t("provider.detachTitle", { id: detaching })} action={t("provider.detach")} onClose={() => setDetaching(null)}

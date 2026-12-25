@@ -140,3 +140,13 @@ let long model names wrap, and keep the public name and upstream ID side by
 side. The import menu combines upstream selection and bulk paste on narrow
 screens. Settings stay mounted across tab switches to preserve edits.
 The provider list also links to the shared credential index.
+
+Choose a channel in a searchable dialog over the provider list. Open credential
+details in place so closing them returns to the same list or unfinished model
+edit. Keep the direct credential URL available. When adding a credential, put
+the provider and secret in one form. Switching providers clears the secret.
+
+Use a searchable popover for long lists and multi-select fields. Filtering keeps
+the selection. Show selected items in selection order, including IDs absent from
+the current list. Enter chooses the highlighted option. Escape closes only the
+topmost layer. Keep short, fixed choices easy to scan without a search step.
