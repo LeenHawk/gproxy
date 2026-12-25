@@ -20,6 +20,12 @@ desktop = [
     "dep:cli",
     "dep:gpmux-axum",
     "dep:open",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:sys-locale",
+    "dep:tempfile",
+    "dep:tar",
+    "dep:flate2",
     "dep:tauri",
     "dep:tauri-build",
     "dep:tauri-plugin-dialog",
@@ -27,6 +33,8 @@ desktop = [
     "dep:tokio",
     "dep:tracing",
     "dep:tracing-subscriber",
+    "dep:windows-registry",
+    "dep:zbus",
 ]
 
 [dependencies]
@@ -35,13 +43,27 @@ gpmux-axum = { workspace = true, optional = true }
 
 axum = { workspace = true, optional = true }
 open = { version = "5", optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sys-locale = { version = "0.3", optional = true }
+tempfile = { version = "3", optional = true }
 # custom-protocol embeds the console and rules out a development server.
-tauri = { workspace = true, features = ["common-controls-v6", "compression", "custom-protocol", "dbus", "wry", "x11"], optional = true }
+tauri = { workspace = true, features = ["common-controls-v6", "compression", "custom-protocol", "dbus", "tray-icon", "wry", "x11"], optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }
 tauri-plugin-single-instance = { version = "2", optional = true }
-tokio = { workspace = true, features = ["macros", "net", "signal", "sync"], optional = true }
+tokio = { workspace = true, features = ["macros", "net", "signal", "sync", "time"], optional = true }
 tracing = { workspace = true, optional = true }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"], optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = { version = "0.101", optional = true }
+
 [build-dependencies]
 tauri-build = { version = "2", default-features = false, optional = true, features = [] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tar = { version = "0.4", optional = true }
+flate2 = { version = "1", optional = true }

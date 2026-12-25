@@ -1,8 +1,33 @@
 # gpmux desktop
 
 `gpmux-desktop` runs the same gateway as the `gpmux` command and shows the
-console in a native window. Closing the window stops the gateway after requests
-in progress have finished, for at most 30 seconds.
+console in a native window. The gateway keeps running in the tray when the
+window is closed. Quitting waits for requests in progress, for at most 30 seconds.
+
+## Tray menu
+
+The native menu follows the system language and supports English, Russian,
+Simplified Chinese and Traditional Chinese. It shows the version and listener
+address. Use **Open gpmux** to restore the window or **Quit gpmux** to stop
+the gateway.
+
+- **Start at login** is off by default. Enabling it registers a hidden launch
+  for the current user.
+- **Keep running when the window is closed** is on by default. Turn it off to
+  quit when closing the window.
+- Select **Update channel** and **Check for updates** to read a signed
+  manifest. The application asks before downloading the package and restarting.
+  The [channels and verification rules](../../distribution/README.md#update-channels)
+  are shared with the CLI.
+
+The preferences file is `desktop.json` in the configuration directory. Login
+registration is stored by the OS. Only the native menu starts an update.
+The desktop updater supports AppImage, DEB and RPM on Linux, the installed
+application bundle on macOS, and the NSIS installer on Windows. DEB and RPM
+installation uses the system authorization prompt through `pkexec`.
+
+Some Linux desktops have no tray, such as GNOME without an AppIndicator
+extension. There the window has the same menu, and closing minimizes it.
 
 ## Build
 
@@ -15,7 +40,8 @@ cargo build --release -p app --features desktop
 The console is embedded from `console/dist-app`. Without the `desktop` feature
 the package builds nothing and needs neither the console nor Tauri.
 
-Linux needs the development packages of WebKitGTK 4.1 and GTK 3. Windows needs
+Linux needs the development packages of WebKitGTK 4.1 and GTK 3, and
+`libayatana-appindicator3` for the tray icon. Windows needs
 the WebView2 runtime, which Windows 11 includes. macOS needs the Xcode command
 line tools.
 
@@ -35,7 +61,8 @@ Configuration and data are in the configuration directory of the user:
 
 An optional `gpmux.toml` there takes the same settings as the command, and the
 `GPMUX_*` variables apply. The data directory is `gpmux-data`. It holds the
-gateway key for clients in `api.key`.
+gateway key for clients in `api.key`. The settings of the tray menu are in
+`desktop.json`. Start at login is an entry of the system instead.
 
 The gateway listens on `127.0.0.1:8787`. If the port is taken, it uses the first
 free one of the next nine. The window title shows the address. With a

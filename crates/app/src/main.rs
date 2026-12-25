@@ -2,11 +2,15 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
+mod desktop;
 mod ipc;
+mod text;
+mod updates;
 
 use axum::http::HeaderValue;
 use cli::{config::Config, host};
-use std::{net::SocketAddr, thread};
+use std::{fmt::Display, net::SocketAddr, thread};
 use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, async_runtime,
     webview::NewWindowResponse,
@@ -22,45 +26,73 @@ fn main() -> tauri::Result<()> {
         .with_writer(std::io::stderr)
         .init();
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window(WINDOW) {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !args.iter().any(|arg| arg == autostart::FLAG) {
+                desktop::show_window(app);
             }
         }))
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![ipc::desktop_console_request])
+        .on_window_event(desktop::on_window_event)
         .build(tauri::generate_context!())?;
 
     #[cfg(unix)]
     async_runtime::spawn(exit_on_signal(app.handle().clone()));
-    let (stop, stopped) = oneshot::channel();
-    let handle = app.handle().clone();
-    // The gateway future is not Send, so it keeps a thread of its own.
-    let gateway = thread::spawn(|| async_runtime::block_on(supervise(handle, stopped)));
-    let mut running = Some((stop, gateway));
-    app.run(move |_, event| {
-        // The process ends after this event, so requests are drained here.
-        if let RunEvent::Exit = event
-            && let Some((stop, gateway)) = running.take()
-        {
-            let _ = stop.send(());
-            let _ = gateway.join();
+    let mut stop = None;
+    let mut gateway = None;
+    app.run(move |app, event| match event {
+        RunEvent::Ready => {
+            if let Err(error) = desktop::install(app) {
+                return fail(app, &error);
+            }
+            let (sender, stopped) = oneshot::channel();
+            let app = app.clone();
+            stop = Some(sender);
+            // The gateway future is not Send, so it keeps a thread of its own.
+            gateway = Some(thread::spawn(|| {
+                async_runtime::block_on(supervise(app, stopped));
+            }));
         }
+        // The event loop keeps running while requests in progress finish.
+        // `supervise` then asks to exit again.
+        RunEvent::ExitRequested { api, .. } => {
+            if stop.take().is_some_and(|stop| stop.send(()).is_ok()) {
+                api.prevent_exit();
+                desktop::leave(app);
+            }
+        }
+        // A restart or the end of the session does not wait, so this does.
+        RunEvent::Exit => {
+            if let Some(stop) = stop.take() {
+                let _ = stop.send(());
+            }
+            if let Some(gateway) = gateway.take() {
+                let _ = gateway.join();
+            }
+            #[cfg(windows)]
+            updates::after_shutdown(app);
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => desktop::show_window(app),
+        _ => {}
     });
     Ok(())
 }
 
 async fn supervise(app: AppHandle, stopped: oneshot::Receiver<()>) {
-    let Err(error) = serve(&app, stopped).await else {
-        return;
-    };
+    match serve(&app, stopped).await {
+        Ok(()) => app.exit(0),
+        Err(error) => fail(&app, &error),
+    }
+}
+
+fn fail(app: &AppHandle, error: &dyn Display) {
     tracing::error!(%error, "the gateway stopped");
     // Not blocking: during exit the event loop no longer shows dialogs.
     let handle = app.clone();
     app.dialog()
         .message(error.to_string())
-        .title("gpmux cannot run")
+        .title(text::system().cannot_run)
         .kind(MessageDialogKind::Error)
         .show(move |_| handle.exit(1));
 }
@@ -79,6 +111,7 @@ async fn serve(app: &AppHandle, stopped: oneshot::Receiver<()>) -> cli::Result<(
         authorization,
     }));
     open_window(app, instance.address())?;
+    desktop::present(app, instance.address());
     instance
         .serve(async {
             let _ = stopped.await;
@@ -105,6 +138,7 @@ fn open_window(app: &AppHandle, address: SocketAddr) -> tauri::Result<()> {
         .title(format!("gpmux - {address}"))
         .inner_size(1280.0, 800.0)
         .min_inner_size(400.0, 480.0)
+        .visible(false)
         .zoom_hotkeys_enabled(true)
         .enable_clipboard_access()
         .on_navigation(is_console)

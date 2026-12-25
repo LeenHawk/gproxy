@@ -135,15 +135,23 @@ version = "5.0.0-alpha.0"
 dependencies = [
  "axum",
  "cli",
+ "flate2",
  "gpmux-axum",
  "open",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "windows-registry 0.101.0",
+ "zbus",
 ]
 
 [[package]]
@@ -6955,6 +6963,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
