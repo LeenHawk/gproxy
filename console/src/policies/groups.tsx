@@ -28,8 +28,8 @@ export function UserGroupList({ document, edit }: Props) {
   const { users } = document.accounting.rules.groups
   const free = () => {
     let number = 1
-    while (users.some(({ id }) => id === `group-${number}`)) number += 1
-    return `group-${number}`
+    while (users.some(({ id }) => id === `group_${number}`)) number += 1
+    return `group_${number}`
   }
   const rows = users.map((group): Row => ({
     id: group.id,

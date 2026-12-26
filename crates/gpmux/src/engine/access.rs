@@ -4,7 +4,7 @@ use crate::{
         Identity,
         policy::{self, Denial},
     },
-    observability, rewrite,
+    observability, rewrite, scheduler,
 };
 
 /// Keep the authenticated account on both sides of an exchange.
@@ -20,6 +20,7 @@ pub fn attribution(caller: &Identity) -> observability::Identity {
 pub struct Access<'a> {
     caller: &'a policy::Caller<'a>,
     request: policy::Request<'a>,
+    operation: &'a str,
     model: Option<&'a str>,
 }
 
@@ -32,6 +33,7 @@ impl<'a> Access<'a> {
         Ok(Self {
             caller,
             request: caller.request(operation, model)?,
+            operation,
             model,
         })
     }
@@ -127,8 +129,17 @@ impl<'a> Access<'a> {
         Err(crate::Error::Forbidden)
     }
 
-    pub fn model(&self) -> Option<&'a str> {
-        self.model
+    pub fn scheduling(&self, streaming: bool) -> scheduler::Request<'_> {
+        let identity = self.caller.identity();
+        scheduler::Request {
+            user: &identity.user_id,
+            organization: identity.organization_id.as_deref(),
+            user_groups: self.caller.groups(),
+            model_groups: self.request.model_groups(),
+            model: self.model,
+            operation: self.operation,
+            streaming,
+        }
     }
 
     /// Reuse one rule selection for all providers. Credentials are checked

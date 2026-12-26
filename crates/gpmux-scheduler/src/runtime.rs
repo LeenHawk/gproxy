@@ -1,7 +1,7 @@
 //! Decides on one snapshot at a time. Turns are the only state kept between decisions.
 use crate::{
-    Action, Candidate, CandidateId, Capacity, CredentialStrategy, Fallback, Provider, Scheduling,
-    View,
+    Action, Candidate, CandidateId, Capacity, CredentialStrategy, Fallback, Fields, Metrics,
+    Policy, Provider, View,
 };
 use std::{
     collections::{HashMap, hash_map::RandomState},
@@ -30,21 +30,25 @@ struct Turns {
 const STRIDE: u128 = 1 << 64;
 
 impl Runtime {
-    pub fn decide(&self, scheduling: &Scheduling, view: &View<'_>) -> Action {
-        let steps: &[Fallback] = match (&view.failed, scheduling.on_failure) {
+    pub fn decide(&self, policy: &Policy<'_>, view: &View<'_>) -> Action {
+        let steps: &[Fallback] = match (&view.failed, policy.on_failure) {
             (Some(_), Fallback::Stop) => return Action::Stop,
             (Some(_), Fallback::NextCandidate) => {
                 &[Fallback::NextCredential, Fallback::NextCandidate]
             }
-            _ => std::slice::from_ref(&scheduling.on_failure),
+            _ => std::slice::from_ref(&policy.on_failure),
         };
-        let search = |fallback| Search { view, fallback };
+        let search = |fallback| Search {
+            policy,
+            view,
+            fallback,
+        };
         for &fallback in steps {
             let search = search(fallback);
             let Some(tier) = search.tier() else {
                 continue;
             };
-            let held = scheduling
+            let held = policy
                 .prefer_session
                 .then(|| self.select(&search, tier, true))
                 .flatten();
@@ -52,11 +56,11 @@ impl Runtime {
                 return Action::Select(id);
             }
         }
-        if !search(scheduling.on_failure).at_capacity() {
+        if !search(policy.on_failure).at_capacity() {
             return Action::Stop;
         }
         let now = Instant::now();
-        match scheduling.on_capacity {
+        match policy.on_capacity {
             Capacity::WaitMillis(wait) if now < view.deadline => Action::WaitUntil(
                 now.checked_add(Duration::from_millis(wait.get()))
                     .map_or(view.deadline, |until| until.min(view.deadline)),
@@ -66,42 +70,52 @@ impl Runtime {
     }
 
     fn select(&self, search: &Search<'_>, tier: u32, session: bool) -> Option<CandidateId> {
-        let providers = search.view.providers.iter().filter(|p| {
-            p.tier == tier
-                && p.weight != Some(0)
-                && p.candidates
-                    .iter()
-                    .any(|c| (c.session_affinity || !session) && search.admits(p, c))
-        });
-        let providers: Vec<_> = providers.collect();
+        let mut providers: Vec<_> = search
+            .view
+            .providers
+            .iter()
+            .filter(|p| {
+                p.tier == tier
+                    && search.admits_provider(p)
+                    && p.candidates
+                        .iter()
+                        .any(|c| (c.session_affinity || !session) && search.admits(p, c))
+            })
+            .map(|p| (p, search.fields(p, None)))
+            .collect();
+        search.policy.providers.retain_best(&mut providers);
+        let providers: Vec<_> = providers.into_iter().map(|(p, _)| p).collect();
         let provider = self.share(
-            ("route", search.view.model, tier),
+            ("route", search.view.request.model, tier),
             &providers,
             |p| (p.id, p.model),
-            |p| p.weight,
+            |p| p.metrics.weight,
         )?;
         let mut candidates: Vec<_> = provider
             .candidates
             .iter()
             .filter(|c| search.admits(provider, c))
+            .map(|c| (c, search.fields(provider, Some(c))))
             .collect();
         let held = match provider.credential_strategy {
             None => session,
             Some(CredentialStrategy::RoundRobinAffinity) => {
-                candidates.iter().any(|c| c.session_affinity)
+                candidates.iter().any(|(c, _)| c.session_affinity)
             }
             // The session stays with the provider, not with one credential.
             Some(_) => false,
         };
         if held {
-            candidates.retain(|c| c.session_affinity);
+            candidates.retain(|(c, _)| c.session_affinity);
         }
+        search.policy.credentials.retain_best(&mut candidates);
+        let candidates: Vec<_> = candidates.into_iter().map(|(c, _)| c).collect();
         let candidate = match provider.credential_strategy {
             None => self.share(
                 ("credentials", provider.id),
                 &candidates,
                 |c| c.credential_id,
-                |c| c.weight,
+                |c| c.metrics.weight,
             ),
             Some(own) => self.assign(own, search.view.session, provider.id, candidates),
         };
@@ -122,9 +136,12 @@ impl Runtime {
                     .max_by_key(|c| score(session, c.credential_id));
             }
             (CredentialStrategy::EarliestReset, _) => {
-                let first = ties.iter().filter_map(|c| c.quota_reset_millis).min();
+                let first = ties
+                    .iter()
+                    .filter_map(|c| c.metrics.quota_reset_millis)
+                    .min();
                 if first.is_some() {
-                    ties.retain(|c| c.quota_reset_millis == first);
+                    ties.retain(|c| c.metrics.quota_reset_millis == first);
                 }
             }
             _ => {}
@@ -196,27 +213,43 @@ fn score(session: &str, credential: &str) -> u64 {
 
 #[derive(Clone, Copy)]
 struct Search<'a> {
+    policy: &'a Policy<'a>,
     view: &'a View<'a>,
     fallback: Fallback,
 }
 
-impl Search<'_> {
+impl<'a> Search<'a> {
+    fn fields<'b>(
+        &'b self,
+        provider: &'b Provider<'b>,
+        credential: Option<&'b Candidate<'b>>,
+    ) -> Fields<'b> {
+        Fields {
+            request: &self.view.request,
+            provider: Some(provider),
+            credential,
+        }
+    }
+
     /// The lowest tier with an eligible candidate.
     fn tier(&self) -> Option<u32> {
-        let providers = self.view.providers.iter().filter(|p| p.weight != Some(0));
+        let providers = self.view.providers.iter();
         providers
-            .filter(|p| p.candidates.iter().any(|c| self.admits(p, c)))
+            .filter(|p| self.admits_provider(p) && p.candidates.iter().any(|c| self.admits(p, c)))
             .map(|p| p.tier)
             .min()
     }
 
-    fn admits(&self, provider: &Provider<'_>, candidate: &Candidate<'_>) -> bool {
-        candidate.available_slots != Some(0) && self.qualifies(provider, candidate)
+    fn admits_provider(&self, provider: &Provider<'_>) -> bool {
+        self.policy.providers.admits(&self.fields(provider, None))
     }
 
-    /// A weight of 0 takes a credential out of use, whatever the strategy.
-    fn qualifies(&self, provider: &Provider<'_>, candidate: &Candidate<'_>) -> bool {
-        candidate.weight != Some(0) && self.follows_failure(provider, candidate)
+    fn admits(&self, provider: &Provider<'_>, candidate: &Candidate<'_>) -> bool {
+        self.follows_failure(provider, candidate)
+            && self
+                .policy
+                .credentials
+                .admits(&self.fields(provider, Some(candidate)))
     }
 
     fn follows_failure(&self, provider: &Provider<'_>, candidate: &Candidate<'_>) -> bool {
@@ -235,12 +268,29 @@ impl Search<'_> {
         }
     }
 
-    /// Whether some full candidate would qualify once a slot is free.
+    /// Whether some excluded candidate would qualify once its current load drains.
     fn at_capacity(&self) -> bool {
-        self.view
-            .providers
-            .iter()
-            .filter(|p| p.weight != Some(0))
-            .any(|p| p.candidates.iter().any(|c| self.qualifies(p, c)))
+        self.view.providers.iter().any(|p| {
+            let provider = Provider {
+                metrics: idle(p.metrics),
+                ..*p
+            };
+            self.admits_provider(&provider)
+                && p.candidates.iter().any(|c| {
+                    let candidate = Candidate {
+                        metrics: idle(c.metrics),
+                        ..*c
+                    };
+                    self.admits(&provider, &candidate)
+                })
+        })
+    }
+}
+
+fn idle(metrics: Metrics) -> Metrics {
+    Metrics {
+        active_requests: metrics.active_requests.map(|_| 0),
+        available_slots: metrics.available_slots.map(|_| u64::MAX),
+        ..metrics
     }
 }

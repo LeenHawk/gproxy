@@ -13,6 +13,7 @@ import { Empty } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { RouteDialog } from "./dialog"
+import { RoutingRules } from "./rules"
 import { canServe, MemberState } from "./state"
 import { loadTexts, say } from "./text"
 
@@ -80,6 +81,7 @@ export function ModelRoutes({ document, edit }: { document: ConfigDocument; edit
             <Table label={t("nav.routes")} columns={columns} rows={routes} rowKey={({ name }) => name} />
           </>
         : <Empty title={text("empty")} action={add}><p>{text("emptyBody")}</p></Empty>}
+      <RoutingRules document={document} edit={edit} />
       {open && <RouteDialog {...open} document={document} edit={edit} onClose={() => setOpen(null)} />}
       {removing && (
         <Confirm danger title={text("delete", { name: removing.name })} action={text("delete", { name: removing.name })} onClose={() => setRemoving(null)}

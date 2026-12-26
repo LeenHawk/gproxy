@@ -12,6 +12,7 @@ use crate::{
     management::ManagementError,
     observability,
     rewrite::{self, Action},
+    scheduler::{Order, Scheduling},
     store::ledger::{Enforcement, Measure},
 };
 use std::{collections::HashSet, fmt::Arguments};
@@ -69,6 +70,7 @@ pub(super) fn references(document: &Document) -> Result {
     for (i, rule) in document.rewrites.iter().enumerate() {
         known.rewrite(rule, format_args!("rewrites.{i}"))?;
     }
+    known.scheduling(&document.scheduling)?;
     known.rule_sets(document)?;
     model_routes(document)?;
     known.access(&document.accounting)?;
@@ -183,6 +185,30 @@ impl<'a> Known<'a> {
     }
 
     /// Visit the fields only. Their types were checked by the owner.
+    fn scheduling(&self, scheduling: &Scheduling) -> Result {
+        scheduling
+            .validate()
+            .map_err(|e| invalid(format_args!("scheduling.{}", e.field), e.reason))?;
+        for (i, rule) in scheduling.rules.iter().enumerate() {
+            let at = format!("scheduling.rules.{i}");
+            if let Some(when) = &rule.when {
+                self.expression(when, format_args!("{at}.when"))?;
+            }
+            for (name, selection) in [
+                ("providers", &rule.providers),
+                ("credentials", &rule.credentials),
+            ] {
+                if let Some(filter) = &selection.filter {
+                    self.expression(filter, format_args!("{at}.{name}.filter"))?;
+                }
+                for (k, Order::Asc(key) | Order::Desc(key)) in selection.order.iter().enumerate() {
+                    self.expression(key, format_args!("{at}.{name}.order.{k}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn expression(&self, expression: &Expression, at: Arguments<'_>) -> Result {
         let mut result = Ok(());
         let _ = expression.validate(expression::Kind::Dynamic, |name| {

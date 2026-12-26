@@ -2239,6 +2239,11 @@ export type OperationRouting = { provider: Provider,
  */
 model?: string | null, };
 
+/**
+ * Missing measurements sort after known values in either direction.
+ */
+export type Order = { "asc": Expression } | { "desc": Expression };
+
 export type Organization = { id: string, name: string, enabled: boolean, };
 
 /**
@@ -2596,7 +2601,25 @@ export type SaveProxy = { url: string, };
 
 export type SavedMcpCredential = { id: string, };
 
-export type Scheduling = { prefer_session: boolean, on_capacity: Capacity, on_failure: Fallback, };
+export type Scheduling = { prefer_session: boolean, on_capacity: Capacity, on_failure: Fallback,
+/**
+ * The first one that matches the request applies.
+ */
+rules: Array<SchedulingRule>, };
+
+/**
+ * What it leaves out follows the settings for all requests.
+ */
+export type SchedulingRule = { name: string, disabled?: boolean,
+/**
+ * Matches every request if omitted.
+ */
+when?: Expression, providers: Selection, credentials: Selection, prefer_session?: boolean, on_capacity?: Capacity, on_failure?: Fallback, };
+
+/**
+ * Order keys are compared in turn. Weights decide between what is still tied.
+ */
+export type Selection = { filter?: Expression, order?: Array<Order>, };
 
 /**
  * Omit both `ids` and `groups` to select everything. An explicit empty list selects nothing.

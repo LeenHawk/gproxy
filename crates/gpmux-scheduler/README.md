@@ -8,6 +8,33 @@ Share one `Runtime` between all requests. `Runtime::decide` chooses one target f
 
 Turns are counted per public model, and equal weights are plain round robin. A missing weight counts as 1 and a weight of 0 excludes the target. So does `available_slots` of 0, until a slot is free. A provider that serves the request with several native models appears once per model, each with its own tier and weight.
 
+## Rules
+
+`Scheduling::validate` checks every rule when configuration loads. `Scheduling::policy` gives the settings of one request: the first enabled rule whose `when` matches, on top of the settings for all requests. A rule can replace `prefer_session`, `on_capacity` and `on_failure`, and select among `providers` and `credentials`:
+
+- `filter` excludes targets. The lowest tier with a target left serves.
+- `order` compares the targets of that tier, key by key. Weights decide between those that are still tied. Missing values come last.
+
+All of them are [read-only expressions](../gpmux-expression/README.md).
+
+| Scope | Names |
+| --- | --- |
+| `when` | `caller.user`, `caller.organization`, `caller.groups.<id>`, `request.model`, `request.operation`, `request.streaming`, `model.groups.<id>` |
+| `providers` | also `provider.id`, `provider.groups.<id>` and the metrics of `provider` |
+| `credentials` | also `credential.id`, `upstream.groups.<id>`, `session.affinity` and the metrics of `credential` |
+
+The metrics are `weight`, `active_requests`, `available_slots`, `first_token_millis`, `remaining_quota` and `quota_reset_millis`.
+
+```json
+{
+  "name": "",
+  "when": "caller.groups.vip && request.streaming",
+  "providers": { "filter": "provider.id == \"openai\"", "order": [{ "asc": "provider.first_token_millis" }] },
+  "credentials": { "order": [{ "desc": "credential.remaining_quota" }] },
+  "on_failure": "NextProvider"
+}
+```
+
 ## Credentials of a provider
 
 | `credential_strategy` | Choice |

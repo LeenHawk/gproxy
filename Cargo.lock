@@ -2940,6 +2940,7 @@ dependencies = [
 name = "gpmux-scheduler"
 version = "5.0.0-alpha.0"
 dependencies = [
+ "gpmux-expression",
  "serde",
  "ts-rs",
  "web-time",

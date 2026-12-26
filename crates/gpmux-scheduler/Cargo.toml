@@ -9,9 +9,11 @@ publish.workspace = true
 
 [features]
 # TypeScript declarations of the management API; see gpmux-axum/src/contract.rs.
-ts = ["dep:ts-rs"]
+ts = ["dep:ts-rs", "gpmux-expression/ts"]
 
 [dependencies]
+gpmux-expression.workspace = true
+
 serde.workspace = true
 web-time.workspace = true
 ts-rs = { workspace = true, optional = true }
