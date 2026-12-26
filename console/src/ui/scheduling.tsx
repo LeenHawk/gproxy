@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next"
 import { FallbackValues, SelectValues, type ConfigDocument, type Fallback, type Select, type Strategy } from "@/api/types"
 import type { Edit } from "@/lib/draft"
-import { Link, NumberField, SelectField, Toggle } from "./controls"
-import { FieldSet, ListEntries } from "./entries"
-import { Section } from "./page"
+import { Field, Link, NumberField, SelectField, Toggle } from "./controls"
+import { FormSection } from "./provider-parts"
+import { SearchableSelect } from "./searchable-select"
 
 /** The default strategy. Rules and expressions stay in the document. */
 export function SchedulingForm({ document, edit }: { document: ConfigDocument; edit: Edit }) {
@@ -22,18 +22,19 @@ export function SchedulingForm({ document, edit }: { document: ConfigDocument; e
       options={SelectValues.map((value) => ({ value, label: t(`scheduling.select_${value}`) }))} />
   )
   return (
-    <>
-      <Section title={t("scheduling.choice")} note={t("scheduling.choiceNote")}>
-        {(refined || special > 0) && <p className="hint">{t("scheduling.refined")} <Link to="/configuration/document">{t("review.openDocument")}</Link></p>}
-        <div className="form-grid">
+    <div className="max-w-4xl">
+      <FormSection title={t("scheduling.choice")}>
+        <p className="hint mb-4">{t("scheduling.choiceNote")}</p>
+        {(refined || special > 0) && <p className="hint mb-4">{t("scheduling.refined")} <Link to="/configuration/document">{t("review.openDocument")}</Link></p>}
+        <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
           {select("providers")}
           {select("credentials")}
           <Toggle label={t("scheduling.prefer_session")} hint={t("scheduling.prefer_sessionHint")} checked={strategy.prefer_session}
             onChange={(prefer_session) => change({ prefer_session })} />
         </div>
-      </Section>
-      <Section title={t("scheduling.trouble")}>
-        <div className="form-grid">
+      </FormSection>
+      <FormSection title={t("scheduling.trouble")}>
+        <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
           <SelectField label={t("scheduling.on_failure")} hint={t("scheduling.on_failureHint")} value={strategy.on_failure}
             onChange={(value) => change({ on_failure: value as Fallback })}
             options={FallbackValues.map((value) => ({ value, label: t(`scheduling.failure_${value}`) }))} />
@@ -42,12 +43,14 @@ export function SchedulingForm({ document, edit }: { document: ConfigDocument; e
             options={(["stop", "wait"] as const).map((value) => ({ value, label: t(`scheduling.capacity_${value}`) }))} />
           {wait !== null && <NumberField label={t("scheduling.wait")} min={1} value={wait} onChange={(value) => value && change({ on_capacity: { WaitMillis: value } })} />}
         </div>
-      </Section>
-      <Section title={t("scheduling.pools")} note={t("scheduling.poolsNote")}>
-        <FieldSet label={t("scheduling.poolOrder")} hint={t("scheduling.poolsHint", { list: pools.join(", ") || "–" })}>
-          <ListEntries label={t("scheduling.poolOrder")} value={strategy.pools} onChange={(next) => change({ pools: next ?? [] })} />
-        </FieldSet>
-      </Section>
-    </>
+      </FormSection>
+      <FormSection title={t("scheduling.pools")}>
+        <p className="hint mb-4">{t("scheduling.poolsNote")}</p>
+        <Field label={t("scheduling.poolOrder")} hint={t("scheduling.poolsHint")}>
+          {(field) => <SearchableSelect {...field} multiple label={t("scheduling.poolOrder")} value={strategy.pools}
+            options={pools.map((pool) => ({ value: pool, label: pool }))} onChange={(next) => change({ pools: next })} />}
+        </Field>
+      </FormSection>
+    </div>
   )
 }

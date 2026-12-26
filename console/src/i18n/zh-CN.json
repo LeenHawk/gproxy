@@ -677,7 +677,7 @@
     "capacity_stop": "拒绝请求", "capacity_wait": "等待空闲", "choice": "凭证选择", "choiceNote": "多个供应商或凭证可用于同一模型时适用", "credentials": "凭证之间",
     "credentialsHint": "在选定的供应商内。", "failure_NextCredential": "尝试下一个凭证", "failure_NextCandidate": "先尝试下一个凭证，再尝试其他供应商", "failure_NextProvider": "尝试下一个供应商",
     "failure_SameCredential": "用同一凭证重试", "failure_Stop": "返回错误", "on_capacity": "并发数已满时", "on_failure": "请求失败后",
-    "on_failureHint": "尝试次数在“设置”中指定。", "poolOrder": "池的顺序", "pools": "池", "poolsHint": "前一个池没有可用供应商时使用下一个。留空则同时使用全部池。现有：{{list}}",
+    "on_failureHint": "尝试次数在“设置”中指定。", "poolOrder": "池的顺序", "pools": "池", "poolsHint": "前一个池没有可用供应商时使用下一个。留空则同时使用全部池。",
     "poolsNote": "供应商的分组，在各供应商页面设置", "prefer_session": "同一对话使用同一凭证", "prefer_sessionHint": "可更好地利用厂商的提示缓存。", "providers": "供应商之间",
     "providersHint": "权重在供应商页面设置。", "refined": "文档中还有调度规则或筛选条件。它们保持不变，且可能优先生效。", "select_first": "始终用第一个可用项", "select_random": "随机",
     "select_round_robin": "轮流使用", "select_weighted_random": "按权重随机", "trouble": "故障与满载", "wait": "最长等待（毫秒）"

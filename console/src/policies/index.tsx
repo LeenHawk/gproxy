@@ -2,6 +2,8 @@ import { Suspense, use, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { ConfigDocument, Provider } from "@/api/types"
 import { useDraft, type Edit } from "@/lib/draft"
+import { useParams } from "@/lib/router"
+import { Segments } from "@/ui/controls"
 import { Loaded, Loading } from "@/ui/states"
 import { AllLimits } from "./limits"
 import { UserGroupList } from "./groups"
@@ -12,7 +14,7 @@ import { Prices } from "./prices"
 import { ProviderAccounts, ProviderRules } from "./provider"
 import { Rewrites } from "./rewrites"
 import { ProviderSets, RuleSets } from "./rule-sets"
-import { loadTexts, TextContext } from "./text"
+import { loadTexts, TextContext, useText } from "./text"
 import "./policies.css"
 
 function Texts({ children }: { children: ReactNode }) {
@@ -85,13 +87,17 @@ export function RulesPage() {
   const { config, document, edit, readOnly } = useDraft()
   if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
   return (
-    <Texts>
-      <div className="policies grid grid-cols-[minmax(0,1fr)] gap-10">
-        <RuleSets document={document} edit={edit} readOnly={readOnly} />
-        <fieldset className="plain" disabled={readOnly}><Rewrites document={document} edit={edit} /></fieldset>
-      </div>
-    </Texts>
+    <Texts><div className="policies"><RuleViews document={document} edit={edit} readOnly={readOnly} /></div></Texts>
   )
+}
+
+function RuleViews(props: { document: ConfigDocument; edit: Edit; readOnly: boolean }) {
+  const { say } = useText()
+  const [params, update] = useParams()
+  const view = params.get("view") === "all" ? "all" : "sets"
+  const views = <Segments label={say("rewrites")} value={view} onChange={(next) => update({ view: next === "all" ? next : null })}
+    options={[{ value: "sets", label: say("sets") }, { value: "all", label: say("rewrites_all") }]} />
+  return view === "all" ? <Rewrites {...props} views={views} /> : <RuleSets {...props} views={views} />
 }
 
 /** The rule sets one provider uses, in order. */

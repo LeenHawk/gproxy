@@ -14,6 +14,24 @@ ol.policy-rows > li { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .policy-sub > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-top: 10px; border-top: 1px solid var(--ink); }
 .policy-sub > header .hint { flex: 1 1 260px; }
 
+.policy-rows > li:has(> .rewrite-line) { padding: 2px 0; }
+.policy-rows > li:has(> .rewrite-line) > .policy-place { line-height: var(--control); }
+.rewrite-line { min-width: 0; }
+.rewrite-line > summary { display: grid; grid-template-columns: 16px minmax(0, 2fr) minmax(0, 3fr) 76px; gap: 0 10px; align-items: center; min-height: var(--control); cursor: pointer; list-style: none; }
+.rewrite-line.placed > summary { grid-template-columns: 16px minmax(0, 2fr) minmax(0, 3fr) 76px minmax(0, 150px); }
+.rewrite-line > summary::-webkit-details-marker { display: none; }
+.rewrite-line > summary > svg { color: var(--ink-2); }
+.rewrite-line[open] > summary > svg { transform: rotate(90deg); }
+.rewrite-line > summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rewrite-line > summary > span ~ span { color: var(--ink-2); font-size: 13px; }
+.rewrite-line[open] > summary > span:nth-of-type(2) { visibility: hidden; }
+.rewrite-line > div { display: grid; gap: 4px; padding: 2px 0 12px 26px; overflow-wrap: anywhere; }
+@media (max-width: 719px) {
+  .rewrite-line > summary, .rewrite-line.placed > summary { grid-template-columns: 16px minmax(0, 1fr); padding: 6px 0; }
+  .rewrite-line > summary > span { grid-column: 2; }
+  .rewrite-line > summary > span:empty { display: none; }
+}
+
 .policy-form { display: grid; gap: 18px; }
 .policy-form > * { min-width: 0; }
 .policy-form > h3 { padding-top: 12px; border-top: 1px solid var(--rule); }

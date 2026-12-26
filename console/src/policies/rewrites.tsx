@@ -1,13 +1,13 @@
-import { Plus, Trash2 } from "lucide-react"
+import { ChevronRight, Plus, Trash2 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import type { ConfigDocument, JsonValue, PolicyRules, RewriteAction, RewriteEdit, RewriteRule, RewriteTarget } from "@/api/types"
 import type { Edit } from "@/lib/draft"
 import { Button, IconButton, SelectField, TextField, Toggle } from "@/ui/controls"
 import { RadioEntries } from "@/ui/entries"
-import { Section } from "@/ui/page"
 import { SearchBox } from "@/ui/provider-parts"
+import { Status } from "@/ui/status"
 import { ConditionFields, useConditionText } from "./condition"
-import { AddButton, Form, IdField, Kept, Picks, Rows, ValueField, ValueText, type Row } from "./fields"
+import { AddButton, Form, IdField, Kept, Notice, Picks, Rows, ValueField, ValueText, type Row } from "./fields"
 import {
   anyRequest, editRules, formatClauses, freeId, idTaken, move, neverMatches, OPERATIONS, parseClauses, put, rewriteEdit, rewriteUses,
   nativeModels, type Clause, type Scalar,
@@ -28,6 +28,7 @@ type TargetKind = (typeof TARGETS)[number]
 const actionKind = (action: RewriteAction): ActionKind | undefined => ACTIONS.find((kind) => action === kind || (typeof action === "object" && kind in action))
 const targetKind = (target: RewriteTarget): TargetKind | undefined => TARGETS.find((kind) => kind in target)
 const targetName = (target: RewriteTarget) => ("json" in target ? target.json.path : "header" in target ? target.header : target.query)
+export const targetOf = (rule: RewriteRule) => targetName(rewriteEdit(rule).target)
 
 /** Only JSON fields can be captured, and only the request has a query. */
 const actionsFor = (target: TargetKind): readonly ActionKind[] =>
@@ -77,10 +78,32 @@ export function useRewriteText() {
   }
 }
 
+/** One line, and all of it once opened. */
+export function RewriteLine({ rule, sets, idle }: { rule: RewriteRule; sets?: string; idle?: boolean }) {
+  const { say } = useText()
+  const { title, details } = useRewriteText()(rule)
+  return (
+    <details className={sets === undefined ? "rewrite-line" : "rewrite-line placed"}>
+      <summary>
+        <ChevronRight size={16} aria-hidden />
+        <span>{title}</span>
+        <span>{details[0]}</span>
+        <span>{details.length > 1 && say("conditional")}</span>
+        {sets !== undefined && <span title={sets}>{idle ? <Status tone="caution">{say("unused")}</Status> : sets}</span>}
+      </summary>
+      <div>
+        {details.map((detail, index) => <p key={index}>{detail}</p>)}
+        {idle && <Notice>{say("rewrite_idle")}</Notice>}
+        <small className="code">{rule.name}</small>
+      </div>
+    </details>
+  )
+}
+
 export const newRewrite = (document: ConfigDocument): RewriteRule =>
   ({ name: freeName(document), request: { target: { json: { path: "", event: null } }, action: { set: "" } } })
 
-export function Rewrites({ document, edit }: Props) {
+export function Rewrites({ document, edit, readOnly, views }: Props & { readOnly: boolean; views: ReactNode }) {
   const { say } = useText()
   const describe = useConditionText(document)
   const rewriteText = useRewriteText()
@@ -90,16 +113,16 @@ export function Rewrites({ document, edit }: Props) {
   const applications = document.accounting.rules.rewrites
   const applied = new Set([...applications.filter(({ disabled }) => !disabled).flatMap(({ then }) => then), ...boundRewrites(document)])
   const needle = query.trim().toLowerCase()
-  const shown = document.rewrites.filter((rule) => !needle || `${rule.name}\n${targetName(rewriteEdit(rule).target)}`.toLowerCase().includes(needle))
+  const setsOf = (name: string) => document.rule_sets.filter((set) => set.rewrites.includes(name)).map((set) => set.name || set.id).join(", ")
+  const shown = document.rewrites.filter((rule) => !needle || `${rule.name}\n${targetOf(rule)}\n${setsOf(rule.name)}`.toLowerCase().includes(needle))
 
   const rewrites = shown.map((rule): Row => {
     const users = rewriteUses(document, rule.name)
-    const { title, details, editable } = rewriteText(rule)
+    const { title, editable } = rewriteText(rule)
     return {
       id: rule.name,
       title,
-      details,
-      notes: applied.has(rule.name) ? [] : [say("rewrite_idle")],
+      line: <RewriteLine rule={rule} sets={setsOf(rule.name)} idle={!applied.has(rule.name)} />,
       edit: editable ? () => setEditing({ rule, original: rule.name }) : undefined,
       items: [],
       remove: {
@@ -145,18 +168,23 @@ export function Rewrites({ document, edit }: Props) {
   }))
   return (
     <>
-      <Section title={say("rewrites")} note={say("rewrites_note")} tools={<AddButton onClick={() => setEditing({ original: null, rule: newRewrite(document) })}>{say("rewrite_add")}</AddButton>}>
-        {document.rewrites.length > 0 && <SearchBox className="mb-2 max-w-sm" label={say("rewrites_find")} value={query} onChange={setQuery} />}
-        {rewrites.length ? <Rows label={say("rewrites")} rows={rewrites} /> : <p className="hint">{say(document.rewrites.length ? "found_none" : "rewrites_none")}</p>}
-        {document.rewrites.length > 0 && <div className="policy-sub">
-          <header>
-            <h3>{say("applications")}</h3>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        {views}
+        <SearchBox className="w-full max-w-xs" label={say("rewrites_find")} value={query} onChange={setQuery} />
+        <fieldset disabled={readOnly} className="sm:ml-auto"><AddButton onClick={() => setEditing({ original: null, rule: newRewrite(document) })}>{say("rewrite_add")}</AddButton></fieldset>
+      </div>
+      <p className="hint mb-3">{say("rewrites_note")}</p>
+      <fieldset className="plain" disabled={readOnly}>
+        {rewrites.length ? <div className="border-y border-border"><Rows label={say("rewrites")} rows={rewrites} /></div> : <p className="border-y border-border py-6 text-muted-foreground">{say(document.rewrites.length ? "found_none" : "rewrites_none")}</p>}
+        {document.rewrites.length > 0 && <details className="fold mt-6" open={rules.length > 0}>
+          <summary>{say("applications")}<small>{rules.length}</small></summary>
+          <div className="grid justify-items-start gap-3">
             <p className="hint">{say("applications_note")}</p>
             <AddButton onClick={() => setApplying({ isNew: true, rule: { id: freeId(document, "apply"), disabled: false, when: anyRequest(), then: [] } })}>{say("apply_add")}</AddButton>
-          </header>
-          <Rows numbered label={say("applications")} rows={rules} />
-        </div>}
-      </Section>
+            {rules.length > 0 && <div className="w-full"><Rows numbered label={say("applications")} rows={rules} /></div>}
+          </div>
+        </details>}
+      </fieldset>
       {editing && <RewriteForm {...editing} document={document} edit={edit} onClose={() => setEditing(null)} />}
       {applying && <ApplyForm {...applying} document={document} edit={edit} onClose={() => setApplying(null)} />}
     </>

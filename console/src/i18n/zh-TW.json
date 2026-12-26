@@ -667,7 +667,7 @@
     "capacity_stop": "拒絕請求", "capacity_wait": "等待空閒", "choice": "憑證選擇", "choiceNote": "多個供應商或憑證可用於同一模型時適用", "credentials": "憑證之間",
     "credentialsHint": "在選定的供應商內。", "failure_NextCredential": "嘗試下一個憑證", "failure_NextCandidate": "先嘗試下一個憑證，再嘗試其他供應商", "failure_NextProvider": "嘗試下一個供應商",
     "failure_SameCredential": "用同一憑證重試", "failure_Stop": "傳回錯誤", "on_capacity": "並行數已滿時", "on_failure": "請求失敗後",
-    "on_failureHint": "嘗試次數在「設定」中指定。", "poolOrder": "集區的順序", "pools": "集區", "poolsHint": "前一個集區沒有可用供應商時使用下一個。留空則同時使用全部集區。現有：{{list}}",
+    "on_failureHint": "嘗試次數在「設定」中指定。", "poolOrder": "集區的順序", "pools": "集區", "poolsHint": "前一個集區沒有可用供應商時使用下一個。留空則同時使用全部集區。",
     "poolsNote": "供應商的分組，在各供應商頁面設定", "prefer_session": "同一對話使用同一憑證", "prefer_sessionHint": "可更好地利用廠商的提示快取。", "providers": "供應商之間",
     "providersHint": "權重在供應商頁面設定。", "refined": "文件中還有排程規則或篩選條件。它們保持不變，且可能優先生效。", "select_first": "一律用第一個可用項", "select_random": "隨機",
     "select_round_robin": "輪流使用", "select_weighted_random": "依權重隨機", "trouble": "故障與滿載", "wait": "最長等待（毫秒）"

@@ -1,19 +1,19 @@
-import { ArrowDown, ArrowUp, ChevronRight, Pencil, X } from "lucide-react"
+import { ChevronRight } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 import type { ConfigDocument, Provider, RewriteRule } from "@/api/types"
 import { Switch } from "@/components/ui/switch"
 import type { Edit } from "@/lib/draft"
 import { cn } from "@/lib/utils"
-import { Field, IconButton, Menu, TextField, type MenuItem } from "@/ui/controls"
+import { Field, Menu, TextField, type MenuItem } from "@/ui/controls"
 import { Confirm } from "@/ui/dialog"
 import { Panel, SearchBox } from "@/ui/provider-parts"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { Status } from "@/ui/status"
 import { allows } from "./applies"
-import { AddButton, Notice, Picks } from "./fields"
+import { AddButton, Notice, Picks, Rows, type Row } from "./fields"
 import { move } from "./model"
 import { PRESETS, type Preset } from "./presets"
-import { newRewrite, RewriteForm, useRewriteText } from "./rewrites"
+import { newRewrite, RewriteForm, RewriteLine, targetOf, useRewriteText } from "./rewrites"
 import { bindingsOf, editSet, ownRewrites, usersOf, withBindings, withoutSet, withSet, type RuleSet } from "./sets"
 import { useText } from "./text"
 
@@ -44,14 +44,14 @@ function SetRow({ place, title, status, readOnly, open, onToggle, enabled, onEna
   const content = useId()
   return (
     <li className="border-b border-border last:border-b-0">
-      <div className="flex items-center gap-2 py-2">
+      <div className="flex items-center gap-2 py-1">
         {place !== undefined && <span aria-hidden className="w-5 shrink-0 text-muted-foreground tabular-nums">{place}</span>}
         <button type="button" aria-expanded={open} aria-controls={content} onClick={onToggle}
           className="flex min-h-(--control) min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent p-0 text-start text-foreground">
           <ChevronRight size={16} aria-hidden className={cn("shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            <span className={cn("block font-medium", !enabled && "font-normal text-muted-foreground")}>{title}</span>
-            <span className="block text-[13px] text-muted-foreground">{status}</span>
+          <span className="min-w-0 flex-1 items-center gap-4 [overflow-wrap:anywhere] sm:flex">
+            <span className={cn("block min-w-0 flex-1 font-medium", !enabled && "font-normal text-muted-foreground")}>{title}</span>
+            <span className="block min-w-0 text-[13px] text-muted-foreground">{status}</span>
           </span>
         </button>
         <fieldset disabled={readOnly} className="flex shrink-0 items-center gap-2">
@@ -66,45 +66,53 @@ function SetRow({ place, title, status, readOnly, open, onToggle, enabled, onEna
   )
 }
 
-function SetEditor({ set, document, edit, onRewrite }: { set: RuleSet; document: ConfigDocument; edit: Edit; onRewrite: (rule: RewriteRule | null) => void }) {
+function SetEditor({ set, document, edit, onRewrite, children }: {
+  set: RuleSet
+  document: ConfigDocument
+  edit: Edit
+  onRewrite: (rule: RewriteRule | null) => void
+  children?: ReactNode
+}) {
   const { say } = useText()
   const describe = useRewriteText()
   const rules = new Map(document.rewrites.map((rule) => [rule.name, rule]))
   const change = (next: (rewrites: string[]) => string[]) => editSet(edit, set.id, ({ rewrites }) => ({ rewrites: next(rewrites) }))
+  const others = document.rewrites.filter(({ name }) => !set.rewrites.includes(name))
+  const rows = set.rewrites.map((name, index): Row => {
+    const rule = rules.get(name)
+    return {
+      id: name,
+      title: name,
+      line: rule && <RewriteLine rule={rule} />,
+      notes: rule ? [] : [say("rewrite_missing")],
+      edit: rule && describe(rule).editable ? () => onRewrite(rule) : undefined,
+      items: [
+        { label: say("up"), disabled: index === 0, onSelect: () => change((list) => move(list, index, -1)) },
+        { label: say("down"), disabled: index === set.rewrites.length - 1, onSelect: () => change((list) => move(list, index, 1)) },
+        { label: say("set_leave"), danger: true, onSelect: () => change((list) => list.filter((item) => item !== name)) },
+      ],
+    }
+  })
   return (
     <>
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <TextField required label={say("set_name")} value={set.name} error={set.name.trim() ? undefined : say("set_name_missing")}
           onChange={(name) => editSet(edit, set.id, () => ({ name }))} />
-        <Picks label={say("rewrites")} hint={say("apply_order")} value={set.rewrites}
-          options={document.rewrites.map(({ name }) => ({ value: name, label: name }))} onChange={(rewrites) => change(() => rewrites)} />
+        {children}
       </div>
-      {set.rewrites.length
-        ? <ol className="m-0 list-none border-y border-border p-0" aria-label={say("rewrites")}>
-            {set.rewrites.map((name, index) => {
-              const rule = rules.get(name)
-              const text = rule && describe(rule)
-              return (
-                <li key={name} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 border-b border-border py-2 last:border-b-0 sm:grid-cols-[1.25rem_minmax(0,1fr)_auto]">
-                  <span aria-hidden className="text-muted-foreground tabular-nums">{index + 1}</span>
-                  <div className="min-w-0 [overflow-wrap:anywhere]">
-                    <code>{name}</code>
-                    {text
-                      ? <p className="text-[13px] text-muted-foreground">{text.title} · {text.details.map((detail, i) => <span key={i}>{i > 0 && " · "}{detail}</span>)}</p>
-                      : <Notice tone="fault">{say("rewrite_missing")}</Notice>}
-                  </div>
-                  <div className="col-start-2 flex sm:col-start-3">
-                    <IconButton icon={ArrowUp} label={say("up_item", { id: name })} disabled={index === 0} onClick={() => change((list) => move(list, index, -1))} />
-                    <IconButton icon={ArrowDown} label={say("down_item", { id: name })} disabled={index === set.rewrites.length - 1} onClick={() => change((list) => move(list, index, 1))} />
-                    {rule && text?.editable && <IconButton icon={Pencil} label={say("edit_item", { id: name })} onClick={() => onRewrite(rule)} />}
-                    <IconButton icon={X} label={say("set_leave", { id: name })} onClick={() => change((list) => list.filter((item) => item !== name))} />
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        : <p className="text-muted-foreground">{say("set_empty")}</p>}
-      <div><AddButton onClick={() => onRewrite(null)}>{say("rewrite_add")}</AddButton></div>
+      <div>
+        <h3 className="border-b border-border pb-2">{say("rewrites")} <span className="ml-1 text-[13px] font-normal text-muted-foreground">{say("runs_down")}</span></h3>
+        {rows.length ? <Rows numbered label={say("rewrites")} rows={rows} /> : <p className="py-3 text-muted-foreground">{say("set_empty")}</p>}
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <AddButton onClick={() => onRewrite(null)}>{say("rewrite_add")}</AddButton>
+        {others.length > 0 && <div className="w-full max-w-xs">
+          <Field label={say("rewrite_existing")}>
+            {(field) => <SearchableSelect {...field} label={say("rewrite_existing")} value="" options={others.map((rule) => ({ value: rule.name, label: `${targetOf(rule)} · ${rule.name}` }))}
+              onChange={(name) => change((list) => [...list, name])} />}
+          </Field>
+        </div>}
+      </div>
     </>
   )
 }
@@ -133,41 +141,59 @@ function useSetDialogs({ document, edit }: Pick<Props, "document" | "edit">) {
   return { dialogs, setRemoving, openRewrite: (set: string) => (rule: RewriteRule | null) => setRewrite({ set, rule }) }
 }
 
-export function RuleSets({ document, edit, readOnly }: Props) {
+export function RuleSets({ document, edit, readOnly, views }: Props & { views: ReactNode }) {
   const { say } = useText()
   const [open, setOpen] = useState<string | null>(null)
+  const [added, setAdded] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   const { dialogs, setRemoving, openRewrite } = useSetDialogs({ document, edit })
   const needle = query.trim().toLowerCase()
   const shown = document.rule_sets.filter((set) => !needle || [set.id, set.name, ...set.rewrites].join("\n").toLowerCase().includes(needle))
+  const filled = needle ? shown : shown.filter(({ id, rewrites }) => rewrites.length > 0 || id === added)
+  const blank = needle ? [] : shown.filter((set) => !filled.includes(set))
   const add = (name: string, preset?: Preset) => {
-    const added = withSet(document, name, preset)
+    const { id } = withSet(document, name, preset)
     edit((current) => withSet(current, name, preset).document)
     setQuery("")
-    setOpen(added.id)
+    setAdded(id)
+    setOpen(id)
   }
+  const list = (sets: RuleSet[]) => (
+    <ul className="m-0 list-none border-y border-border p-0" aria-label={say("sets")}>
+      {sets.map((set) => {
+        const users = usersOf(document, set.id).map(({ id, name }) => name || id).join(", ")
+        return (
+          <SetRow key={set.id} title={set.name || set.id} readOnly={readOnly} open={open === set.id} onToggle={() => setOpen(open === set.id ? null : set.id)}
+            status={<span className="flex gap-4 sm:grid sm:w-80 sm:grid-cols-[7rem_minmax(0,1fr)]">
+              <span className="shrink-0 tabular-nums">{say("set_size", { count: set.rewrites.length })}</span>
+              <span className="truncate" title={users}>{users || say("unused")}</span>
+            </span>}
+            enabled={set.enabled} onEnable={(enabled) => editSet(edit, set.id, () => ({ enabled }))}
+            items={[{ label: say("delete"), danger: true, onSelect: () => setRemoving(set) }]}>
+            <SetEditor set={set} document={document} edit={edit} onRewrite={openRewrite(set.id)}>
+              <Users set={set.id} document={document} edit={edit} />
+            </SetEditor>
+          </SetRow>
+        )
+      })}
+    </ul>
+  )
   return (
-    <Panel title={say("sets")} count={document.rule_sets.length} tools={<fieldset disabled={readOnly}><AddSet onAdd={add} /></fieldset>}>
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        {views}
+        <SearchBox className="w-full max-w-xs" label={say("sets_find")} value={query} onChange={setQuery} />
+        <fieldset disabled={readOnly} className="sm:ml-auto"><AddSet onAdd={add} /></fieldset>
+      </div>
       <p className="hint mb-3">{say("sets_note")}</p>
-      {document.rule_sets.length > 0 && <SearchBox className="mb-2 max-w-sm" label={say("sets_find")} value={query} onChange={setQuery} />}
-      {shown.length
-        ? <ul className="m-0 list-none border-y border-border p-0" aria-label={say("sets")}>
-            {shown.map((set) => {
-              const users = usersOf(document, set.id)
-              return (
-                <SetRow key={set.id} title={set.name || set.id} readOnly={readOnly} open={open === set.id} onToggle={() => setOpen(open === set.id ? null : set.id)}
-                  status={<>{say("set_counts", { rewrites: set.rewrites.length, providers: users.length })}</>}
-                  enabled={set.enabled} onEnable={(enabled) => editSet(edit, set.id, () => ({ enabled }))}
-                  items={[{ label: say("delete"), danger: true, onSelect: () => setRemoving(set) }]}>
-                  <SetEditor set={set} document={document} edit={edit} onRewrite={openRewrite(set.id)} />
-                  <Users set={set.id} document={document} edit={edit} />
-                </SetRow>
-              )
-            })}
-          </ul>
-        : <p className="border-y border-border py-6 text-muted-foreground">{say(document.rule_sets.length ? "found_none" : "sets_none")}</p>}
+      {filled.length > 0 && list(filled)}
+      {!shown.length && <p className="border-y border-border py-6 text-muted-foreground">{say(document.rule_sets.length ? "found_none" : "sets_none")}</p>}
+      {blank.length > 0 && <details className="fold mt-6">
+        <summary>{say("sets_blank")}<small>{blank.length}</small></summary>
+        {list(blank)}
+      </details>}
       {dialogs}
-    </Panel>
+    </>
   )
 }
 

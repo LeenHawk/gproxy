@@ -772,7 +772,7 @@
     "failure_NextCandidate": "Try the next credential, then other providers", "failure_NextProvider": "Try the next provider", "failure_SameCredential": "Try the same credential again",
     "failure_Stop": "Return the error", "on_capacity": "If all slots are taken", "on_failure": "After a failed attempt",
     "on_failureHint": "The number of attempts is set under Settings.", "poolOrder": "Order of pools", "pools": "Pools",
-    "poolsHint": "The next pool is used when the one before has no usable provider. Empty uses all pools together. Existing: {{list}}",
+    "poolsHint": "The next pool is used when the one before has no usable provider. Empty uses all pools together.",
     "poolsNote": "Groups of providers, set at each provider", "prefer_session": "Keep conversations on one credential",
     "prefer_sessionHint": "Uses the vendor's prompt cache better.", "providers": "Among providers",
     "providersHint": "Weights are set at the providers.",

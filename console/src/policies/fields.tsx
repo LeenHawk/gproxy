@@ -250,6 +250,8 @@ export function IdField({ value, onChange, taken, isNew, pattern, hint }: {
 export interface Row {
   id: string
   title: ReactNode
+  /** Stands in for the title and what follows it. */
+  line?: ReactNode
   details?: ReactNode[]
   /** Problems the operator should know about. */
   notes?: ReactNode[]
@@ -275,13 +277,13 @@ export function Rows({ label, rows, numbered }: { label: string; rows: Row[]; nu
         {rows.slice(paging.start, paging.end).map((row, index) => (
           <li key={row.id} data-disabled={row.disabled || undefined}>
             {numbered && <span className="policy-place" aria-hidden>{paging.start + index + 1}</span>}
-            <div>
+            {row.line ?? <div>
               <h3>{row.title}{row.disabled && <em className="edited">{say("disabled")}</em>}</h3>
               {row.details?.map((detail, i) => <p key={i}>{detail}</p>)}
               {row.managedBy && <p>{say("managed", { organization: row.managedBy })}</p>}
               {row.notes?.map((note, i) => <Notice key={i}>{note}</Notice>)}
               {row.title !== row.id && <small className="code">{row.id}</small>}
-            </div>
+            </div>}
             <div className="policy-actions">
               {row.edit && <IconButton icon={Pencil} label={say("edit_item", { id: row.id })} onClick={row.edit} />}
               {(row.items.length > 0 || row.remove) && <Menu label={say("more_item", { id: row.id })}
