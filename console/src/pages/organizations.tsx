@@ -33,7 +33,7 @@ export function OrganizationsPage() {
         {(data) => {
           const items = data.pages.flatMap((page) => page.items)
           return items.length
-            ? <Table label={t("nav.organizations")} columns={columns} rows={items} rowKey={(item) => item.id} busy={result.isFetchingNextPage}
+            ? <Table opens label={t("nav.organizations")} columns={columns} rows={items} rowKey={(item) => item.id} busy={result.isFetchingNextPage}
                 more={result.hasNextPage ? () => void result.fetchNextPage() : undefined} />
             : <Empty title={t("organizations.empty")}><p>{t("organizations.emptyBody")}</p></Empty>
         }}

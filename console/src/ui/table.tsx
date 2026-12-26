@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "./controls"
 import { announce } from "./toast"
@@ -26,15 +26,29 @@ function compare(a: string | number | null, b: string | number | null): number {
   return typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b))
 }
 
+/** A click beside the controls of a row follows the link or button that heads it. */
+function open(event: MouseEvent<HTMLTableRowElement>) {
+  const row = event.currentTarget
+  const target = event.target as Element
+  // Dialogs opened from a row bubble through it as well.
+  if (!row.contains(target) || target.closest("a, button, input, select, textarea, label, summary")) return
+  if (window.getSelection()?.toString()) return
+  const { ctrlKey, metaKey, shiftKey } = event
+  row.querySelector(".primary :is(a, button)")
+    ?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey }))
+}
+
 /**
  * Below 720 px of its own width each row becomes a labelled list. The roles
  * are explicit because that layout would drop the implied ones.
  */
-export function Table<T>({ label, columns, rows, rowKey, more, busy }: {
+export function Table<T>({ label, columns, rows, rowKey, opens, more, busy }: {
   label: string
   columns: Column<T>[]
   rows: T[]
   rowKey: (row: T) => string
+  /** The whole row opens what its heading links to. */
+  opens?: boolean
   /** Loads older rows from the gateway. */
   more?: () => void
   busy?: boolean
@@ -81,7 +95,7 @@ export function Table<T>({ label, columns, rows, rowKey, more, busy }: {
         </thead>
         <tbody role="rowgroup">
           {visible.map((row) => (
-              <tr key={rowKey(row)} role="row">
+              <tr key={rowKey(row)} role="row" className={opens ? "opens" : undefined} onClick={opens ? open : undefined}>
                 {columns.map((column) => {
                   const Cell = column.primary ? "th" : "td"
                   return <Cell

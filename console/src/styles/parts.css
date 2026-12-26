@@ -224,6 +224,8 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 .table table { width: 100%; border-collapse: collapse; font-size: 14px; font-stretch: semi-condensed; font-variant-numeric: tabular-nums; }
 .table thead th { padding: 7px 18px 7px 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); font-size: 13px; font-weight: 500; text-align: start; vertical-align: bottom; }
 .table tbody :is(td, th) { height: var(--row); padding: 6px 18px 6px 0; max-width: 340px; border-bottom: 1px solid var(--rule); font-weight: 400; text-align: start; overflow-wrap: anywhere; }
+.table tr.opens { cursor: pointer; }
+.table tr.opens:hover .primary a { text-decoration: underline; }
 .table :is(th, td).numeric { text-align: end; white-space: nowrap; }
 .table :is(th, td):last-child { padding-right: 0; }
 .table th button { padding: 0; border: 0; background: none; font-weight: inherit; text-align: inherit; }

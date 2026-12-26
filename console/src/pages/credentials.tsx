@@ -50,7 +50,7 @@ export function CredentialsPage() {
       <ProviderNavigation selected="credentials" />
       <Loaded result={credentials} permission="manage_credentials" rows={6}>
         {(items) => items.length
-          ? <Table label={t("nav.credentials")} columns={columns} rows={items} rowKey={(item) => item.id} />
+          ? <Table opens label={t("nav.credentials")} columns={columns} rows={items} rowKey={(item) => item.id} />
           : <Empty title={t("credentials.empty")} />}
       </Loaded>
       <Cycles />

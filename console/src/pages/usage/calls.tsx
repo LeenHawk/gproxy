@@ -50,7 +50,7 @@ export function Calls({ records, more, busy }: { records: UsageRecord[]; more?: 
   ]
   return (
     <div className="usage-table">
-      <Table label={t("usage.records")} columns={columns} rows={records} rowKey={(record) => record.id} more={more} busy={busy} />
+      <Table opens label={t("usage.records")} columns={columns} rows={records} rowKey={(record) => record.id} more={more} busy={busy} />
       {open && <CallDialog record={open} onClose={() => setOpen(null)} />}
     </div>
   )

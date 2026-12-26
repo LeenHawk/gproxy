@@ -220,7 +220,7 @@ export function RequestTable({ records, side, metered, more, busy }: {
   ]
   return (
     <div className="usage-table">
-      <Table label={t("nav.requests")} columns={columns} rows={records} rowKey={(record) => record.id} more={more} busy={busy} />
+      <Table opens label={t("nav.requests")} columns={columns} rows={records} rowKey={(record) => record.id} more={more} busy={busy} />
     </div>
   )
 }
