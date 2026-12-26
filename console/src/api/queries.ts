@@ -5,6 +5,7 @@ import { hosted } from "./transport"
 import { useEffect } from "react"
 import { ApiError, call, session } from "./client"
 import { hasRoundedNumber } from "@/lib/document"
+import { rebase } from "@/lib/draft"
 import { createStore } from "@/lib/store"
 import type {
   BillingReport, ConfigDocument, Direction, LedgerUnit, LogEntry, LogFilter, OwnRequest, OwnRequestFilter, PendingFilter, UsageFilter,
@@ -37,8 +38,11 @@ export const useConfig = () =>
   useQuery({
     queryKey: ["config", "current"],
     enabled: hosted || !!session.get()?.administrator,
-    queryFn: ({ signal }: Context) =>
-      call("GET /config", { signal, inspect: (body) => configRounded.set(hasRoundedNumber(body)) }),
+    queryFn: async ({ signal }: Context) => {
+      const published = await call("GET /config", { signal, inspect: (body) => configRounded.set(hasRoundedNumber(body)) })
+      rebase(published)
+      return published
+    },
   })
 
 export const useConfigStatus = () =>

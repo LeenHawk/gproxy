@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next"
 import { session } from "./api/client"
 import { queryClient, useConfig, useConfigStatus } from "./api/queries"
 import { hosted } from "./api/transport"
-import { rebase } from "./lib/draft"
 import { useRoute } from "./lib/router"
 import { useStore } from "./lib/store"
 import { AuditPage } from "./pages/audit"
@@ -34,6 +33,7 @@ import { UsagePage } from "./pages/usage"
 import { Shell } from "./shell"
 import { Link } from "./ui/controls"
 import { Page } from "./ui/page"
+import { Boundary } from "./ui/boundary"
 import { Toasts } from "./ui/toast"
 
 // Whoever signs in next must not see what this session loaded.
@@ -55,15 +55,16 @@ export function App() {
 
 function Personal() {
   const { parts: [page] } = useRoute()
-  return <Shell personal>{page === "about" ? <AboutPage /> : page === "usage" ? <UsagePage /> : page === "organization" ? <OwnOrganizationPage /> : page === "keys" ? <KeysPage /> : page === "requests" ? <OwnRequestsPage /> : page === "authorizations" ? <AuthorizationsPage /> : <PersonalPage />}</Shell>
+  return <Shell personal><Boundary key={page}>{page === "about" ? <AboutPage /> : page === "usage" ? <UsagePage /> : page === "organization" ? <OwnOrganizationPage /> : page === "keys" ? <KeysPage /> : page === "requests" ? <OwnRequestsPage /> : page === "authorizations" ? <AuthorizationsPage /> : <PersonalPage />}</Boundary></Shell>
 }
 
 function SignedIn() {
   useRevisions()
-  return <Shell><CurrentPage /></Shell>
+  const { parts: [page] } = useRoute()
+  return <Shell><Boundary key={page}><CurrentPage /></Boundary></Shell>
 }
 
-/** Follow revisions published elsewhere and carry the draft along. */
+/** Follow revisions published elsewhere. */
 function useRevisions() {
   const config = useConfig()
   const status = useConfigStatus()
@@ -74,9 +75,6 @@ function useRevisions() {
       for (const key of ["config", "credentials", "upstreams"]) void queryClient.invalidateQueries({ queryKey: [key] })
     }
   }, [shown, active])
-  useEffect(() => {
-    if (config.data) rebase(config.data)
-  }, [config.data])
 }
 
 /** Pages are keyed by their object, so no form state leaks to the next one. */

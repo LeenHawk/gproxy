@@ -22,10 +22,10 @@ session.subscribe(() => {
   if (session.get() && draft.get() && draft.get()?.owner !== owner()) draft.set(null)
 })
 
-/** Move the draft onto a newer published revision. */
+/** Move the draft onto the published document. An updated gateway can read the same revision differently. */
 export function rebase(published: Versioned<ConfigDocument>): void {
   const current = draft.get()
-  if (!current || published.revision <= current.base.revision) return
+  if (!current || published.revision < current.base.revision || equal(current.base.value, published.value)) return
   const { value, conflicts } = merge(current.base.value, current.value, published.value)
   const next = value as ConfigDocument
   draft.set(equal(next, published.value) ? null : { owner: owner(), base: published, value: next, conflicts })
@@ -47,7 +47,8 @@ export function useDraft() {
   const client = useQueryClient()
   const current = useStore(draft)
   const published = config.data
-  const document = current?.value ?? published?.value
+  // A draft is only up to date once the published document has arrived.
+  const document = published && (current?.value ?? published.value)
 
   const edit: Edit = (change) => {
     const base = draft.get()?.base ?? published
