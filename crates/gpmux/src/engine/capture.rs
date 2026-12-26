@@ -333,6 +333,12 @@ impl Capture {
             .with(|p| p.capture.record.timing.output(at_ms));
     }
 
+    /// The reply is complete but reports a failure of its own.
+    pub(crate) fn refused(&self, error: &dyn Display) {
+        self.shared()
+            .with(|p| p.error(Stage::Download, ErrorKind::Upstream, error));
+    }
+
     /// Mark a downstream Gemini Live connection whose binary frames are JSON.
     pub fn socket_dialect(&self, dialect: Dialect) {
         self.shared()
@@ -401,7 +407,7 @@ impl Capture {
                 );
             }
             if p.metadata {
-                let headers = p.capture.redactor.headers(&reply.headers);
+                let headers = p.capture.redactor.response_headers(&reply.headers);
                 if let Some(http) = p.http() {
                     http.status = Some(reply.status.as_u16());
                     http.response_headers = headers;

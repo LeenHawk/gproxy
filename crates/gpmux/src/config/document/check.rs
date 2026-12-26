@@ -131,6 +131,17 @@ impl<'a> Known<'a> {
                 )?;
             }
         }
+        for (i, server) in document.mcp_servers.iter().enumerate() {
+            known
+                .providers
+                .define(&server.id, format_args!("mcp_servers.{i}.id"))?;
+            for (j, credential) in server.credentials.iter().enumerate() {
+                known.credentials.define(
+                    &credential.id,
+                    format_args!("mcp_servers.{i}.credentials.{j}.id"),
+                )?;
+            }
+        }
         Ok(known)
     }
 

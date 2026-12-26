@@ -13,9 +13,7 @@ impl Channels {
         let mut compiled = HashMap::<ConnectionConfig, Arc<dyn Endpoint>>::new();
         let mut overrides = HashMap::new();
         let base = network.connection(&profile.connection, Some(provider), None)?;
-        let default = self
-            .endpoint(provider, &profile, &network.clients, &base)
-            .await?;
+        let default = self.endpoint(provider, &profile, network, &base).await?;
         for credential in &provider.credentials {
             let Some(binding) = &credential.network else {
                 continue;
@@ -27,9 +25,7 @@ impl Channels {
             let endpoint = match compiled.get(&config) {
                 Some(endpoint) => endpoint.clone(),
                 None => {
-                    let endpoint = self
-                        .endpoint(provider, &profile, &network.clients, &config)
-                        .await?;
+                    let endpoint = self.endpoint(provider, &profile, network, &config).await?;
                     compiled.insert(config, endpoint.clone());
                     endpoint
                 }
@@ -46,7 +42,7 @@ impl Channels {
         &self,
         provider: &Provider,
         profile: &Arc<Bound>,
-        clients: &ClientPool,
+        network: &Network,
         config: &ConnectionConfig,
     ) -> Result<Arc<dyn Endpoint>, ManagementError> {
         let auth = Auth {
@@ -55,7 +51,7 @@ impl Channels {
         };
         if profile.vendor.is_some() {
             let bound = self
-                .vendor_profile(&provider.id, profile, clients, config)
+                .vendor_profile(&provider.id, profile, network, config)
                 .await?;
             return Ok(Arc::new(vendor::Vendor::new(
                 bound,
@@ -65,7 +61,7 @@ impl Channels {
             )));
         }
         let (client, socket) = self
-            .clients_for(profile, &profile.channel, clients, config)
+            .clients_for(profile, &profile.channel, &network.clients, config)
             .await?;
         Ok(Arc::new(Standard {
             operations: wire::operations(&profile.channel, socket.is_some()),

@@ -130,7 +130,7 @@ pub(super) fn jobs(
             let physical = sent.physical;
             let status = response.status;
             if !status.is_success() {
-                exchange::collect(&mut response, batch.session.runtime.config.document_limit)
+                exchange::collect(&mut response, batch.session.runtime.config.response_limit)
                     .await
                     .map_err(processing)?;
                 physical.fail(evidence(status)).await.map_err(processing)?;

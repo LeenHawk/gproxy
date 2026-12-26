@@ -4,11 +4,16 @@ mod model;
 mod network;
 mod profiles;
 mod routing;
-pub use profiles::{ProfileView, SaveProfile, SettingValue};
+mod seal;
+pub use profiles::{
+    ImportChanges, ImportConfiguration, ImportPreview, ImportResult, ProfileView, SaveProfile,
+    SettingValue,
+};
 mod vendor;
 mod wire;
 
 pub use credentials::Credentials;
+pub(crate) use credentials::now_ms;
 pub use vendor::models::{VendorModel, VendorModels};
 pub use vendor::service::OPERATION as SERVICE_OPERATION;
 pub use wire::operation_key;
@@ -108,7 +113,20 @@ pub struct Channels {
     observer: Arc<Observer>,
 }
 
-fn trusted(raw: &str) -> Result<(), &'static str> {
+/// Add the headers that the instance forwards on every channel.
+fn forward(settings: &mut serde_json::Value, headers: &[String]) {
+    let Some(settings) = settings.as_object_mut().filter(|_| !headers.is_empty()) else {
+        return;
+    };
+    let own = settings
+        .entry("allowed_headers")
+        .or_insert_with(|| serde_json::json!([]));
+    if let Some(own) = own.as_array_mut() {
+        own.extend(headers.iter().map(|name| name.as_str().into()));
+    }
+}
+
+pub(crate) fn trusted(raw: &str) -> Result<(), &'static str> {
     const INVALID: &str =
         "profile URL must be HTTPS (or loopback HTTP) without credentials, query or fragment";
     let uri: http::Uri = raw.parse().map_err(|_| INVALID)?;
@@ -172,7 +190,7 @@ impl Channels {
             id,
             profile.setup_network.as_ref(),
         )?;
-        self.vendor_profile(name, &profile, &snapshot.network.clients, &connection)
+        self.vendor_profile(name, &profile, &snapshot.network, &connection)
             .await
     }
 
@@ -265,13 +283,14 @@ impl Channels {
         &self,
         id: &str,
         profile: &Bound,
-        clients: &ClientPool,
+        network: &Network,
         connection: &ConnectionConfig,
     ) -> Result<builtin::Provider, ManagementError> {
         let channel = profile.channel.as_str();
-        let settings = profile.vendor.as_ref().ok_or(ManagementError::NotFound)?;
+        let mut settings = profile.vendor.clone().ok_or(ManagementError::NotFound)?;
+        forward(&mut settings, &network.forward_headers);
         let (client, socket) = self
-            .clients_for(profile, channel, clients, connection)
+            .clients_for(profile, channel, &network.clients, connection)
             .await?;
         let host = builtin::Host {
             http: Arc::new(crate::engine::vendor::Client(client)),
@@ -281,7 +300,7 @@ impl Channels {
             save: Arc::new(self.credentials.clone()),
         };
         let base = (!profile.base.is_empty()).then(|| profile.base.clone());
-        builtin::Provider::new(id.to_owned(), channel, base, settings.clone(), host).map_err(|e| {
+        builtin::Provider::new(id.to_owned(), channel, base, settings, host).map_err(|e| {
             ManagementError::InvalidField {
                 field: "channel".into(),
                 reason: e.into(),
@@ -435,6 +454,7 @@ impl EndpointFactory for Channels {
     ) -> BoxFuture<'a, Result<(), ManagementError>> {
         Box::pin(async move {
             self.discard_profiles(previous, document).await?;
+            self.credentials.discard_mcp(previous, document).await?;
             self.credentials.discard_proxies(previous, document).await
         })
     }

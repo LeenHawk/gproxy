@@ -62,8 +62,8 @@ impl Record {
     }
 
     /// Bytes the file may still grow by.
-    pub fn room(&self, document_limit: usize) -> usize {
-        let limit = document_limit.saturating_sub(self.head.len() + self.tail().len());
+    pub fn room(&self, upload_limit: usize) -> usize {
+        let limit = upload_limit.saturating_sub(self.head.len() + self.tail().len());
         self.size
             .unwrap_or(limit)
             .min(limit)

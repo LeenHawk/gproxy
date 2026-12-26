@@ -1098,6 +1098,7 @@ dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
  "flate2",
+ "futures-util",
  "getrandom 0.4.4",
  "gpmux",
  "gpmux-axum",
@@ -1111,6 +1112,7 @@ dependencies = [
  "sha2",
  "tar",
  "tempfile",
+ "time",
  "tokio",
  "toml",
  "tracing",
@@ -2642,6 +2644,7 @@ version = "5.0.0-alpha.0"
 dependencies = [
  "aes-gcm",
  "arc-swap",
+ "base64 0.22.1",
  "blake3",
  "bytes",
  "form_urlencoded",
@@ -2655,6 +2658,7 @@ dependencies = [
  "gpmux-expression",
  "gpmux-file",
  "gpmux-ir",
+ "gpmux-mcp",
  "gpmux-metering",
  "gpmux-oauth",
  "gpmux-observability",
@@ -2670,6 +2674,7 @@ dependencies = [
  "reqwest 0.13.5",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -2829,6 +2834,24 @@ version = "5.0.0-alpha.0"
 dependencies = [
  "bytes",
  "futures-core",
+]
+
+[[package]]
+name = "gpmux-mcp"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "form_urlencoded",
+ "futures-util",
+ "gpmux-client",
+ "gpmux-protocol",
+ "http",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+ "url",
 ]
 
 [[package]]

@@ -182,7 +182,7 @@ impl Session {
                 Some(path)
             })
             .await?;
-        let capture = rt.capture(&verified.caller.identity, route, &id, None);
+        let capture = rt.capture(&verified.caller.identity, route, &id, self.client_ip, None);
         Ok(Run {
             scope: DispatchScope {
                 session: self,
@@ -961,6 +961,7 @@ impl DispatchScope<'_> {
             &self.verified.caller.identity,
             self.route,
             id,
+            None,
             Some((&self.id, ordinal)),
         )
     }
@@ -1015,7 +1016,7 @@ impl convert::Context for Steps<'_, '_> {
             model: self.choice.target.model.clone(),
             client_model: self.run.route.model.clone(),
             event_limit: config.event_limit,
-            limit: config.document_limit,
+            limit: config.response_limit,
             replay,
             applied: self
                 .run
@@ -1222,10 +1223,10 @@ impl Steps<'_, '_> {
             physical.metering(if run.streaming {
                 rt.config.event_limit
             } else {
-                rt.config.document_limit
+                rt.config.response_limit
             }),
             rt.config.event_limit,
-            rt.config.document_limit,
+            rt.config.response_limit,
             facts,
         );
         let mut reply = match rt
@@ -1268,7 +1269,7 @@ impl Steps<'_, '_> {
         }
         if reply.status.is_success() {
             if operation.kind() == OperationKind::ListModels {
-                exchange::collect(&mut reply, rt.config.document_limit).await?;
+                exchange::collect(&mut reply, rt.config.response_limit).await?;
                 rt.router
                     .filter_models(run.rules.request().caller(), &target, &mut reply)?;
             }
@@ -1277,7 +1278,7 @@ impl Steps<'_, '_> {
                 &run.verified.caller.identity,
                 &target,
                 &mut reply,
-                rt.config.document_limit,
+                rt.config.response_limit,
             )
             .await?;
         }
@@ -1294,7 +1295,7 @@ impl Steps<'_, '_> {
         let binding = (needs_binding(operation.kind()) && reply.status.is_success())
             || (continuation && !sse);
         if step || binding {
-            exchange::collect(&mut reply, rt.config.document_limit).await?;
+            exchange::collect(&mut reply, rt.config.response_limit).await?;
         }
         let owner = &run.verified.caller.identity;
         if binding {
@@ -1360,7 +1361,7 @@ impl Steps<'_, '_> {
                     ttl: rt.config.resource_ttl,
                 };
                 // The final event repeats the whole output.
-                events::responses(&mut reply, context, facts, rt.config.document_limit, owner)?;
+                events::responses(&mut reply, context, facts, rt.config.response_limit, owner)?;
             } else {
                 events::rewrite_stream(&mut reply, context, facts, rt.config.event_limit)?;
             }
@@ -1584,7 +1585,12 @@ impl Run<'_> {
             } else {
                 input.take().unwrap()
             };
-            let limit = self.runtime().config.document_limit;
+            let limits = &self.runtime().config;
+            let limit = if self.route.operation.kind() == OperationKind::UploadFile {
+                limits.upload_limit
+            } else {
+                limits.document_limit
+            };
             let path = match choice.path {
                 Path::Convert(converter) if converter.native_unchanged(&source) => Path::Native,
                 path => path,

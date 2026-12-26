@@ -1,6 +1,6 @@
 use super::{Document, Network, Preview, Provider, Result, Snapshot};
 use crate::{
-    TokenizerManager,
+    Seal, TokenizerManager,
     cache::Cache,
     engine::{
         LogWriter, Maintenance,
@@ -13,7 +13,7 @@ use crate::{
 };
 use futures_util::future::BoxFuture;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     num::NonZeroU64,
     sync::Arc,
 };
@@ -116,6 +116,8 @@ pub struct Host {
     pub logs: Option<Logs>,
     pub file_storage: Option<Operator>,
     pub tokenizer_storage: Option<Operator>,
+    /// Protects the access token for vocabulary downloads.
+    pub tokenizer_seal: Option<Arc<dyn Seal>>,
     pub poll_interval_secs: NonZeroU64,
 }
 
@@ -135,6 +137,7 @@ impl Host {
             logs: None,
             file_storage: None,
             tokenizer_storage: None,
+            tokenizer_seal: None,
             poll_interval_secs: NonZeroU64::new(30).unwrap(),
         }
     }
@@ -166,6 +169,7 @@ impl Host {
 
     pub(super) async fn normalize(&self, document: &mut Document) -> Result<()> {
         document.merge_network_bindings()?;
+        document.normalize_clients()?;
         self.endpoints.normalize(document).await
     }
 
@@ -190,13 +194,18 @@ impl Host {
         // document loadable so the operator can repair it. Check new references
         // before publication without fetching secrets.
         if publishing {
-            let credentials: Vec<_> = enabled()
+            let known: HashSet<&str> = previous
+                .into_iter()
+                .flat_map(|s| s.document.mcp_credentials())
+                .collect();
+            let mut credentials: Vec<_> = enabled()
                 .filter(|p| {
                     old.get(&p.id)
                         .is_none_or(|prev| prev.credentials != p.credentials)
                 })
                 .flat_map(|p| p.credentials.iter().map(|c| c.id.as_str()))
                 .collect();
+            credentials.extend(document.mcp_credentials().filter(|id| !known.contains(id)));
             let versions = self.store.credential_versions(&credentials).await?;
             if let Some(id) = credentials
                 .into_iter()
@@ -245,9 +254,19 @@ impl Host {
         }
         let tokenizers = match previous {
             Some(s) if s.document.tokenizers == document.tokenizers => s.tokenizers.clone(),
-            _ => TokenizerManager::new(document.tokenizers.clone(), self.tokenizer_storage.clone())
-                .map_err(|_| invalid("tokenizers", "tokenizer storage unavailable"))?,
+            Some(s) if self.tokenizer_storage.is_some() => {
+                s.tokenizers.configured(document.tokenizers.clone())
+            }
+            _ => TokenizerManager::sealed(
+                document.tokenizers.clone(),
+                self.tokenizer_storage.clone(),
+                self.tokenizer_seal.clone(),
+            )
+            .map_err(|_| invalid("tokenizers", "tokenizer storage unavailable"))?,
         };
+        if publishing && previous.is_none_or(|s| s.document.tokenizers != document.tokenizers) {
+            tokenizers.check(&document.tokenizers).await?;
+        }
         let accounting = compiled.accounting;
         let mut runtime = Runtime::compiled(
             self.store.clone(),
@@ -286,7 +305,7 @@ impl Host {
                 writer: logs.writer.clone(),
                 config: document.capture,
                 trace: document.trace,
-                redactor: logs.redactor.clone(),
+                redactor: logs.redactor.clone().with_names(&document.redaction),
             });
         }
         Ok(Snapshot {
@@ -297,6 +316,13 @@ impl Host {
             accounting,
             tokenizers,
         })
+    }
+}
+
+impl Snapshot {
+    /// What another document would change, without checking it.
+    pub fn compare(&self, next: &Document) -> Preview {
+        Preview::between(self, next)
     }
 }
 

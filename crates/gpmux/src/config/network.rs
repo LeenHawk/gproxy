@@ -218,6 +218,7 @@ pub struct Network {
     pub(crate) clients: ClientPool,
     defaults: NetworkBinding,
     profiles: BTreeMap<String, (ClientProfile, Option<ProxyConfig>)>,
+    pub(crate) forward_headers: Vec<String>,
 }
 
 impl Network {
@@ -238,6 +239,9 @@ impl Network {
             Ok(())
         };
         check(&settings.defaults)?;
+        for binding in doc.mcp_servers.iter().filter_map(|s| s.network.as_ref()) {
+            check(binding)?;
+        }
         for p in &doc.providers {
             for binding in p
                 .network
@@ -249,6 +253,7 @@ impl Network {
         }
         if let Some(old) = previous
             && old.document.network == *settings
+            && old.network.forward_headers == doc.clients.forward_headers
         {
             return Ok(old.network.clone());
         }
@@ -298,6 +303,7 @@ impl Network {
             clients,
             defaults: settings.defaults.clone(),
             profiles,
+            forward_headers: doc.clients.forward_headers.clone(),
         }))
     }
 
@@ -363,6 +369,10 @@ impl Document {
                     .chain(p.credentials.iter().filter_map(|c| c.network.as_ref()))
                     .all(|b| b.proxy.is_none())
             })
+            && self
+                .mcp_servers
+                .iter()
+                .all(|s| s.network.iter().all(|b| b.proxy.is_none()))
         {
             return Ok(());
         }
@@ -425,6 +435,11 @@ impl Document {
                 .filter_map(|c| c.network.as_mut())
             {
                 combine(binding, &inherited)?;
+            }
+        }
+        for server in &mut self.mcp_servers {
+            if let Some(binding) = &mut server.network {
+                combine(binding, &defaults)?;
             }
         }
         // Keep saved proxies that did not have any consumers yet.

@@ -61,7 +61,9 @@ impl Impact {
         let (left, right) = (&a.rules, &b.rules);
         for (name, changed, global) in [
             ("network", old.network != new.network, true),
+            ("clients", old.clients != new.clients, true),
             ("providers", old.providers != new.providers, true),
+            ("mcp_servers", old.mcp_servers != new.mcp_servers, true),
             (
                 "execution",
                 old.execution != new.execution || old.session_ttl_secs != new.session_ttl_secs,
@@ -89,11 +91,14 @@ impl Impact {
             ("credentials", a.credentials != b.credentials, true),
             (
                 "capture",
-                old.capture != new.capture || old.trace != new.trace,
+                old.capture != new.capture
+                    || old.trace != new.trace
+                    || old.redaction != new.redaction,
                 true,
             ),
             ("retention", old.retention != new.retention, false),
             ("tokenizers", old.tokenizers != new.tokenizers, false),
+            ("instance", old.instance != new.instance, false),
             ("offers", old.offers != new.offers, false),
         ] {
             if changed {

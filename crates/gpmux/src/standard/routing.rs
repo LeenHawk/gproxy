@@ -29,9 +29,8 @@ impl Channels {
             OpenAiApi::Chat => Dialect::OpenAiResponses,
             OpenAiApi::Responses => Dialect::OpenAiChat,
         };
-        let clients = &self.defaults.clients;
         let endpoint = self
-            .endpoint(provider, &profile, clients, &profile.connection)
+            .endpoint(provider, &profile, &self.defaults, &profile.connection)
             .await?;
         Ok(Some(execution::excluding(
             endpoint.as_ref(),

@@ -83,7 +83,7 @@ impl Channels {
                 self.vendor_profile(
                     &target.provider.id,
                     &target.profile,
-                    &snapshot.network.clients,
+                    &snapshot.network,
                     &connection,
                 )
                 .await

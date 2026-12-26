@@ -9,7 +9,7 @@ use crate::{
         routing::{self, Router},
     },
     management::ManagementError,
-    observability::CaptureConfig,
+    observability::{CaptureConfig, RedactedNames},
     rewrite::{self, Rules},
     scheduler::policy::{
         Capacity, CredentialStrategy, Fallback, Policy, Select, Selection, Strategy,
@@ -29,7 +29,9 @@ use std::{
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ConfigDocument"))]
 pub struct Document {
     pub network: super::NetworkSettings,
+    pub clients: super::ClientSettings,
     pub providers: Vec<Provider>,
+    pub mcp_servers: Vec<super::McpServer>,
     pub offers: BTreeMap<String, super::organization::Offers>,
     /// How long an idle session keeps preferring its last credential.
     pub session_ttl_secs: NonZeroU32,
@@ -44,8 +46,10 @@ pub struct Document {
     pub execution: Execution,
     pub capture: CaptureConfig,
     pub trace: bool,
+    pub redaction: RedactedNames,
     pub retention: Retention,
     pub tokenizers: crate::TokenizerConfig,
+    pub instance: super::InstanceSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -126,8 +130,12 @@ pub struct Execution {
     pub max_exchanges: NonZeroU32,
     /// Maximum bytes per framed record.
     pub event_limit: NonZeroU32,
-    /// Maximum bytes of a JSON body that has to be buffered.
+    /// Maximum bytes of a request body, except for file uploads.
     pub document_limit: NonZeroU32,
+    /// Maximum bytes of an uploaded file.
+    pub upload_limit: NonZeroU32,
+    /// Maximum bytes of an upstream response that has to be buffered.
+    pub response_limit: NonZeroU32,
 }
 
 pub struct Compiled {
@@ -145,7 +153,9 @@ impl Default for Document {
         };
         Self {
             network: Default::default(),
+            clients: Default::default(),
             providers: Vec::new(),
+            mcp_servers: Vec::new(),
             offers: Default::default(),
             session_ttl_secs: routing::Config::default().session_ttl_secs,
             accounting: Default::default(),
@@ -167,8 +177,10 @@ impl Default for Document {
             execution: Default::default(),
             capture: Default::default(),
             trace: false,
+            redaction: Default::default(),
             retention: Default::default(),
             tokenizers: Default::default(),
+            instance: Default::default(),
         }
     }
 }
@@ -185,6 +197,8 @@ impl Default for Execution {
             max_exchanges: value(16),
             event_limit: value(32 << 20),
             document_limit: value(50 << 20),
+            upload_limit: value(512 << 20),
+            response_limit: value(256 << 20),
         }
     }
 }
@@ -197,6 +211,8 @@ impl Document {
         previous: Option<&Router>,
     ) -> Result<Compiled, ManagementError> {
         check::references(self)?;
+        self.check_mcp()?;
+        self.instance.check()?;
 
         let config = routing::Config {
             providers: self
@@ -275,6 +291,8 @@ impl Document {
                 max_exchanges: limits.max_exchanges,
                 event_limit: limits.event_limit.get() as usize,
                 document_limit: limits.document_limit.get() as usize,
+                upload_limit: limits.upload_limit.get() as usize,
+                response_limit: limits.response_limit.get() as usize,
                 stream_idle: secs(limits.stream_idle_secs),
             },
         })

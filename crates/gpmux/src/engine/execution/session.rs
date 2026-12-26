@@ -23,6 +23,8 @@ type GrantCeiling = dyn Fn(&Grant) -> Option<Ceiling> + Send + Sync;
 pub enum Entrance {
     Session(Account),
     Key(String),
+    /// The host has already authenticated this caller.
+    Verified(Caller),
     OAuth {
         issuer: Arc<Issuer<Store>>,
         token: String,
@@ -45,6 +47,7 @@ impl Entrance {
         let caller = match self {
             Self::Session(account) => store.authenticate_session(account).await,
             Self::Key(key) => store.authenticate_key(key, now).await,
+            Self::Verified(caller) => Ok(Some(caller.clone())),
             Self::OAuth {
                 issuer,
                 token,
@@ -76,19 +79,26 @@ impl Entrance {
 pub struct Session {
     pub(super) runtime: Arc<Runtime>,
     pub(super) entrance: Arc<Entrance>,
+    pub(super) client_ip: Option<std::net::IpAddr>,
 }
 
 impl Runtime {
-    pub(crate) fn bind(self: &Arc<Self>, entrance: Arc<Entrance>) -> Session {
+    pub(crate) fn bind(
+        self: &Arc<Self>,
+        entrance: Arc<Entrance>,
+        client_ip: Option<std::net::IpAddr>,
+    ) -> Session {
         Session {
             runtime: self.clone(),
             entrance,
+            client_ip,
         }
     }
     pub fn session(self: &Arc<Self>, entrance: Entrance) -> Session {
         Session {
             runtime: self.clone(),
             entrance: Arc::new(entrance),
+            client_ip: None,
         }
     }
 }

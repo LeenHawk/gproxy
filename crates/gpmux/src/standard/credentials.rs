@@ -128,7 +128,7 @@ impl Credentials {
         }))
     }
 
-    pub(super) fn store(&self) -> &Store {
+    pub(crate) fn store(&self) -> &Store {
         &self.0.store
     }
 
@@ -148,7 +148,13 @@ impl Credentials {
         })
     }
 
-    pub(super) async fn account(&self, id: &str) -> Result<Account> {
+    /// Held while a credential is read, renewed and stored again.
+    pub(crate) async fn exclusive(&self, id: &str) -> tokio::sync::MutexGuard<'_, ()> {
+        let stripe = usize::from(blake3::hash(id.as_bytes()).as_bytes()[0]) % STRIPES;
+        self.0.refreshes[stripe].lock().await
+    }
+
+    pub(crate) async fn account(&self, id: &str) -> Result<Account> {
         let (secret, version) = self.load(id).await?;
         let material = match secret {
             Secret::Vendor(material) => material,
@@ -353,6 +359,12 @@ impl Credentials {
     }
 
     async fn load(&self, id: &str) -> Result<(Secret, i64)> {
+        let (text, version) = self.text(id).await?;
+        Ok((Secret::parse(text)?, version))
+    }
+
+    /// The stored text, which `put` accepts again.
+    pub(super) async fn text(&self, id: &str) -> Result<(String, i64)> {
         let cred = self
             .0
             .store
@@ -363,7 +375,7 @@ impl Credentials {
         let sealed = &cred.ciphertext;
         let plain = self.open_bytes(&make_scope(id), sealed)?;
         let text = String::from_utf8(plain).map_err(|_| CredentialError::Invalid)?;
-        Ok((Secret::parse(text)?, cred.version))
+        Ok((text, cred.version))
     }
 }
 
@@ -384,7 +396,12 @@ fn make_scope(id: &str) -> Vec<u8> {
     s
 }
 
-pub(super) fn now_ms() -> u64 {
+/// A draft may still refer to newer settings that nothing published uses.
+pub(super) fn abandoned_before() -> i64 {
+    now_ms() as i64 - 7 * 86_400_000
+}
+
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or(Duration::ZERO)
@@ -484,7 +501,7 @@ fn unsaved() -> Failure {
 }
 
 impl Credentials {
-    async fn save(&self, account: &Account, next: &Material) -> Result<i64> {
+    pub(crate) async fn save(&self, account: &Account, next: &Material) -> Result<i64> {
         let text = serde_json::to_string(next).map_err(|_| CredentialError::Invalid)?;
         self.put(&account.id, &text, Some(account.version)).await
     }
@@ -509,8 +526,23 @@ impl Credentials {
                 url.as_bytes(),
             )
             .map_err(|_| Error::Unavailable)?;
-        self.store().insert_proxy(revision, ciphertext).await?;
+        self.store()
+            .insert_proxy(revision, ciphertext, now_ms() as i64)
+            .await?;
         Ok(ProxyRef { revision, address })
+    }
+
+    pub(super) async fn discard_mcp(
+        &self,
+        previous: Option<&crate::config::Document>,
+        document: &crate::config::Document,
+    ) -> std::result::Result<(), crate::management::ManagementError> {
+        for id in previous.into_iter().flat_map(|old| old.mcp_credentials()) {
+            if !document.mcp_credentials().any(|used| used == id) {
+                self.store().delete_credential(id).await?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) async fn discard_proxies(
@@ -520,7 +552,7 @@ impl Credentials {
     ) -> std::result::Result<(), crate::management::ManagementError> {
         let mut unused = match previous {
             Some(previous) => previous.network.proxies(),
-            None => self.store().proxy_revisions().await?,
+            None => self.store().proxies_before(abandoned_before()).await?,
         };
         let used = document.network.proxies();
         unused.retain(|revision| !used.contains(revision));

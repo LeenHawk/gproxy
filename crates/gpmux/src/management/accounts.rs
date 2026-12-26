@@ -3,7 +3,9 @@
 //! The policy must allow every action, including `manage_keys` on `own` keys.
 //! Only leaving an organization needs no rule. In the selected organization,
 //! managing it also takes an owner or administrator role. Platform operations require a personal sign-in with platform-wide authority.
+mod activity;
 mod configuration;
+mod probe;
 mod users;
 use super::{ManagementError, Page};
 use crate::{

@@ -1,0 +1,27 @@
+[package]
+name = "gpmux-mcp"
+description = "MCP over streamable HTTP: a client for servers, the endpoint for callers and the sign-in to servers"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+ts = ["dep:ts-rs"]
+
+[dependencies]
+gpmux-client.workspace = true
+gpmux-protocol.workspace = true
+
+base64.workspace = true
+bytes.workspace = true
+form_urlencoded.workspace = true
+futures-util.workspace = true
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ts-rs = { workspace = true, optional = true }
+url.workspace = true

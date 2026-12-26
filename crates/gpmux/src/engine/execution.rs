@@ -12,6 +12,7 @@ mod history;
 mod interaction;
 mod managed;
 mod operations;
+mod probe;
 pub(super) use managed::responses_files;
 pub(super) use thinking::strip as strip_thinking;
 mod records;
@@ -25,6 +26,7 @@ mod vault;
 
 pub use endpoint::Endpoint;
 pub(crate) use operations::{Table, excluding, rows};
+pub use probe::ModelTest;
 pub use session::{Entrance, Session};
 
 use super::{Capture, LogWriter, Target, accounting::Accounting, capture::now_ms, routing::Router};
@@ -55,6 +57,7 @@ pub struct Logging {
     pub redactor: Redactor,
 }
 
+#[derive(Clone)]
 pub struct Config {
     pub default: Policy,
     pub strategies: HashMap<String, Policy>,
@@ -69,9 +72,12 @@ pub struct Config {
     pub max_exchanges: NonZeroU32,
     /// Maximum bytes per framed record.
     pub event_limit: usize,
-    /// Bounded JSON needed for aliasing, ownership, conversions, history or
-    /// response edits.
+    /// Bounded request JSON needed for aliasing, ownership, conversions or
+    /// history.
     pub document_limit: usize,
+    pub upload_limit: usize,
+    /// Responses buffered for the same reasons or for edits.
+    pub response_limit: usize,
     pub stream_idle: Duration,
 }
 
@@ -115,6 +121,8 @@ impl Config {
             max_exchanges: NonZeroU32::new(16).unwrap(),
             event_limit: 32 * 1024 * 1024,
             document_limit: 50 * 1024 * 1024,
+            upload_limit: 512 * 1024 * 1024,
+            response_limit: 256 * 1024 * 1024,
             stream_idle: Duration::from_secs(120),
         }
     }
@@ -278,11 +286,38 @@ impl Runtime {
         Ok(())
     }
 
+    /// Tool calls to MCP servers are recorded like model calls.
+    pub(crate) fn record_tool(
+        &self,
+        identity: &Identity,
+        client_ip: Option<std::net::IpAddr>,
+        started: web_time::SystemTime,
+        describe: impl FnOnce(&mut Record),
+    ) -> Option<Capture> {
+        let logs = self.logs.as_ref()?;
+        let started = started
+            .duration_since(web_time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        let mut record = Record::new(
+            new_id(),
+            Side::Downstream,
+            super::access::attribution(identity),
+            obs::Exchange::Http(Default::default()),
+            started,
+        );
+        record.client_ip = client_ip.map(|ip| ip.to_string());
+        describe(&mut record);
+        logs.writer
+            .capture(logs.config, record, Vec::new(), logs.redactor.clone())
+    }
+
     fn capture(
         &self,
         identity: &Identity,
         route: &Route,
         id: &str,
+        client_ip: Option<std::net::IpAddr>,
         attempt: Option<(&str, u32)>,
     ) -> Option<Capture> {
         let logs = self.logs.as_ref()?;
@@ -310,6 +345,7 @@ impl Runtime {
         );
         record.operation = Some(route.operation.kind().as_str().into());
         record.model.clone_from(&route.model);
+        record.client_ip = client_ip.map(|ip| ip.to_string());
         let links = match attempt {
             Some((parent, ordinal)) => {
                 record.attempt = Some(obs::Attempt {

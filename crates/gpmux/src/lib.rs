@@ -18,6 +18,8 @@ pub use gpmux_rewrite as rewrite;
 pub use gpmux_scheduler as scheduler;
 pub mod engine;
 pub mod management;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mcp;
 pub use gpmux_file as file;
 pub use gpmux_metering as metering;
 pub use gpmux_oauth as oauth;
@@ -33,6 +35,9 @@ pub use gpmux_ir as ir;
 pub use gpmux_protocol::{self as protocol, transport, wire};
 pub use gpmux_resource as resource;
 #[cfg(not(target_arch = "wasm32"))]
-pub use tokenizers::{TokenCount, TokenizerConfig, TokenizerManager, VocabularySource};
+pub use tokenizers::{
+    HubVocabulary, Seal, TokenCount, TokenizerConfig, TokenizerManager, UploadedVocabulary,
+    Vocabularies, Vocabulary, VocabularyDownload, VocabularyKind, VocabularySource,
+};
 
 pub use api::{Call, Connect, Connection, Error, Gateway, Reply, Resource, Route, StateError};

@@ -1,7 +1,10 @@
 //! A native host publishes configuration as one immutable execution snapshot.
+pub mod clients;
 mod document;
 mod host;
 mod impact;
+mod instance;
+mod mcp;
 mod network;
 mod routes;
 mod rule_sets;
@@ -9,8 +12,12 @@ pub use network::*;
 pub use routes::{OperationRoute, OperationRouteRow};
 pub use rule_sets::{RuleSet, RuleSetBinding};
 pub mod organization;
+pub use clients::{ClientSettings, OAuthClients};
 pub use document::*;
 pub use host::{EndpointFactory, Host, Logs, Registry};
+pub use instance::InstanceSettings;
+pub(crate) use mcp::server_url;
+pub use mcp::{McpCredential, McpServer};
 
 use crate::{
     Call, Connect, Connection, Error, Gateway, Reply, TokenizerManager,
@@ -164,6 +171,10 @@ impl Manager {
         self.instance.active.load_full()
     }
 
+    pub(crate) fn cache(&self) -> &dyn crate::cache::Cache {
+        &*self.instance.host.cache
+    }
+
     pub fn store(&self) -> &Store {
         &self.instance.host.store
     }
@@ -212,6 +223,7 @@ impl Manager {
         Session {
             manager: self.clone(),
             entrance: Arc::new(entrance),
+            client_ip: None,
         }
     }
 
@@ -291,16 +303,23 @@ impl Instance {
 pub struct Session {
     manager: Manager,
     entrance: Arc<Entrance>,
+    client_ip: Option<std::net::IpAddr>,
 }
 
 impl Session {
+    /// Recorded in the exchange log.
+    pub fn from_client(mut self, ip: Option<std::net::IpAddr>) -> Self {
+        self.client_ip = ip;
+        self
+    }
+
     fn current(&self) -> crate::engine::execution::Session {
         self.manager
             .instance
             .active
             .load()
             .runtime
-            .bind(self.entrance.clone())
+            .bind(self.entrance.clone(), self.client_ip)
     }
 }
 

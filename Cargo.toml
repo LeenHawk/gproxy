@@ -18,6 +18,7 @@ members = [
     "crates/gpmux-billing",
     "crates/gpmux-observability",
     "crates/gpmux-oauth",
+    "crates/gpmux-mcp",
     "crates/gpmux",
     "crates/gpmux-axum",
     "crates/cli",
@@ -59,6 +60,7 @@ gpmux-observability = { path = "crates/gpmux-observability", default-features = 
 
 # Workspace crates: engine and hosts.
 gpmux-oauth = { path = "crates/gpmux-oauth" }
+gpmux-mcp = { path = "crates/gpmux-mcp" }
 gpmux = { path = "crates/gpmux" }
 gpmux-axum = { path = "crates/gpmux-axum" }
 

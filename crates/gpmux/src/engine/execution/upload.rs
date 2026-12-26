@@ -148,7 +148,7 @@ pub(super) async fn receive(
         let expected = format!("expected {}", session.record.received);
         return Err(invalid(OFFSET.as_str(), &expected));
     }
-    let room = session.record.room(rt.config.document_limit);
+    let room = session.record.room(rt.config.upload_limit);
     if !finalize {
         let body = std::mem::replace(&mut request.body, Body::Complete(Default::default()));
         session.append(body, room, CHUNK).await?;
@@ -246,7 +246,7 @@ impl Start {
             phase: Phase::Active,
         };
         let size = number(&request.headers, FILE_SIZE)?;
-        if size.is_some_and(|size| size > record.room(rt.config.document_limit)) {
+        if size.is_some_and(|size| size > record.room(rt.config.upload_limit)) {
             return Err(Error::Resource(resource::Error::TooLarge));
         }
         record.size = size;
@@ -356,7 +356,7 @@ impl Finalize {
         if !response.status.is_success() {
             return Ok(reply);
         }
-        exchange::collect(response, rt.config.document_limit).await?;
+        exchange::collect(response, rt.config.response_limit).await?;
         response.headers.extend(progress("final", self.total));
         if let Body::Complete(bytes) = &response.body
             && let Ok(body) = String::from_utf8(bytes.to_vec())

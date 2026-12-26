@@ -1,13 +1,20 @@
 //! Provider connection settings are encrypted in the store. A draft references
 //! an immutable revision, so an unpublished one changes nothing. Publishing
 //! deletes the revisions it replaces.
-use super::{Bound, Channels, Profile, Services, endpoints};
+mod transfer;
+pub use transfer::{ImportChanges, ImportConfiguration, ImportPreview, ImportResult};
+
+use super::{
+    Bound, Channels, CredentialError, Profile, Services,
+    credentials::{abandoned_before, now_ms},
+    endpoints,
+};
 use crate::{channel::builtin, config::Document, management::ManagementError as Error};
 use arc_swap::ArcSwap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     sync::Arc,
 };
 use tokio::sync::Mutex;
@@ -270,10 +277,21 @@ impl Channels {
             let mut providers = document.providers.iter();
             providers.any(|provider| provider.profile.as_deref() == Some(name))
         };
+        let recent = match previous {
+            Some(_) => Vec::new(),
+            None => {
+                let store = self.credentials.store();
+                store.channel_profiles_since(abandoned_before()).await?
+            }
+        };
         let mut next = (*self.profiles.current.load_full()).clone();
         let mut unused = Vec::new();
         next.entries.retain(|name, bound| {
-            let keep = used(document, name) || previous.is_some_and(|old| !used(old, name));
+            let unpublished = match previous {
+                Some(old) => !used(old, name),
+                None => recent.contains(&bound.revision),
+            };
+            let keep = used(document, name) || unpublished;
             if !keep {
                 unused.push(bound.revision);
             }
@@ -298,7 +316,7 @@ impl Channels {
         let name = next.insert(revision, saved)?;
         let bound = &next.entries[&name];
         if bound.vendor.is_some() {
-            self.vendor_profile(&name, bound, &self.defaults.clients, &bound.connection)
+            self.vendor_profile(&name, bound, &self.defaults, &bound.connection)
                 .await?;
         }
         let sealed = self
@@ -307,7 +325,7 @@ impl Channels {
             .map_err(|_| Error::Unavailable)?;
         self.credentials
             .store()
-            .append_channel_profile(revision, sealed)
+            .append_channel_profile(revision, sealed, now_ms() as i64)
             .await?;
         let view = bound.view(&name);
         self.profiles.current.store(Arc::new(next));

@@ -34,7 +34,7 @@ impl Exchanges {
 #[derive(Clone)]
 struct Scope {
     exchanges: Exchanges,
-    document_limit: usize,
+    response_limit: usize,
     event_limit: usize,
 }
 
@@ -44,13 +44,13 @@ tokio::task_local! { static CURRENT: Scope; }
 /// or the returned body. A streaming channel may fetch more pages on demand.
 pub(super) async fn send(
     exchanges: Exchanges,
-    document_limit: usize,
+    response_limit: usize,
     event_limit: usize,
     future: super::execution::endpoint::SendRequest,
 ) -> Result<Response, crate::channel::Failure> {
     let scope = Scope {
         exchanges,
-        document_limit,
+        response_limit,
         event_limit,
     };
     let mut response = CURRENT.scope(scope.clone(), future).await?;
@@ -170,7 +170,7 @@ impl OutboundClient for Client {
                 let limit = if format == Format::Sse {
                     scope.event_limit
                 } else {
-                    scope.document_limit
+                    scope.response_limit
                 };
                 if let Some(tap) = Metering::new(limit, move |usage| {
                     if let Some(row) = rows.rows().get_mut(index) {

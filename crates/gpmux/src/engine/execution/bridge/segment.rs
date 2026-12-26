@@ -48,7 +48,7 @@ impl Segment {
         };
         let connection = (shared.local.clone(), slot);
         let config = &session.runtime.config;
-        let (limit, idle) = (config.document_limit, config.stream_idle);
+        let (limit, idle) = (config.response_limit, config.stream_idle);
         let reply = settlement::dispatch(async move {
             let deadline = session.begin()?;
             let call = Call { route, request };
