@@ -99,7 +99,7 @@ export function PermissionForm({ document, edit, within, rule, isNew, tools = []
 
 /** What applies to things an organization has. The other actions concern the platform. */
 export const ORGANIZATION_ACTIONS: ManagementAction[] = [
-  "manage_keys", "manage_members", "manage_organizations", "manage_permissions", "manage_limits", "manage_strategies", "manage_rewrites", "view_usage", "view_billing",
+  "manage_keys", "manage_members", "manage_organizations", "manage_permissions", "manage_limits", "manage_rewrites", "view_usage", "view_billing",
 ]
 
 const resourceMode = (resources: Resources) => (typeof resources === "string" ? resources : "organizations")

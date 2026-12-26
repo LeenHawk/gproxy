@@ -24,9 +24,7 @@ use gpmux::{
         accounting::{Constraint, Kind, Window},
         routing::{self, ModelAlternative, ModelRoute},
     },
-    expression::Expression,
     metering::Metric,
-    scheduler::{self, policy::Select},
     store::{
         Facts,
         ledger::{Enforcement, Measure},
@@ -39,9 +37,6 @@ use std::{
     num::{NonZeroU32, NonZeroU64},
 };
 
-const POOL: &str = "default";
-/// The public models whose members take turns.
-const TURNS: &str = "v4_round_robin";
 /// Owners of the quotas that limit supply. All others limit callers.
 const CREDENTIAL: &str = "credential";
 const PROVIDER: &str = "provider";
@@ -331,7 +326,7 @@ impl<'a> Builder<'a> {
         self.settings(report);
         self.providers(report);
         self.timeouts(report);
-        self.strategies(report);
+        self.routes(report);
         self.permissions(report);
         self.rate_limits(report);
         self.quotas(report);
@@ -539,7 +534,6 @@ impl<'a> Builder<'a> {
                 name: shown.to_owned(),
                 enabled,
                 channel: provider.channel.clone(),
-                pool: POOL.into(),
                 weight: None,
                 // Both are read with the other channel settings.
                 credential_strategy: None,
@@ -659,10 +653,9 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Tiers and weights are part of the providers. Only taking turns needs a rule.
-    fn strategies(&mut self, report: &mut Report) {
+    /// Tiers and weights are part of the providers.
+    fn routes(&mut self, report: &mut Report) {
         let data = self.data;
-        let mut turns = Vec::new();
         for route in &data.routes {
             if !enabled_or(report, "routes", route.enabled) {
                 continue;
@@ -679,12 +672,15 @@ impl<'a> Builder<'a> {
             let mut tiers = BTreeSet::new();
             if !members.iter().all(|member| tiers.insert(member.tier)) {
                 if route.strategy == "round_robin" {
-                    turns.push(ModelMember::Id(name.clone()));
+                    report.warn(format!(
+                        "route {name}: its members took turns. v5 picks one at random, each with \
+                         the same chance"
+                    ));
                 }
                 if !route.session_affinity {
                     report.warn(format!(
                         "route {name}: v4 chose a member for every request. v5 keeps a session on \
-                         its member, set prefer_session of the strategy to false to change that"
+                         its member, turn off scheduling.prefer_session to change that for all routes"
                     ));
                 }
             }
@@ -694,27 +690,6 @@ impl<'a> Builder<'a> {
                     route.max_attempts
                 ));
             }
-        }
-        if !turns.is_empty() {
-            self.document
-                .accounting
-                .rules
-                .groups
-                .public_models
-                .push(Group {
-                    id: TURNS.into(),
-                    name: "v4 round robin".into(),
-                    description: "Routes whose members take turns".into(),
-                    members: turns,
-                });
-            let policy = &mut self.document.default_strategy;
-            let mut strategy = policy.default.clone();
-            strategy.providers.select = Select::RoundRobin;
-            policy.rules.push(scheduler::policy::Rule {
-                name: "v4 round robin".into(),
-                when: Expression::parse(&format!("model.groups.{TURNS}")).expect("a field"),
-                strategy,
-            });
         }
         for member in &self.data.route_members {
             let route = self.data.routes.iter().find(|r| r.id == member.route_id);

@@ -83,7 +83,7 @@ export const startsWith = (within?: Within): Pick<Condition, "scope" | "users"> 
 })
 export const idWithin = (prefix: string, within?: Within) => (within ? `${within.id}-${within.own ? "own-" : ""}${prefix}` : prefix)
 
-export type RuleList = "permissions" | "strategies" | "management" | "rewrites" | "prices" | "limits"
+export type RuleList = "permissions" | "management" | "rewrites" | "prices" | "limits"
 
 export function editRules<K extends RuleList>(edit: Edit, list: K, change: (rules: PolicyRules[K]) => PolicyRules[K]): void {
   edit((document) => {
@@ -106,7 +106,7 @@ export function move<T>(list: T[], index: number, by: -1 | 1): T[] {
 
 /** Rules of every kind and delegations share one set of IDs. */
 function ruleIds({ accounting: { rules, constraints } }: ConfigDocument): Set<string> {
-  const lists = [rules.delegations, rules.permissions, rules.management, rules.strategies, rules.rewrites, rules.prices, rules.limits]
+  const lists = [rules.delegations, rules.permissions, rules.management, rules.rewrites, rules.prices, rules.limits]
   return new Set([...lists.flatMap((list) => list.map(({ id }) => id)), ...Object.keys(constraints)])
 }
 

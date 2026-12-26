@@ -4,7 +4,6 @@ use crate::{
     convert::ConversionError,
     engine::Target,
     protocol::Operation,
-    scheduler,
     transport::{Handshake, Request, Response, Socket},
 };
 use std::future::Future;
@@ -127,7 +126,6 @@ pub enum Error {
     Reply(ConversionError),
     State(StateError),
     Resource(crate::resource::Error),
-    Policy(scheduler::PolicyError),
     Limit,
     Upstream(channel::Failure),
     ClientTransport(String),
@@ -144,7 +142,6 @@ impl std::fmt::Display for Error {
             Self::Unavailable => "gateway service unavailable",
             #[cfg(not(target_arch = "wasm32"))]
             Self::Accounting(_) => "accounting failed",
-            Self::Policy(_) => "invalid scheduling policy",
             Self::Resource(_) => "resource access failed",
             Self::State(error) => return error.fmt(f),
             Self::Limit => "execution limit reached",

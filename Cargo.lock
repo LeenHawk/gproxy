@@ -2941,7 +2941,6 @@ name = "gpmux-scheduler"
 version = "5.0.0-alpha.0"
 dependencies = [
  "getrandom 0.4.4",
- "gpmux-expression",
  "serde",
  "ts-rs",
  "web-time",

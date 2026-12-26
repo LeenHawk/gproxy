@@ -82,8 +82,7 @@ export function OwnRules({ id }: { id: string }) {
               {value.limits && <AllLimits {...props} />}
               {value.permissions && <Permissions {...props} />}
               {value.management && <Management {...props} />}
-              {value.rewrites && <Selections {...props} kind="rewrites" />}
-              {value.strategies && <Selections {...props} kind="strategies" />}
+              {value.rewrites && <Selections {...props} />}
             </div>
             <ErrorText error={publish.error} />
             {current && <aside className="draft-bar" aria-label={t("draft.label")}>

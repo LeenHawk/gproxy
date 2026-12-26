@@ -129,9 +129,7 @@ impl From<Error> for Failure {
                 (Status::TOO_MANY_REQUESTS, "rate_limit_exceeded")
             }
             Error::Reply(_) | Error::Upstream(_) => (Status::BAD_GATEWAY, "upstream_error"),
-            Error::Rewrite(_) | Error::Policy(_) => {
-                (Status::INTERNAL_SERVER_ERROR, "configuration_error")
-            }
+            Error::Rewrite(_) => (Status::INTERNAL_SERVER_ERROR, "configuration_error"),
             Error::NoTarget => (Status::SERVICE_UNAVAILABLE, "no_target"),
             _ => (Status::SERVICE_UNAVAILABLE, "unavailable"),
         };

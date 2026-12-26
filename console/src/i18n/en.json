@@ -258,9 +258,9 @@
     "rule_sets": "Rule sets", "provider_rule_sets": "Provider rule sets",
     "accounting_books": "Price books", "accounting_constraints": "Limits", "accounting_credentials": "Credential policies",
     "accounting_rules": "Permissions and rules", "applied": "Added to your unpublished changes", "apply": "Apply to draft", "copyAll": "Copy whole document",
-    "default_strategy": "Default scheduling", "offers": "Organization offers",
+    "scheduling": "Scheduling", "offers": "Organization offers",
     "providers": "Providers", "reset": "Reset", "rewrites": "Rewrites", "section": "Section",
-    "stale": "This section changed after you began to edit. Applying your text replaces that change.", "strategies": "Scheduling strategies",
+    "stale": "This section changed after you began to edit. Applying your text replaces that change.",
     "syntax": "This is not valid JSON: {{reason}}", "tokenizers": "Tokenizers"
   },
   "draft": {
@@ -424,7 +424,7 @@
     "minLength": "At least 8 characters"
   },
   "nav": {
-    "scheduling": "Scheduling",
+    "routes": "Model routes",
     "rewrites": "Rewrite rules",
     "mcp": "MCP servers",
     "update": "Update",
@@ -555,7 +555,7 @@
   "picker": {"selected": "Selected", "choose": "Choose…", "search": "Search", "empty": "No matches", "clear": "Clear", "done": "Done"},
   "provider": {
     "credentialStrategy": "Choice of credential",
-    "strategy_policy": "Follow the scheduling policy",
+    "strategy_weight": "At random by weight",
     "strategy_round_robin": "In turn",
     "strategy_earliest_reset": "Earliest quota reset",
     "strategy_sticky": "By session, fixed",
@@ -571,7 +571,7 @@
     "attach": "Assign {{id}}",
     "basics": "General",
     "detach": "Unassign",
-    "routeModel": "Tiers and further models of {{name}}",
+    "routeModel": "Set route for {{name}}",
     "priceModel": "Prices of {{name}}",
     "testModel": "Test {{name}}",
     "addVariant": "Add a variant of {{name}}",
@@ -650,7 +650,7 @@
     "add": "Add provider", "channel": "Channel", "continue": "Continue", "empty": "No providers",
     "id": "Provider ID",
     "models": "Models",
-    "nothing": "None", "others_one": "and {{count}} more", "others_other": "and {{count}} more", "pool": "Routing pool",
+    "nothing": "None", "others_one": "and {{count}} more", "others_other": "and {{count}} more",
     "state": "State", "taken": "This ID exists already.",
     "visible": "Visible providers",
     "visibleNote": "You can see but not edit them. Editing takes view_configuration and manage_configuration.", "weight": "Weight",
@@ -759,18 +759,18 @@
     "sort_throughput": "Highest throughput", "zdr": "Only without data retention"
   },
   "scheduling": {
-    "capacity_stop": "Reject the request", "capacity_wait": "Wait for a free slot", "choice": "Choice of credential",
-    "credentials": "Among credentials",
+    "capacity_stop": "Reject the request",
+    "capacity_wait": "Wait for a free slot",
+    "failure_NextCandidate": "Try the next credential, then other providers",
     "failure_NextCredential": "Try the next credential",
-    "failure_NextCandidate": "Try the next credential, then other providers", "failure_NextProvider": "Try the next provider", "failure_SameCredential": "Try the same credential again",
-    "failure_Stop": "Return the error", "on_capacity": "If all slots are taken", "on_failure": "After a failed attempt",
-    "poolOrder": "Order of pools", "pools": "Pools",
-    "poolsHint": "The next pool is used when the one before has no usable provider. Empty uses all pools together.",
+    "failure_NextProvider": "Try the next provider",
+    "failure_SameCredential": "Try the same credential again",
+    "failure_Stop": "Return the error",
+    "on_capacity": "If all slots are taken",
+    "on_failure": "After a failed attempt",
     "prefer_session": "Keep conversations on one credential",
-    "providers": "Among providers",
-    "refined": "The document also has scheduling rules or filters. They stay as they are and may take precedence.",
-    "select_first": "Always the first available", "select_random": "At random", "select_round_robin": "In turn",
-    "select_weighted_random": "At random by weight", "trouble": "Failures and full accounts", "wait": "Longest wait (ms)"
+    "title": "Failures and concurrency",
+    "wait": "Longest wait (ms)"
   },
   "secret": {
     "conceal": "Hide what I typed", "keep": "Keep the stored value", "remove": "Remove", "removed": "Will be removed", "replace": "Replace",

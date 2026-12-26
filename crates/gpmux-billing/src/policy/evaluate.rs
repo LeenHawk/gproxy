@@ -256,14 +256,6 @@ impl<'a> Request<'a> {
         }
     }
 
-    /// The first matching scheduling policy, or none for the default one.
-    pub fn strategy(&self) -> Option<&'a str> {
-        let mut rules = self.caller.policy.strategies.iter();
-        rules
-            .find(|entry| entry.matches(|when| when.matches_request(self)))
-            .map(|entry| entry.rule.then.as_str())
-    }
-
     /// Select the remaining rules once, then reuse them for every candidate and retry.
     pub fn applicable(&self) -> Applicable<'_, 'a> {
         let policy = self.caller.policy;

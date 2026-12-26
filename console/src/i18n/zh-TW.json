@@ -227,8 +227,8 @@
   "document": {
     "instance": "名稱和頁尾",
     "rule_sets": "規則集", "provider_rule_sets": "供應商規則集",
-    "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "default_strategy": "預設排程",
-    "offers": "組織可選項", "providers": "供應商", "reset": "還原", "rewrites": "改寫", "section": "部分", "stale": "你開始編輯後，此部分已有變動。套用你的文字會覆寫該變動。", "strategies": "排程策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "詞表"
+    "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "scheduling": "排程",
+    "offers": "組織可選項", "providers": "供應商", "reset": "還原", "rewrites": "改寫", "section": "部分", "stale": "你開始編輯後，此部分已有變動。套用你的文字會覆寫該變動。", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "詞表"
   },
   "draft": {
     "changes_other": "{{count}} 處未發布的變更", "conflicts_other": "{{count}} 處衝突", "discard": "捨棄", "edited": "已修改", "label": "未發布的變更", "new": "新增", "readOnly": "此設定包含瀏覽器無法精確表示的數字，請透過 API 編輯。", "review": "檢閱並發布"
@@ -359,7 +359,7 @@
     "minLength": "至少 8 個字元"
   },
   "nav": {
-    "scheduling": "排程",
+    "routes": "模型路由",
     "rewrites": "改寫規則",
     "mcp": "MCP 伺服器",
     "update": "更新",
@@ -481,7 +481,7 @@
   "picker": {"selected": "已選", "choose": "請選擇", "search": "搜尋", "empty": "沒有符合的項目", "clear": "清空", "done": "完成"},
   "provider": {
     "credentialStrategy": "憑證選擇",
-    "strategy_policy": "依照排程策略",
+    "strategy_weight": "依權重隨機",
     "strategy_round_robin": "輪流使用",
     "strategy_earliest_reset": "額度最早重設者優先",
     "strategy_sticky": "依工作階段固定",
@@ -497,7 +497,7 @@
     "attach": "指派 {{id}}",
     "basics": "基本資訊",
     "detach": "取消指派",
-    "routeModel": "{{name}} 的層級與備選模型",
+    "routeModel": "為 {{name}} 設定路由",
     "priceModel": "{{name}} 的價格",
     "testModel": "測試 {{name}}",
     "addVariant": "為 {{name}} 新增變體",
@@ -571,7 +571,7 @@
   "providers": {
     "allProviders": "供應商列表", "allCredentials": "所有憑證",
     "add": "新增供應商", "channel": "渠道", "continue": "繼續", "empty": "沒有供應商", "id": "供應商 ID",
-    "models": "模型", "nothing": "無", "others_other": "等 {{count}} 項", "pool": "排程池",
+    "models": "模型", "nothing": "無", "others_other": "等 {{count}} 項",
     "state": "狀態", "taken": "此 ID 已存在。", "visible": "可見的供應商",
     "visibleNote": "你只能檢視。編輯需要 view_configuration 和 manage_configuration 權限。", "weight": "權重",
     "failing_other": "{{count}} 個異常",
@@ -659,13 +659,18 @@
     "sort_price": "價格最低", "sort_throughput": "吞吐量最高", "zdr": "僅限零資料保留"
   },
   "scheduling": {
-    "capacity_stop": "拒絕請求", "capacity_wait": "等待空閒", "choice": "憑證選擇", "credentials": "憑證之間",
-    "failure_NextCredential": "嘗試下一個憑證", "failure_NextCandidate": "先嘗試下一個憑證，再嘗試其他供應商", "failure_NextProvider": "嘗試下一個供應商",
-    "failure_SameCredential": "用同一憑證重試", "failure_Stop": "傳回錯誤", "on_capacity": "並行數已滿時", "on_failure": "請求失敗後",
-    "poolOrder": "集區的順序", "pools": "集區", "poolsHint": "前一個集區沒有可用供應商時使用下一個。留空則同時使用全部集區。",
-    "prefer_session": "同一對話使用同一憑證", "providers": "供應商之間",
-    "refined": "文件中還有排程規則或篩選條件。它們保持不變，且可能優先生效。", "select_first": "一律用第一個可用項", "select_random": "隨機",
-    "select_round_robin": "輪流使用", "select_weighted_random": "依權重隨機", "trouble": "故障與滿載", "wait": "最長等待（毫秒）"
+    "capacity_stop": "拒絕請求",
+    "capacity_wait": "等待空閒",
+    "failure_NextCandidate": "先嘗試下一個憑證，再嘗試其他供應商",
+    "failure_NextCredential": "嘗試下一個憑證",
+    "failure_NextProvider": "嘗試下一個供應商",
+    "failure_SameCredential": "用同一憑證重試",
+    "failure_Stop": "傳回錯誤",
+    "on_capacity": "並行數已滿時",
+    "on_failure": "請求失敗後",
+    "prefer_session": "同一對話使用同一憑證",
+    "title": "故障與並行",
+    "wait": "最長等待（毫秒）"
   },
   "secret": { "conceal": "隱藏輸入內容", "keep": "保留已儲存的值", "remove": "移除", "removed": "將被移除", "replace": "更換", "reveal": "顯示輸入內容", "stored": "已儲存，不顯示" },
   "setting": {

@@ -39,7 +39,7 @@ const navigation: Group[] = [
   { group: "watch", items: [home, requests,
     usage, { id: "billing", name: "billing", icon: ReceiptText }] },
   { group: "route", items: [{ id: "providers", name: "providers", icon: Network }, { id: "models", name: "models", icon: Boxes },
-    { id: "scheduling", name: "scheduling", icon: Split }, { id: "rewrites", name: "rewrites", icon: Replace }, { id: "mcp", name: "mcp", icon: Plug }] },
+    { id: "routes", name: "routes", icon: Split }, { id: "rewrites", name: "rewrites", icon: Replace }, { id: "mcp", name: "mcp", icon: Plug }] },
   { group: "access", items: [
     { id: "users", name: "users", icon: Users }, keys,
     { id: "organizations", name: "organizations", icon: Building2 },

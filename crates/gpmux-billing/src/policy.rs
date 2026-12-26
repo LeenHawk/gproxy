@@ -65,7 +65,6 @@ pub enum Side {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum RuleKind {
     Permission,
-    Strategy,
     Rewrite,
     Price,
     CallerLimit,
@@ -78,7 +77,6 @@ impl RuleKind {
         let no_credentials = when.credentials.is_none();
         match self {
             Self::Permission => no_credentials && when.keys.is_none(),
-            Self::Strategy => when.request_only(),
             Self::Rewrite => no_credentials,
             Self::CallerLimit => no_credentials && when.upstream_models == Selector::default(),
             Self::Price | Self::UpstreamLimit => true,
@@ -131,8 +129,6 @@ pub struct Config {
     pub delegations: Vec<Delegation>,
     pub permissions: Vec<Rule<Permission>>,
     pub management: Vec<Rule<Permission, ManagementCondition>>,
-    /// Scheduling policy IDs, first match wins.
-    pub strategies: Vec<Rule<String>>,
     /// Rewrite rule IDs, every match applies in order.
     pub rewrites: Vec<Rule<Vec<String>>>,
     /// First match wins.
@@ -184,7 +180,6 @@ impl Config {
                 }),
             )
             .chain(uses(&self.permissions))
-            .chain(uses(&self.strategies))
             .chain(uses(&self.rewrites))
             .chain(uses(&self.prices))
             .chain(uses(&self.limits))
@@ -327,7 +322,6 @@ pub struct Policy {
     visibility: Visibility,
     permissions: Vec<Entry<Permission>>,
     management: Vec<Entry<Permission, ManagementCondition>>,
-    strategies: Vec<Entry<String>>,
     rewrites: Vec<Entry<Vec<String>>>,
     prices: Vec<Entry<Tariff>>,
     limits: Vec<Entry<Side>>,
@@ -365,7 +359,6 @@ impl Policy {
             visibility: config.visibility,
             permissions: by_priority(compiler.rules(config.permissions, |_| RuleKind::Permission)?),
             management: by_priority(compiler.management(config.management)?),
-            strategies: compiler.rules(config.strategies, |_| RuleKind::Strategy)?,
             rewrites: compiler.rules(config.rewrites, |_| RuleKind::Rewrite)?,
             prices: compiler.rules(config.prices, |_| RuleKind::Price)?,
             limits: compiler.rules(config.limits, |side| match side {

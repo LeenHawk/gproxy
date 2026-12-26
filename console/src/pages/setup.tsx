@@ -214,7 +214,7 @@ function Form({ channel, document, edit, stored, taken }: {
   const add = useSubmit(async () => {
     const target = await prepare()
     const provider: Provider = {
-      id, name: state.name.trim() || id, enabled: true, channel: channel.id, pool: "default", weight: null,
+      id, name: state.name.trim() || id, enabled: true, channel: channel.id, weight: null,
       ...(state.network && Object.keys(state.network).length ? { network: state.network } : {}),
       credentials: [{ id: target.credential, weight: null, slots: null }], models: state.models, profile: target.profile,
       ...(state.sync ? { sync_models: true } : {}),
@@ -249,7 +249,7 @@ function Form({ channel, document, edit, stored, taken }: {
   const busy = connecting || add.busy
   /** Lets the model list ask the vendor before the provider exists. */
   const preview: Provider | undefined = connected && !login && state.saved && credentialId ? {
-    id, name: state.name, enabled: true, channel: channel.id, pool: "default", weight: null, models: state.models,
+    id, name: state.name, enabled: true, channel: channel.id, weight: null, models: state.models,
     credentials: [{ id: credentialId, weight: null, slots: null }], profile: state.saved.name,
   } : undefined
 

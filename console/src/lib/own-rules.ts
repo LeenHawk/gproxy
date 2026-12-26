@@ -13,7 +13,7 @@ export function asDocument(rules: OrganizationRules, { models, currencies }: Org
   const when = { scope: "any", users: all, public_models: all, providers: all, upstream_models: all }
   const shown = {
     providers: [{ id: "", name: "", models: Object.fromEntries(models.map((model) => [model, model])), model_routes: {}, credentials: [] }],
-    rewrites: [], strategies: {}, offers: {},
+    rewrites: [], offers: {},
     accounting: {
       constraints: rules.constraints,
       books: currencies.map((currency) => ({ id: currency, terms: { currency, subscription: false, cards: [] } })),
@@ -21,7 +21,7 @@ export function asDocument(rules: OrganizationRules, { models, currencies }: Org
         groups: { users: [], public_models: [], providers: [], upstream_models: [] }, delegations: [], ceilings: {},
         prices: currencies.map((currency) => ({ id: `price:${currency}`, disabled: false, when, then: { book: currency } })),
         permissions: rules.permissions ?? [], management: rules.management ?? [], limits: rules.limits ?? [],
-        strategies: rules.strategies ?? [], rewrites: rules.rewrites ?? [],
+        rewrites: rules.rewrites ?? [],
       },
     },
   }
@@ -33,7 +33,6 @@ export function fromDocument({ accounting: { rules, constraints } }: ConfigDocum
   return {
     ...(before.permissions && { permissions: rules.permissions }),
     ...(before.management && { management: rules.management }),
-    ...(before.strategies && { strategies: rules.strategies }),
     ...(before.rewrites && { rewrites: rules.rewrites }),
     ...(before.limits && { limits: rules.limits }),
     constraints,

@@ -353,42 +353,16 @@ pub(super) fn guard(response: &mut Response, broken: Arc<AtomicBool>) {
     }
 }
 
-pub(super) fn track(
-    response: &mut Response,
-    flight: crate::engine::routing::Flight,
-    start: std::time::Instant,
-) {
-    use crate::observability::{Format as WireFormat, OutputReader};
+/// The dispatch counts as active until the reply is read.
+pub(super) fn track(response: &mut Response, flight: crate::engine::routing::Flight) {
     use futures_util::StreamExt;
     if !response.status.is_success() {
         return;
     }
-    let format = WireFormat::from_content_type(
-        response
-            .headers
-            .get(CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok()),
-    );
-    let mut reader = OutputReader::new(&format);
-    let mut observe = move |bytes: &[u8]| {
-        if let Some(scan) = &mut reader {
-            let mut first = false;
-            scan.push(bytes, |signal| first |= signal.output);
-            if first {
-                flight.first_token(start.elapsed());
-                reader = None;
-            }
-        }
-    };
-    match &mut response.body {
-        Body::Complete(b) => observe(b),
-        Body::Stream(body) => {
-            let stream = std::mem::replace(body, Box::pin(futures_util::stream::empty()));
-            *body = Box::pin(stream.inspect(move |item| {
-                if let Ok(b) = item {
-                    observe(b)
-                }
-            }));
-        }
+    if let Body::Stream(body) = &mut response.body {
+        let stream = std::mem::replace(body, Box::pin(futures_util::stream::empty()));
+        *body = Box::pin(stream.inspect(move |_| {
+            let _ = &flight;
+        }));
     }
 }

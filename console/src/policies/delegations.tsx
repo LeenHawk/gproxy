@@ -12,12 +12,12 @@ import { useText } from "./text"
 
 // What the administrators of an organization maintain themselves.
 
-const KINDS: RuleKind[] = ["permission", "caller_limit", "upstream_limit", "rewrite", "strategy"]
+const KINDS: RuleKind[] = ["permission", "caller_limit", "upstream_limit", "rewrite"]
 const ACTION: Record<RuleKind, ManagementAction> = {
-  permission: "manage_permissions", caller_limit: "manage_limits", upstream_limit: "manage_limits", rewrite: "manage_rewrites", strategy: "manage_strategies",
+  permission: "manage_permissions", caller_limit: "manage_limits", upstream_limit: "manage_limits", rewrite: "manage_rewrites",
   price: "manage_prices",
 }
-const noOffers = (): Offers => ({ before_strategy: null, before_rewrite: null, strategies: [], rewrites: [] })
+const noOffers = (): Offers => ({ before_rewrite: null, rewrites: [] })
 
 type Rules = ConfigDocument["accounting"]["rules"]
 
@@ -59,7 +59,6 @@ function withdraw({ accounting }: ConfigDocument, id: string): ConfigDocument["a
     rules: {
       ...rules, limits,
       permissions: left(rules.permissions, () => keeps("permission")),
-      strategies: left(rules.strategies, () => keeps("strategy")),
       rewrites: left(rules.rewrites, () => keeps("rewrite")),
       management: left(rules.management, () => own.some((item) => item.management.length > 0)),
     },
@@ -71,14 +70,11 @@ function change(document: ConfigDocument, id: string, to: (list: Delegation[]) =
   const delegations = to(accounting.rules.delegations)
   const own = delegations.filter((item) => item.organization === id)
   const offered = offers ?? document.offers[id] ?? noOffers()
-  const chosen: Offers = {
-    ...(own.some((item) => item.rules.includes("rewrite")) ? offered : { ...offered, rewrites: [], before_rewrite: null }),
-    ...(own.some((item) => item.rules.includes("strategy")) ? {} : { strategies: [], before_strategy: null }),
-  }
+  const chosen = own.some((item) => item.rules.includes("rewrite")) ? offered : noOffers()
   const { [id]: _, ...others } = document.offers
   const next = {
     ...document, accounting: { ...accounting, rules: { ...accounting.rules, delegations } },
-    offers: chosen.rewrites.length || chosen.strategies.length ? { ...others, [id]: chosen } : others,
+    offers: chosen.rewrites.length ? { ...others, [id]: chosen } : others,
   }
   const kept = { ...next, accounting: withdraw(next, id) }
   return { ...kept, accounting: { ...kept.accounting, rules: { ...kept.accounting.rules, management: grant(kept, id) } } }
@@ -123,22 +119,16 @@ function DelegationForm({ document, edit, within, item, isNew, onClose }: Props 
   const { rules, when } = value
   const has = (kind: RuleKind) => rules.includes(kind)
   const setKinds = (next: RuleKind[]) => {
-    // Limits, access rules and scheduling each know only a part of a request.
+    // Limits and access rules each know only a part of a request.
     const { keys: _, credentials: __, ...known } = when
     setValue({ ...value, rules: next, when: {
       ...known, ...(when.keys && !next.includes("permission") && { keys: when.keys }),
-      ...(next.includes("strategy") && { providers: selectAll() }),
-      ...((next.includes("strategy") || next.includes("caller_limit")) && { upstream_models: selectAll() }),
+      ...(next.includes("caller_limit") && { upstream_models: selectAll() }),
     } })
   }
-  const parts: Part[] = ["users", "public_models", "operations", ...(has("strategy") ? [] : ["providers" as const])]
+  const parts: Part[] = ["users", "public_models", "operations", "providers"]
   const problem = !rules.length && !value.management.length ? say("delegation_empty") : neverMatches(when) ? say("choose_missing")
-    : (has("rewrite") && !offers.rewrites.length) || (has("strategy") && !offers.strategies.length) ? say("offers_missing") : undefined
-  const place = (name: "before_rewrite" | "before_strategy", list: { id: string; managed_by?: string }[]) => (
-    <SelectField label={say("offer_place")} hint={say("offer_place_hint")} value={offers[name] ?? ""}
-      options={[{ value: "", label: say("offer_last") }, ...list.filter((rule) => !rule.managed_by).map((rule) => ({ value: rule.id, label: say("offer_before", { id: rule.id }) }))]}
-      onChange={(next) => setOffers({ ...offers, [name]: next || null })} />
-  )
+    : has("rewrite") && !offers.rewrites.length ? say("offers_missing") : undefined
   return (
     <Form title={say(isNew ? "delegation_add" : "delegation_edit")} onClose={onClose} problem={problem}
       onSave={() => edit((current) => change(current, within.id, (list) => put(list, value), offers))}>
@@ -147,12 +137,9 @@ function DelegationForm({ document, edit, within, item, isNew, onClose }: Props 
       {has("rewrite") && <div className="form-grid">
         <Picks label={say("offer_rewrites")} error={offers.rewrites.length ? undefined : say("choose_one")} value={offers.rewrites}
           options={document.rewrites.map(({ name }) => ({ value: name, label: name }))} onChange={(rewrites) => setOffers({ ...offers, rewrites })} />
-        {place("before_rewrite", document.accounting.rules.rewrites)}
-      </div>}
-      {has("strategy") && <div className="form-grid">
-        <Picks label={say("offer_strategies")} error={offers.strategies.length ? undefined : say("choose_one")} value={offers.strategies}
-          options={Object.keys(document.strategies).map((name) => ({ value: name, label: name }))} onChange={(strategies) => setOffers({ ...offers, strategies })} />
-        {place("before_strategy", document.accounting.rules.strategies)}
+        <SelectField label={say("offer_place")} hint={say("offer_place_hint")} value={offers.before_rewrite ?? ""}
+          options={[{ value: "", label: say("offer_last") }, ...document.accounting.rules.rewrites.filter((rule) => !rule.managed_by).map((rule) => ({ value: rule.id, label: say("offer_before", { id: rule.id }) }))]}
+          onChange={(next) => setOffers({ ...offers, before_rewrite: next || null })} />
       </div>}
       <Picks label={say("delegation_actions")} hint={say("delegation_actions_hint")} value={value.management}
         options={[...new Set([...ORGANIZATION_ACTIONS, ...value.management])].map((name) => ({ value: name, label: word(`action_${name}`, spoken(name)) }))}

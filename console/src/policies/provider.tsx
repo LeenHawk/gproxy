@@ -60,10 +60,7 @@ export function ProviderAccounts({ document, edit, readOnly, provider }: Props) 
   const set = (id: string, next: Partial<CredentialRef>) => editProvider(edit, provider.id, (current) => ({
     ...current, credentials: current.credentials.map((item) => (item.id === id ? { ...item, ...next } : item)),
   }))
-  const { rules, default: strategy } = document.default_strategy
-  // Other strategies and expressions may read the weight as well.
-  const plain = !rules.length && !Object.keys(document.strategies).length && !strategy.credentials.order.length && !strategy.credentials.filter
-  const unweighted = plain && strategy.credentials.select !== "weighted_random" && credentials.some(({ weight }) => weight !== null)
+  const unweighted = !!provider.credential_strategy && credentials.some(({ weight }) => weight)
   return (
     <Panel title={t("nav.credentials")} count={credentials.length}>
       {credentials.length === 0

@@ -1,8 +1,7 @@
-//! Evaluates one policy against one snapshot. Rotation is the only state kept between decisions.
+//! Decides on one snapshot at a time. Turns are the only state kept between decisions.
 use crate::{
-    Action, Candidate, Decision, DecisionView, Fields, Metrics, PolicyError, Provider, Scheduler,
-    Trigger,
-    policy::{Capacity, CredentialStrategy, Fallback, Policy, Select, Selection, Strategy},
+    Action, Candidate, CandidateId, Capacity, CredentialStrategy, Fallback, Provider, Scheduling,
+    View,
 };
 use std::{
     collections::{HashMap, hash_map::RandomState},
@@ -12,7 +11,7 @@ use std::{
 };
 use web_time::Instant;
 
-/// Share one instance between requests so that round robin sees every selection.
+/// Share one instance between requests so that turns count every selection.
 #[derive(Default)]
 pub struct Runtime {
     hasher: RandomState,
@@ -25,177 +24,108 @@ struct Turns {
     last: HashMap<u64, u64>,
 }
 
-impl Scheduler for Runtime {
-    fn decide(&self, policy: &Policy, view: &DecisionView<'_>) -> Result<Decision, PolicyError> {
-        let rule = policy.rule(&view.request);
-        let strategy = rule.map_or(&policy.default, |rule| &rule.strategy);
-        let (action, reason) = self.choose(strategy, view)?;
-        Ok(Decision {
-            rule: rule.map(|rule| rule.name.clone()),
-            action,
-            reason,
-        })
-    }
-}
-
 impl Runtime {
-    fn choose(
-        &self,
-        strategy: &Strategy,
-        view: &DecisionView<'_>,
-    ) -> Result<(Action, String), PolicyError> {
-        let on_failure = &strategy.on_failure;
-        let steps: &[Fallback] = match (&view.trigger, on_failure) {
-            (Trigger::Retry { .. }, Fallback::Stop) => {
-                return Ok((Action::Stop, "policy does not retry failures".into()));
-            }
-            (Trigger::Retry { .. }, Fallback::NextCandidate) => {
+    pub fn decide(&self, scheduling: &Scheduling, view: &View<'_>) -> Action {
+        let steps: &[Fallback] = match (&view.failed, scheduling.on_failure) {
+            (Some(_), Fallback::Stop) => return Action::Stop,
+            (Some(_), Fallback::NextCandidate) => {
                 &[Fallback::NextCredential, Fallback::NextCandidate]
             }
-            _ => std::slice::from_ref(on_failure),
+            _ => std::slice::from_ref(&scheduling.on_failure),
         };
-        let search = |fallback| Search {
-            strategy,
-            view,
-            fallback,
-        };
-        for fallback in steps {
+        let search = |fallback| Search { view, fallback };
+        for &fallback in steps {
             let search = search(fallback);
             let Some(tier) = search.tier() else {
                 continue;
             };
-            if strategy.prefer_session
-                && let Some((_, id)) = self.select(&search, tier, true)?
-            {
-                return Ok((Action::Select(id), "session affinity".into()));
-            }
-            if let Some((pool, id)) = self.select(&search, tier, false)? {
-                return Ok((Action::Select(id), format!("pool {pool}")));
+            let held = scheduling
+                .prefer_session
+                .then(|| self.select(&search, tier, true))
+                .flatten();
+            if let Some(id) = held.or_else(|| self.select(&search, tier, false)) {
+                return Action::Select(id);
             }
         }
-        if !search(on_failure).at_capacity() {
-            return Ok((Action::Stop, "no eligible candidate".into()));
+        if !search(scheduling.on_failure).at_capacity() {
+            return Action::Stop;
         }
         let now = Instant::now();
-        Ok(match strategy.on_capacity {
-            Capacity::WaitMillis(wait) if now < view.deadline => {
-                let until = now
-                    .checked_add(Duration::from_millis(wait.get()))
-                    .map_or(view.deadline, |until| until.min(view.deadline));
-                (Action::WaitUntil(until), "waiting for capacity".into())
-            }
-            _ => (Action::Stop, "candidates are at capacity".into()),
-        })
+        match scheduling.on_capacity {
+            Capacity::WaitMillis(wait) if now < view.deadline => Action::WaitUntil(
+                now.checked_add(Duration::from_millis(wait.get()))
+                    .map_or(view.deadline, |until| until.min(view.deadline)),
+            ),
+            _ => Action::Stop,
+        }
     }
 
-    fn select<'a>(
-        &self,
-        search: &Search<'a>,
-        tier: u32,
-        session: bool,
-    ) -> Result<Option<(&'a str, crate::CandidateId)>, PolicyError> {
-        let Search { strategy, view, .. } = *search;
-        for i in 0..strategy.pools.len().max(1) {
-            let pool = strategy.pools.get(i);
-            let providers = view
-                .providers
-                .iter()
-                .filter(|p| p.tier == tier && pool.is_none_or(|pool| p.pool == pool))
-                .filter(|p| {
-                    search.admits_provider(p)
-                        && p.candidates
-                            .iter()
-                            .any(|c| (c.session_affinity || !session) && search.admits(p, c))
-                })
-                .map(|p| (p, search.fields(p, None)))
-                .collect();
-            let Some(provider) = self.pick(&strategy.providers, providers)? else {
-                continue;
-            };
-            let own = provider.credential_strategy;
-            let mut candidates: Vec<_> = provider
-                .candidates
-                .iter()
-                .filter(|c| search.admits(provider, c))
-                .map(|c| (c, search.fields(provider, Some(c))))
-                .collect();
-            let held = match own {
-                None => session,
-                Some(CredentialStrategy::RoundRobinAffinity) => {
-                    candidates.iter().any(|(c, _)| c.session_affinity)
-                }
-                // The session stays with the provider, not with one credential.
-                Some(_) => false,
-            };
-            if held {
-                candidates.retain(|(c, _)| c.session_affinity);
+    fn select(&self, search: &Search<'_>, tier: u32, session: bool) -> Option<CandidateId> {
+        let providers = search.view.providers.iter().filter(|p| {
+            p.tier == tier
+                && p.weight != Some(0)
+                && p.candidates
+                    .iter()
+                    .any(|c| (c.session_affinity || !session) && search.admits(p, c))
+        });
+        let providers: Vec<_> = providers.collect();
+        let provider = weighted(&providers, |p| p.weight)?;
+        let mut candidates: Vec<_> = provider
+            .candidates
+            .iter()
+            .filter(|c| search.admits(provider, c))
+            .collect();
+        let held = match provider.credential_strategy {
+            None => session,
+            Some(CredentialStrategy::RoundRobinAffinity) => {
+                candidates.iter().any(|c| c.session_affinity)
             }
-            let candidate = match own {
-                None => self.pick(&strategy.credentials, candidates)?,
-                Some(own) => {
-                    strategy.credentials.retain_best(&mut candidates);
-                    self.assign(own, view.session, candidates)
-                }
-            };
-            return Ok(candidate.map(|c| (provider.pool, c.id)));
-        }
-        Ok(None)
-    }
-
-    fn pick<'a, T>(
-        &self,
-        selection: &Selection,
-        mut ties: Vec<(&'a T, Fields<'a>)>,
-    ) -> Result<Option<&'a T>, PolicyError> {
-        selection.retain_best(&mut ties);
-        if ties.len() < 2 {
-            return Ok(ties.pop().map(|(item, _)| item));
-        }
-        let index = match selection.select {
-            Select::First => 0,
-            Select::RoundRobin => self.next_turn(&ties),
-            Select::Random => draw(ties.iter().map(|_| 1))?,
-            Select::WeightedRandom => {
-                draw(ties.iter().map(|(_, f)| f.metrics().weight.unwrap_or(1)))?
-            }
+            // The session stays with the provider, not with one credential.
+            Some(_) => false,
         };
-        Ok(Some(ties[index].0))
+        if held {
+            candidates.retain(|c| c.session_affinity);
+        }
+        let candidate = match provider.credential_strategy {
+            None => weighted(&candidates, |c| c.weight),
+            Some(own) => self.assign(own, search.view.session, provider.id, candidates),
+        };
+        candidate.map(|c| c.id)
     }
 
     fn assign<'a>(
         &self,
         strategy: CredentialStrategy,
         session: Option<&str>,
-        mut ties: Vec<(&'a Candidate<'a>, Fields<'a>)>,
+        provider: &str,
+        mut ties: Vec<&'a Candidate<'a>>,
     ) -> Option<&'a Candidate<'a>> {
         match (strategy, session) {
             (CredentialStrategy::Sticky, Some(session)) => {
-                let best = ties
-                    .iter()
-                    .max_by_key(|(c, _)| score(session, c.credential_id));
-                return best.map(|(c, _)| *c);
+                return ties
+                    .into_iter()
+                    .max_by_key(|c| score(session, c.credential_id));
             }
             (CredentialStrategy::EarliestReset, _) => {
-                let reset = |c: &Candidate<'_>| c.metrics.quota_reset_millis;
-                let first = ties.iter().filter_map(|(c, _)| reset(c)).min();
+                let first = ties.iter().filter_map(|c| c.quota_reset_millis).min();
                 if first.is_some() {
-                    ties.retain(|(c, _)| reset(c) == first);
+                    ties.retain(|c| c.quota_reset_millis == first);
                 }
             }
             _ => {}
         }
         match ties.len() {
-            0 | 1 => ties.pop().map(|(c, _)| c),
-            _ => Some(ties[self.next_turn(&ties)].0),
+            0 | 1 => ties.pop(),
+            _ => Some(ties[self.next_turn(provider, &ties)]),
         }
     }
 
-    /// The least recently selected target goes next. Unlike a cursor, this stays fair
+    /// The least recently selected credential goes next. Unlike a cursor, this stays fair
     /// when the eligible set differs between requests.
-    fn next_turn<T>(&self, ties: &[(&T, Fields<'_>)]) -> usize {
+    fn next_turn(&self, provider: &str, ties: &[&Candidate<'_>]) -> usize {
         let keys: Vec<_> = ties
             .iter()
-            .map(|(_, fields)| self.hasher.hash_one(fields.target()))
+            .map(|c| self.hasher.hash_one((provider, c.credential_id)))
             .collect();
         let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
         let index = (0..keys.len())
@@ -220,85 +150,56 @@ fn score(session: &str, credential: &str) -> u64 {
     hash ^ (hash >> 31)
 }
 
-/// Pick an index with probability proportional to its weight. The total must be positive.
-fn draw(weights: impl Iterator<Item = u64> + Clone) -> Result<usize, PolicyError> {
+/// Pick one at random in proportion to its weight. A missing weight counts as 1.
+fn weighted<'a, T>(items: &[&'a T], weight: impl Fn(&T) -> Option<u64>) -> Option<&'a T> {
+    if items.len() < 2 {
+        return items.first().copied();
+    }
+    let weight = |item: &T| u128::from(weight(item).unwrap_or(1));
     let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).map_err(|e| PolicyError {
-        field: "select".into(),
-        reason: format!("random source unavailable: {e}"),
-    })?;
-    let total: u128 = weights.clone().map(u128::from).sum();
+    getrandom::fill(&mut bytes).expect("the system provides random bytes");
+    let total: u128 = items.iter().map(|item| weight(item)).sum();
     let mut left = u128::from_ne_bytes(bytes) % total;
-    Ok(weights
-        .take_while(|&weight| {
-            let skip = left >= u128::from(weight);
-            left = left.saturating_sub(weight.into());
-            skip
-        })
-        .count())
+    items.iter().copied().find(|item| {
+        let weight = weight(item);
+        let here = left < weight;
+        left = left.saturating_sub(weight);
+        here
+    })
 }
 
 #[derive(Clone, Copy)]
 struct Search<'a> {
-    strategy: &'a Strategy,
-    view: &'a DecisionView<'a>,
-    fallback: &'a Fallback,
+    view: &'a View<'a>,
+    fallback: Fallback,
 }
 
-impl<'a> Search<'a> {
-    fn fields<'b>(
-        &'b self,
-        provider: &'b Provider<'b>,
-        credential: Option<&'b Candidate<'b>>,
-    ) -> Fields<'b> {
-        Fields {
-            request: &self.view.request,
-            provider: Some(provider),
-            credential,
-        }
-    }
-
-    fn pooled(&self, provider: &Provider<'_>) -> bool {
-        let pools = &self.strategy.pools;
-        pools.is_empty() || pools.iter().any(|pool| pool == provider.pool)
-    }
-
-    /// The lowest tier with an eligible candidate in any pool.
+impl Search<'_> {
+    /// The lowest tier with an eligible candidate.
     fn tier(&self) -> Option<u32> {
-        let providers = self.view.providers.iter().filter(|p| self.pooled(p));
-        providers.fold(None, |best, p| {
-            let better = best.is_none_or(|tier| p.tier < tier)
-                && self.admits_provider(p)
-                && p.candidates.iter().any(|c| self.admits(p, c));
-            if better { Some(p.tier) } else { best }
-        })
-    }
-
-    fn admits_provider(&self, provider: &Provider<'_>) -> bool {
-        self.strategy.providers.admits(&self.fields(provider, None))
+        let providers = self.view.providers.iter().filter(|p| p.weight != Some(0));
+        providers
+            .filter(|p| p.candidates.iter().any(|c| self.admits(p, c)))
+            .map(|p| p.tier)
+            .min()
     }
 
     fn admits(&self, provider: &Provider<'_>, candidate: &Candidate<'_>) -> bool {
-        self.follows_failure(provider, candidate)
-            && self
-                .strategy
-                .credentials
-                .admits(&self.fields(provider, Some(candidate)))
+        candidate.available_slots != Some(0) && self.qualifies(provider, candidate)
+    }
+
+    /// A weight of 0 takes a credential out of use, whatever the strategy.
+    fn qualifies(&self, provider: &Provider<'_>, candidate: &Candidate<'_>) -> bool {
+        candidate.weight != Some(0) && self.follows_failure(provider, candidate)
     }
 
     fn follows_failure(&self, provider: &Provider<'_>, candidate: &Candidate<'_>) -> bool {
-        let Trigger::Retry {
-            provider: failed_provider,
-            model,
-            credential_id,
-            ..
-        } = self.view.trigger
-        else {
+        let Some(failed) = self.view.failed else {
             return true;
         };
-        let same_provider = provider.id == failed_provider;
-        let same_model = same_provider && provider.model == model;
-        let same_credential = same_model && candidate.credential_id == credential_id;
+        let same_provider = provider.id == failed.provider;
+        let same_model = same_provider && provider.model == failed.model;
+        let same_credential = same_model && candidate.credential_id == failed.credential_id;
         match self.fallback {
             Fallback::Stop => false,
             Fallback::SameCredential => same_credential,
@@ -308,33 +209,12 @@ impl<'a> Search<'a> {
         }
     }
 
-    /// Whether some excluded candidate would qualify once its current load drains.
+    /// Whether some full candidate would qualify once a slot is free.
     fn at_capacity(&self) -> bool {
         self.view
             .providers
             .iter()
-            .filter(|p| self.pooled(p))
-            .any(|p| {
-                let provider = Provider {
-                    metrics: idle(p.metrics),
-                    ..*p
-                };
-                self.admits_provider(&provider)
-                    && p.candidates.iter().any(|c| {
-                        let candidate = Candidate {
-                            metrics: idle(c.metrics),
-                            ..*c
-                        };
-                        self.admits(&provider, &candidate)
-                    })
-            })
-    }
-}
-
-fn idle(metrics: Metrics) -> Metrics {
-    Metrics {
-        active_requests: metrics.active_requests.map(|_| 0),
-        available_slots: metrics.available_slots.map(|_| u64::MAX),
-        ..metrics
+            .filter(|p| p.weight != Some(0))
+            .any(|p| p.candidates.iter().any(|c| self.qualifies(p, c)))
     }
 }

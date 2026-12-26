@@ -189,7 +189,6 @@ pub enum ManagementAction {
     ManagePermissions,
     ManagePrices,
     ManageLimits,
-    ManageStrategies,
     ManageRewrites,
     ManageProviders,
     ManageCredentials,
@@ -200,7 +199,7 @@ pub enum ManagementAction {
 }
 
 impl ManagementAction {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 18] = [
         Self::ViewConfiguration,
         Self::ManageConfiguration,
         Self::ManageKeys,
@@ -212,7 +211,6 @@ impl ManagementAction {
         Self::ManagePermissions,
         Self::ManagePrices,
         Self::ManageLimits,
-        Self::ManageStrategies,
         Self::ManageRewrites,
         Self::ManageProviders,
         Self::ManageCredentials,

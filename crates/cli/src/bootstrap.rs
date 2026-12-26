@@ -25,7 +25,7 @@ pub fn now_ms() -> i64 {
     UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64
 }
 
-pub const ACTIONS: [Action; 19] = [
+pub const ACTIONS: [Action; 18] = [
     Action::ViewConfiguration,
     Action::ManageConfiguration,
     Action::ManageKeys,
@@ -37,7 +37,6 @@ pub const ACTIONS: [Action; 19] = [
     Action::ManagePermissions,
     Action::ManagePrices,
     Action::ManageLimits,
-    Action::ManageStrategies,
     Action::ManageRewrites,
     Action::ManageProviders,
     Action::ManageCredentials,
@@ -68,7 +67,6 @@ pub fn document(config: &Config) -> Document {
             name: p.id.clone(),
             enabled: true,
             channel: p.channel.clone(),
-            pool: "default".into(),
             weight: None,
             credential_strategy: None,
             forward_thinking: true,

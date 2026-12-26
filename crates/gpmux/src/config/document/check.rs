@@ -12,7 +12,6 @@ use crate::{
     management::ManagementError,
     observability,
     rewrite::{self, Action},
-    scheduler::policy::{Order, Policy, Strategy},
     store::ledger::{Enforcement, Measure},
 };
 use std::{collections::HashSet, fmt::Arguments};
@@ -57,7 +56,6 @@ impl<'a> Ids<'a> {
 struct Known<'a> {
     providers: Ids<'a>,
     credentials: Ids<'a>,
-    pools: Ids<'a>,
     products: Ids<'a>,
     rewrites: Ids<'a>,
     user_groups: Ids<'a>,
@@ -68,10 +66,6 @@ struct Known<'a> {
 
 pub(super) fn references(document: &Document) -> Result {
     let known = Known::new(document)?;
-    known.strategy(&document.default_strategy, format_args!("default_strategy"))?;
-    for (id, policy) in &document.strategies {
-        known.strategy(policy, format_args!("strategies.{id}"))?;
-    }
     for (i, rule) in document.rewrites.iter().enumerate() {
         known.rewrite(rule, format_args!("rewrites.{i}"))?;
     }
@@ -109,7 +103,6 @@ impl<'a> Known<'a> {
         let mut known = Self {
             providers: Ids::new("provider", []),
             credentials: Ids::new("credential", []),
-            pools: Ids::new("pool", providers.iter().map(|p| &p.pool)),
             products: Ids::new(
                 "public model",
                 providers.iter().flat_map(|p| p.models.keys()),
@@ -143,35 +136,6 @@ impl<'a> Known<'a> {
             }
         }
         Ok(known)
-    }
-
-    fn strategy(&self, policy: &Policy, at: Arguments<'_>) -> Result {
-        policy
-            .validate_expressions()
-            .map_err(|e| invalid(format_args!("{at}.{}", e.field), e.reason))?;
-        for (i, rule) in policy.rules.iter().enumerate() {
-            self.expression(&rule.when, format_args!("{at}.rules.{i}.when"))?;
-            self.targets(&rule.strategy, format_args!("{at}.rules.{i}.strategy"))?;
-        }
-        self.targets(&policy.default, format_args!("{at}.default"))
-    }
-
-    fn targets(&self, strategy: &Strategy, at: Arguments<'_>) -> Result {
-        for pool in &strategy.pools {
-            self.pools.check(pool, format_args!("{at}.pools"))?;
-        }
-        for (name, selection) in [
-            ("providers", &strategy.providers),
-            ("credentials", &strategy.credentials),
-        ] {
-            if let Some(filter) = &selection.filter {
-                self.expression(filter, format_args!("{at}.{name}.filter"))?;
-            }
-            for (i, Order::Asc(key) | Order::Desc(key)) in selection.order.iter().enumerate() {
-                self.expression(key, format_args!("{at}.{name}.order.{i}"))?;
-            }
-        }
-        Ok(())
     }
 
     fn rewrite(&self, rule: &rewrite::Rule, at: Arguments<'_>) -> Result {
@@ -327,7 +291,6 @@ impl<'a> Known<'a> {
             )?;
         }
         self.conditions("permissions", &rules.permissions)?;
-        self.conditions("strategies", &rules.strategies)?;
         self.conditions("rewrites", &rules.rewrites)?;
         self.conditions("prices", &rules.prices)?;
         self.conditions("limits", &rules.limits)
@@ -362,7 +325,6 @@ impl<'a> Known<'a> {
     /// What the rules select must exist by the time a request matches them.
     fn selections(&self, document: &Document) -> Result {
         let rules = &document.accounting.rules;
-        let strategies = Ids::new("strategy", document.strategies.keys());
         let books = Ids::new(
             "price book",
             document.accounting.books.iter().map(|book| &book.id),
@@ -371,28 +333,16 @@ impl<'a> Known<'a> {
             fn anchor<T>(rules: &[Rule<T>], before: Option<&str>) -> bool {
                 before.is_none_or(|id| rules.iter().any(|r| r.id == id && r.managed_by.is_none()))
             }
-            if !anchor(&rules.strategies, offer.before_strategy.as_deref())
-                || !anchor(&rules.rewrites, offer.before_rewrite.as_deref())
-            {
+            if !anchor(&rules.rewrites, offer.before_rewrite.as_deref()) {
                 return Err(invalid(
                     format_args!("offers.{org}"),
                     "unknown platform rule for insertion",
                 ));
             }
-            for (kind, values, index) in [
-                ("strategies", &offer.strategies, &strategies),
-                ("rewrites", &offer.rewrites, &self.rewrites),
-            ] {
-                for id in values {
-                    index.check(id, format_args!("offers.{org}.{kind}"))?;
-                }
+            for id in &offer.rewrites {
+                self.rewrites
+                    .check(id, format_args!("offers.{org}.rewrites"))?;
             }
-        }
-        for (i, rule) in active(&rules.strategies) {
-            strategies.check(
-                &rule.then,
-                format_args!("accounting.rules.strategies.{i}.then"),
-            )?;
         }
         for (i, rule) in active(&rules.prices) {
             if let Tariff::Book(id) = &rule.then {

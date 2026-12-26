@@ -249,8 +249,8 @@
   "document": {
     "instance": "Название и подвал",
     "rule_sets": "Наборы правил", "provider_rule_sets": "Правила поставщиков",
-    "accounting_books": "Прейскуранты", "accounting_constraints": "Лимиты", "accounting_credentials": "Политики учётных данных", "accounting_rules": "Права и правила", "applied": "Добавлено к неопубликованным изменениям", "apply": "Внести в черновик", "copyAll": "Копировать весь документ", "default_strategy": "Планирование по умолчанию",
-    "offers": "Предложения организациям", "providers": "Провайдеры", "reset": "Вернуть", "rewrites": "Правила замены", "section": "Раздел", "stale": "Раздел изменился после начала правки. Ваш текст заменит это изменение.", "strategies": "Стратегии планирования", "syntax": "Некорректный JSON: {{reason}}", "tokenizers": "Токенизаторы"
+    "accounting_books": "Прейскуранты", "accounting_constraints": "Лимиты", "accounting_credentials": "Политики учётных данных", "accounting_rules": "Права и правила", "applied": "Добавлено к неопубликованным изменениям", "apply": "Внести в черновик", "copyAll": "Копировать весь документ", "scheduling": "Планирование",
+    "offers": "Предложения организациям", "providers": "Провайдеры", "reset": "Вернуть", "rewrites": "Правила замены", "section": "Раздел", "stale": "Раздел изменился после начала правки. Ваш текст заменит это изменение.", "syntax": "Некорректный JSON: {{reason}}", "tokenizers": "Токенизаторы"
   },
   "draft": {
     "changes_one": "{{count}} неопубликованное изменение", "changes_few": "{{count}} неопубликованных изменения", "changes_many": "{{count}} неопубликованных изменений", "changes_other": "{{count}} неопубликованного изменения",
@@ -400,7 +400,7 @@
     "minLength": "Не менее 8 символов"
   },
   "nav": {
-    "scheduling": "Распределение",
+    "routes": "Маршруты моделей",
     "rewrites": "Правила замены",
     "mcp": "Серверы MCP",
     "update": "Обновление",
@@ -532,7 +532,7 @@
   "picker": {"selected": "Выбрано", "choose": "Выберите…", "search": "Поиск", "empty": "Совпадений нет", "clear": "Очистить", "done": "Готово"},
   "provider": {
     "credentialStrategy": "Выбор учётных данных",
-    "strategy_policy": "По политике планирования",
+    "strategy_weight": "Случайно по весу",
     "strategy_round_robin": "По очереди",
     "strategy_earliest_reset": "Ближайший сброс квоты",
     "strategy_sticky": "По сеансу, постоянно",
@@ -548,7 +548,7 @@
     "attach": "Назначить {{id}}",
     "basics": "Основное",
     "detach": "Снять назначение",
-    "routeModel": "Уровни и другие модели для {{name}}",
+    "routeModel": "Настроить маршрут {{name}}",
     "priceModel": "Цены {{name}}",
     "testModel": "Проверить {{name}}",
     "addVariant": "Добавить вариант {{name}}",
@@ -634,7 +634,7 @@
     "id": "ID провайдера",
     "models": "Модели",
     "nothing": "Нет", "others_few": "и ещё {{count}}", "others_many": "и ещё {{count}}", "others_one": "и ещё {{count}}",
-    "others_other": "и ещё {{count}}", "pool": "Пул маршрутизации",
+    "others_other": "и ещё {{count}}",
     "state": "Состояние", "taken": "Такой ID уже есть.",
     "visible": "Видимые провайдеры",
     "visibleNote": "Доступен только просмотр. Для изменений нужны view_configuration и manage_configuration.", "weight": "Вес",
@@ -753,18 +753,18 @@
     "sort_price": "Наименьшая цена", "sort_throughput": "Наибольшая скорость", "zdr": "Только без хранения данных"
   },
   "scheduling": {
-    "capacity_stop": "Отклонить запрос", "capacity_wait": "Ждать свободный слот", "choice": "Выбор учётных данных",
-    "credentials": "Между учётными данными",
+    "capacity_stop": "Отклонить запрос",
+    "capacity_wait": "Ждать свободный слот",
+    "failure_NextCandidate": "Следующие учётные данные, затем другие провайдеры",
     "failure_NextCredential": "Взять следующие учётные данные",
-    "failure_NextCandidate": "Следующие учётные данные, затем другие провайдеры", "failure_NextProvider": "Перейти к следующему провайдеру", "failure_SameCredential": "Повторить с теми же данными",
-    "failure_Stop": "Вернуть ошибку", "on_capacity": "Если все слоты заняты", "on_failure": "После неудачной попытки",
-    "poolOrder": "Порядок пулов", "pools": "Пулы",
-    "poolsHint": "Следующий пул используется, если в предыдущем нет доступных. Пусто — все вместе.",
+    "failure_NextProvider": "Перейти к следующему провайдеру",
+    "failure_SameCredential": "Повторить с теми же данными",
+    "failure_Stop": "Вернуть ошибку",
+    "on_capacity": "Если все слоты заняты",
+    "on_failure": "После неудачной попытки",
     "prefer_session": "Держать диалог на одних учётных данных",
-    "providers": "Между провайдерами",
-    "refined": "В документе есть и другие правила или фильтры. Они сохраняются и могут иметь приоритет.",
-    "select_first": "Всегда первый доступный", "select_random": "Случайно", "select_round_robin": "По очереди",
-    "select_weighted_random": "Случайно с учётом веса", "trouble": "Сбои и занятость", "wait": "Ждать не более (мс)"
+    "title": "Сбои и параллельность",
+    "wait": "Ждать не более (мс)"
   },
   "secret": {
     "conceal": "Скрыть введённое", "keep": "Оставить сохранённое", "remove": "Удалить", "removed": "Будет удалено", "replace": "Заменить",

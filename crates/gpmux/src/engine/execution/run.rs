@@ -29,10 +29,7 @@ use crate::{
     observability::{Action as Event, ErrorKind, Stage},
     protocol::{Dialect, Operation, OperationKind, Transport},
     rewrite::{self, Direction, Unit},
-    scheduler::{
-        Action, CandidateId, Trigger,
-        policy::{Capacity, Fallback, Policy},
-    },
+    scheduler::{Action, CandidateId, Capacity, Failed, Fallback, Scheduling},
     store::{
         Store,
         supply::{self, Supply},
@@ -83,8 +80,7 @@ struct History {
 
 struct Run<'a> {
     scope: DispatchScope<'a>,
-    policy: &'a Policy,
-    plan: routing::Plan<'a>,
+    plan: routing::Plan,
     deadline: Instant,
 }
 
@@ -124,10 +120,6 @@ impl Session {
     ) -> Result<Run<'a>, Error> {
         let rt = &self.runtime;
         super::resources::check(route)?;
-        let policy = match access.strategy() {
-            Some(id) => rt.config.strategies.get(id).ok_or(Error::Unavailable)?,
-            None => &rt.config.default,
-        };
         // A conversion cannot send what only the upstream remembers.
         let pinned = route.resources.iter().any(|resource| {
             matches!(
@@ -195,7 +187,6 @@ impl Session {
                 started,
                 capture,
             },
-            policy,
             plan,
             deadline,
         })
@@ -737,7 +728,7 @@ fn record_failure(log: Capture, e: &Error) {
 struct Decisions {
     remaining: u32,
     failures: HashMap<String, u32>,
-    failed: Option<(CandidateId, Option<u16>)>,
+    failed: Option<CandidateId>,
     excluded: HashSet<u64>,
     busy: HashSet<u64>,
     wait_until: Option<Instant>,
@@ -774,9 +765,8 @@ impl Run<'_> {
         }
     }
 
-    fn strategy(&self) -> &crate::scheduler::policy::Strategy {
-        self.policy
-            .strategy(&self.access.scheduling(self.streaming))
+    fn scheduling(&self) -> &Scheduling {
+        &self.runtime().config.scheduling
     }
 
     fn retry(&self, state: &mut Decisions, id: CandidateId, failure: Failure) {
@@ -789,7 +779,7 @@ impl Run<'_> {
                 reason: status.map_or(ErrorKind::Transport, ErrorKind::http),
             });
         }
-        let fallback = &self.strategy().on_failure;
+        let fallback = self.scheduling().on_failure;
         if let Some(choice) = self.plan.get(id) {
             let provider = &choice.target.provider;
             let exhausted = self
@@ -809,7 +799,7 @@ impl Run<'_> {
                 state.excluded.insert(id.0);
             }
         }
-        state.failed = Some((id, status));
+        state.failed = Some(id);
         state.last = Some(Error::Upstream(failure));
     }
 
@@ -834,7 +824,7 @@ impl Run<'_> {
             .and_then(|cap| cap.attempts)
             .is_some_and(|cap| failures.unwrap_or_default() + 1 >= cap.get());
         if last
-            || matches!(self.strategy().on_failure, Fallback::Stop)
+            || matches!(self.scheduling().on_failure, Fallback::Stop)
             || !state.renewed.insert(target.credential_id.clone())
         {
             return false;
@@ -871,42 +861,36 @@ impl Run<'_> {
                 .await
                 .map_err(|_| Error::Unavailable)?;
             self.current()?;
-            let trigger = if let Some((id, status)) = state.failed {
-                let prev = &self.plan.get(id).ok_or(Error::NoTarget)?.target;
-                Trigger::Retry {
-                    provider: &prev.provider,
-                    model: prev.model.as_deref(),
-                    credential_id: &prev.credential_id,
-                    status,
+            let failed = match state.failed {
+                Some(id) => {
+                    let prev = &self.plan.get(id).ok_or(Error::NoTarget)?.target;
+                    Some(Failed {
+                        provider: &prev.provider,
+                        model: prev.model.as_deref(),
+                        credential_id: &prev.credential_id,
+                    })
                 }
-            } else if state.wait_until.is_some() {
-                Trigger::CapacityChanged
-            } else {
-                Trigger::Initial
+                None => None,
             };
             let result = self.plan.select(Selection {
-                streaming: self.streaming,
                 supply: &supply,
                 accounting: &rt.accounting,
                 scheduler: rt.scheduler.as_ref(),
-                policy: self.policy,
-                trigger,
-                attempts_left: state.remaining,
+                scheduling: self.scheduling(),
+                failed,
                 deadline: state.wait_until.unwrap_or(self.deadline),
                 excluded: &state.excluded,
                 now_ms: now_ms(),
             });
             let capacity = match result {
-                Ok(decision) => match decision.action {
-                    Action::Select(id) => return Ok((id, supply)),
-                    Action::WaitUntil(end) => Some(end),
-                    Action::Stop => None,
-                },
+                Ok(Action::Select(id)) => return Ok((id, supply)),
+                Ok(Action::WaitUntil(end)) => Some(end),
+                Ok(Action::Stop) => None,
                 Err(Error::NoTarget) => None,
                 Err(Error::Unavailable) if !state.busy.is_empty() => None,
                 Err(e) => return Err(state.last.take().unwrap_or(e)),
             };
-            let until = capacity.or_else(|| match self.strategy().on_capacity {
+            let until = capacity.or_else(|| match self.scheduling().on_capacity {
                 Capacity::WaitMillis(ms) if !state.busy.is_empty() => {
                     Instant::now().checked_add(Duration::from_millis(ms.get()))
                 }
@@ -1548,7 +1532,7 @@ impl Run<'_> {
         mut job: Option<&mut Job>,
     ) -> Result<(Target, Option<Physical>, Response), Error> {
         let mut state = self.decisions();
-        let fallback = &self.strategy().on_failure;
+        let fallback = self.scheduling().on_failure;
         let mut ordinal = 0;
         let caller = self
             .runtime()
@@ -1579,7 +1563,7 @@ impl Run<'_> {
             let choice = self.plan.get(id).ok_or(Error::NoTarget)?;
             let mut source = if state.remaining > 1 && !matches!(fallback, Fallback::Stop)
                 || self.plan.multiple()
-                || matches!(self.strategy().on_capacity, Capacity::WaitMillis(_))
+                || matches!(self.scheduling().on_capacity, Capacity::WaitMillis(_))
             {
                 copy_request(input.as_ref().unwrap()).unwrap_or_else(|| input.take().unwrap())
             } else {
@@ -1693,7 +1677,6 @@ impl Run<'_> {
             } else {
                 None
             };
-            let start = Instant::now();
             let flight = self.plan.begin(id).ok_or(Error::NoTarget)?;
             let purpose = if state.failed.is_some() || !state.renewed.is_empty() {
                 "retry"
@@ -1837,7 +1820,7 @@ impl Run<'_> {
             if status.is_success() {
                 self.remember(id).await;
             }
-            exchange::track(&mut reply, flight, start);
+            exchange::track(&mut reply, flight);
             return Ok((target, Some(physical), reply));
         }
     }
@@ -1941,7 +1924,7 @@ impl Run<'_> {
                     };
                     if state.remaining > 0
                         && movable
-                        && !matches!(self.strategy().on_failure, Fallback::Stop)
+                        && !matches!(self.scheduling().on_failure, Fallback::Stop)
                     {
                         self.retry(&mut state, id, failure);
                         continue;

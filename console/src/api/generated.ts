@@ -1498,7 +1498,7 @@ session_ttl_secs: number,
 /**
  * The revision in its rules is replaced by the published one.
  */
-accounting: Accounting, default_strategy: SchedulingPolicy, strategies: { [key in string]: SchedulingPolicy }, rewrites: Array<RewriteRule>, rule_sets: Array<RuleSet>,
+accounting: Accounting, scheduling: Scheduling, rewrites: Array<RewriteRule>, rule_sets: Array<RuleSet>,
 /**
  * Rule sets by provider ID, in execution order.
  */
@@ -1600,8 +1600,7 @@ label?: string, weight: number | null,
 slots: number | null, network?: NetworkBinding, };
 
 /**
- * How one provider picks among its credentials that are tied after the filter
- * and order of the policy. It takes the place of the policy's `select`.
+ * How one provider picks among its credentials.
  */
 export type CredentialStrategy = "round_robin" | "earliest_reset" | "sticky" | "round_robin_affinity";
 export const CredentialStrategyValues = ["round_robin", "earliest_reset", "sticky", "round_robin_affinity"] as const
@@ -2009,8 +2008,8 @@ replaced: boolean, progress: UpdateProgress | null,
  */
 error: string | null, };
 
-export type ManagementAction = "view_configuration" | "manage_configuration" | "manage_keys" | "manage_members" | "manage_users" | "manage_organizations" | "manage_groups" | "manage_group_members" | "manage_permissions" | "manage_prices" | "manage_limits" | "manage_strategies" | "manage_rewrites" | "manage_providers" | "manage_credentials" | "view_usage" | "view_billing" | "view_logs" | "view_log_bodies";
-export const ManagementActionValues = ["view_configuration", "manage_configuration", "manage_keys", "manage_members", "manage_users", "manage_organizations", "manage_groups", "manage_group_members", "manage_permissions", "manage_prices", "manage_limits", "manage_strategies", "manage_rewrites", "manage_providers", "manage_credentials", "view_usage", "view_billing", "view_logs", "view_log_bodies"] as const
+export type ManagementAction = "view_configuration" | "manage_configuration" | "manage_keys" | "manage_members" | "manage_users" | "manage_organizations" | "manage_groups" | "manage_group_members" | "manage_permissions" | "manage_prices" | "manage_limits" | "manage_rewrites" | "manage_providers" | "manage_credentials" | "view_usage" | "view_billing" | "view_logs" | "view_log_bodies";
+export const ManagementActionValues = ["view_configuration", "manage_configuration", "manage_keys", "manage_members", "manage_users", "manage_organizations", "manage_groups", "manage_group_members", "manage_permissions", "manage_prices", "manage_limits", "manage_rewrites", "manage_providers", "manage_credentials", "view_usage", "view_billing", "view_logs", "view_log_bodies"] as const
 
 export type ManagementCondition = { scope: AccountScope, users: Selector<string>, actions: Array<ManagementAction>, resources: Resources, ids?: Array<string>, };
 
@@ -2192,14 +2191,14 @@ export type OAuthScope = "inference" | "models.read" | "mcp";
 export const OAuthScopeValues = ["inference", "models.read", "mcp"] as const
 
 /**
- * Strategy and rewrite IDs the platform expressly offers to one organization.
+ * Rewrite IDs the platform expressly offers to one organization.
  */
 export type Offers = {
 /**
  * Insert new organization rules before these platform rules.
  * An absent anchor puts new rules after all platform rules.
  */
-before_strategy: string | null, before_rewrite: string | null, strategies: Array<string>, rewrites: Array<string>, };
+before_rewrite: string | null, rewrites: Array<string>, };
 
 /**
  * Applies to the operation the client calls. Without one the provider uses
@@ -2240,11 +2239,6 @@ export type OperationRouting = { provider: Provider,
  */
 model?: string | null, };
 
-/**
- * Missing measurements sort after known values in either direction.
- */
-export type Order = { "asc": Expression } | { "desc": Expression };
-
 export type Organization = { id: string, name: string, enabled: boolean, };
 
 /**
@@ -2254,13 +2248,13 @@ export type OrganizationChoices = { rules: Array<RuleKind>, management: Array<Ma
 /**
  * Currencies that a budget can count.
  */
-currencies: Array<string>, strategies: Array<string>, rewrites: Array<string>, };
+currencies: Array<string>, rewrites: Array<string>, };
 
 /**
  * Reading omits the sections closed to the caller. Replacing keeps omitted
  * sections, and replaces the others as a whole.
  */
-export type OrganizationRules = { permissions?: Array<PolicyRule<Permission, Condition>>, management?: Array<PolicyRule<Permission, ManagementCondition>>, strategies?: Array<PolicyRule<string, Condition>>, rewrites?: Array<PolicyRule<Array<string>, Condition>>, limits?: Array<PolicyRule<LimitSide, Condition>>,
+export type OrganizationRules = { permissions?: Array<PolicyRule<Permission, Condition>>, management?: Array<PolicyRule<Permission, ManagementCondition>>, rewrites?: Array<PolicyRule<Array<string>, Condition>>, limits?: Array<PolicyRule<LimitSide, Condition>>,
 /**
  * By the ID of an entry in `limits`.
  */
@@ -2291,10 +2285,6 @@ export type PolicyRule<T, W = Condition> = { id: string,
 managed_by?: string, disabled: boolean, when: W, then: T, };
 
 export type PolicyRules = { revision: number, groups: GroupConfig, ceilings: { [key in string]: Ceiling }, visibility: Visibility, delegations: Array<Delegation>, permissions: Array<PolicyRule<Permission, Condition>>, management: Array<PolicyRule<Permission, ManagementCondition>>,
-/**
- * Scheduling policy IDs, first match wins.
- */
-strategies: Array<PolicyRule<string, Condition>>,
 /**
  * Rewrite rule IDs, every match applies in order.
  */
@@ -2371,9 +2361,9 @@ export type ProfileView = { provider_id: string, name: string, channel: string, 
  */
 generic: boolean, setup_network: NetworkBinding | null, websocket: boolean, services: Services, settings: { [key in string]: SettingValue }, advanced: { [key in string]: JsonValue }, redacted: Array<string>, };
 
-export type Provider = { id: string, name: string, enabled: boolean, channel: string, pool: string, network?: NetworkBinding, timeouts?: ProviderTimeouts, weight: number | null,
+export type Provider = { id: string, name: string, enabled: boolean, channel: string, network?: NetworkBinding, timeouts?: ProviderTimeouts, weight: number | null,
 /**
- * How a credential is picked. Follows the scheduling policy if omitted.
+ * How a credential is picked. By weight if omitted.
  */
 credential_strategy?: CredentialStrategy,
 /**
@@ -2563,8 +2553,8 @@ export type RotateCredential = { channel?: string | null, secret?: string | null
 
 export type RotatedKey = { secret: string, };
 
-export type RuleKind = "permission" | "strategy" | "rewrite" | "price" | "caller_limit" | "upstream_limit";
-export const RuleKindValues = ["permission", "strategy", "rewrite", "price", "caller_limit", "upstream_limit"] as const
+export type RuleKind = "permission" | "rewrite" | "price" | "caller_limit" | "upstream_limit";
+export const RuleKindValues = ["permission", "rewrite", "price", "caller_limit", "upstream_limit"] as const
 
 export type RuleSet = { id: string, name: string, enabled: boolean,
 /**
@@ -2606,17 +2596,7 @@ export type SaveProxy = { url: string, };
 
 export type SavedMcpCredential = { id: string, };
 
-/**
- * Evaluate rules in order, then use the explicit default.
- */
-export type SchedulingPolicy = { rules: Array<SchedulingRule>, default: Strategy, };
-
-export type SchedulingRule = { name: string, when: Expression, strategy: Strategy, };
-
-export type Select = "first" | "round_robin" | "random" | "weighted_random";
-export const SelectValues = ["first", "round_robin", "random", "weighted_random"] as const
-
-export type Selection = { filter: Expression | null, order: Array<Order>, select: Select, };
+export type Scheduling = { prefer_session: boolean, on_capacity: Capacity, on_failure: Fallback, };
 
 /**
  * Omit both `ids` and `groups` to select everything. An explicit empty list selects nothing.
@@ -2660,8 +2640,6 @@ export const StageValues = ["authentication", "admission", "scheduling", "conver
 export type StartLogin = { flow: LoginRequest, expected_version?: number | null, };
 
 export type StartMcpSignIn = { server: McpServer, };
-
-export type Strategy = { pools: Array<string>, prefer_session: boolean, providers: Selection, credentials: Selection, on_capacity: Capacity, on_failure: Fallback, };
 
 /**
  * What a price rule selects.

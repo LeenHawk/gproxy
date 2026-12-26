@@ -8,7 +8,6 @@ import { invalidRows, pendingRows, type ModelRow } from "@/lib/model-rows"
 import { cn } from "@/lib/utils"
 import { Button, Field, IconButton, Menu, type MenuItem } from "./controls"
 import { Dialog } from "./dialog"
-import { ModelRouting, RouteSummary } from "./model-routing"
 import { Pager, usePaging } from "./pager"
 import { FormSection, Panel, SearchBox } from "./provider-parts"
 import { ErrorText } from "./states"
@@ -16,7 +15,7 @@ import { VendorModels } from "./vendor-models"
 
 type Routes = Record<string, ModelRoute>
 
-export interface RowActions { name: string; native: string; incomplete: boolean; onEdit: () => void; onRemove: () => void; onRoute: () => void }
+export interface RowActions { name: string; native: string; incomplete: boolean; onEdit: () => void; onRemove: () => void; }
 
 interface Props {
   models: Record<string, string>
@@ -26,7 +25,7 @@ interface Props {
   onChange: (models: Record<string, string>, routes: Routes) => void
   onInvalid?: (invalid: boolean) => void
   /** What a saved model can do beyond its names, and what there is to say about it. */
-  extras?: { actions: (row: RowActions) => ReactNode; note: (name: string, native: string) => ReactNode }
+  extras?: { actions: (row: RowActions) => ReactNode; note: (name: string, native: string, editing: boolean) => ReactNode }
   /** Stores the account of a new provider, so that its vendor can be asked. */
   connect?: { label: string; busy: boolean; error: unknown; run: () => Promise<boolean> }
   /** Lays the list out as a section of the form around it. */
@@ -76,7 +75,6 @@ export function ModelsEditor({ models, routes, provider, extras, onChange, onInv
   const [rows, setRows] = useState<ModelRow[]>(() =>
     (provider && invalidRows.get()[provider.id]) || rowsOf(models, routes))
   const [seen, setSeen] = useState({ models, routes })
-  const [routing, setRouting] = useState<number | null>(null)
   const [dialog, setDialog] = useState<"pick" | "paste" | null>(null)
   const [bulk, setBulk] = useState("")
   const [search, setSearch] = useState("")
@@ -140,7 +138,6 @@ export function ModelsEditor({ models, routes, provider, extras, onChange, onInv
     else if (!words) add()
   }
 
-  const routed = routing === null ? undefined : rows[routing]
   const names = new Set<string>()
   const listed = rows.map((row, index) => {
     const name = row[0].trim()
@@ -224,14 +221,13 @@ export function ModelsEditor({ models, routes, provider, extras, onChange, onInv
                   <TableCell className="p-0 py-0.5 align-top whitespace-normal">
                     <NameCell label={`${t("routes.native")} ${index + 1}`} value={native} placeholder={name} plain={native.trim() === name.trim()} error={repeated}
                       onKeyDown={walk} onChange={(value) => set(index, [name, value, route])} />
-                    {route && <RouteSummary route={route} />}
-                    {extras && !error && <div className="px-2 pb-1 leading-4 empty:hidden">{extras.note(name.trim(), native.trim() || name.trim())}</div>}
+                    {extras && !error && <div className="px-2 pb-1 leading-4 empty:hidden">{extras.note(name.trim(), native.trim() || name.trim(), editing === index)}</div>}
                   </TableCell>
                   <TableCell className="p-0 py-0.5 text-right align-top text-muted-foreground">
                     {extras
                       ? <Actions render={extras.actions} row={{
                           name: name.trim(), native: native.trim() || name.trim(), incomplete: incomplete || !Object.hasOwn(models, name.trim()),
-                          onEdit: () => edit(index), onRemove: () => remove(index), onRoute: () => setRouting(index),
+                          onEdit: () => edit(index), onRemove: () => remove(index),
                         }} />
                       : <div className="flex justify-end">
                           <IconButton icon={Pencil} label={t("provider.editModel", { name })} onClick={() => edit(index)} />
@@ -253,10 +249,6 @@ export function ModelsEditor({ models, routes, provider, extras, onChange, onInv
             setAdding(true)
             apply([...rows.filter((row) => !isBlank(row)), ...ids.map((id): ModelRow => [id, id])])
           }} />
-      )}
-      {provider && routing !== null && routed && (
-        <ModelRouting provider={provider} name={routed[0].trim()} native={routed[1].trim() || routed[0].trim()} route={routed[2]}
-          onSave={(native, route) => set(routing, [routed[0], native, route])} onClose={() => setRouting(null)} />
       )}
       {dialog === "paste" && (
         <Dialog title={t("provider.paste")} onClose={() => setDialog(null)} footer={<>

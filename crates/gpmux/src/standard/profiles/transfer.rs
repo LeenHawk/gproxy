@@ -192,7 +192,7 @@ macro_rules! merge_lists {
 /// Settings without an ID come from the file.
 fn keep(next: &mut Document, current: &Document) {
     merge_maps!(next, current;
-        network.profiles, clients.oauth_clients.users, offers, strategies,
+        network.profiles, clients.oauth_clients.users, offers,
         provider_rule_sets, tokenizers.models, accounting.constraints,
         accounting.credentials, accounting.rules.ceilings,
         accounting.rules.visibility.public_models,
@@ -204,7 +204,7 @@ fn keep(next: &mut Document, current: &Document) {
         accounting.rules.groups.providers, accounting.rules.groups.public_models,
         accounting.rules.groups.upstream_models, accounting.rules.delegations,
         accounting.rules.permissions, accounting.rules.management,
-        accounting.rules.strategies, accounting.rules.rewrites,
+        accounting.rules.rewrites,
         accounting.rules.prices, accounting.rules.limits,
     );
     merge(

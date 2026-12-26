@@ -11,18 +11,11 @@ use crate::{
     management::ManagementError,
     observability::{CaptureConfig, RedactedNames},
     rewrite::{self, Rules},
-    scheduler::policy::{
-        Capacity, CredentialStrategy, Fallback, Policy, Select, Selection, Strategy,
-    },
+    scheduler::{CredentialStrategy, Scheduling},
     store::Retention,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, HashMap},
-    num::NonZeroU32,
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -37,8 +30,7 @@ pub struct Document {
     pub session_ttl_secs: NonZeroU32,
     /// The revision in its rules is replaced by the published one.
     pub accounting: accounting::Config,
-    pub default_strategy: Policy,
-    pub strategies: HashMap<String, Policy>,
+    pub scheduling: Scheduling,
     pub rewrites: Vec<rewrite::Rule>,
     pub rule_sets: Vec<super::RuleSet>,
     /// Rule sets by provider ID, in execution order.
@@ -61,7 +53,6 @@ pub struct Provider {
     #[serde(default = "enabled")]
     pub enabled: bool,
     pub channel: String,
-    pub pool: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub network: Option<super::NetworkBinding>,
@@ -70,7 +61,7 @@ pub struct Provider {
     pub timeouts: Option<super::ProviderTimeouts>,
     #[serde(default)]
     pub weight: Option<u64>,
-    /// How a credential is picked. Follows the scheduling policy if omitted.
+    /// How a credential is picked. By weight if omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub credential_strategy: Option<CredentialStrategy>,
@@ -146,11 +137,6 @@ pub struct Compiled {
 
 impl Default for Document {
     fn default() -> Self {
-        let selection = || Selection {
-            filter: None,
-            order: Vec::new(),
-            select: Select::WeightedRandom,
-        };
         Self {
             network: Default::default(),
             clients: Default::default(),
@@ -159,18 +145,7 @@ impl Default for Document {
             offers: Default::default(),
             session_ttl_secs: routing::Config::default().session_ttl_secs,
             accounting: Default::default(),
-            default_strategy: Policy {
-                rules: Vec::new(),
-                default: Strategy {
-                    pools: Vec::new(),
-                    prefer_session: true,
-                    providers: selection(),
-                    credentials: selection(),
-                    on_capacity: Capacity::Stop,
-                    on_failure: Fallback::NextCandidate,
-                },
-            },
-            strategies: HashMap::new(),
+            scheduling: Default::default(),
             rewrites: Vec::new(),
             rule_sets: Vec::new(),
             provider_rule_sets: Default::default(),
@@ -276,8 +251,7 @@ impl Document {
             router,
             accounting: Arc::new(accounting),
             execution: execution::Config {
-                default: self.default_strategy.clone(),
-                strategies: self.strategies.clone(),
+                scheduling: self.scheduling.clone(),
                 rewrites,
                 deadline: secs(limits.deadline_secs),
                 resource_ttl: secs(limits.resource_ttl_secs),
@@ -320,7 +294,6 @@ impl Provider {
         routing::Provider {
             id: self.id.clone(),
             channel: self.channel.clone(),
-            pool: self.pool.clone(),
             weight: self.weight,
             credential_strategy: self.credential_strategy,
             forward_thinking: self.forward_thinking,

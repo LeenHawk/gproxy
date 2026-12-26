@@ -69,11 +69,7 @@ impl Impact {
                 old.execution != new.execution || old.session_ttl_secs != new.session_ttl_secs,
                 true,
             ),
-            (
-                "scheduling",
-                old.strategies != new.strategies || old.default_strategy != new.default_strategy,
-                true,
-            ),
+            ("scheduling", old.scheduling != new.scheduling, true),
             ("rewrites", old.rewrites != new.rewrites, true),
             (
                 "rule_sets",
@@ -108,7 +104,6 @@ impl Impact {
         }
         impact.rules("permissions", &left.permissions, &right.permissions);
         impact.rules("management", &left.management, &right.management);
-        impact.rules("strategy_rules", &left.strategies, &right.strategies);
         impact.rules("rewrite_rules", &left.rewrites, &right.rewrites);
         impact.rules("price_rules", &left.prices, &right.prices);
         impact.rules("limits", &left.limits, &right.limits);

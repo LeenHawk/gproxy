@@ -114,12 +114,11 @@ pub(super) fn jobs(
                         (pending, sibling())
                     }
                 };
-                let start = Instant::now();
                 let mut sent = steps.receive(pending, false).await?;
                 if let Some(refusal) = sent.refusal.filter(|r| r.renewable.is_some()) {
                     rt.refused(&sent.target, sent.at, refusal, &supply).await;
                 }
-                exchange::track(&mut sent.reply, flight, start);
+                exchange::track(&mut sent.reply, flight);
                 Ok::<_, Error>(sent)
             };
             let sent = tokio::time::timeout_at(batch.deadline.into(), result)

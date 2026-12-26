@@ -70,7 +70,6 @@ function ProviderTable({ document, published }: { document: ConfigDocument; publ
   const found = providers.filter((provider) =>
     [provider.id, provider.name, channelName(provider.channel), ...Object.keys(provider.models)].join("\n").toLowerCase().includes(words))
   // Pools and weights only say something once somebody uses them.
-  const pools = raw || providers.some((provider) => provider.pool !== "default")
   const weights = raw || providers.some((provider) => provider.weight !== null)
   const columns: Column<Provider>[] = [
     {
@@ -89,7 +88,6 @@ function ProviderTable({ document, published }: { document: ConfigDocument; publ
     },
     { id: "models", label: t("providers.models"), sort: (provider) => Object.keys(provider.models).length, cell: (provider) => <Names items={Object.keys(provider.models)} /> },
     { id: "credentials", label: t("nav.credentials"), numeric: true, sort: (provider) => provider.credentials.length, cell: (provider) => <Accounts provider={provider} /> },
-    ...(pools ? [{ id: "pool", label: t("providers.pool"), cell: (provider: Provider) => provider.pool, sort: (provider: Provider) => provider.pool }] : []),
     ...(weights ? [{
       id: "weight", label: t("providers.weight"), numeric: true,
       cell: (provider: Provider) => format.number(provider.weight), sort: (provider: Provider) => provider.weight,

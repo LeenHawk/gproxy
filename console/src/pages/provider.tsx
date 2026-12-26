@@ -139,8 +139,8 @@ function Body({ provider, change, readOnly }: PartProps & { readOnly: boolean })
           <div className="min-w-0 @4xl:pr-8">
             <ModelsEditor key={provider.id} provider={provider} models={provider.models} routes={provider.model_routes ?? NO_ROUTES} onChange={mapModels}
               extras={document && {
-                actions: (row) => <ModelActions key={row.name} document={document} provider={provider} {...row} />,
-                note: (name, native) => <ModelNote document={document} provider={provider} name={name} native={native} />,
+                actions: (row) => <ModelActions key={row.name} document={document} edit={edit} provider={provider} {...row} />,
+                note: (name, native, editing) => <ModelNote document={document} provider={provider} name={name} native={native} renaming={editing} />,
               }} />
           </div>
           <div className="min-w-0 border-border @4xl:border-l @4xl:pl-8">
@@ -178,12 +178,11 @@ function General({ provider, change }: PartProps) {
         <div>
           <TextField label={t("provider.name")} value={provider.name} onChange={(name) => change({ name })} />
           {raw && <TextField code readOnly label={t("providers.id")} value={provider.id} onChange={() => {}} />}
-          <TextField code label={t("providers.pool")} value={provider.pool} onChange={(pool) => change({ pool })} />
           <NumberField label={t("providers.weight")} value={provider.weight} onChange={(weight) => change({ weight })} />
           {(provider.credentials.length > 1 || strategy) && (
             <SelectField label={t("provider.credentialStrategy")} value={strategy ?? ""} onChange={setStrategy}
               options={[
-                { value: "", label: t("provider.strategy_policy") },
+                { value: "", label: t("provider.strategy_weight") },
                 ...STRATEGIES.map((value) => ({ value, label: t(`provider.strategy_${value}`) })),
               ]} />
           )}

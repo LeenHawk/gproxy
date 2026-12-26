@@ -4,12 +4,13 @@ import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { useUpstreams } from "@/api/queries"
-import type { ConfigDocument, Provider, Upstream, VendorModel } from "@/api/types"
+import type { ConfigDocument, Provider, VendorModel } from "@/api/types"
 import { editProvider, useDraft, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
-import { membersOf } from "@/lib/model-routes"
+import { membersOf, usableCredential } from "@/lib/model-routes"
 import { to, useParams } from "@/lib/router"
-import { followModels } from "@/policies/variants"
+import { changeModels, withoutModel } from "@/policies/model-names"
+import { RouteNote } from "@/model-routes/note"
 import { Button, IconButton, Link, Segments, TextField } from "@/ui/controls"
 import { Dialog } from "@/ui/dialog"
 import { Page } from "@/ui/page"
@@ -64,12 +65,6 @@ export function ModelsPage() {
 
 const ProviderLink = ({ provider: { id, name } }: { provider: Provider }) => <Link to={to("providers", id)}>{name || id}</Link>
 
-/** The gateway reports no state for credentials of an unpublished provider. */
-const usableCredential = ({ credentials }: Provider, upstreams: Upstream[] = []) => credentials.find(({ id }) => {
-  const upstream = upstreams.find((item) => item.credential_id === id)
-  return !upstream || (upstream.enabled && upstream.invalid === null)
-})
-
 interface PublicModel {
   name: string
   sources: { provider: Provider; natives: string[] }[]
@@ -108,7 +103,7 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
             <span className="block"><ProviderLink provider={provider} /> → <code>{natives.join(", ")}</code></span>
             {document && <ModelNote document={document} provider={provider} name={name} native={natives[0]!} />}
           </span>
-          {document && <ModelActions document={document} provider={provider} name={name} native={natives[0]!} readOnly={readOnly}
+          {document && <ModelActions document={document} edit={edit} provider={provider} name={name} native={natives[0]!} readOnly={readOnly}
             onEdit={() => setEditing({ provider, name })} onRemove={() => edit((current) => withoutModel(current, provider.id, name))} />}
         </li>
       ))}</ul>,
@@ -118,7 +113,7 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
   if (!rows.size) return <Empty title={t("models.none")}><p>{t("models.noneBody")}</p></Empty>
   if (!found.length) return <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>
   const table = (label: string, models: PublicModel[]) => <Table label={label} columns={columns} rows={models} rowKey={({ name }) => name} scope={words} />
-  const dialog = editing && <ModelNames {...editing} edit={edit} onClose={() => setEditing(null)} />
+  const dialog = editing && <ModelNames {...editing} document={document!} edit={edit} onClose={() => setEditing(null)} />
   if (providers.length === 1) return <>{table(t("models.public"), found)}{dialog}</>
   return <>{providers.map((provider) => {
     const own = found.filter(({ sources }) => sources.some((source) => source.provider.id === provider.id))
@@ -132,24 +127,8 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
   })}{dialog}</>
 }
 
-function changeModels(document: ConfigDocument, id: string, change: (entries: [string, string][]) => [string, string][], renamed: Record<string, string> = {}): ConfigDocument {
-  const before = document.providers.find((provider) => provider.id === id)
-  if (!before) return document
-  const models = Object.fromEntries(change(Object.entries(before.models)))
-  const routes = Object.fromEntries(Object.entries(before.model_routes ?? {}).map(([name, route]) => [renamed[name] ?? name, route]).filter(([name]) => Object.hasOwn(models, name as string)))
-  const next = followModels(document, before, models)
-  return { ...next, providers: next.providers.map((provider) => {
-    if (provider.id !== id) return provider
-    const { model_routes: _, ...others } = provider
-    return { ...others, models, ...(Object.keys(routes).length && { model_routes: routes }) }
-  }) }
-}
-
-const withoutModel = (document: ConfigDocument, provider: string, name: string) =>
-  changeModels(document, provider, (entries) => entries.filter(([key]) => key !== name))
-
 /** The names of a model for clients and for the vendor. */
-function ModelNames({ provider, name, edit, onClose }: { provider: Provider; name: string; edit: Edit; onClose: () => void }) {
+function ModelNames({ document, provider, name, edit, onClose }: { document: ConfigDocument; provider: Provider; name: string; edit: Edit; onClose: () => void }) {
   const { t } = useTranslation()
   const [publicName, setPublicName] = useState(name)
   const [native, setNative] = useState(provider.models[name] ?? "")
@@ -169,6 +148,7 @@ function ModelNames({ provider, name, edit, onClose }: { provider: Provider; nam
       <div className="grid gap-4">
         <TextField code required label={t("routes.model")} value={publicName} error={taken ? t("provider.duplicateModel") : undefined} onChange={setPublicName} />
         <TextField code label={t("routes.native")} value={native} placeholder={id} onChange={setNative} />
+        <Suspense fallback={null}><RouteNote renaming document={document} provider={provider} name={name} /></Suspense>
       </div>
     </Dialog>
   )

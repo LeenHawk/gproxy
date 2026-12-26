@@ -16,11 +16,10 @@ use crate::{
     cache::Cache,
     resource,
     scheduler::{
-        Candidate, CandidateId, Decision, DecisionView, Metrics, Provider as ProviderView,
-        Scheduler, Trigger,
-        policy::{CredentialStrategy, Policy},
+        self, Action, Candidate, CandidateId, CredentialStrategy, Failed, Fallback,
+        Provider as ProviderView, Scheduling, View,
     },
-    store::supply::{self, End, Supply, TargetSupply},
+    store::supply::{self, End, Supply},
 };
 use load::Live;
 use serde::{Deserialize, Serialize};
@@ -54,7 +53,6 @@ impl Default for Config {
 pub struct Provider {
     pub id: String,
     pub channel: String,
-    pub pool: String,
     #[serde(default)]
     pub weight: Option<u64>,
     #[serde(default)]
@@ -326,7 +324,7 @@ impl Router {
         access: &'a Access<'a>,
         cache: &dyn Cache,
         path: impl Fn(&Target) -> Option<Path> + Send,
-    ) -> Result<Plan<'a>, Error> {
+    ) -> Result<Plan, Error> {
         let owner = if route.session.is_some() || !route.resources.is_empty() {
             access.identity().namespace()
         } else {
@@ -428,8 +426,6 @@ impl Router {
             }
             if options.len() > start {
                 groups.push(Group {
-                    provider_groups: allowed.provider_groups().to_vec(),
-                    model_groups: allowed.model_groups().to_vec(),
                     node: node.clone(),
                     tier: member.tier,
                     weight: member.weight,
@@ -445,7 +441,6 @@ impl Router {
             });
         }
         Ok(Plan {
-            access,
             options,
             groups,
             session: session.map(|key| (key, self.session_ttl)),
@@ -470,37 +465,32 @@ struct Entry {
 }
 
 /// The options of one provider for one native model.
-struct Group<'a> {
-    provider_groups: Vec<&'a str>,
-    model_groups: Vec<&'a str>,
+struct Group {
     node: Arc<Node>,
     tier: u32,
     weight: Option<u64>,
     options: Range<usize>,
 }
 
-pub struct Plan<'a> {
-    access: &'a Access<'a>,
+pub struct Plan {
     options: Vec<Entry>,
-    groups: Vec<Group<'a>>,
+    groups: Vec<Group>,
     session: Option<(String, Duration)>,
 }
 
 /// Facts of one decision. Reload the supply for every new one.
 pub struct Selection<'a> {
-    pub streaming: bool,
     pub supply: &'a Supply,
     pub accounting: &'a Accounting,
-    pub scheduler: &'a dyn Scheduler,
-    pub policy: &'a Policy,
-    pub trigger: Trigger<'a>,
-    pub attempts_left: u32,
+    pub scheduler: &'a scheduler::Runtime,
+    pub scheduling: &'a Scheduling,
+    pub failed: Option<Failed<'a>>,
     pub deadline: Instant,
     pub excluded: &'a HashSet<u64>,
     pub now_ms: i64,
 }
 
-impl Plan<'_> {
+impl Plan {
     pub(super) fn multiple(&self) -> bool {
         self.options.len() > 1
     }
@@ -513,10 +503,9 @@ impl Plan<'_> {
     pub(super) fn can_switch(
         &self,
         id: CandidateId,
-        fallback: &crate::scheduler::policy::Fallback,
+        fallback: Fallback,
         excluded: &HashSet<u64>,
     ) -> bool {
-        use crate::scheduler::policy::Fallback;
         let Some(choice) = self.get(id) else {
             return false;
         };
@@ -561,7 +550,6 @@ impl Plan<'_> {
         let group = self.groups.iter().find(|g| g.options.contains(&index))?;
         Some(Flight::new(
             group.node.live[option.slot].clone(),
-            option.choice.target.model.clone(),
             group.node.config.credentials[option.slot].slots,
         ))
     }
@@ -581,15 +569,13 @@ impl Plan<'_> {
 
     /// Forbidden if the caller may use none of the targets, Unavailable if
     /// provider limits block the remaining ones, NoTarget if all were excluded.
-    pub fn select(&self, selection: Selection<'_>) -> Result<Decision, Error> {
+    pub fn select(&self, selection: Selection<'_>) -> Result<Action, Error> {
         let Selection {
-            streaming,
             supply,
             accounting,
             scheduler,
-            policy,
-            trigger,
-            attempts_left,
+            scheduling,
+            failed,
             deadline,
             excluded,
             now_ms,
@@ -619,12 +605,20 @@ impl Plan<'_> {
                     blocked = true;
                     continue;
                 };
+                let config = &group.node.config.credentials[option.slot];
+                let active = group.node.live[option.slot].active();
+                let reset = state.tightest(now_ms).and_then(|reading| reading.end);
                 candidates.push(Candidate {
                     id: CandidateId(id),
                     credential_id: credential,
-                    upstream_groups: &group.model_groups,
                     session_affinity: option.preferred,
-                    metrics: group.node.metrics(option, &state, now_ms),
+                    weight: config.weight,
+                    available_slots: config
+                        .slots
+                        .map(|slots| u64::from(slots).saturating_sub(active)),
+                    quota_reset_millis: reset.map(|(End::Resets(at) | End::Expires(at))| {
+                        at.saturating_sub(now_ms).max(0) as u64
+                    }),
                 });
             }
             if !candidates.is_empty() {
@@ -648,67 +642,19 @@ impl Plan<'_> {
                     .model
                     .as_deref(),
                 tier: group.tier,
-                pool: &group.node.config.pool,
-                groups: &group.provider_groups,
-                metrics: pooled(group.weight, candidates),
+                weight: group.weight,
                 credential_strategy: group.node.config.credential_strategy,
                 candidates,
             })
             .collect();
-        scheduler
-            .decide(
-                policy,
-                &DecisionView {
-                    request: self.access.scheduling(streaming),
-                    session: self.session.as_ref().map(|(key, _)| key.as_str()),
-                    providers: &providers,
-                    trigger,
-                    attempts_left,
-                    deadline,
-                },
-            )
-            .map_err(Error::Policy)
-    }
-}
-
-impl Node {
-    /// Quota is the unused share of the tightest allowance, in millionths.
-    /// Its reset is relative to now, like every other duration.
-    fn metrics(&self, option: &Entry, state: &TargetSupply<'_>, now_ms: i64) -> Metrics {
-        let config = &self.config.credentials[option.slot];
-        let live = &self.live[option.slot];
-        let active = live.active();
-        let allowance = state.tightest(now_ms);
-        Metrics {
-            healthy: true,
-            weight: config.weight,
-            active_requests: Some(active),
-            available_slots: config
-                .slots
-                .map(|slots| u64::from(slots).saturating_sub(active)),
-            first_token_millis: live.first_token_millis(&option.choice.target.model),
-            remaining_quota: allowance
-                .and_then(|reading| reading.used_share())
-                .map(|used| (supply::FULL - used).into()),
-            quota_reset_millis: allowance.and_then(|reading| reading.end).map(|end| {
-                let (End::Resets(at) | End::Expires(at)) = end;
-                at.saturating_sub(now_ms).max(0) as u64
-            }),
-        }
-    }
-}
-
-/// Load and slots add up. Other measurements are those of the best candidate.
-fn pooled(weight: Option<u64>, candidates: &[Candidate<'_>]) -> Metrics {
-    let known =
-        |read: fn(&Metrics) -> Option<u64>| candidates.iter().filter_map(move |c| read(&c.metrics));
-    Metrics {
-        healthy: true,
-        weight,
-        active_requests: Some(known(|m| m.active_requests).sum()),
-        available_slots: candidates.iter().map(|c| c.metrics.available_slots).sum(),
-        first_token_millis: known(|m| m.first_token_millis).min(),
-        remaining_quota: known(|m| m.remaining_quota).max(),
-        quota_reset_millis: known(|m| m.quota_reset_millis).min(),
+        Ok(scheduler.decide(
+            scheduling,
+            &View {
+                session: self.session.as_ref().map(|(key, _)| key.as_str()),
+                providers: &providers,
+                failed,
+                deadline,
+            },
+        ))
     }
 }

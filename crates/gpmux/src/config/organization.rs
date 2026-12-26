@@ -14,23 +14,18 @@ use crate::{
     store::ledger::Measure,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
-    slice,
-};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 type Result<T, E = ManagementError> = std::result::Result<T, E>;
 
-/// Strategy and rewrite IDs the platform expressly offers to one organization.
+/// Rewrite IDs the platform expressly offers to one organization.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Offers {
     /// Insert new organization rules before these platform rules.
     /// An absent anchor puts new rules after all platform rules.
-    pub before_strategy: Option<String>,
     pub before_rewrite: Option<String>,
-    pub strategies: Vec<String>,
     pub rewrites: Vec<String>,
 }
 
@@ -43,7 +38,6 @@ pub struct Choices {
     pub models: Vec<String>,
     /// Currencies that a budget can count.
     pub currencies: Vec<String>,
-    pub strategies: Vec<String>,
     pub rewrites: Vec<String>,
 }
 
@@ -57,8 +51,6 @@ pub struct OrganizationRules {
     pub permissions: Option<Vec<Rule<Permission>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub management: Option<Vec<Rule<Permission, ManagementCondition>>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub strategies: Option<Vec<Rule<String>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rewrites: Option<Vec<Rule<Vec<String>>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -93,11 +85,6 @@ pub fn read(
         management: access
             .edits_management()
             .then(|| select(&rules.management, |rule| access.management(rule))),
-        strategies: access.read(
-            Action::ManageStrategies,
-            RuleKind::Strategy,
-            &rules.strategies,
-        ),
         rewrites: access.read(Action::ManageRewrites, RuleKind::Rewrite, &rules.rewrites),
         limits,
         constraints,
@@ -110,7 +97,6 @@ pub fn choices(document: &Document, organization: &str, caller: &Caller<'_>) -> 
         (RuleKind::Permission, Action::ManagePermissions),
         (RuleKind::CallerLimit, Action::ManageLimits),
         (RuleKind::UpstreamLimit, Action::ManageLimits),
-        (RuleKind::Strategy, Action::ManageStrategies),
         (RuleKind::Rewrite, Action::ManageRewrites),
     ]
     .into_iter()
@@ -135,7 +121,6 @@ pub fn choices(document: &Document, organization: &str, caller: &Caller<'_>) -> 
     let books = &document.accounting.books;
     let currencies: BTreeSet<_> = books.iter().map(|book| &book.terms.currency).collect();
     Ok(Choices {
-        strategies: offered(RuleKind::Strategy, |offers| &offers.strategies),
         rewrites: offered(RuleKind::Rewrite, |offers| &offers.rewrites),
         models: models(document, caller),
         currencies: currencies.into_iter().cloned().collect(),
@@ -181,7 +166,6 @@ pub fn replace(
         delegations,
         permissions,
         management,
-        strategies,
         rewrites,
         limits,
         ..
@@ -194,15 +178,6 @@ pub fn replace(
     }
     if let Some(new) = &rules.management {
         access.check_management(management, new)?;
-    }
-    if let Some(new) = &rules.strategies {
-        access.open(Action::ManageStrategies, RuleKind::Strategy)?;
-        access.check_choices(
-            strategies,
-            new,
-            slice::from_ref,
-            offered.map(|o| o.strategies.as_slice()),
-        )?;
     }
     if let Some(new) = &rules.rewrites {
         access.open(Action::ManageRewrites, RuleKind::Rewrite)?;
@@ -226,14 +201,6 @@ pub fn replace(
     }
     if let Some(new) = rules.management {
         merge(management, new, |rule| access.management(rule), None);
-    }
-    if let Some(new) = rules.strategies {
-        merge(
-            strategies,
-            new,
-            |rule| owned(&rule.managed_by),
-            offered.and_then(|o| o.before_strategy.as_deref()),
-        );
     }
     if let Some(new) = rules.rewrites {
         merge(

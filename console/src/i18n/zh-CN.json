@@ -227,8 +227,8 @@
   "document": {
     "instance": "名称和页脚",
     "rule_sets": "规则集", "provider_rule_sets": "供应商规则集",
-    "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_rules": "权限与规则", "applied": "已加入未发布的更改", "apply": "应用到草稿", "copyAll": "复制整个文档", "default_strategy": "默认调度",
-    "offers": "组织可选项", "providers": "供应商", "reset": "还原", "rewrites": "改写", "section": "部分", "stale": "你开始编辑后，此部分已有改动。应用你的文本会覆盖该改动。", "strategies": "调度策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "词表"
+    "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_rules": "权限与规则", "applied": "已加入未发布的更改", "apply": "应用到草稿", "copyAll": "复制整个文档", "scheduling": "调度",
+    "offers": "组织可选项", "providers": "供应商", "reset": "还原", "rewrites": "改写", "section": "部分", "stale": "你开始编辑后，此部分已有改动。应用你的文本会覆盖该改动。", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "词表"
   },
   "draft": {
     "changes_other": "{{count}} 处未发布的更改", "conflicts_other": "{{count}} 处冲突", "discard": "放弃", "edited": "已修改", "label": "未发布的更改", "new": "新增", "readOnly": "此配置包含浏览器无法精确表示的数字，请通过 API 编辑。", "review": "审阅并发布"
@@ -359,7 +359,7 @@
     "minLength": "至少 8 个字符"
   },
   "nav": {
-    "scheduling": "调度",
+    "routes": "模型路由",
     "rewrites": "改写规则",
     "mcp": "MCP 服务器",
     "update": "更新",
@@ -481,7 +481,7 @@
   "picker": {"selected": "已选", "choose": "请选择", "search": "搜索", "empty": "没有匹配项", "clear": "清空", "done": "完成"},
   "provider": {
     "credentialStrategy": "凭证选择",
-    "strategy_policy": "跟随调度策略",
+    "strategy_weight": "按权重随机",
     "strategy_round_robin": "轮流使用",
     "strategy_earliest_reset": "额度最早重置的优先",
     "strategy_sticky": "按会话固定",
@@ -497,7 +497,7 @@
     "attach": "分配 {{id}}",
     "basics": "基本信息",
     "detach": "取消分配",
-    "routeModel": "{{name}} 的层级与备选模型",
+    "routeModel": "为 {{name}} 设置路由",
     "priceModel": "{{name}} 的价格",
     "testModel": "测试 {{name}}",
     "addVariant": "为 {{name}} 添加变体",
@@ -578,7 +578,6 @@
     "models": "模型",
     "nothing": "无",
     "others_other": "等 {{count}} 项",
-    "pool": "调度池",
     "state": "状态",
     "taken": "此 ID 已存在。",
     "visible": "可见的供应商",
@@ -669,13 +668,18 @@
     "sort_price": "价格最低", "sort_throughput": "吞吐量最高", "zdr": "仅限零数据保留"
   },
   "scheduling": {
-    "capacity_stop": "拒绝请求", "capacity_wait": "等待空闲", "choice": "凭证选择", "credentials": "凭证之间",
-    "failure_NextCredential": "尝试下一个凭证", "failure_NextCandidate": "先尝试下一个凭证，再尝试其他供应商", "failure_NextProvider": "尝试下一个供应商",
-    "failure_SameCredential": "用同一凭证重试", "failure_Stop": "返回错误", "on_capacity": "并发数已满时", "on_failure": "请求失败后",
-    "poolOrder": "池的顺序", "pools": "池", "poolsHint": "前一个池没有可用供应商时使用下一个。留空则同时使用全部池。",
-    "prefer_session": "同一对话使用同一凭证", "providers": "供应商之间",
-    "refined": "文档中还有调度规则或筛选条件。它们保持不变，且可能优先生效。", "select_first": "始终用第一个可用项", "select_random": "随机",
-    "select_round_robin": "轮流使用", "select_weighted_random": "按权重随机", "trouble": "故障与满载", "wait": "最长等待（毫秒）"
+    "capacity_stop": "拒绝请求",
+    "capacity_wait": "等待空闲",
+    "failure_NextCandidate": "先尝试下一个凭证，再尝试其他供应商",
+    "failure_NextCredential": "尝试下一个凭证",
+    "failure_NextProvider": "尝试下一个供应商",
+    "failure_SameCredential": "用同一凭证重试",
+    "failure_Stop": "返回错误",
+    "on_capacity": "并发数已满时",
+    "on_failure": "请求失败后",
+    "prefer_session": "同一对话使用同一凭证",
+    "title": "故障与并发",
+    "wait": "最长等待（毫秒）"
   },
   "secret": { "conceal": "隐藏输入内容", "keep": "保留已保存的值", "remove": "移除", "removed": "将被移除", "replace": "更换", "reveal": "显示输入内容", "stored": "已保存，不显示" },
   "setting": {

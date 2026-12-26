@@ -1,32 +1,30 @@
 import { useState } from "react"
 import type { Condition, ConfigDocument, OrganizationChoices } from "@/api/types"
 import type { Edit } from "@/lib/draft"
-import { SelectField } from "@/ui/controls"
 import { Section } from "@/ui/page"
 import { ConditionFields, useConditionText } from "./condition"
 import { AddButton, Form, IdField, Picks, Rows, type Row } from "./fields"
 import { anyRequest, freeId, idTaken, idWithin, move, neverMatches, ownership, put, startsWith, type Within } from "./model"
 import { useText } from "./text"
 
-// Which of the offered rewrites or strategies an organization uses, and when.
+// Which of the offered rewrites an organization uses, and when.
 
-type Kind = "rewrites" | "strategies"
-interface Rule { id: string; disabled: boolean; when: Condition; then: string | string[]; managed_by?: string }
-interface Props { document: ConfigDocument; edit: Edit; kind: Kind; within: Within & { own: OrganizationChoices } }
+interface Rule { id: string; disabled: boolean; when: Condition; then: string[]; managed_by?: string }
+interface Props { document: ConfigDocument; edit: Edit; within: Within & { own: OrganizationChoices } }
 
-export function Selections({ document, edit, kind, within }: Props) {
+export function Selections({ document, edit, within }: Props) {
   const { say } = useText()
   const describe = useConditionText(document, undefined, within)
   const [editing, setEditing] = useState<{ rule: Rule; isNew: boolean } | null>(null)
-  const list: Rule[] = document.accounting.rules[kind]
+  const list: Rule[] = document.accounting.rules.rewrites
   const change = (to: (rules: Rule[]) => Rule[]) => edit((current) => {
     const { accounting } = current
-    return { ...current, accounting: { ...accounting, rules: { ...accounting.rules, [kind]: to(accounting.rules[kind]) } } }
+    return { ...current, accounting: { ...accounting, rules: { ...accounting.rules, rewrites: to(accounting.rules.rewrites) } } }
   })
-  const offered = within.own[kind]
+  const offered = within.own.rewrites
   const rows = list.map((rule, index): Row => ({
     id: rule.id,
-    title: [rule.then].flat().join(" → "),
+    title: rule.then.join(" → "),
     details: [describe.all(rule.when).join(" · ") || say("every_request")],
     notes: neverMatches(rule.when) ? [say("never_matches")] : [],
     disabled: rule.disabled,
@@ -39,18 +37,18 @@ export function Selections({ document, edit, kind, within }: Props) {
     remove: { body: say("selection_delete"), run: () => change((rules) => rules.filter(({ id }) => id !== rule.id)) },
   }))
   return (
-    <Section title={say(`own_${kind}`)} tools={offered.length > 0 && <AddButton onClick={() => setEditing({ isNew: true, rule: {
-      id: freeId(document, idWithin(kind, within)), disabled: false, when: { ...anyRequest(), ...startsWith(within) }, ...ownership(within),
-      then: kind === "rewrites" ? [] : offered[0]!,
+    <Section title={say("own_rewrites")} tools={offered.length > 0 && <AddButton onClick={() => setEditing({ isNew: true, rule: {
+      id: freeId(document, idWithin("rewrites", within)), disabled: false, when: { ...anyRequest(), ...startsWith(within) }, ...ownership(within),
+      then: [],
     } })}>{say("price_rule_add")}</AddButton>}>
-      {rows.length ? <Rows numbered label={say(`own_${kind}`)} rows={rows} /> : <p className="hint">{say(offered.length ? "own_none" : "own_no_offers")}</p>}
-      {editing && <SelectionForm {...editing} document={document} within={within} kind={kind} onClose={() => setEditing(null)}
+      {rows.length ? <Rows numbered label={say("own_rewrites")} rows={rows} /> : <p className="hint">{say(offered.length ? "own_none" : "own_no_offers")}</p>}
+      {editing && <SelectionForm {...editing} document={document} within={within} onClose={() => setEditing(null)}
         onSave={(rule) => change((rules) => put(rules, rule))} />}
     </Section>
   )
 }
 
-function SelectionForm({ document, kind, within, rule, isNew, onClose, onSave }: Omit<Props, "edit"> & {
+function SelectionForm({ document, within, rule, isNew, onClose, onSave }: Omit<Props, "edit"> & {
   rule: Rule
   isNew: boolean
   onClose: () => void
@@ -59,14 +57,12 @@ function SelectionForm({ document, kind, within, rule, isNew, onClose, onSave }:
   const { say } = useText()
   const [value, setValue] = useState(rule)
   const { then } = value
-  const options = [...new Set([...within.own[kind], ...[then].flat()])].map((name) => ({ value: name, label: name }))
+  const options = [...new Set([...within.own.rewrites, ...then])].map((name) => ({ value: name, label: name }))
   return (
     <Form title={say(isNew ? "price_rule_add" : "price_rule_edit")} onClose={onClose} onSave={() => onSave(value)}
       problem={!then.length || neverMatches(value.when) ? say("choose_missing") : undefined}>
-      {typeof then === "string"
-        ? <SelectField label={say("own_strategies")} value={then} options={options} onChange={(next) => setValue({ ...value, then: next })} />
-        : <Picks label={say("own_rewrites")} hint={say("apply_order")} error={then.length ? undefined : say("choose_one")} value={then} options={options}
-            onChange={(next) => setValue({ ...value, then: next })} />}
+      <Picks label={say("own_rewrites")} hint={say("apply_order")} error={then.length ? undefined : say("choose_one")} value={then} options={options}
+        onChange={(next) => setValue({ ...value, then: next })} />
       <h3>{say("applies_to")}</h3>
       <ConditionFields document={document} within={within} value={value.when} onChange={(when) => setValue({ ...value, when })} parts={["users", "keys", "public_models", "operations"]} />
       <IdField value={value.id} isNew={isNew} taken={idTaken(document, value.id)} onChange={(id) => setValue({ ...value, id })} />

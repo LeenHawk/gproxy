@@ -36,7 +36,7 @@ use crate::{
     cache::Cache,
     observability::{self as obs, CaptureConfig, Record, Redactor, Side},
     rewrite::Rules,
-    scheduler::{self, policy::Policy},
+    scheduler::{self, Scheduling},
     store::Store,
 };
 use std::{
@@ -59,8 +59,7 @@ pub struct Logging {
 
 #[derive(Clone)]
 pub struct Config {
-    pub default: Policy,
-    pub strategies: HashMap<String, Policy>,
+    pub scheduling: Scheduling,
     pub rewrites: Rules,
     pub deadline: Duration,
     /// How long native resource IDs and stored Responses turns stay usable.
@@ -108,10 +107,9 @@ impl Config {
         }
     }
 
-    pub fn new(default: Policy) -> Self {
+    pub fn new(scheduling: Scheduling) -> Self {
         Self {
-            default,
-            strategies: HashMap::new(),
+            scheduling,
             rewrites: Rules::default(),
             deadline: Duration::from_secs(120),
             resource_ttl: Duration::from_secs(86400),
@@ -158,13 +156,6 @@ impl Runtime {
         providers: HashMap<String, Arc<dyn Endpoint>>,
         config: Config,
     ) -> Result<Self, Error> {
-        config
-            .default
-            .validate_expressions()
-            .map_err(Error::Policy)?;
-        for policy in config.strategies.values() {
-            policy.validate_expressions().map_err(Error::Policy)?;
-        }
         let routes = router
             .providers()
             .filter_map(|provider| {
