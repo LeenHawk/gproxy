@@ -126,8 +126,6 @@ impl Accounts {
         store: &Store,
         db: &DatabaseConnection,
         master: &MasterKey,
-        suspended: &BTreeSet<String>,
-        policies: &BTreeMap<String, String>,
         report: &mut Report,
     ) -> Result<()> {
         for user in &self.users {
@@ -163,7 +161,7 @@ impl Accounts {
         }
         self.organizations(store, report).await?;
         self.oauth_clients(store, report).await?;
-        self.keys(db, master, suspended, policies, report).await
+        self.keys(db, master, report).await
     }
 
     async fn organizations(&self, store: &Store, report: &mut Report) -> Result<()> {
@@ -278,8 +276,6 @@ impl Accounts {
         &self,
         db: &DatabaseConnection,
         master: &MasterKey,
-        suspended: &BTreeSet<String>,
-        policies: &BTreeMap<String, String>,
         report: &mut Report,
     ) -> Result<()> {
         let now = crate::bootstrap::now_ms();
@@ -300,11 +296,10 @@ impl Accounts {
                     hex(&key.key_hash).ok_or("a v4 key hash is malformed")?
                 }
             };
-            let stopped = !key.enabled || suspended.contains(&key.id);
-            let expires = if stopped {
-                Some(SUSPENDED)
-            } else {
+            let expires = if key.enabled {
                 key.expires_at_ms
+            } else {
+                Some(SUSPENDED)
             };
             if !key.enabled {
                 report.warn(format!(
@@ -325,11 +320,7 @@ impl Accounts {
                 hint.unwrap_or_else(|| key.prefix.clone()).into(),
                 now.into(),
                 expires.into(),
-                policies
-                    .get(&key.id)
-                    .map(String::as_str)
-                    .or(key.management.then_some(MANAGEMENT))
-                    .into(),
+                key.management.then_some(MANAGEMENT).into(),
             ];
             execute(
                 db,

@@ -194,8 +194,8 @@ async fn client_profile(
         headers.retain(|(name, _)| !carries_secret(name));
         if headers.len() != all {
             report.warn(format!(
-                "connection profile {}: default headers that can hold a secret are not carried \
-                 over. Set them in the encrypted settings of the providers that need them",
+                "connection profile {}: left out default headers that can hold a secret, v5 has \
+                 no place to keep them encrypted",
                 row.name
             ));
         }

@@ -5,9 +5,9 @@ use super::{
     report::Report,
     source::{ApiKey, Credential, MasterKey, Provider, Source},
 };
-use crate::{Result, bootstrap};
+use crate::Result;
 use gpmux::{
-    billing::policy::{Ceiling, Condition, Effect, Permission, Rule, Selector, UpstreamModel},
+    billing::policy::{Condition, Effect, Permission, Rule, Selector, UpstreamModel},
     config::{McpCredential, McpServer},
     mcp::{self, Nature},
     standard::Credentials,
@@ -20,7 +20,6 @@ const CHANNEL: &str = "mcp";
 
 #[derive(FromQueryResult)]
 struct Scope {
-    id: String,
     user_id: Option<String>,
     api_key_id: Option<String>,
     scope: String,
@@ -120,7 +119,6 @@ impl Servers {
         })
     }
 
-    /// Returns the key policies of keys with rules of their own.
     pub async fn convert(
         mut self,
         master: &MasterKey,
@@ -129,7 +127,7 @@ impl Servers {
         builder: &mut Builder<'_>,
         keys: &[ApiKey],
         report: &mut Report,
-    ) -> Result<BTreeMap<String, String>> {
+    ) -> Result<()> {
         // v4 preferred the most personal one.
         self.credentials.sort_by_key(|c| {
             let rank = match (&c.user_id, &c.team_id, &c.organization_id) {
@@ -190,7 +188,8 @@ impl Servers {
                 report.skipped("mcp_tool_natures", "its MCP server is left out");
             }
         }
-        Ok(self.access(&servers, builder, keys, report))
+        self.access(&servers, builder, keys, report);
+        Ok(())
     }
 
     async fn server(
@@ -292,10 +291,9 @@ impl Servers {
         builder: &mut Builder<'_>,
         keys: &[ApiKey],
         report: &mut Report,
-    ) -> BTreeMap<String, String> {
-        let mut policies = BTreeMap::new();
+    ) {
         if servers.is_empty() && self.scopes.is_empty() {
-            return policies;
+            return;
         }
         let rules = &mut builder.document.accounting.rules;
         let first = rules
@@ -305,12 +303,6 @@ impl Servers {
             .max()
             .unwrap_or_default()
             + 1;
-        let every: Vec<String> = Nature::ALL.map(|n| n.operation().to_owned()).into();
-        let all = |users: Selector| Condition {
-            users,
-            operations: Some(every.clone()),
-            ..Default::default()
-        };
         let mut add = |id: String, when, effect, priority| {
             rules.permissions.push(Rule {
                 id,
@@ -321,21 +313,14 @@ impl Servers {
             });
         };
         if !builder.exported {
-            add(
-                "v4-mcp".into(),
-                all(Selector::default()),
-                Effect::Allow,
-                first,
-            );
+            add("v4-mcp".into(), all(), Effect::Allow, first);
         }
 
-        let mut ranks: Vec<i32> = self.scopes.iter().map(|row| row.priority).collect();
-        ranks.sort_unstable();
-        ranks.dedup();
-        let mut restricted = BTreeSet::new();
-        let mut narrowed: BTreeMap<&str, Vec<(i32, bool, Target)>> = BTreeMap::new();
-        for row in &self.scopes {
-            let effect = match row.action.as_str() {
+        let mut users: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+        let mut narrowed: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+        let mut rows = Vec::new();
+        for scope in &self.scopes {
+            let effect = match scope.action.as_str() {
                 "allow" => Effect::Allow,
                 "deny" => Effect::Deny,
                 _ => {
@@ -343,95 +328,129 @@ impl Servers {
                     continue;
                 }
             };
-            let Some(target) = Target::parse(&row.scope, servers) else {
+            let Some(target) = Target::parse(&scope.scope, servers) else {
                 report.skipped("mcp_scopes", "invalid, ignored by v4");
                 continue;
             };
-            report.migrated("mcp_scopes");
-            if let Some(key) = &row.api_key_id {
-                let entry = narrowed.entry(key).or_default();
-                entry.push((row.priority, effect == Effect::Allow, target));
-                continue;
-            }
-            let Some(user) = &row.user_id else { continue };
-            restricted.insert(user.clone());
-            let mut when = all(ids([user.clone()]));
-            if let Tools::Nature(nature) = &target.tools {
-                when.operations = Some(vec![nature.operation().to_owned()]);
-            }
-            match &target.tools {
-                Tools::Named(tool) => {
-                    let reached = target.reached(servers).map(|server| UpstreamModel {
-                        provider: server.clone(),
-                        model: tool.clone(),
-                    });
-                    when.upstream_models.ids = Some(reached.collect());
-                }
-                _ if target.server.is_some() => {
-                    when.providers.ids = Some(target.reached(servers).cloned().collect());
-                }
-                _ => {}
-            }
-            let rank = ranks.binary_search(&row.priority).unwrap_or_default() as i32;
-            let priority = first + 2 + rank;
-            add(format!("v4-mcp-{}", row.id), when, effect, priority);
+            rows.push(Row {
+                scope,
+                effect,
+                target,
+            });
         }
-        if !restricted.is_empty() {
-            let when = all(ids(restricted));
-            add("v4-mcp-other".into(), when, Effect::Deny, first + 1);
+        rows.sort_by_key(|row| {
+            let allow = row.effect == Effect::Allow;
+            (std::cmp::Reverse(row.scope.priority), allow)
+        });
+        for row in &rows {
+            if let Some(key) = &row.scope.api_key_id {
+                if !keys.iter().any(|k| k.id == *key && k.kind == "user") {
+                    report.skipped("mcp_scopes", "its key is not imported");
+                    continue;
+                }
+                narrowed.entry(key).or_default().push(row);
+            } else if let Some(user) = &row.scope.user_id {
+                users.entry(user).or_default().push(row);
+            }
+            report.migrated("mcp_scopes");
         }
 
-        for (key, mut own) in narrowed {
-            own.sort_by_key(|(priority, allow, _)| (std::cmp::Reverse(*priority), *allow));
-            let mut when = Condition::default();
-            for server in servers.values() {
-                match excluded(&own, server) {
-                    Some(tools) => when
-                        .upstream_models
-                        .exclude
-                        .ids
-                        .extend(tools.into_iter().map(|tool| UpstreamModel {
-                            provider: server.clone(),
-                            model: tool,
-                        })),
-                    None => {
-                        when.providers.exclude.ids.push(server.clone());
-                        if own
-                            .iter()
-                            .any(|(_, allow, target)| *allow && target.covers(server))
-                        {
-                            report.warn(format!(
-                                "key {key}: could use some tools of MCP server {server}. A key \
-                                 policy cannot express its rules, so it can use none of them"
-                            ));
-                        }
+        let mut blocks = Vec::new();
+        for (user, own) in &users {
+            let mut block: Vec<_> = own
+                .iter()
+                .filter_map(|row| Some((matching(&[&row.target], servers)?, row.effect)))
+                .collect();
+            block.push((all(), Effect::Deny));
+            for (when, _) in &mut block {
+                when.users = ids([user.to_string()]);
+            }
+            blocks.push((format!("v4-mcp-{user}"), block));
+        }
+        // Both the user and the key had to allow a tool.
+        for (key, own) in &narrowed {
+            let owner = keys.iter().find(|row| row.id == *key);
+            let user = owner.and_then(|row| users.get(row.user_id.as_str()));
+            let mut block = Vec::new();
+            for row in own {
+                match user {
+                    Some(user) if row.effect == Effect::Allow => {
+                        block.extend(user.iter().filter_map(|limit| {
+                            let when = matching(&[&row.target, &limit.target], servers)?;
+                            Some((when, limit.effect))
+                        }));
                     }
+                    _ => block
+                        .extend(matching(&[&row.target], servers).map(|when| (when, row.effect))),
                 }
             }
-            let every = own.iter().any(|(_, allow, target)| {
-                *allow && target.server.is_none() && matches!(target.tools, Tools::All)
-            });
-            if every && when == Condition::default() {
-                continue;
+            block.push((all(), Effect::Deny));
+            for (when, _) in &mut block {
+                when.keys = Some(vec![key.to_string()]);
             }
-            report.warn(format!(
-                "key {key}: its MCP rules cover the present servers, exclude new ones in its key \
-                 policy"
-            ));
-            let manages = keys.iter().any(|row| row.id == *key && row.management);
-            let id = format!("v4-mcp-{key}");
-            let management = if manages {
-                bootstrap::ACTIONS.to_vec()
-            } else {
-                Vec::new()
-            };
-            rules
-                .ceilings
-                .insert(id.clone(), Ceiling { when, management });
-            policies.insert(key.to_owned(), id);
+            blocks.push((format!("v4-mcp-key-{key}"), block));
         }
-        policies
+        // Every block refuses at its end, so the ones of keys come first.
+        let mut priority = first
+            + blocks
+                .iter()
+                .map(|(_, block)| block.len() as i32)
+                .sum::<i32>();
+        for (id, block) in blocks.into_iter().rev() {
+            for (index, (when, effect)) in block.into_iter().enumerate() {
+                add(format!("{id}-{}", index + 1), when, effect, priority);
+                priority -= 1;
+            }
+        }
     }
+}
+
+/// What all of these cover. None if they have nothing in common.
+fn matching(targets: &[&Target], servers: &BTreeMap<String, String>) -> Option<Condition> {
+    let mut when = all();
+    let mut tool = None;
+    let mut nature = None;
+    for target in targets {
+        match &target.tools {
+            Tools::All => {}
+            Tools::Named(name) if tool.is_none_or(|other| other == name) => tool = Some(name),
+            Tools::Nature(own) if nature.is_none_or(|other| other == own) => nature = Some(own),
+            _ => return None,
+        }
+    }
+    let reached: Vec<String> = servers
+        .values()
+        .filter(|server| targets.iter().all(|target| target.covers(server)))
+        .cloned()
+        .collect();
+    if let Some(nature) = nature {
+        when.operations = Some(vec![nature.operation().to_owned()]);
+    }
+    if let Some(tool) = tool {
+        let tools = reached.into_iter().map(|provider| UpstreamModel {
+            provider,
+            model: tool.clone(),
+        });
+        when.upstream_models.ids = Some(tools.collect());
+    } else if targets.iter().any(|target| target.server.is_some()) {
+        when.providers.ids = Some(reached);
+    }
+    Some(when)
+}
+
+/// Every tool of every server.
+fn all() -> Condition {
+    Condition {
+        operations: Some(Nature::ALL.map(|n| n.operation().to_owned()).into()),
+        ..Default::default()
+    }
+}
+
+/// An access rule of v4 that is valid.
+struct Row<'a> {
+    scope: &'a Scope,
+    effect: Effect,
+    target: Target,
 }
 
 fn ids(ids: impl IntoIterator<Item = String>) -> Selector {
@@ -477,37 +496,6 @@ impl Target {
     fn covers(&self, server: &str) -> bool {
         self.server.as_deref().is_none_or(|own| own == server)
     }
-
-    fn reached<'a>(
-        &'a self,
-        servers: &'a BTreeMap<String, String>,
-    ) -> impl Iterator<Item = &'a String> {
-        servers.values().filter(|server| self.covers(server))
-    }
-}
-
-/// The refused tools of a server that is otherwise allowed. None if the rules
-/// refuse the server or cannot be put this way.
-fn excluded(rules: &[(i32, bool, Target)], server: &str) -> Option<Vec<String>> {
-    let mut allowed = BTreeSet::new();
-    let mut refused = Vec::new();
-    for (_, allow, target) in rules.iter().filter(|(.., target)| target.covers(server)) {
-        match &target.tools {
-            Tools::All => return allow.then_some(refused),
-            Tools::Nature(_) => return None,
-            Tools::Named(tool) if *allow => {
-                if !refused.contains(tool) {
-                    allowed.insert(tool.clone());
-                }
-            }
-            Tools::Named(tool) => {
-                if !allowed.contains(tool) {
-                    refused.push(tool.clone());
-                }
-            }
-        }
-    }
-    None
 }
 
 /// v4 names could hold characters that no tool name can.

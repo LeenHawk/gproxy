@@ -56,9 +56,6 @@ pub fn settings(
     }
     profile["websocket"] = websocket.into();
     if channel.capabilities.services {
-        report.warn(format!(
-            "{owner}: of the extra routes of the vendor's own client, v5 passes on those that \
-             read. Set services to full in its connection to allow uploads, tasks and other changes"
-        ));
+        profile["services"] = "full".into();
     }
 }

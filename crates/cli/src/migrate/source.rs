@@ -1,5 +1,5 @@
 //! Read-only access to a v4 database.
-use super::{export, postgres, report::Report};
+use super::{export, postgres, report::Report, schema};
 use crate::{Result, context, secrets};
 use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
 use base64::{
@@ -17,9 +17,6 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
 };
-
-/// The last v4 migration this code was written against.
-const SCHEMA: &str = "m20261221_000001_public_base_url";
 
 /// Atoms per unit in a v4 fixed-point column.
 pub const ATOMS: i64 = 1_000_000_000;
@@ -588,6 +585,7 @@ impl Source {
             secrets::create(&copy).map_err(context("copy the v4 database"))?;
             let db = connect(&sqlite_path(&copy)?).await?;
             let counts = postgres::copy(from, &db).await?;
+            schema::complete(&db).await?;
             return Ok(Self {
                 db,
                 counts: Some(counts),
@@ -597,15 +595,21 @@ impl Source {
         // An immutable open ignores the write-ahead log, which would lose rows.
         let path = Path::new(from);
         let wal = beside(path, "-wal");
-        if !fs::metadata(&wal).is_ok_and(|file| file.len() > 0) {
+        let written = fs::metadata(&wal).is_ok_and(|file| file.len() > 0);
+        if !written {
             let url = format!("{}?mode=ro&immutable=true", sqlite_path(path)?);
-            return Ok(Self {
-                db: connect(&url).await?,
-                counts: None,
-                copy: None,
-            });
+            let db = connect(&url).await?;
+            if schema::is_current(&db).await? {
+                return Ok(Self {
+                    db,
+                    counts: None,
+                    copy: None,
+                });
+            }
+            db.close().await.map_err(context("close v4 database"))?;
         }
-        for (from, to) in [(path, copy.clone()), (&wal, beside(&copy, "-wal"))] {
+        let wal = written.then(|| (wal.as_path(), beside(&copy, "-wal")));
+        for (from, to) in [(path, copy.clone())].into_iter().chain(wal) {
             let mut file = secrets::create(&to).map_err(context("copy the v4 database"))?;
             fs::File::open(from)
                 .and_then(|mut from| std::io::copy(&mut from, &mut file))
@@ -622,6 +626,7 @@ impl Source {
         if check.name != "ok" {
             return Err("the v4 database changed while it was read: stop gproxy first".into());
         }
+        schema::complete(&source.db).await?;
         Ok(source)
     }
 
@@ -629,13 +634,7 @@ impl Source {
         T::find_by_statement(Statement::from_string(DbBackend::Sqlite, sql))
             .all(&self.db)
             .await
-            .map_err(|error| {
-                format!(
-                    "cannot read the v4 database, start the latest v4 release once \
-                     to upgrade its schema: {error}"
-                )
-                .into()
-            })
+            .map_err(context("read the v4 database"))
     }
 
     pub async fn one<T: FromQueryResult>(&self, sql: &str) -> Result<T> {
@@ -661,14 +660,7 @@ impl Source {
             .all("SELECT version AS name FROM seaql_migrations ORDER BY version")
             .await?;
         match applied.last() {
-            Some(last) if last.name.as_str() < SCHEMA => {
-                return Err(
-                    "the v4 schema is too old: start the latest v4 release once, \
-                     then migrate"
-                        .into(),
-                );
-            }
-            Some(last) if last.name != SCHEMA => report.warn(format!(
+            Some(last) if last.name.as_str() > schema::LATEST => report.warn(format!(
                 "the v4 schema is newer than expected ({}), fields added since are not read",
                 last.name
             )),

@@ -14,12 +14,11 @@ them before it serves requests, and starts normally from then on:
 
     database_url = "postgres://gproxy@db.example/gproxy"   # or "sqlite:///srv/gproxy/gproxy.db"
 
-1. Upgrade v4 to its latest release and start it once, so that its schema is
-   current. An older schema is refused.
-2. Stop v4 and back up its database.
-3. Start `gpmux` with `database_url` in `gpmux.toml` or `GPMUX_DATABASE_URL`, and
+1. Stop v4 and back up its database. Any v4 release will do, see
+   [Older v4 releases](#older-v4-releases).
+2. Start `gpmux` with `database_url` in `gpmux.toml` or `GPMUX_DATABASE_URL`, and
    with `GPROXY_MASTER_KEY` if v4 encrypted its secrets.
-4. Read `migration-report.json` in the data directory.
+3. Read `migration-report.json` in the data directory.
 
 The new tables are written next to those of v4, which are not changed. If the
 upgrade fails or is interrupted, there are no new tables and the next start tries
@@ -34,16 +33,14 @@ The commands below do the same into a new place, and can try it first.
 
 ## Migrate to a new place
 
-1. Upgrade v4 to its latest release and start it once, so that its schema is
-   current. An older schema is refused.
-2. Stop v4. A `-wal` file next to a SQLite database is read along with it.
-3. Try it. This does all the work and checks, prints the counts and warnings, and
+1. Stop v4. A `-wal` file next to a SQLite database is read along with it.
+2. Try it. This does all the work and checks, prints the counts and warnings, and
    keeps nothing:
 
        GPROXY_MASTER_KEY=... gpmux migrate --from v4.db --to gpmux-data --dry-run
 
-4. Run it without `--dry-run`, then read `gpmux-data/migration-report.json`.
-5. Start v5:
+3. Run it without `--dry-run`, then read `gpmux-data/migration-report.json`.
+4. Start v5:
 
        gpmux serve -c gpmux-data/gpmux.toml
 
@@ -70,6 +67,13 @@ digits or base64.
 
 Do not run v4 again after v5 has served requests with the same OAuth credentials.
 Refresh tokens rotate, and the older copy stops working.
+
+## Older v4 releases
+
+A database of an older v4 release lacks some tables and columns. It is copied, and
+the copy is completed the way later v4 releases did it. The original is only read.
+A SQLite database is copied as a whole, so the space for it is needed once more.
+Databases of v3 are not read.
 
 ## From a configuration export
 
@@ -115,7 +119,7 @@ to it and renamed at the end. A failed run removes that directory.
 | File | Content |
 | --- | --- |
 | `gpmux.db` | Accounts, encrypted credentials, configuration, ledger, usage |
-| `gpmux.toml` | Data directory and public URL. Channel settings are encrypted in the database |
+| `gpmux.toml` | Data directory, and the PostgreSQL URL with `--database`. All other settings are in the database |
 | `master.key`, `admin.token`, `api.key` | Generated as by `gpmux init`. `GPMUX_MASTER_KEY` and `GPMUX_ADMIN_TOKEN` are used instead if set, and are then needed at every start |
 | `logs/` | Empty log storage |
 | `tokenizers/` | Tokenizer vocabularies and the encrypted access token for downloads |
@@ -138,10 +142,12 @@ skipped. The run fails if they do not add up.
 | Model metadata | Kept per provider and upstream model. Model lists pass it on in the formats of OpenAI, Claude, Gemini and Codex |
 | Automatic model refresh | The hourly model sync of the provider |
 | Models used but never listed | Listed, because v5 only serves listed models |
-| Routes | Public names, ordered tiers, weights, and alternative upstream models, including several on one provider |
+| Routes | Public names, ordered tiers, weights, and alternative upstream models, including several on one provider. A scheduling rule keeps the attempt limit of a route, and that it chose a model for every request |
+| Extra routes of the vendor's own client | Open for reads and changes, `services` is `full` |
+| Days to keep requests and usage | `retention.records_secs` and `retention.usage_secs` |
 | Operation rules | Explicit routes for the source operation, protocol, transport and streaming mode |
 | Operation endpoints | Full method URLs on encrypted connection revisions |
-| Instance name, footer text and footer link | `instance.name`, `instance.footer_text` and `instance.footer_url`. A link that is not HTTP or HTTPS is left out |
+| Instance name, public URL, footer text and footer link | `instance.name`, `instance.public_url`, `instance.footer_text` and `instance.footer_url`. A link that is not HTTP or HTTPS is left out |
 | Tokenizer vocabularies | Uploaded vocabularies, named after the model that uses them, with their models and the default. v4 keeps the files outside the database: copy its `files` directory next to the database first |
 | Access token for vocabulary downloads | Encrypted with the v5 key, for `https://huggingface.co` |
 | Rule sets | Ordered provider bindings and the rewrites representable in v5. A rule becomes one rewrite, or several if it takes several steps. Neighbouring rules for the same places form a group |
@@ -154,14 +160,14 @@ skipped. The run fails if they do not add up.
 | OAuth client allowlists | `clients.oauth_clients`. Lists of organizations and teams are entered for each present member |
 | MCP servers | `mcp_servers`, with the v4 name as ID, their proxy and their corrections of what tools do. Characters other than letters, digits, `_` and `-` in a name become `-`. Credentials keep their ID, owner and sign-in |
 | MCP rules of users | Access rules in which a server is a provider, a tool an upstream model and the kind of tool an operation. Users without such rules may use every server, as in v4 |
-| MCP rules of API keys | A key policy of the key that excludes servers and tools |
+| MCP rules of API keys | Access rules for the key, narrowed by those of its user, as in v4 |
 | Users | Same ID, enabled state, username and supported Argon2id password hash. Reserved or empty names are listed in the report |
 | Administrators | Full management, and every model without a further grant |
 | Organizations and members | Same ID and role. The owner is the new user `admin` |
 | Teams | A user group. Their keys become keys of the organization |
-| API keys | Same ID and secret. Keys for management carry the key policy `v4-management`, which allows every management action. Disabled keys and keys with individual permission rules are imported expired |
+| API keys | Same ID and secret. Keys for management carry the key policy `v4-management`, which allows every management action. Disabled keys are imported expired |
 | OAuth clients | Same ID, name, redirect URIs and state. They may ask for MCP tools as well. Users sign in again |
-| Permissions | Matching grants and denials in priority order, with no default grant |
+| Permissions of users and API keys | Matching grants and denials in priority order, with no default grant |
 | Rate limits, budgets | Limits, with the amount already spent in the present window |
 | Limits of credentials and providers | Limits on each credential, for cost or requests. They start at zero |
 | Price rules | One price book per set of prices, named after the first model that uses it, and the rules that select it, named after their provider and model |
@@ -192,9 +198,7 @@ removing it. Upgrading never rewrites a published access policy automatically.
 
 The report has a warning for each case it finds.
 
-- v5 model access rules cannot grant access to an individual key. A key with permissions of its own is imported as
-  expired. Give it a key policy, then remove the expiry.
-- Disabled keys are also imported as expired.
+- Disabled keys are imported as expired.
 - v5 does not separate streaming from buffered generation. A permission that
   allowed one of them is left out. A price for one of them is not used.
 - Calls whose price v5 cannot express are free until there is a price rule. The
@@ -205,14 +209,13 @@ The report has a warning for each case it finds.
   at the plain input price.
 - v5 uses the requested service tier if the response names none.
 - A shared rate or concurrency rule keeps one counter for all matching callers.
-  Caller permission and rate-limit patterns also cover future matching public
-  models. Upstream quota filters can still be fixed lists of native models.
+  Model patterns in permissions, rate limits and quotas also cover models added
+  later.
 - Budgets of teams, and of organizations with teams, list the present keys. Add
   new keys to them.
 - A budget window that was reset by hand ends with the regular period.
-- Weighted routes use weighted random selection. Failover members use separate
-  tiers. Check the report for session affinity, attempt limits and prices when
-  several native models serve the same public name.
+- Failover members use separate tiers. Check the report for prices when several
+  native models serve the same public name.
 - A route that cannot be translated safely is disabled and reported. Check
   per-method URLs, especially templates containing model names with slashes.
 - Review the skipped rewrites. The importer handles field edits, text and regular
@@ -222,8 +225,7 @@ The report has a warning for each case it finds.
   require manual review. The OpenCode preset gains the tool names of Responses in
   sets bound to a Codex or OpenAI provider, where v4 never restored them. A
   skipped rewrite can change what an upstream receives.
-- Additional vendor account services default to read-only. Host-side fallback
-  chains are not recreated.
+- Host-side fallback chains are not recreated.
 - v4 ignored a proxy with a `socks://` URL and connected directly. v5 uses it as
   SOCKS5. Remove the proxy to keep connecting directly.
 - A provider is disabled and has no profile if it or one of its credentials used a
@@ -232,7 +234,7 @@ The report has a warning for each case it finds.
   enabling it again. If the global proxy or profile is the
   problem, the run fails: change it in v4 first.
 - Default headers in the fingerprint of a connection profile are kept, except those
-  that can carry a secret. Set these in the encrypted settings of the provider.
+  that can carry a secret. v5 has no place to keep them encrypted.
   Redirects are no longer followed.
 - Token counting that v4 did itself is done by the gateway in v5 as well. It also
   applies where the channel cannot count, which v4 answered with an error.
@@ -245,9 +247,6 @@ The report has a warning for each case it finds.
   out with its credentials.
 - MCP clients connect to `/connect/mcp` or `/connect/mcp/SERVER`. The v4 address
   below a provider name is gone.
-- A key policy cannot allow only some kinds of tools of an MCP server or only single
-  tools. A key with such rules loses the server, which the report names. Servers
-  added later are open to a key with MCP rules until its key policy excludes them.
 - A key policy that allows only certain models refuses MCP tools.
 - Providers that v5 cannot reach, such as plain HTTP beyond loopback, are disabled
   and have no profile. Their credentials are stored.

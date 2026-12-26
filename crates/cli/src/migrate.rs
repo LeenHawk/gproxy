@@ -16,6 +16,7 @@ mod postgres;
 mod prices;
 mod report;
 mod rewrites;
+mod schema;
 mod source;
 mod upgrade;
 mod usage;
@@ -291,7 +292,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     rewrites::convert(&data, &mut builder.document, &mut report);
     let mut operations = operations::convert(&data, &vault, &mut report);
     let mut network = Network::convert(&data, &vault, &mut report).await?;
-    let policies = servers
+    servers
         .convert(
             &master,
             &vault,
@@ -370,16 +371,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     let db = Database::connect(connection)
         .await
         .map_err(context("open the new database"))?;
-    accounts
-        .import(
-            &store,
-            &db,
-            &master,
-            &builder.suspended,
-            &policies,
-            &mut report,
-        )
-        .await?;
+    accounts.import(&store, &db, &master, &mut report).await?;
     if let Some(source) = source {
         usage::import(&source, &store, &accounts, &mut report).await?;
         usage::windows(&source, &store, &data, &accounts, now, &mut report).await?;
