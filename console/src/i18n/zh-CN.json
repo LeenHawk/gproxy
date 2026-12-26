@@ -182,7 +182,7 @@
     "default": "厂商默认", "defaultIs": "{{value}}（默认）",
     "raw": "全部设置（JSON）", "rawHint": "不列出隐藏的值，这些值会保留。", "rawLocked": "请先改正 JSON，再编辑其他设置。",
     "undeclared": "此渠道没有这项设置。请以 JSON 输入新值，文本需加双引号。", "services": "客户端程序的账号服务",
-    "servicesFull": "能使用此供应商的人都可以更改厂商账号。", "services_full": "读取和更改", "services_off": "关闭",
+    "servicesFull": "能更改的人由访问规则决定，操作选“厂商账号：上传、建任务等更改”。", "services_full": "读取和更改", "services_off": "关闭",
     "services_read": "只读", "set_other": "已设置 {{count}} 项", "websocket": "WebSocket",
     "otherAddress": "其他地址",
     "more": "其他设置"

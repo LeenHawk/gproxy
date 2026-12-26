@@ -1,6 +1,5 @@
 //! Vendor CLI routes for ordinary callers. A caller needs permission for the
-//! provider, the credential and the `vendor_service` operation. The calls are
-//! not metered.
+//! provider, the credential and the operation. The calls are not metered.
 use super::{sanitize, supply::now_ms};
 use crate::{
     api::Error,
@@ -24,8 +23,9 @@ use futures_util::future::BoxFuture;
 use http::Method;
 use std::{sync::Arc, time::Duration};
 
-/// The operation name that policy rules use for these routes.
-pub const OPERATION: &str = "vendor_service";
+/// The operation names that policy rules use for these routes.
+pub const READ: &str = "vendor_service";
+pub const CHANGE: &str = "vendor_service_change";
 
 const RETAINED: Duration = Duration::from_secs(30 * 86_400);
 const MAX_BINDINGS: usize = 1000;
@@ -65,9 +65,6 @@ impl Channels {
             .caller(&verified.caller, verified.grant.as_ref())
             .map_err(Error::Accounting)?;
         let target = self.route(&snapshot, &caller, provider, &request.method, &request.path)?;
-        if target.reach == Reach::Change && target.profile.services != Services::Full {
-            return Err(Error::Forbidden);
-        }
 
         let ids = usable(manager.store(), &snapshot, &caller, target.provider).await?;
         let mut accounts = Vec::new();
@@ -122,10 +119,13 @@ impl Channels {
         method: &Method,
         path: &str,
     ) -> Result<Target<'a>, Error> {
-        let permission = caller
-            .request(OPERATION, None)
-            .map_err(|_| Error::Forbidden)?;
+        let read = caller.request(READ, None);
+        let change = caller.request(CHANGE, None);
+        if read.is_err() && change.is_err() {
+            return Err(Error::Forbidden);
+        }
         let mut found = None;
+        let mut refused = false;
         for provider in &snapshot.document.providers {
             if !provider.enabled || id.is_some_and(|id| id != provider.id) {
                 continue;
@@ -148,7 +148,18 @@ impl Channels {
                 channel: &provider.channel,
                 upstream_model: None,
             };
-            if !caller.can_use_provider(&provider.id) || permission.authorize(candidate).is_err() {
+            if !caller.can_use_provider(&provider.id) {
+                continue;
+            }
+            let permission = match reach {
+                Reach::Change => &change,
+                _ => &read,
+            };
+            let allowed = permission
+                .as_ref()
+                .is_ok_and(|request| request.authorize(candidate).is_ok());
+            if !allowed || (reach == Reach::Change && profile.services != Services::Full) {
+                refused = true;
                 continue;
             }
             let target = Target {
@@ -162,7 +173,10 @@ impl Channels {
                 ));
             }
         }
-        found.ok_or_else(missing)
+        found.ok_or_else(|| match refused {
+            true => Error::Forbidden,
+            false => missing(),
+        })
     }
 }
 

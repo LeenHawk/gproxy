@@ -276,8 +276,8 @@ Use the `custom` channel to choose the native dialects of a compatible server.
 
 For [supplementary CLI routes](../gpmux-channel/README.md#cli-services),
 `services = "read"` is the default. Use `"off"` to disable them. Choose
-`"full"` only for trusted callers who should be able to change the shared
-upstream account. These routes have separate authorization from model calls.
+`"full"` to let callers change the shared upstream account, and use access rules
+for the operation `vendor_service_change` to say who may. These routes have separate authorization from model calls.
 The gateway checks exhausted balances without a reset time in the background.
 
 On first start, `api_key_env` names a variable holding an API key or vendor

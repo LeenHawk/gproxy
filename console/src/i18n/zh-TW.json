@@ -182,7 +182,7 @@
     "default": "廠商預設", "defaultIs": "{{value}}（預設）",
     "raw": "全部設定（JSON）", "rawHint": "不列出隱藏的值，這些值會保留。", "rawLocked": "請先改正 JSON，再編輯其他設定。",
     "undeclared": "此渠道沒有這項設定。請以 JSON 輸入新值，文字需加雙引號。", "services": "用戶端程式的帳號服務",
-    "servicesFull": "能使用此供應商的人都可以更改廠商帳號。", "services_full": "讀取和變更", "services_off": "關閉",
+    "servicesFull": "誰能變更由存取規則決定，操作選「廠商帳號：上傳、建立任務等變更」。", "services_full": "讀取和變更", "services_off": "關閉",
     "services_read": "唯讀", "set_other": "已設定 {{count}} 項", "websocket": "WebSocket",
     "otherAddress": "其他位址",
     "more": "其他設定"

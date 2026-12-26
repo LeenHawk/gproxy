@@ -15,7 +15,6 @@ mod wire;
 pub use credentials::Credentials;
 pub(crate) use credentials::now_ms;
 pub use vendor::models::{VendorModel, VendorModels};
-pub use vendor::service::OPERATION as SERVICE_OPERATION;
 pub use wire::operation_key;
 pub(crate) use wire::{all as known_operations, streams, transport_name};
 

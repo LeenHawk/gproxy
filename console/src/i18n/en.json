@@ -199,7 +199,7 @@
     "rawHint": "Hidden values are not listed. Leaving one out keeps it.", "rawLocked": "Correct the JSON to edit the other settings again.",
     "undeclared": "This channel has no such setting. Enter a new value as JSON, with text in double quotes.",
     "services": "Account services for client programs",
-    "servicesFull": "Everyone with access to this provider can change the vendor account.",
+    "servicesFull": "Access rules decide who may, with the operation “Vendor account: uploads, tasks and other changes”.",
     "services_full": "Read and change",
     "services_off": "Off", "services_read": "Read only", "set_one": "{{count}} set", "set_other": "{{count}} set", "websocket": "WebSocket",
     "otherAddress": "Other address",

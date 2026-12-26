@@ -576,6 +576,8 @@
   "group_empty": "No members",
   "group_delete": "No rule uses this group.",
   "group_used": "Rules still use this group. Change or delete them first.",
+  "operation_vendor_service": "Vendor account: read",
+  "operation_vendor_service_change": "Vendor account: uploads, tasks and other changes",
   "operation_mcp_read": "MCP: read",
   "operation_mcp_write": "MCP: add",
   "operation_mcp_destructive": "MCP: change or delete",

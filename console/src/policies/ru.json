@@ -576,6 +576,8 @@
   "group_empty": "Нет участников",
   "group_delete": "Ни одно правило не использует эту группу.",
   "group_used": "Группу ещё используют правила. Сначала измените или удалите их.",
+  "operation_vendor_service": "Учётная запись: чтение",
+  "operation_vendor_service_change": "Учётная запись: загрузки, задачи и другие изменения",
   "operation_mcp_read": "MCP: чтение",
   "operation_mcp_write": "MCP: добавление",
   "operation_mcp_destructive": "MCP: изменение или удаление",

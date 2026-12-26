@@ -113,7 +113,7 @@ model operations. `Provider::serve` answers them in the caller's own view:
 | Resource lists | By the gateway, with the resources this caller created |
 | Catalog reads | By the vendor |
 | Resource reads | By the vendor, with the credential that created the resource |
-| Uploads, tasks, installations | By the vendor, only with `services = "full"` |
+| Uploads, tasks, installations | By the vendor, only with `services = "full"` and permission for `vendor_service_change` |
 | Account, billing, key creation, remote control | 403 |
 | Telemetry | Empty success, nothing is forwarded |
 | Unknown paths | 404 |
@@ -124,8 +124,10 @@ its allowance without being metered by the gateway, and an installed plugin is
 shared by everyone on that account.
 
 A caller needs a gateway key or OAuth token with permission for the provider,
-the credential and the operation `vendor_service`. Policy rules limited to
-other operations do not cover these routes. Gateway credentials are removed
+the credential and the operation: `vendor_service_change` for calls that change
+the account, `vendor_service` for all others. An access rule can so leave the
+changes to some users or keys. Policy rules limited to other operations do not
+cover these routes. Gateway credentials are removed
 before a call is forwarded. Of the vendor's response headers only those that
 describe the content are returned. A vendor 401 or 403 becomes a gateway error.
 

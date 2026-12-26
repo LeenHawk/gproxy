@@ -90,7 +90,7 @@ export function PermissionForm({ document, edit, within, rule, isNew, tools = []
     <Form title={say(isNew ? "permission_add" : "permission_edit")} onClose={onClose} problem={problem}
       onSave={() => editRules(edit, "permissions", (rules) => put(rules, value))}>
       <EffectFields value={value.then} onChange={(then) => setValue({ ...value, then })} />
-      <ConditionFields document={document} within={within} tools={tools} value={value.when} onChange={(when) => setValue({ ...value, when })}
+      <ConditionFields access document={document} within={within} tools={tools} value={value.when} onChange={(when) => setValue({ ...value, when })}
         parts={["scope", "users", "keys", "public_models", "providers", "operations", "upstream_models"]} />
       <IdField value={value.id} isNew={isNew} taken={idTaken(document, value.id)} onChange={(id) => setValue({ ...value, id })} />
     </Form>

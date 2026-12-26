@@ -25,6 +25,9 @@ export const OPERATIONS = [
 /** What the tools of MCP servers do. Only access rules know them. */
 export const TOOL_OPERATIONS = ["mcp_read", "mcp_write", "mcp_destructive"]
 
+/** What client programs do with the vendor account beside model calls. Only access rules and key policies know them. */
+export const ACCOUNT_OPERATIONS = ["vendor_service", "vendor_service_change"]
+
 // Rules
 
 export const selectAll = <T = string>(): Selector<T> => ({ exclude: { ids: [], groups: [] } })

@@ -576,6 +576,8 @@
   "group_empty": "沒有成員",
   "group_delete": "沒有規則使用此使用者群組。",
   "group_used": "仍有規則在使用此使用者群組。請先更改或刪除這些規則。",
+  "operation_vendor_service": "廠商帳號：讀取",
+  "operation_vendor_service_change": "廠商帳號：上傳、建立任務等變更",
   "operation_mcp_read": "MCP：讀取",
   "operation_mcp_write": "MCP：新增",
   "operation_mcp_destructive": "MCP：修改或刪除",

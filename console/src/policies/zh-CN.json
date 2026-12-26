@@ -576,6 +576,8 @@
   "group_empty": "没有成员",
   "group_delete": "没有规则使用此用户组。",
   "group_used": "仍有规则在使用此用户组。请先更改或删除这些规则。",
+  "operation_vendor_service": "厂商账号：读取",
+  "operation_vendor_service_change": "厂商账号：上传、建任务等更改",
   "operation_mcp_read": "MCP：读取",
   "operation_mcp_write": "MCP：新增",
   "operation_mcp_destructive": "MCP：修改或删除",

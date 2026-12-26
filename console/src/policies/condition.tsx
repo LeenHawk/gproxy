@@ -9,7 +9,7 @@ import { namesOnly } from "./applies"
 import { Kept, Picks } from "./fields"
 import {
   hasExclusions, nothingSelected, OPERATIONS, publicModels, scopeEmpty, scopeIds, scopeMode, selectAll, selectorMode,
-  scopeGiven, TOOL_OPERATIONS, usersGiven, type ScopeMode, type SelectorMode, type Within,
+  ACCOUNT_OPERATIONS, scopeGiven, TOOL_OPERATIONS, usersGiven, type ScopeMode, type SelectorMode, type Within,
 } from "./model"
 import { useText } from "./text"
 
@@ -186,7 +186,7 @@ function ListField({ part, value, onChange, options, free }: {
   )
 }
 
-export function ConditionFields({ document, provider, within, value, onChange, parts: possible, scopes, tools }: {
+export function ConditionFields({ document, provider, within, value, onChange, parts: possible, scopes, tools, access }: {
   document: ConfigDocument
   /** Offers only what this provider has. The rule is already bound to it. */
   provider?: Provider
@@ -197,6 +197,8 @@ export function ConditionFields({ document, provider, within, value, onChange, p
   /** What this kind of rule can depend on. */
   parts: Part[]
   scopes?: ScopeMode[]
+  /** Decides what a caller may do, not what a call costs or becomes. */
+  access?: boolean
   /** Offers MCP servers too, with these tools of theirs. */
   tools?: UpstreamModel[]
 }) {
@@ -225,7 +227,7 @@ export function ConditionFields({ document, provider, within, value, onChange, p
   const providers = provider ? [provider] : document.providers
   const servers = tools && !provider ? document.mcp_servers : []
   const upstream = [...providers.flatMap((item) => upstreamModels(item).map((model) => ({ provider: item.id, model }))), ...tools ?? []]
-  const operations = tools ? [...OPERATIONS, ...TOOL_OPERATIONS] : OPERATIONS
+  const operations = [...OPERATIONS, ...(tools ? TOOL_OPERATIONS : []), ...(access ? ACCOUNT_OPERATIONS : [])]
   return (
     <>
       <div className="form-grid">
