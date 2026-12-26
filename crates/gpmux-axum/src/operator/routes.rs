@@ -4,6 +4,7 @@ mod models;
 mod oauth;
 mod profiles;
 mod routing;
+mod users;
 use super::{Operator, bearer, digest, status};
 use crate::contract::{Created, routes};
 use axum::{
@@ -41,6 +42,7 @@ pub(super) fn routes(operator: Operator) -> Router {
         .merge(facts::routes())
         .merge(oauth::routes())
         .merge(routing::routes())
+        .merge(users::routes())
         .merge(operations())
         .with_state(operator)
 }
@@ -54,20 +56,17 @@ pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
     facts::describe(contract);
     oauth::describe(contract);
     routing::describe(contract);
+    users::describe(contract);
 }
 
 routes! {
     fn operations() -> Router<Operator>;
     post "/admin/api/operator/logout" => logout;
-    get "/admin/api/operator/users" => users;
-    post "/admin/api/operator/users" => create_user;
-    put "/admin/api/operator/users/{id}/password" => reset_password;
     get "/admin/api/operator/credentials" => credentials;
     post "/admin/api/operator/credentials" => create;
     put "/admin/api/operator/credentials/{id}" => rotate;
     delete "/admin/api/operator/credentials/{id}" => remove;
     put "/admin/api/operator/credentials/{id}/enabled" => enable_credential;
-    put "/admin/api/operator/users/{id}/enabled" => enable_user;
     get "/admin/api/operator/upstreams" => upstreams;
     get "/admin/api/operator/cycles" => cycles;
     get "/admin/api/operator/logs" => logs;
@@ -298,120 +297,6 @@ async fn enable_credential(
     })
     .await?;
     Ok(Json(Version { id, version }))
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-struct ConsoleUser {
-    id: String,
-    username: String,
-    enabled: bool,
-    has_password: bool,
-    administrator: bool,
-}
-
-async fn users(State(op): State<Operator>, user: User) -> Reply<Vec<ConsoleUser>> {
-    user.authorize(Action::ManageUsers, None)?;
-    let users = op.manager.store().console_users().await?;
-    Ok(Json(
-        users
-            .into_iter()
-            .map(|(id, name, enabled, has_password)| ConsoleUser {
-                administrator: id == op.user_id(),
-                username: name.unwrap_or_else(|| id.clone()),
-                id,
-                enabled,
-                has_password,
-            })
-            .collect(),
-    ))
-}
-
-async fn password_hash(password: String) -> Result<String, Failure> {
-    super::passwords::hash(password).await.map_err(|e| match e {
-        StatusCode::BAD_REQUEST => invalid("password", "use 8 to 1024 characters"),
-        _ => ManagementError::Unavailable.into(),
-    })
-}
-
-async fn create_user(
-    State(op): State<Operator>,
-    user: User,
-    request: Body<super::SignInPassword>,
-) -> Result<Created<()>, Failure> {
-    user.authorize(Action::ManageUsers, None)?;
-    let form = body(request)?;
-    let name = form.username.trim();
-    if name.is_empty()
-        || name.len() > 128
-        || !name
-            .chars()
-            .all(|c| c.is_alphanumeric() || "-_.@".contains(c))
-        || matches!(name, "." | "..")
-    {
-        return Err(invalid("username", "invalid username"));
-    }
-    let hash = password_hash(form.password).await?;
-    if !op
-        .manager
-        .store()
-        .create_console_user(name.to_owned(), hash)
-        .await?
-    {
-        return Err(ManagementError::Conflict {
-            reason: "username is taken".into(),
-        }
-        .into());
-    }
-    Ok(Created(()))
-}
-
-async fn reset_password(
-    State(op): State<Operator>,
-    user: User,
-    Path(id): Path<String>,
-    request: Body<super::passwords::Password>,
-) -> Done {
-    user.authorize(Action::ManageUsers, Some(&id))?;
-    let own = user.user_id() == id;
-    if (id == op.user_id() && !own) || (own && !user.unrestricted()) {
-        return Err(ManagementError::Forbidden.into());
-    }
-    let hash = password_hash(body(request)?.password).await?;
-    if !op
-        .manager
-        .store()
-        .set_console_password(&id, hash, false)
-        .await?
-    {
-        return Err(ManagementError::NotFound.into());
-    }
-    op.revoke(&id);
-    Ok(NoContent)
-}
-
-async fn enable_user(
-    State(operator): State<Operator>,
-    user: User,
-    Path(id): Path<String>,
-    request: Body<Enabled>,
-) -> Done {
-    user.authorize(Action::ManageUsers, Some(&id))?;
-    let enabled = body(request)?.enabled;
-    if !enabled && id == operator.user_id() {
-        return Err(Failure(ManagementError::Conflict {
-            reason: "the operator cannot disable itself".into(),
-        }));
-    }
-    let store = operator.manager.store();
-    if store.user_enabled(&id).await?.is_none() {
-        return Err(Failure(ManagementError::NotFound));
-    }
-    store.set_user_enabled(&id, enabled).await?;
-    if !enabled {
-        operator.revoke(&id);
-    }
-    Ok(NoContent)
 }
 
 #[derive(Serialize)]

@@ -26,7 +26,7 @@ pub struct Publish<T> {
 }
 
 impl Session {
-    fn managed(&self) -> Result<(&Manager, &Snapshot)> {
+    pub(super) fn managed(&self) -> Result<(&Manager, &Snapshot)> {
         let (manager, snapshot) = self.managed.as_ref().ok_or(ManagementError::Unavailable)?;
         Ok((manager, snapshot))
     }

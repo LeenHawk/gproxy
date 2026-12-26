@@ -5,7 +5,7 @@ use gpmux::{
     config::{Document, Preview, Status, organization::OrganizationRules},
     management::{
         Management,
-        accounts::{Publish, Versioned},
+        accounts::{AccountAccess, Publish, Versioned},
     },
 };
 
@@ -17,6 +17,7 @@ routes! {
     get "/admin/api/config/status" => status;
     post "/admin/api/config/preview" => preview;
     post "/admin/api/config/refresh" => refresh;
+    get "/admin/api/account/access" => access;
     get "/admin/api/account/choices" => choices;
     get "/admin/api/account/rules" => rules;
     put "/admin/api/account/rules" => replace;
@@ -64,6 +65,10 @@ async fn replace(
     Json(request): Json<Publish<OrganizationRules>>,
 ) -> Reply<i64> {
     Ok(Json(session.publish_organization_rules(request).await?))
+}
+
+async fn access(Selected(session): Selected) -> Reply<AccountAccess> {
+    Ok(Json(session.access().await?))
 }
 
 async fn choices(Selected(session): Selected) -> Reply<gpmux::config::organization::Choices> {

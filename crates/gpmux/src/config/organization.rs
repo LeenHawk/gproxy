@@ -145,7 +145,7 @@ pub fn choices(document: &Document, organization: &str, caller: &Caller<'_>) -> 
 }
 
 /// The public models the caller finds in the model list.
-fn models(document: &Document, caller: &Caller<'_>) -> Vec<String> {
+pub(crate) fn models(document: &Document, caller: &Caller<'_>) -> Vec<String> {
     let mut found = BTreeSet::new();
     for provider in document.providers.iter().filter(|item| item.enabled) {
         for (product, native) in provider.routed_models() {

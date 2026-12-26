@@ -153,6 +153,76 @@ impl Accounting {
     }
 }
 
+/// How much of a budget is used.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "Budget"))]
+pub struct Budget {
+    pub rule_id: String,
+    pub scope: quota::Scope,
+    pub measure: ledger::Measure,
+    pub maximum: i64,
+    pub used: i64,
+    pub enforcement: ledger::Enforcement,
+    pub window: Window,
+    pub resets_at_ms: Option<i64>,
+}
+
+impl Accounting {
+    /// The budgets that requests of this caller can use up.
+    pub async fn budgets(
+        &self,
+        store: &Store,
+        caller: &policy::Caller<'_>,
+        at_ms: i64,
+    ) -> Result<Vec<Budget>, Error> {
+        let mut found = Vec::new();
+        let mut limits = Vec::new();
+        for id in caller.limits() {
+            let Some(constraint) = self.constraints.get(id) else {
+                continue;
+            };
+            let Kind::Budget {
+                measure,
+                maximum,
+                enforcement,
+                window,
+            } = &constraint.kind
+            else {
+                continue;
+            };
+            let subject = constraint.scope.subject(caller.identity(), "", "", None);
+            let (Some(subject), Some(period)) = (subject, window.resolve(at_ms)) else {
+                continue;
+            };
+            limits.push(ledger::Limit {
+                rule_id: id.to_owned(),
+                subject: serde_json::to_string(&subject)?,
+                measure: measure.clone(),
+                period,
+                maximum: *maximum,
+                enforcement: *enforcement,
+                amount: 0,
+            });
+            found.push((constraint.scope, *window));
+        }
+        let balances = store.quotas(&limits, at_ms).await?;
+        Ok(balances
+            .into_iter()
+            .zip(found)
+            .map(|(balance, (scope, window))| Budget {
+                rule_id: balance.limit.rule_id.clone(),
+                scope,
+                measure: balance.limit.measure.clone(),
+                maximum: balance.limit.maximum,
+                used: balance.used,
+                enforcement: balance.limit.enforcement,
+                window,
+                resets_at_ms: balance.resets_at_ms,
+            })
+            .collect())
+    }
+}
+
 /// Values captured while choosing a target. Execute the selection again
 /// when the effective native model changes.
 pub struct Dispatch<'a> {

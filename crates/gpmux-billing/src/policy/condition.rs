@@ -129,10 +129,13 @@ pub struct Condition {
 }
 
 impl Condition {
+    pub(super) fn matches_caller(&self, caller: &Caller<'_>) -> bool {
+        allows(&self.keys, caller.identity.key_id()) && is_member(&self.scope, &self.users, caller)
+    }
+
     pub(super) fn matches_request(&self, request: &Request<'_>) -> bool {
         allows(&self.operations, Some(request.operation))
-            && allows(&self.keys, request.caller.identity.key_id())
-            && is_member(&self.scope, &self.users, request.caller)
+            && self.matches_caller(request.caller)
             && self.public_models.matches(
                 |id| Some(id.as_str()) == request.model,
                 &request.model_groups,
@@ -194,6 +197,30 @@ pub enum ManagementAction {
     ViewBilling,
     ViewLogs,
     ViewLogBodies,
+}
+
+impl ManagementAction {
+    pub const ALL: [Self; 19] = [
+        Self::ViewConfiguration,
+        Self::ManageConfiguration,
+        Self::ManageKeys,
+        Self::ManageMembers,
+        Self::ManageUsers,
+        Self::ManageOrganizations,
+        Self::ManageGroups,
+        Self::ManageGroupMembers,
+        Self::ManagePermissions,
+        Self::ManagePrices,
+        Self::ManageLimits,
+        Self::ManageStrategies,
+        Self::ManageRewrites,
+        Self::ManageProviders,
+        Self::ManageCredentials,
+        Self::ViewUsage,
+        Self::ViewBilling,
+        Self::ViewLogs,
+        Self::ViewLogBodies,
+    ];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

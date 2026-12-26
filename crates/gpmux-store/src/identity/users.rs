@@ -35,6 +35,14 @@ impl Store {
         Ok(user.and_then(|u| Some((u.id, u.password_hash?))))
     }
 
+    pub async fn console_password(&self, id: &str) -> Result<Option<String>> {
+        let user = user::Entity::find_by_id(id)
+            .one(&self.db)
+            .await
+            .map_err(database)?;
+        Ok(user.and_then(|user| user.password_hash))
+    }
+
     pub async fn create_console_user(&self, username: String, hash: String) -> Result<bool> {
         insert_new(
             &self.db,

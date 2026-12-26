@@ -172,12 +172,22 @@ struct Owner {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ReplaceKey"))]
-struct Replacement {
+pub(crate) struct Replacement {
     name: String,
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     policy_id: Option<String>,
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     expires_at_ms: Option<i64>,
+}
+
+impl From<Replacement> for KeySettings {
+    fn from(value: Replacement) -> Self {
+        Self {
+            name: value.name,
+            policy_id: value.policy_id,
+            expires_at_ms: value.expires_at_ms,
+        }
+    }
 }
 
 async fn update_key(
@@ -186,13 +196,8 @@ async fn update_key(
     Query(owner): Query<Owner>,
     Json(value): Json<Replacement>,
 ) -> Done {
-    let settings = KeySettings {
-        name: value.name,
-        policy_id: value.policy_id,
-        expires_at_ms: value.expires_at_ms,
-    };
     session
-        .update_key(&id, owner.user_id.as_deref(), settings)
+        .update_key(&id, owner.user_id.as_deref(), value.into())
         .await?;
     Ok(NoContent)
 }

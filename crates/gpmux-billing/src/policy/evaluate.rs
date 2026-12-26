@@ -83,6 +83,17 @@ impl<'a> Caller<'a> {
         verdict(rules.find(|entry| entry.matches(|when| when.matches(self, action, resource))))
     }
 
+    /// Every limit on this caller, whatever the request is for.
+    pub fn limits(&self) -> impl Iterator<Item = &'a str> {
+        let policy = self.policy;
+        policy
+            .limits
+            .iter()
+            .filter(|entry| entry.rule.then == Side::Caller)
+            .filter(|entry| entry.matches(|when| when.matches_caller(self)))
+            .map(|entry| entry.rule.id.as_str())
+    }
+
     /// Select request-side facts once and reject calls that no candidate could satisfy.
     pub fn request(
         &'a self,

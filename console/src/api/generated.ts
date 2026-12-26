@@ -6,6 +6,7 @@ export const ORGANIZATION_HEADER = "gpmux-organization"
 /** Requests by method and path below the prefix. */
 export interface Api {
   "GET /account": { organization: true; status: 200; response: AccountView }
+  "GET /account/access": { organization: true; status: 200; response: AccountAccess }
   "GET /account/choices": { organization: true; status: 200; response: OrganizationChoices }
   "GET /account/rules": { organization: true; status: 200; response: Versioned<OrganizationRules> }
   "PUT /account/rules": { organization: true; body: Publish<OrganizationRules>; status: 200; response: number }
@@ -20,6 +21,7 @@ export interface Api {
   "DELETE /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; status: 204; response: void }
   "PUT /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; body: ReplaceKey; status: 204; response: void }
   "POST /keys/{id}/rotate": { organization: true; path: { id: string }; status: 200; response: RotatedKey }
+  "GET /operator/access": { query: AccessQuery; status: 200; response: AccountAccess }
   "GET /operator/billing/pending": { query: PendingFilter; status: 200; response: Array<LedgerUnit> }
   "GET /operator/channels": { status: 200; response: Array<ChannelInfo> }
   "GET /operator/credentials": { status: 200; response: Array<CredentialView> }
@@ -43,6 +45,7 @@ export interface Api {
   "PUT /operator/oauth/clients/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 204; response: void }
   "POST /operator/oauth/clients/{id}/revoke": { path: { id: string }; status: 204; response: void }
   "POST /operator/oauth/clients/{id}/secret": { path: { id: string }; status: 200; response: IssuedOAuthClient }
+  "PUT /operator/password": { body: ChangePassword; status: 204; response: void }
   "GET /operator/profiles": { status: 200; response: Array<ProfileView> }
   "POST /operator/profiles": { body: SaveProfile; status: 201; response: ProfileView }
   "POST /operator/profiles/{name}/credentials/{id}/finish": { path: { name: string; id: string }; body: FinishLogin; status: 200; response: LoginProgress }
@@ -61,7 +64,13 @@ export interface Api {
   "GET /operator/users": { status: 200; response: Array<ConsoleUser> }
   "POST /operator/users": { body: SignInPassword; status: 201; response: void }
   "PUT /operator/users/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 204; response: void }
+  "GET /operator/users/{id}/keys": { path: { id: string }; query: KeyPage; status: 200; response: Page<Key> }
+  "POST /operator/users/{id}/keys": { path: { id: string }; body: CreateUserKey; status: 200; response: IssuedKey }
+  "DELETE /operator/users/{id}/keys/{key}": { path: { id: string; key: string }; status: 204; response: void }
+  "PUT /operator/users/{id}/keys/{key}": { path: { id: string; key: string }; body: ReplaceKey; status: 204; response: void }
+  "GET /operator/users/{id}/organizations": { path: { id: string }; status: 200; response: Array<Membership> }
   "PUT /operator/users/{id}/password": { path: { id: string }; body: NewPassword; status: 204; response: void }
+  "DELETE /operator/users/{id}/sessions": { path: { id: string }; status: 204; response: void }
   "GET /organizations": { organization: true; query: ListOrganizations; status: 200; response: Page<Organization> }
   "POST /organizations": { organization: true; body: CreateOrganization; status: 201; response: void }
   "PUT /organizations/{id}/enabled": { organization: true; path: { id: string }; body: boolean; status: 204; response: void }
@@ -1157,6 +1166,12 @@ export interface Channels {
 
 export type Access = "session" | { "key": string } | { "grant": { id: string, client_id: string, key_id: string | null, } };
 
+export type AccessQuery = {
+/**
+ * Without one, what the organization uses as a whole.
+ */
+user_id?: string | null, organization_id?: string | null, };
+
 /**
  * Who a call belongs to and is charged to.
  */
@@ -1165,6 +1180,12 @@ export type Account = { user_id: string,
  * None for the personal account.
  */
 organization_id: string | null, };
+
+export type AccountAccess = {
+/**
+ * Public models the account can call.
+ */
+models: Array<string>, budgets: Array<Budget>, };
 
 /**
  * The ownership bound to the current session, key or grant.
@@ -1277,6 +1298,11 @@ export const BodyStateValues = ["complete", "partial", "withheld", "pruned"] as 
 
 export type BodyTurn = { turn?: number, };
 
+/**
+ * How much of a budget is used.
+ */
+export type Budget = { rule_id: string, scope: QuotaScope, measure: Measure, maximum: number, used: number, enforcement: Enforcement, window: BudgetWindow, resets_at_ms: number | null, };
+
 export type BudgetWindow = { "calendar": CalendarPeriod } | { "first_use": { seconds: number, } } | { "rolling": { seconds: number, } };
 
 export type CalendarPeriod = "total" | { "fixed": { anchor_ms: number, duration_ms: number, } } | { "day": string } | { "week": string } | { "month": string };
@@ -1294,6 +1320,8 @@ export type CaptureConfig = { downstream: SideCapture, upstream: SideCapture, };
 export type Ceiling = { when: Condition, management: Array<ManagementAction>, };
 
 export type Challenge = { "mode": "authorization_code", authorize_url: string, manual: boolean, redirect_uri: string, } | { "mode": "device_code", user_code: string, verification_uri: string, verification_uri_complete: string | null, interval_secs: number, expires_at_ms: number | null, };
+
+export type ChangePassword = { current: string, password: string, };
 
 /**
  * Optional abilities beyond protocol operations. All false is a legitimate
@@ -1410,7 +1438,15 @@ export type ConsoleRequest = { method: string, path: string, headers: Array<[str
 
 export type ConsoleResponse = { status: number, body: string, };
 
-export type ConsoleUser = { id: string, username: string, enabled: boolean, has_password: boolean, administrator: boolean, };
+export type ConsoleUser = { id: string, username: string, enabled: boolean, has_password: boolean,
+/**
+ * May see the configuration.
+ */
+administrator: boolean,
+/**
+ * The first administrator, whom nobody can disable.
+ */
+initial: boolean, };
 
 export type Constraint = { scope: QuotaScope, kind: ConstraintKind, };
 
@@ -1425,6 +1461,8 @@ export type CreateOAuthClient = {
 id?: string | null, auth: OAuthClientAuth, settings: OAuthClientSettings, };
 
 export type CreateOrganization = { id: string, name: string, owner_id: string, };
+
+export type CreateUserKey = { organization_id?: string | null, name: string, policy_id?: string | null, expires_at_ms?: number | null, };
 
 export type CredentialField = { name: string, required: boolean, secret: boolean, long: boolean, extra: boolean, prefix?: string, placeholder?: string, };
 
@@ -1606,6 +1644,8 @@ export type KeyOwner = {
  * Administrators name the owner of another member's key.
  */
 user_id?: string | null, };
+
+export type KeyPage = { cursor?: string | null, };
 
 /**
  * What can be changed after a key is issued.

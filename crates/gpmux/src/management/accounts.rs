@@ -4,6 +4,7 @@
 //! Only leaving an organization needs no rule. In the selected organization,
 //! managing it also takes an owner or administrator role. Platform operations require a personal sign-in with platform-wide authority.
 mod configuration;
+mod users;
 use super::{ManagementError, Page};
 use crate::{
     billing::{
@@ -21,6 +22,7 @@ use crate::{engine::accounting::Accounting, store::ledger};
 pub use configuration::*;
 use serde::{Deserialize, Serialize};
 use std::{num::NonZeroU32, sync::Arc};
+pub use users::*;
 use web_time::{SystemTime, UNIX_EPOCH};
 
 type Result<T, E = ManagementError> = std::result::Result<T, E>;
@@ -292,15 +294,7 @@ impl Session {
             user,
         };
         allow(&caller, Action::ManageKeys, resource)?;
-        let before = query
-            .cursor
-            .as_deref()
-            .map(|cursor| {
-                let (time, id) = cursor.split_once('.')?;
-                Some((time.parse().ok()?, id))
-            })
-            .map(|cursor| cursor.ok_or_else(|| invalid("cursor", "malformed")))
-            .transpose()?;
+        let before = key_cursor(query.cursor.as_deref())?;
         let limit = query.limit.get().min(MAX_PAGE);
         let mut items = self
             .store
@@ -312,9 +306,7 @@ impl Session {
                 limit: limit.into(),
             })
             .await?;
-        let next_cursor = next(&items, limit, |key| {
-            format!("{}.{}", key.created_at_ms, key.id)
-        });
+        let next_cursor = next(&items, limit, after_key);
         items.retain(|key| {
             let resource = Resource {
                 id: Some(&key.id),
@@ -574,6 +566,20 @@ fn next<T>(items: &[T], limit: u32, cursor: impl Fn(&T) -> String) -> Option<Str
         .last()
         .filter(|_| items.len() == limit as usize)
         .map(cursor)
+}
+
+fn after_key(key: &Key) -> String {
+    format!("{}.{}", key.created_at_ms, key.id)
+}
+
+fn key_cursor(cursor: Option<&str>) -> Result<Option<(i64, &str)>> {
+    cursor
+        .map(|cursor| {
+            let (time, id) = cursor.split_once('.')?;
+            Some((time.parse().ok()?, id))
+        })
+        .map(|cursor| cursor.ok_or_else(|| invalid("cursor", "malformed")))
+        .transpose()
 }
 
 fn invalid(field: &str, reason: &str) -> ManagementError {
