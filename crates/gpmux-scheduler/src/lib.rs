@@ -8,7 +8,7 @@ pub use gpmux_expression::Expression;
 pub use runtime::Runtime;
 
 use serde::{Deserialize, Serialize};
-use std::num::NonZeroU64;
+use std::num::{NonZeroU32, NonZeroU64};
 use web_time::Instant;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -50,6 +50,9 @@ pub struct Rule {
     pub on_capacity: Option<Capacity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_failure: Option<Fallback>,
+    /// Never more than the limit for all requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempts: Option<NonZeroU32>,
 }
 
 /// Order keys are compared in turn. Weights decide between what is still tied.
@@ -79,6 +82,7 @@ pub struct Policy<'a> {
     pub prefer_session: bool,
     pub on_capacity: &'a Capacity,
     pub on_failure: Fallback,
+    pub attempts: Option<NonZeroU32>,
     pub providers: Choice<'a>,
     pub credentials: Choice<'a>,
 }

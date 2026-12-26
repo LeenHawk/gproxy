@@ -754,9 +754,14 @@ impl DispatchScope<'_> {
     }
 }
 impl Run<'_> {
+    fn attempts(&self) -> u32 {
+        let most = self.runtime().config.attempts;
+        self.policy.attempts.map_or(most, |own| own.min(most)).get()
+    }
+
     fn decisions(&self) -> Decisions {
         Decisions {
-            remaining: self.runtime().config.attempts.get(),
+            remaining: self.attempts(),
             failures: HashMap::new(),
             failed: None,
             excluded: HashSet::new(),
@@ -1884,10 +1889,7 @@ impl Run<'_> {
                 head.query = Some(pairs.finish());
             }
             let connection_id = new_id();
-            let log = self.log(
-                &connection_id,
-                rt.config.attempts.get() - state.remaining + 1,
-            );
+            let log = self.log(&connection_id, self.attempts() - state.remaining + 1);
             if let Some(log) = &log {
                 log.upstream(target);
                 log.rewrites(context.changed());

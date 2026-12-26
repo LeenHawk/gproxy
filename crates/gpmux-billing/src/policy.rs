@@ -76,8 +76,7 @@ impl RuleKind {
     fn supports(self, when: &Condition) -> bool {
         let no_credentials = when.credentials.is_none();
         match self {
-            Self::Permission => no_credentials && when.keys.is_none(),
-            Self::Rewrite => no_credentials,
+            Self::Permission | Self::Rewrite => no_credentials,
             Self::CallerLimit => no_credentials && when.upstream_models == Selector::default(),
             Self::Price | Self::UpstreamLimit => true,
         }

@@ -10,7 +10,7 @@ Turns are counted per public model, and equal weights are plain round robin. A m
 
 ## Rules
 
-`Scheduling::validate` checks every rule when configuration loads. `Scheduling::policy` gives the settings of one request: the first enabled rule whose `when` matches, on top of the settings for all requests. A rule can replace `prefer_session`, `on_capacity` and `on_failure`, and what the settings say about `providers` and `credentials`:
+`Scheduling::validate` checks every rule when configuration loads. `Scheduling::policy` gives the settings of one request: the first enabled rule whose `when` matches, on top of the settings for all requests. A rule can replace `prefer_session`, `on_capacity` and `on_failure`, lower the number of `attempts`, and replace what the settings say about `providers` and `credentials`:
 
 - `filter` excludes targets. The lowest tier with a target left serves.
 - `order` compares the targets of that tier, key by key. Weights decide between those that are still tied. Missing values come last.
@@ -65,7 +65,7 @@ If a target would qualify with a free slot, `on_capacity` decides between `WaitU
 
 ## Engine responsibilities
 
-- Limit the number of attempts. The scheduler does not count them.
+- Limit the number of attempts, to `Policy::attempts` if set. The scheduler does not count them.
 - Pass `failed` only after an upstream failure that is safe to replay. A conversion error ends the request without another decision.
 - Remove targets of earlier attempts from the snapshot. Keep the one named by `failed`, because `SameCredential` selects it again.
 - A decision reserves nothing. Acquire the permit for the selected ID, and decide again with a fresh snapshot if that fails.

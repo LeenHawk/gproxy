@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { FallbackValues, type Order, type Scheduling, type SchedulingRule } from "@/api/types"
 import { Input } from "@/components/ui/input"
-import { Menu, Segments, TextField, type MenuItem } from "@/ui/controls"
+import { Menu, NumberField, Segments, TextField, type MenuItem } from "@/ui/controls"
 import { OptionList } from "@/ui/searchable-select"
 import { Status } from "@/ui/status"
 import { CapacityChoices, Chip, FailureChoices, SessionChoices } from "./chip"
@@ -11,13 +11,14 @@ import { formatTerms, MEASURE_NAMES, measureOf, measureOrder, parseTerms, REQUES
 import { orderText, type Names } from "./names"
 
 type Place = "when" | Level
+type Override = "on_failure" | "on_capacity" | "prefer_session" | "attempts"
 
 /** The chip being edited. Its values are kept here while they are incomplete. */
 type Open =
   | { kind: "term"; place: Place; at: number; terms: Term[] }
   | { kind: "raw"; place: Place; source: string }
   | { kind: "order"; level: Level }
-  | { kind: "on_failure" | "on_capacity" | "prefer_session" }
+  | { kind: Override }
 
 const WEIGHT = (level: Level) => JSON.stringify(measureOrder(level, "weight"))
 
@@ -51,7 +52,7 @@ export function RuleRow({ names, rule, number, isNew, unreachable, defaults, men
     const { order: _, ...rest } = rule[`${level}s`]
     onChange({ ...rule, [`${level}s`]: order.length ? { ...rest, order } : rest })
   }
-  const without = (key: "on_failure" | "on_capacity" | "prefer_session") => {
+  const without = (key: Override) => {
     const next = { ...rule }
     delete next[key]
     onChange(next)
@@ -129,8 +130,8 @@ export function RuleRow({ names, rule, number, isNew, unreachable, defaults, men
     )
   }
 
-  const { on_failure: failure, on_capacity: capacity, prefer_session: session } = rule
-  const override = (key: "on_failure" | "on_capacity" | "prefer_session", label: string, value: string, children: ReactNode) => (
+  const { on_failure: failure, on_capacity: capacity, prefer_session: session, attempts } = rule
+  const override = (key: Override, label: string, value: string, children: ReactNode) => (
     <Chip key={key} label={label} value={value} removeLabel={text("chip_remove", { name: label })} onRemove={() => { without(key); setOpen(null) }}
       open={open?.kind === key} onOpenChange={(on) => setOpen(on ? { kind: key } : null)}>{children}</Chip>
   )
@@ -142,9 +143,11 @@ export function RuleRow({ names, rule, number, isNew, unreachable, defaults, men
       <CapacityChoices value={capacity} onChange={(next) => onChange({ ...rule, on_capacity: next })} />),
     session !== undefined && override("prefer_session", text("session"), text(session ? "session_on" : "session_off"),
       <SessionChoices text={text} value={session} onChange={(next) => onChange({ ...rule, prefer_session: next })} />),
+    attempts !== undefined && override("attempts", text("attempts"), text("times", { count: attempts }),
+      <div className="p-3"><NumberField label={text("attempts")} hint={text("attempts_hint")} min={1} value={attempts} onChange={(next) => next && onChange({ ...rule, attempts: next })} /></div>),
   ].filter(Boolean)
 
-  const start = (key: "on_failure" | "on_capacity" | "prefer_session", value: Partial<SchedulingRule>) => {
+  const start = (key: Override, value: Partial<SchedulingRule>) => {
     onChange({ ...rule, ...value })
     setOpen({ kind: key })
   }
@@ -159,6 +162,7 @@ export function RuleRow({ names, rule, number, isNew, unreachable, defaults, men
     !failure && { label: text("failure"), apart: true, onSelect: () => start("on_failure", { on_failure: FallbackValues.find((item) => item !== defaults.on_failure)! }) },
     !capacity && { label: text("capacity"), apart: !!failure, onSelect: () => start("on_capacity", { on_capacity: defaults.on_capacity === "Stop" ? { WaitMillis: 5000 } : "Stop" }) },
     session === undefined && { label: text("session"), apart: !!failure && !!capacity, onSelect: () => start("prefer_session", { prefer_session: !defaults.prefer_session }) },
+    attempts === undefined && { label: text("attempts"), apart: !!failure && !!capacity && session !== undefined, onSelect: () => start("attempts", { attempts: 1 }) },
   ]
   const [draftName, setDraftName] = useState("")
   const rename = () => {

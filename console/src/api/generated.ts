@@ -2619,7 +2619,11 @@ export type SchedulingRule = { name: string, disabled?: boolean,
 /**
  * Matches every request if omitted.
  */
-when?: Expression, providers: Selection, credentials: Selection, prefer_session?: boolean, on_capacity?: Capacity, on_failure?: Fallback, };
+when?: Expression, providers: Selection, credentials: Selection, prefer_session?: boolean, on_capacity?: Capacity, on_failure?: Fallback,
+/**
+ * Never more than the limit for all requests.
+ */
+attempts?: number, };
 
 /**
  * Order keys are compared in turn. Weights decide between what is still tied.

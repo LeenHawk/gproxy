@@ -158,6 +158,7 @@ impl Scheduling {
             on_failure: rule
                 .and_then(|rule| rule.on_failure)
                 .unwrap_or(self.on_failure),
+            attempts: rule.and_then(|rule| rule.attempts),
             providers: self
                 .providers
                 .overridden_by(rule.map(|rule| &rule.providers)),
