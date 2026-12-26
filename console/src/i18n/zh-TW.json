@@ -481,7 +481,7 @@
   "picker": {"selected": "已選", "choose": "請選擇", "search": "搜尋", "empty": "沒有符合的項目", "clear": "清空", "done": "完成"},
   "provider": {
     "credentialStrategy": "憑證選擇",
-    "strategy_weight": "依權重隨機",
+    "strategy_weight": "依權重輪流",
     "strategy_round_robin": "輪流使用",
     "strategy_earliest_reset": "額度最早重設者優先",
     "strategy_sticky": "依工作階段固定",

@@ -670,19 +670,11 @@ impl<'a> Builder<'a> {
                 ));
             }
             let mut tiers = BTreeSet::new();
-            if !members.iter().all(|member| tiers.insert(member.tier)) {
-                if route.strategy == "round_robin" {
-                    report.warn(format!(
-                        "route {name}: its members took turns. v5 picks one at random, each with \
-                         the same chance"
-                    ));
-                }
-                if !route.session_affinity {
-                    report.warn(format!(
+            if !members.iter().all(|member| tiers.insert(member.tier)) && !route.session_affinity {
+                report.warn(format!(
                         "route {name}: v4 chose a member for every request. v5 keeps a session on \
                          its member, turn off scheduling.prefer_session to change that for all routes"
                     ));
-                }
             }
             if route.max_attempts < data.settings.max_attempts {
                 report.warn(format!(

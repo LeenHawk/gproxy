@@ -481,7 +481,7 @@
   "picker": {"selected": "已选", "choose": "请选择", "search": "搜索", "empty": "没有匹配项", "clear": "清空", "done": "完成"},
   "provider": {
     "credentialStrategy": "凭证选择",
-    "strategy_weight": "按权重随机",
+    "strategy_weight": "按权重轮流",
     "strategy_round_robin": "轮流使用",
     "strategy_earliest_reset": "额度最早重置的优先",
     "strategy_sticky": "按会话固定",

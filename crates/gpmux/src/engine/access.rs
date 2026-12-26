@@ -127,6 +127,10 @@ impl<'a> Access<'a> {
         Err(crate::Error::Forbidden)
     }
 
+    pub fn model(&self) -> Option<&'a str> {
+        self.model
+    }
+
     /// Reuse one rule selection for all providers. Credentials are checked
     /// separately so a provider with several credentials is evaluated once.
     pub fn rules(&self) -> policy::Applicable<'_, 'a> {

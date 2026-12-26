@@ -441,6 +441,7 @@ impl Router {
             });
         }
         Ok(Plan {
+            model: access.model().map(str::to_owned),
             options,
             groups,
             session: session.map(|key| (key, self.session_ttl)),
@@ -473,6 +474,7 @@ struct Group {
 }
 
 pub struct Plan {
+    model: Option<String>,
     options: Vec<Entry>,
     groups: Vec<Group>,
     session: Option<(String, Duration)>,
@@ -651,6 +653,7 @@ impl Plan {
             scheduling,
             &View {
                 session: self.session.as_ref().map(|(key, _)| key.as_str()),
+                model: self.model.as_deref(),
                 providers: &providers,
                 failed,
                 deadline,

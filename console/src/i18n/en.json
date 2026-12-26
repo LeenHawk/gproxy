@@ -555,7 +555,7 @@
   "picker": {"selected": "Selected", "choose": "Choose…", "search": "Search", "empty": "No matches", "clear": "Clear", "done": "Done"},
   "provider": {
     "credentialStrategy": "Choice of credential",
-    "strategy_weight": "At random by weight",
+    "strategy_weight": "In turn, by weight",
     "strategy_round_robin": "In turn",
     "strategy_earliest_reset": "Earliest quota reset",
     "strategy_sticky": "By session, fixed",

@@ -5,7 +5,7 @@ use crate::{
 };
 use std::{
     collections::{HashMap, hash_map::RandomState},
-    hash::BuildHasher,
+    hash::{BuildHasher, Hash},
     sync::{Mutex, PoisonError},
     time::Duration,
 };
@@ -22,7 +22,12 @@ pub struct Runtime {
 struct Turns {
     clock: u64,
     last: HashMap<u64, u64>,
+    /// How far each group, and each target within it, has advanced.
+    shares: HashMap<u64, u128>,
 }
+
+/// The advance of a target of weight 1.
+const STRIDE: u128 = 1 << 64;
 
 impl Runtime {
     pub fn decide(&self, scheduling: &Scheduling, view: &View<'_>) -> Action {
@@ -69,7 +74,12 @@ impl Runtime {
                     .any(|c| (c.session_affinity || !session) && search.admits(p, c))
         });
         let providers: Vec<_> = providers.collect();
-        let provider = weighted(&providers, |p| p.weight)?;
+        let provider = self.share(
+            ("route", search.view.model, tier),
+            &providers,
+            |p| (p.id, p.model),
+            |p| p.weight,
+        )?;
         let mut candidates: Vec<_> = provider
             .candidates
             .iter()
@@ -87,7 +97,12 @@ impl Runtime {
             candidates.retain(|c| c.session_affinity);
         }
         let candidate = match provider.credential_strategy {
-            None => weighted(&candidates, |c| c.weight),
+            None => self.share(
+                ("credentials", provider.id),
+                &candidates,
+                |c| c.credential_id,
+                |c| c.weight,
+            ),
             Some(own) => self.assign(own, search.view.session, provider.id, candidates),
         };
         candidate.map(|c| c.id)
@@ -120,6 +135,35 @@ impl Runtime {
         }
     }
 
+    /// Targets take turns, each as often as its weight says. A missing weight counts as 1.
+    /// One that was away continues from now and does not catch up.
+    fn share<'a, T, K: Hash>(
+        &self,
+        group: impl Hash,
+        items: &[&'a T],
+        key: impl Fn(&'a T) -> K,
+        weight: impl Fn(&T) -> Option<u64>,
+    ) -> Option<&'a T> {
+        if items.len() < 2 {
+            return items.first().copied();
+        }
+        let group = self.hasher.hash_one(group);
+        let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = turns.shares.get(&group).copied().unwrap_or_default();
+        let (at, key, item) = items
+            .iter()
+            .map(|&item| {
+                let key = self.hasher.hash_one((group, key(item)));
+                let at = turns.shares.get(&key).map_or(now, |at| now.max(*at));
+                (at, key, item)
+            })
+            .min_by_key(|(at, ..)| *at)?;
+        let step = STRIDE / u128::from(weight(item).unwrap_or(1).max(1));
+        turns.shares.insert(group, at);
+        turns.shares.insert(key, at + step);
+        Some(item)
+    }
+
     /// The least recently selected credential goes next. Unlike a cursor, this stays fair
     /// when the eligible set differs between requests.
     fn next_turn(&self, provider: &str, ties: &[&Candidate<'_>]) -> usize {
@@ -148,24 +192,6 @@ fn score(session: &str, credential: &str) -> u64 {
     hash = (hash ^ (hash >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     hash = (hash ^ (hash >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     hash ^ (hash >> 31)
-}
-
-/// Pick one at random in proportion to its weight. A missing weight counts as 1.
-fn weighted<'a, T>(items: &[&'a T], weight: impl Fn(&T) -> Option<u64>) -> Option<&'a T> {
-    if items.len() < 2 {
-        return items.first().copied();
-    }
-    let weight = |item: &T| u128::from(weight(item).unwrap_or(1));
-    let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).expect("the system provides random bytes");
-    let total: u128 = items.iter().map(|item| weight(item)).sum();
-    let mut left = u128::from_ne_bytes(bytes) % total;
-    items.iter().copied().find(|item| {
-        let weight = weight(item);
-        let here = left < weight;
-        left = left.saturating_sub(weight);
-        here
-    })
 }
 
 #[derive(Clone, Copy)]

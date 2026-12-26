@@ -532,7 +532,7 @@
   "picker": {"selected": "Выбрано", "choose": "Выберите…", "search": "Поиск", "empty": "Совпадений нет", "clear": "Очистить", "done": "Готово"},
   "provider": {
     "credentialStrategy": "Выбор учётных данных",
-    "strategy_weight": "Случайно по весу",
+    "strategy_weight": "По очереди с учётом веса",
     "strategy_round_robin": "По очереди",
     "strategy_earliest_reset": "Ближайший сброс квоты",
     "strategy_sticky": "По сеансу, постоянно",

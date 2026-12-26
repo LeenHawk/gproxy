@@ -4,15 +4,15 @@ Share one `Runtime` between all requests. `Runtime::decide` chooses one target f
 
 1. The lowest `tier` with a usable candidate is chosen. Higher tiers are backups.
 2. With `prefer_session`, targets marked `session_affinity` are tried first.
-3. Within the tier a provider model is picked at random by `weight`, then a credential of that provider. Extra credentials do not increase the share of a provider.
+3. Within the tier the provider models take turns, each as often as its `weight` says, then a credential of that provider. Extra credentials do not increase the share of a provider.
 
-A missing weight counts as 1 and a weight of 0 excludes the target. So does `available_slots` of 0, until a slot is free. A provider that serves the request with several native models appears once per model, each with its own tier and weight.
+Turns are counted per public model, and equal weights are plain round robin. A missing weight counts as 1 and a weight of 0 excludes the target. So does `available_slots` of 0, until a slot is free. A provider that serves the request with several native models appears once per model, each with its own tier and weight.
 
 ## Credentials of a provider
 
 | `credential_strategy` | Choice |
 | --- | --- |
-| none | The one of the session with `prefer_session`, otherwise at random by `weight` |
+| none | The one of the session with `prefer_session`, otherwise turns by `weight` |
 | `round_robin` | The least recently selected |
 | `earliest_reset` | The lowest `quota_reset_millis`, then the least recently selected. Credentials without a known reset come last |
 | `sticky` | A stable hash of the session and the credential ID. Without a session, the least recently selected |

@@ -73,7 +73,7 @@ pub struct Provider<'a> {
     /// Higher tiers are backups. They serve only while no lower one has an eligible candidate.
     pub tier: u32,
     pub weight: Option<u64>,
-    /// None picks by the weight of the credentials.
+    /// None takes turns by the weight of the credentials.
     pub credential_strategy: Option<CredentialStrategy>,
     pub candidates: &'a [Candidate<'a>],
 }
@@ -94,6 +94,8 @@ pub struct Candidate<'a> {
 pub struct View<'a> {
     /// Identifies the session across instances.
     pub session: Option<&'a str>,
+    /// The public model. Each one has its own turns.
+    pub model: Option<&'a str>,
     pub providers: &'a [Provider<'a>],
     /// The engine has verified replay safety and excluded conversion failures.
     pub failed: Option<Failed<'a>>,
