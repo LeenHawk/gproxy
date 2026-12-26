@@ -55,7 +55,8 @@ contain:
 - Rate limits of users and keys.
 - Usage, and what budgets have already spent. Every budget starts at zero.
 - Models that were used but never listed. Only listed models are served.
-- OAuth clients and grants, allowance history, files, captures and audit events.
+- OAuth clients and grants, allowance history, files, tokenizer vocabularies, the
+  access token for vocabulary downloads, captures and audit events.
 
 The run prints this list and writes it to the report. As a result:
 
@@ -79,6 +80,7 @@ to it and renamed at the end. A failed run removes that directory.
 | `gpmux.toml` | Data directory and public URL. Channel settings are encrypted in the database |
 | `master.key`, `admin.token`, `api.key` | Generated as by `gpmux init`. `GPMUX_MASTER_KEY` and `GPMUX_ADMIN_TOKEN` are used instead if set, and are then needed at every start |
 | `logs/` | Empty log storage |
+| `tokenizers/` | Tokenizer vocabularies and the encrypted access token for downloads |
 | `migration-report.json` | Counts per table, reasons for skipped rows, names of users, organizations and providers, billing totals, warnings |
 
 Every table of the source is in the report, and every row counts as migrated or
@@ -101,14 +103,26 @@ skipped. The run fails if they do not add up.
 | Routes | Public names, ordered tiers, weights, and alternative upstream models, including several on one provider |
 | Operation rules | Explicit routes for the source operation, protocol, transport and streaming mode |
 | Operation endpoints | Full method URLs on encrypted connection revisions |
+| Instance name, footer text and footer link | `instance.name`, `instance.footer_text` and `instance.footer_url`. A link that is not HTTP or HTTPS is left out |
+| Tokenizer vocabularies | Uploaded vocabularies, named after the model that uses them, with their models and the default. v4 keeps the files outside the database: copy its `files` directory next to the database first |
+| Access token for vocabulary downloads | Encrypted with the v5 key, for `https://huggingface.co` |
 | Rule sets | Ordered provider bindings and the rewrites representable in v5 |
 | Request body, stream event and WebSocket frame limits | `execution.document_limit` and `execution.event_limit` |
+| Upload and upstream response limits | `execution.upload_limit` and `execution.response_limit`, at most 4 GiB |
+| Trusted proxies | `clients.trusted_proxies`. The client is the last address of `X-Forwarded-For` that is not a trusted proxy, where v4 took the first |
+| CORS origins | `clients.cors_origins`, for the proxy and the OAuth endpoints. The management API refuses other sites |
+| Allowed request headers | `clients.forward_headers`, in addition to those of each channel |
+| Redaction lists | `redaction`, in addition to the names that are always redacted. Redaction cannot be switched off |
+| OAuth client allowlists | `clients.oauth_clients`. Lists of organizations and teams are entered for each present member |
+| MCP servers | `mcp_servers`, with the v4 name as ID, their proxy and their corrections of what tools do. Characters other than letters, digits, `_` and `-` in a name become `-`. Credentials keep their ID, owner and sign-in |
+| MCP rules of users | Access rules in which a server is a provider, a tool an upstream model and the kind of tool an operation. Users without such rules may use every server, as in v4 |
+| MCP rules of API keys | A key policy of the key that excludes servers and tools |
 | Users | Same ID, enabled state, username and supported Argon2id password hash. Reserved or empty names are listed in the report |
 | Administrators | Full management, and every model without a further grant |
 | Organizations and members | Same ID and role. The owner is the new user `admin` |
 | Teams | A user group. Their keys become keys of the organization |
 | API keys | Same ID and secret. Keys for management carry the key policy `v4-management`, which allows every management action. Disabled keys and keys with individual permission rules are imported expired |
-| OAuth clients | Same ID, name, redirect URIs and state. Users sign in again |
+| OAuth clients | Same ID, name, redirect URIs and state. They may ask for MCP tools as well. Users sign in again |
 | Permissions | Matching grants and denials in priority order, with no default grant |
 | Rate limits, budgets | Limits, with the amount already spent in the present window |
 | Limits of credentials and providers | Limits on each credential, for cost or requests. They start at zero |
@@ -189,15 +203,25 @@ The report has a warning for each case it finds.
 - A provider's timeout can only be shorter than the global one. If one was longer,
   the global timeout is raised to it and the other providers get the old value as
   their own. Set it on new providers too.
+- An MCP server whose address v5 refuses, such as plain HTTP beyond loopback, is left
+  out with its credentials.
+- MCP clients connect to `/connect/mcp` or `/connect/mcp/SERVER`. The v4 address
+  below a provider name is gone.
+- A key policy cannot allow only some kinds of tools of an MCP server or only single
+  tools. A key with such rules loses the server, which the report names. Servers
+  added later are open to a key with MCP rules until its key policy excludes them.
+- A key policy that allows only certain models refuses MCP tools.
 - Providers that v5 cannot reach, such as plain HTTP beyond loopback, are disabled
   and have no profile. Their credentials are stored.
+- v4 downloaded vocabularies only on request. v5 can also fetch them when a model
+  is counted. This stays off after the migration. If v4 did not use its
+  vocabularies, they are imported but not bound to models.
 
 ## What is not carried over
 
 Password hashes other than Argon2id, keys issued to OAuth clients, sessions,
-trusted proxies, CORS and header filters, separate limits for uploads and response
-bodies, captured requests, audit events, MCP settings, files, tokenizer settings and
-other instance settings.
+captured requests, audit events, files other than tokenizer
+vocabularies, and other instance settings.
 
 PostgreSQL and MySQL databases are not read, only their configuration export.
 

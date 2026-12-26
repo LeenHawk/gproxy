@@ -1,11 +1,16 @@
 //! The CLI serves management and proxy requests on one HTTP listener.
 #![forbid(unsafe_code)]
 
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+mod announcements;
 mod bootstrap;
 pub mod config;
 pub mod host;
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+pub mod maintenance;
 pub mod migrate;
 mod secrets;
+pub mod transfer;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub mod update;
 

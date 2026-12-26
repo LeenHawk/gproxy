@@ -303,7 +303,7 @@ pub struct Builder<'a> {
     keys: &'a [ApiKey],
     teams: &'a [Team],
     /// The source is an export, which has no users and no permissions.
-    exported: bool,
+    pub exported: bool,
     pub document: Document,
     /// Keys whose restrictions cannot be kept. They must not work until reviewed.
     pub suspended: BTreeSet<String>,
@@ -357,6 +357,16 @@ impl<'a> Builder<'a> {
         if let Some(value) = bytes(settings.max_request_body_bytes).and_then(NonZeroU32::new) {
             execution.document_limit = value;
         }
+        let large = |value: Option<i64>| {
+            let value = u64::try_from(value?).ok()?;
+            NonZeroU32::new(value.min(u32::MAX.into()) as u32)
+        };
+        if let Some(value) = large(settings.max_upload_body_bytes) {
+            execution.upload_limit = value;
+        }
+        if let Some(value) = large(settings.max_response_body_bytes) {
+            execution.response_limit = value;
+        }
         let framed = settings
             .max_stream_event_bytes
             .max(settings.max_ws_frame_bytes);
@@ -378,36 +388,6 @@ impl<'a> Builder<'a> {
             ));
         }
         report.migrated("settings");
-        let set = |value: &Option<String>| {
-            let text = value.as_deref().unwrap_or_default().trim();
-            !matches!(text, "" | "[]" | "null")
-        };
-        let unused: Vec<_> = [
-            ("trusted proxies", &settings.trusted_proxies),
-            ("CORS origins", &settings.cors_origins),
-            ("allowed headers", &settings.allowed_headers),
-            ("request header filter", &settings.request_header_blacklist),
-            (
-                "response header filter",
-                &settings.response_header_blacklist,
-            ),
-            (
-                "query parameter filter",
-                &settings.query_parameter_blacklist,
-            ),
-            ("default vocabulary", &settings.default_vocabulary_file_id),
-            ("footer", &settings.footer_text),
-        ]
-        .into_iter()
-        .filter(|(_, value)| set(value))
-        .map(|(name, _)| name)
-        .collect();
-        if !unused.is_empty() {
-            report.warn(format!(
-                "settings: v5 has no counterpart for: {}",
-                unused.join(", ")
-            ));
-        }
     }
 
     fn timeouts(&mut self, report: &mut Report) {
@@ -570,11 +550,16 @@ impl<'a> Builder<'a> {
                 profile: Some(provider.id.clone()),
             });
         }
-        self.credentials(report);
+        self.credentials(&self.data.credentials, report);
     }
 
-    fn credentials(&mut self, report: &mut Report) {
-        for credential in &self.data.credentials {
+    /// Who may use credentials, and which of them are off.
+    pub fn credentials<'c>(
+        &mut self,
+        rows: impl IntoIterator<Item = &'c Credential>,
+        report: &mut Report,
+    ) {
+        for credential in rows {
             let id = &credential.id;
             if credential.status != "active" || !credential.enabled {
                 let policy = CredentialPolicy {

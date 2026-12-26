@@ -2,7 +2,11 @@
 //!
 //! Proxy URLs may contain passwords and fingerprints may contain headers, so no
 //! message quotes either of them.
-use super::{document::Data, report::Report, source::ConnectionProfile};
+use super::{
+    document::Data,
+    report::Report,
+    source::{ConnectionProfile, Provider},
+};
 use crate::Result;
 use gpmux::{
     client::{Backend, ClientPool, ConnectionConfig, EmulationConfig, ProxyConfig, RetryPolicy},
@@ -105,6 +109,18 @@ impl Network {
                 credential.network = set(self.credentials.remove(&credential.id));
             }
         }
+    }
+
+    /// The binding of an MCP server, which is not among the providers.
+    pub async fn server(
+        &mut self,
+        vault: &Credentials,
+        row: &Provider,
+    ) -> Result<Converted<Option<NetworkBinding>>> {
+        let binding = self
+            .binding(vault, &row.proxy, &row.connection_profile_id)
+            .await?;
+        Ok(binding.map(|binding| Some(binding).filter(|b| *b != Default::default())))
     }
 
     async fn binding(

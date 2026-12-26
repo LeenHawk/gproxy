@@ -13,7 +13,11 @@ use gpmux::{
     standard::{Channels, Credentials},
     store::{LogStore, Store, UsageQuery, ledger::Unit},
 };
-use gpmux_axum::{Api, Listener, oauth::OAuth, operator::Operator};
+use gpmux_axum::{
+    Api, Listener,
+    oauth::OAuth,
+    operator::{Operator, maintenance::Maintenance},
+};
 use std::{
     collections::BTreeMap,
     fs,
@@ -186,6 +190,7 @@ async fn open(config: &Config) -> Result<Opened> {
     });
     host.file_storage = Some(storage("files")?);
     host.tokenizer_storage = Some(storage("tokenizers")?);
+    host.tokenizer_seal = Some(Arc::new(credentials.clone()));
     let manager = Manager::open(host, bootstrap::document(config))
         .await
         .map_err(context("load configuration"))?;
@@ -263,6 +268,17 @@ fn announce(config: &Config) {
         eprintln!("gateway API key: {dir}/api.key");
     }
     eprintln!("admin token: {dir}/admin.token (unless GPMUX_ADMIN_TOKEN is set)");
+}
+
+/// Work on the data directory without serving it.
+pub(crate) async fn offline<T>(
+    config: &Config,
+    work: impl AsyncFnOnce(&Manager, &Channels) -> Result<T>,
+) -> Result<T> {
+    let opened = open(config).await?;
+    let result = work(&opened.manager, &opened.channels).await;
+    close(opened.manager, opened.log_writer).await;
+    result
 }
 
 pub async fn init(config: Config) -> Result<()> {
@@ -521,8 +537,27 @@ async fn sync_models(manager: &Manager, channels: &Channels) {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub async fn serve(config: Config) -> Result<()> {
-    let instance = start(config).await?;
+    let executable = crate::maintenance::Executable::gateway();
+    let instance = start(config, Some(executable.hook())).await?;
+    let signal = stop_signal().map_err(context("listen for stop signals"))?;
+    let stopped = async {
+        tokio::select! {
+            () = signal => {}
+            () = executable.restart_requested() => {}
+        }
+    };
+    instance.serve(stopped).await?;
+    match executable.restarting() {
+        true => executable.run_again(),
+        false => Ok(()),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+pub async fn serve(config: Config) -> Result<()> {
+    let instance = start(config, None).await?;
     let signal = stop_signal().map_err(context("listen for stop signals"))?;
     instance.serve(signal).await
 }
@@ -540,7 +575,7 @@ pub struct Instance {
     log_writer: JoinHandle<()>,
 }
 
-pub async fn start(config: Config) -> Result<Instance> {
+pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) -> Result<Instance> {
     let listener = Listener::bind(config.listen)
         .await
         .map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
@@ -559,17 +594,23 @@ pub async fn start(config: Config) -> Result<Instance> {
     let authorization = format!("Bearer {admin_token}");
     let mut operator = Operator::new(
         manager.clone(),
-        credentials,
+        credentials.clone(),
         bootstrap::ADMIN.into(),
         admin_token,
     )
     .with_channels(channels.clone())
     .with_logs(logs);
-    let mut api = Api::configured(manager.clone()).with_services(manager.clone(), channels.clone());
+    if let Some(hook) = maintenance {
+        operator = operator.with_maintenance(hook);
+    }
+    let mut api = Api::configured(manager.clone())
+        .with_services(manager.clone(), channels.clone())
+        .with_mcp(manager.clone(), credentials);
     if let Some(oauth) = oauth(&config, &manager, &operator, &base).await? {
         operator = operator.with_issuer(oauth.issuer());
         api = oauth.install(api);
     }
+    let api = api.with_cors(manager.clone());
     let store = manager.store().clone();
     let management = operator.management();
     let server = crate::server(listener, api, management.clone()).with_health(move || {

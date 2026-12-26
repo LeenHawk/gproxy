@@ -1,13 +1,18 @@
-//! Signed package selection shared by the CLI and the desktop process.
-//! Only local UI and CLI commands can initiate an installation.
+//! Signed package selection shared by the CLI, the console and the desktop
+//! process. The desktop only installs from its native menu.
 use crate::Result;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
-use reqwest::Client;
+use reqwest::{Client, StatusCode};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{ffi::OsString, fs, io, path::Path, time::Duration};
+use std::{
+    ffi::OsString,
+    fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -59,6 +64,20 @@ struct Package {
     sha256: String,
 }
 
+/// The key that signs manifests and announcements.
+pub(crate) fn public_key() -> &'static str {
+    option_env!("GPMUX_UPDATE_PUBKEY").unwrap_or(include_str!("../update-key.pub"))
+}
+
+pub(crate) fn verify_bytes(bytes: &[u8], signature: &str) -> Result<()> {
+    let key = STANDARD
+        .decode(public_key().trim())?
+        .try_into()
+        .map_err(|_| "invalid update public key")?;
+    let signature = Signature::from_slice(&STANDARD.decode(signature.trim())?)?;
+    Ok(VerifyingKey::from_bytes(&key)?.verify_strict(bytes, &signature)?)
+}
+
 impl Manifest {
     fn verify(&self, channel: Channel, public_key: &str) -> Result<bool> {
         let key = STANDARD
@@ -102,12 +121,15 @@ pub async fn check(channel: Channel) -> Result<Option<Update>> {
         .connect_timeout(Duration::from_secs(12))
         .timeout(Duration::from_secs(300))
         .build()?;
-    let mut reply = client
+    let reply = client
         .get(format!("{}/manifest.json", channel.base()))
         .timeout(Duration::from_secs(30))
         .send()
-        .await?
-        .error_for_status()?;
+        .await?;
+    if reply.status() == StatusCode::NOT_FOUND {
+        return Err("this channel has no published release".into());
+    }
+    let mut reply = reply.error_for_status()?;
     let mut bytes = Vec::new();
     while let Some(chunk) = reply.chunk().await? {
         if bytes.len() + chunk.len() > 1024 * 1024 {
@@ -116,8 +138,7 @@ pub async fn check(channel: Channel) -> Result<Option<Update>> {
         bytes.extend_from_slice(&chunk);
     }
     let manifest: Manifest = serde_json::from_slice(&bytes)?;
-    let key = option_env!("GPMUX_UPDATE_PUBKEY").unwrap_or(include_str!("../update-key.pub"));
-    Ok(manifest.verify(channel, key)?.then_some(Update {
+    Ok(manifest.verify(channel, public_key())?.then_some(Update {
         client,
         channel,
         manifest,
@@ -133,8 +154,26 @@ impl Update {
         )
     }
 
+    pub(crate) fn version(&self) -> &str {
+        &self.manifest.version
+    }
+
+    pub(crate) fn commit(&self) -> &str {
+        &self.manifest.commit
+    }
+
     /// The package name comes from the installation, never from an HTTP header.
     pub async fn download(&self, edition: &str, suffix: &str) -> Result<tempfile::TempPath> {
+        self.download_with(edition, suffix, |_, _| {}).await
+    }
+
+    /// Report the received and the total bytes after each part.
+    pub(crate) async fn download_with(
+        &self,
+        edition: &str,
+        suffix: &str,
+        progress: impl Fn(u64, u64),
+    ) -> Result<tempfile::TempPath> {
         use tokio::io::AsyncWriteExt;
         let name = format!(
             "{edition}-{}-{}{suffix}",
@@ -166,6 +205,7 @@ impl Update {
                 .ok_or("oversized update")?;
             hash.update(&chunk);
             writer.write_all(&chunk).await?;
+            progress(file.size - remaining, file.size);
         }
         writer.flush().await?;
         if remaining != 0 || hex::encode(hash.finalize()) != file.sha256 {
@@ -202,23 +242,63 @@ pub fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
             };
             println!("Available: {}", update.description());
             if !check_only {
-                let edition = if cfg!(feature = "console") {
-                    "gpmux"
-                } else {
-                    "gpmux-headless"
-                };
-                let suffix = if cfg!(windows) { ".zip" } else { ".tar.gz" };
-                let package = update.download(edition, suffix).await?;
-                let staging = tempfile::tempdir()?;
-                let binary = staging
-                    .path()
-                    .join(if cfg!(windows) { "gpmux.exe" } else { "gpmux" });
-                extract(&package, &binary)?;
-                self_replace::self_replace(&binary)?;
+                let package = update.download(EDITION, SUFFIX).await?;
+                install(&std::env::current_exe()?.canonicalize()?, &package)?;
                 println!("Installed. Restart any running gateway to use the new build.");
             }
             Ok(())
         })
+}
+
+pub(crate) const EDITION: &str = if cfg!(feature = "console") {
+    "gpmux"
+} else {
+    "gpmux-headless"
+};
+pub(crate) const SUFFIX: &str = if cfg!(windows) { ".zip" } else { ".tar.gz" };
+
+/// Replace the executable with the one in a verified package. The old one
+/// stays next to it for `rollback`.
+pub(crate) fn install(executable: &Path, package: &Path) -> Result<()> {
+    let folder = executable.parent().ok_or("invalid executable path")?;
+    let staged = tempfile::NamedTempFile::new_in(folder)?.into_temp_path();
+    extract(package, &staged)?;
+    let kept = tempfile::NamedTempFile::new_in(folder)?.into_temp_path();
+    fs::copy(executable, &kept)?;
+    kept.persist(previous(executable))?;
+    replace(executable, staged)
+}
+
+pub(crate) fn previous(executable: &Path) -> PathBuf {
+    let mut name = executable.as_os_str().to_owned();
+    name.push(".prev");
+    name.into()
+}
+
+/// Exchange the executable with the previous one, so this can be undone.
+pub(crate) fn rollback(executable: &Path) -> Result<()> {
+    let folder = executable.parent().ok_or("invalid executable path")?;
+    let previous = previous(executable);
+    let staged = tempfile::NamedTempFile::new_in(folder)?.into_temp_path();
+    fs::copy(&previous, &staged)?;
+    let kept = tempfile::NamedTempFile::new_in(folder)?.into_temp_path();
+    fs::copy(executable, &kept)?;
+    replace(executable, staged)?;
+    kept.persist(previous)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn replace(executable: &Path, staged: tempfile::TempPath) -> Result<()> {
+    fs::set_permissions(&staged, fs::metadata(executable)?.permissions())?;
+    fs::File::open(&staged)?.sync_all()?;
+    staged.persist(executable)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn replace(_: &Path, staged: tempfile::TempPath) -> Result<()> {
+    Ok(self_replace::self_replace(&staged)?)
 }
 
 fn extract(package: &Path, binary: &Path) -> Result<()> {

@@ -62,6 +62,18 @@ gpmux update --channel beta
 See [update channels](../../distribution/README.md#update-channels).
 For a container, replace the image through the container runtime.
 
+## Export and import
+
+    gpmux export --out gpmux.json
+    gpmux import --from gpmux.json --dry-run
+    gpmux import --from gpmux.json
+
+The file holds the published configuration with the provider connections, not
+users, keys, usage or logs. `--include-secrets` adds credentials, proxy passwords
+and secret channel settings in plain text. An import keeps what the file does not
+contain, `--replace` removes it. A running instance picks the import up within 30
+seconds. The console has the same under **Settings → Export and import**.
+
 ## Migration
 
 Use [the migration guide](migration.md) for an existing v4 SQLite database or v4 configuration export.

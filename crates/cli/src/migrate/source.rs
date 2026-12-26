@@ -28,6 +28,10 @@ pub struct Settings {
     #[serde(default)]
     pub max_request_body_bytes: Option<i64>,
     #[serde(default)]
+    pub max_upload_body_bytes: Option<i64>,
+    #[serde(default)]
+    pub max_response_body_bytes: Option<i64>,
+    #[serde(default)]
     pub max_stream_event_bytes: Option<i64>,
     #[serde(default)]
     pub max_ws_frame_bytes: Option<i64>,
@@ -52,14 +56,31 @@ pub struct Settings {
     #[serde(default, deserialize_with = "export::optional_json")]
     pub query_parameter_blacklist: Option<String>,
     #[serde(default)]
+    pub disable_log_redaction: bool,
+    #[serde(default, deserialize_with = "export::optional_json")]
+    pub oauth_client_allowlist: Option<String>,
+    #[serde(default)]
     pub default_vocabulary_file_id: Option<String>,
+    #[serde(default = "enabled")]
+    pub enable_tokenizer_vocabs: bool,
+    /// An export only tells whether there is one.
+    #[serde(skip)]
+    pub tokenizer_auth_token: Option<Vec<u8>>,
+    #[serde(default)]
+    pub instance_name: Option<String>,
     #[serde(default)]
     pub footer_text: Option<String>,
+    #[serde(default)]
+    pub footer_url: Option<String>,
     pub retention_days: Option<i64>,
     pub usage_retention_days: Option<i64>,
     pub connection_profile_id: Option<String>,
     #[serde(default, deserialize_with = "export::optional_json")]
     pub proxy: Option<String>,
+}
+
+fn enabled() -> bool {
+    true
 }
 
 #[derive(FromQueryResult, Deserialize)]
@@ -88,12 +109,14 @@ pub struct User {
     pub password_hash: Option<String>,
     pub role: String,
     pub enabled: bool,
+    pub oauth_client_allowlist: Option<String>,
 }
 
 #[derive(FromQueryResult)]
 pub struct Organization {
     pub id: String,
     pub name: String,
+    pub oauth_client_allowlist: Option<String>,
 }
 
 #[derive(FromQueryResult)]
@@ -101,6 +124,7 @@ pub struct Team {
     pub id: String,
     pub organization_id: String,
     pub name: String,
+    pub oauth_client_allowlist: Option<String>,
 }
 
 #[derive(FromQueryResult)]

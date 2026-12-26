@@ -1,7 +1,7 @@
 //! The `gpmux` executable.
 #![forbid(unsafe_code)]
 
-use cli::{Result, config, host, migrate};
+use cli::{Result, config, host, migrate, transfer};
 use std::{env, path::PathBuf, process::ExitCode};
 
 const HELP: &str = "\
@@ -11,6 +11,8 @@ Commands:
   serve   Initialize if needed, then serve (default)
   init    Create the data directory, keys and initial configuration
   migrate   Import a v4 SQLite database or v4 JSON export into a new directory
+  export    Write the configuration to a file, see gpmux export --help
+  import    Apply an exported configuration, see gpmux import --help
   channels  Print the built-in channel catalog as JSON
   check   Validate the configuration without writing anything
   update [--check] [--channel release|beta|dev]   Check or replace this executable
@@ -53,6 +55,8 @@ fn run() -> Result<()> {
             #[cfg(any(target_os = "linux", target_os = "macos", windows))]
             Some("update") if command.is_none() && path.is_none() => return cli::update::run(args),
             Some("migrate") if command.is_none() && path.is_none() => return migrate::main(args),
+            Some("export") if command.is_none() && path.is_none() => return transfer::export(args),
+            Some("import") if command.is_none() && path.is_none() => return transfer::import(args),
             Some("channels") => {
                 let catalog = gpmux::channel::builtin::channel_info().collect::<Vec<_>>();
                 println!("{}", serde_json::to_string_pretty(&catalog)?);

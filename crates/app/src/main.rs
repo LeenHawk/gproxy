@@ -9,7 +9,7 @@ mod text;
 mod updates;
 
 use axum::http::HeaderValue;
-use cli::{config::Config, host};
+use cli::{config::Config, host, maintenance::Executable};
 use std::{fmt::Display, net::SocketAddr, thread};
 use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, async_runtime,
@@ -103,7 +103,7 @@ async fn serve(app: &AppHandle, stopped: oneshot::Receiver<()>) -> cli::Result<(
     if config.public_url.is_none() {
         config.listen = free_address(config.listen).await;
     }
-    let instance = host::start(config).await?;
+    let instance = host::start(config, Some(Executable::desktop().hook())).await?;
     let mut authorization = HeaderValue::from_str(instance.authorization())?;
     authorization.set_sensitive(true);
     app.manage(ipc::Console::new(ipc::Access {

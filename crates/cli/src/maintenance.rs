@@ -1,0 +1,293 @@
+//! Updates and restarts of this executable from the console.
+use crate::{
+    Result,
+    announcements::Announcements,
+    update::{self, Channel, Update},
+};
+use futures_util::{FutureExt, future::BoxFuture};
+use gpmux_axum::operator::maintenance::{
+    Announcement, Build, Maintenance, MaintenanceState, UpdateChannel, UpdateOffer, UpdatePhase,
+    UpdateProgress, UpdateRefusal,
+};
+use std::{
+    env,
+    error::Error,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+use tokio::sync::Notify;
+
+#[derive(Clone)]
+pub struct Executable(Arc<Inner>);
+
+struct Inner {
+    path: PathBuf,
+    refusal: Option<UpdateRefusal>,
+    restartable: bool,
+    announcements: Announcements,
+    work: Mutex<Work>,
+    restart: Notify,
+}
+
+#[derive(Default)]
+struct Work {
+    offer: Option<Arc<Update>>,
+    progress: Option<UpdateProgress>,
+    replaced: bool,
+    restarting: bool,
+    error: Option<String>,
+}
+
+impl From<UpdateChannel> for Channel {
+    fn from(channel: UpdateChannel) -> Self {
+        match channel {
+            UpdateChannel::Release => Self::Release,
+            UpdateChannel::Beta => Self::Beta,
+            UpdateChannel::Dev => Self::Dev,
+        }
+    }
+}
+
+/// The message of a request error only names its last step.
+fn reason(error: &(dyn Error + 'static)) -> String {
+    let causes = std::iter::successors(error.source(), |cause| (*cause).source());
+    causes.fold(error.to_string(), |text, cause| format!("{text}: {cause}"))
+}
+
+fn channel() -> UpdateChannel {
+    match Channel::default() {
+        Channel::Release => UpdateChannel::Release,
+        Channel::Beta => UpdateChannel::Beta,
+        Channel::Dev => UpdateChannel::Dev,
+    }
+}
+
+fn refusal(path: &Path) -> Option<UpdateRefusal> {
+    let contained = ["/.dockerenv", "/run/.containerenv"]
+        .iter()
+        .any(|file| Path::new(file).exists())
+        || env::var_os("KUBERNETES_SERVICE_HOST").is_some();
+    if contained {
+        return Some(UpdateRefusal::Container);
+    }
+    let packaged = (path.starts_with("/usr") && !path.starts_with("/usr/local"))
+        || path.starts_with("/nix/store")
+        || path.starts_with("/snap")
+        || path
+            .components()
+            .any(|part| part.as_os_str() == "Cellar" || part.as_os_str() == "WindowsApps");
+    if packaged {
+        return Some(UpdateRefusal::Package);
+    }
+    let folder = path.parent()?;
+    tempfile::NamedTempFile::new_in(folder)
+        .is_err()
+        .then_some(UpdateRefusal::ReadOnly)
+}
+
+impl Executable {
+    /// The path is resolved now, because it is gone once the file was replaced.
+    pub fn gateway() -> Self {
+        match env::current_exe().and_then(|path| path.canonicalize()) {
+            Ok(path) => Self::new(refusal(&path), true, path),
+            Err(error) => {
+                tracing::warn!(%error, "cannot find the running executable");
+                Self::new(Some(UpdateRefusal::ReadOnly), false, PathBuf::new())
+            }
+        }
+    }
+
+    /// The desktop app installs from its native menu.
+    pub fn desktop() -> Self {
+        Self::new(Some(UpdateRefusal::Desktop), false, PathBuf::new())
+    }
+
+    fn new(refusal: Option<UpdateRefusal>, restartable: bool, path: PathBuf) -> Self {
+        Self(Arc::new(Inner {
+            path,
+            refusal,
+            restartable,
+            announcements: Announcements::default(),
+            work: Mutex::default(),
+            restart: Notify::new(),
+        }))
+    }
+
+    pub fn hook(&self) -> Arc<dyn Maintenance> {
+        Arc::new(self.clone())
+    }
+
+    pub async fn restart_requested(&self) {
+        self.0.restart.notified().await;
+    }
+
+    pub fn restarting(&self) -> bool {
+        self.0.work().restarting
+    }
+
+    /// Run the file at the old path with the same arguments. On Unix the
+    /// process keeps its ID, so a service manager sees no exit.
+    pub fn run_again(&self) -> Result<()> {
+        let mut command = Command::new(&self.0.path);
+        command.args(env::args_os().skip(1));
+        tracing::info!(executable = %self.0.path.display(), "restarting");
+        #[cfg(unix)]
+        return Err(std::os::unix::process::CommandExt::exec(&mut command).into());
+        #[cfg(windows)]
+        {
+            command.spawn()?;
+            Ok(())
+        }
+    }
+}
+
+impl Inner {
+    fn work(&self) -> MutexGuard<'_, Work> {
+        self.work.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn idle(&self) -> std::result::Result<MutexGuard<'_, Work>, String> {
+        let work = self.work();
+        if work.progress.is_some() {
+            return Err("an update is being installed".into());
+        }
+        if work.restarting {
+            return Err("the gateway is restarting".into());
+        }
+        Ok(work)
+    }
+
+    fn replaceable(&self) -> std::result::Result<(), String> {
+        match self.refusal {
+            Some(_) => Err("this gateway cannot replace its executable".into()),
+            None => Ok(()),
+        }
+    }
+
+    async fn update(&self, update: &Update) -> Result<()> {
+        let package = update
+            .download_with(update::EDITION, update::SUFFIX, |received, total| {
+                self.work().progress = Some(UpdateProgress {
+                    phase: UpdatePhase::Downloading,
+                    received,
+                    total,
+                });
+            })
+            .await?;
+        if let Some(progress) = &mut self.work().progress {
+            progress.phase = UpdatePhase::Installing;
+        }
+        let path = self.path.clone();
+        tokio::task::spawn_blocking(move || update::install(&path, &package)).await?
+    }
+}
+
+impl Maintenance for Executable {
+    fn state(&self) -> MaintenanceState {
+        let work = self.0.work();
+        MaintenanceState {
+            build: Build {
+                version: env!("CARGO_PKG_VERSION").into(),
+                commit: option_env!("GPMUX_BUILD_COMMIT")
+                    .filter(|commit| !commit.is_empty())
+                    .map(Into::into),
+                channel: Some(channel()),
+            },
+            refusal: self.0.refusal,
+            restart: self.0.restartable,
+            rollback: self.0.refusal.is_none() && update::previous(&self.0.path).is_file(),
+            replaced: work.replaced,
+            progress: work.progress.clone(),
+            error: work.error.clone(),
+        }
+    }
+
+    fn check(
+        &self,
+        channel: UpdateChannel,
+    ) -> BoxFuture<'_, std::result::Result<Option<UpdateOffer>, String>> {
+        async move {
+            let found = update::check(channel.into())
+                .await
+                .map_err(|error| reason(error.as_ref()))?
+                .map(Arc::new);
+            let offer = found.as_deref().map(|update| UpdateOffer {
+                version: update.version().to_owned(),
+                commit: update.commit().to_owned(),
+            });
+            self.0.work().offer = found;
+            Ok(offer)
+        }
+        .boxed()
+    }
+
+    fn install(&self, commit: &str) -> std::result::Result<(), String> {
+        self.0.replaceable()?;
+        let mut work = self.0.idle()?;
+        let offer = work
+            .offer
+            .clone()
+            .filter(|update| update.commit() == commit)
+            .ok_or("this build is not the one that was offered, check again")?;
+        work.error = None;
+        work.progress = Some(UpdateProgress {
+            phase: UpdatePhase::Downloading,
+            received: 0,
+            total: 0,
+        });
+        drop(work);
+        let this = self.0.clone();
+        tokio::spawn(async move {
+            let result = this.update(&offer).await;
+            let mut work = this.work();
+            work.progress = None;
+            match result {
+                Ok(()) => {
+                    work.replaced = true;
+                    work.offer = None;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "update failed");
+                    work.error = Some(reason(error.as_ref()));
+                }
+            }
+        });
+        Ok(())
+    }
+
+    fn rollback(&self) -> BoxFuture<'_, std::result::Result<(), String>> {
+        async move {
+            self.0.replaceable()?;
+            self.0.idle()?.progress = Some(UpdateProgress {
+                phase: UpdatePhase::Installing,
+                received: 0,
+                total: 0,
+            });
+            let this = self.0.clone();
+            tokio::task::spawn_blocking(move || {
+                let result = update::rollback(&this.path);
+                let mut work = this.work();
+                work.progress = None;
+                work.replaced |= result.is_ok();
+                result.map_err(|error| error.to_string())
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        .boxed()
+    }
+
+    fn restart(&self) -> std::result::Result<(), String> {
+        if !self.0.restartable {
+            return Err("this gateway cannot restart itself".into());
+        }
+        self.0.idle()?.restarting = true;
+        self.0.restart.notify_one();
+        Ok(())
+    }
+
+    fn announcements(&self) -> BoxFuture<'_, Vec<Announcement>> {
+        self.0.announcements.read().boxed()
+    }
+}

@@ -5,8 +5,11 @@
 //! takes its final name after the result has been checked.
 mod accounts;
 mod channel;
+mod clients;
 mod document;
 mod export;
+mod instance;
+mod mcp;
 mod network;
 mod operations;
 mod prices;
@@ -19,6 +22,7 @@ use crate::{Result, bootstrap, config::Config, context, secrets};
 use accounts::Accounts;
 use document::{Builder, Data};
 use gpmux::{
+    TokenizerManager,
     cache::MemoryCache,
     channel::builtin::Material,
     config::{EndpointFactory, Host, Logs, Manager},
@@ -182,7 +186,7 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     };
     let master = MasterKey::from_env()?;
     let now = bootstrap::now_ms();
-    let (source, data, accounts) = if export::is_database(&options.from)? {
+    let (source, mut data, accounts) = if export::is_database(&options.from)? {
         let source = Source::open(&options.from).await?;
         report.source = "v4 database";
         source.count(&mut report).await?;
@@ -193,6 +197,8 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         let data = export::read(&options.from, &mut report)?;
         (None, data, Accounts::default())
     };
+
+    let servers = mcp::Servers::take(source.as_ref(), &mut data, &mut report).await?;
 
     let database = dir.join("gpmux.db");
     secrets::create(&database).map_err(context("create the new database"))?;
@@ -214,11 +220,24 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     builder.build(&mut report)?;
     builder.team_groups(&accounts.team_users());
     builder.administrators(accounts.administrators());
+    instance::settings(&data.settings, &mut builder.document, &mut report);
+    clients::settings(&data.settings, &mut builder.document, &mut report);
+    clients::allowlists(&accounts, &mut builder.document, &mut report);
 
     let ids = credentials(&master, &data, &vault, &mut report).await?;
     rewrites::convert(&data, &mut builder.document, &mut report);
     let mut operations = operations::convert(&data, &vault, &mut report);
-    let network = Network::convert(&data, &vault, &mut report).await?;
+    let mut network = Network::convert(&data, &vault, &mut report).await?;
+    let policies = servers
+        .convert(
+            &master,
+            &vault,
+            &mut network,
+            &mut builder,
+            &accounts.keys,
+            &mut report,
+        )
+        .await?;
     let mut profiles = BTreeMap::new();
     for provider in &mut builder.document.providers {
         let row = data.providers.iter().find(|row| row.id == provider.id);
@@ -257,13 +276,41 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
             .map_err(context("import model metadata"))?;
     }
 
+    if let Some(source) = &source {
+        let manager = TokenizerManager::sealed(
+            Default::default(),
+            Some(storage(dir, "tokenizers")?),
+            Some(Arc::new(vault.clone())),
+        )
+        .map_err(context("open tokenizer storage"))?;
+        instance::tokenizers(
+            source,
+            &options.from.with_file_name("files"),
+            &manager,
+            &master,
+            &data.settings,
+            &mut builder.document,
+            &mut report,
+        )
+        .await?;
+    } else if data.settings.default_vocabulary_file_id.is_some() {
+        report.warn("settings: the default tokenizer vocabulary is not in the export, upload it");
+    }
+
     let mut options = ConnectOptions::new(url);
     options.max_connections(1).sqlx_logging(false);
     let db = Database::connect(options)
         .await
         .map_err(context("open the new database"))?;
     accounts
-        .import(&store, &db, &master, &builder.suspended, &mut report)
+        .import(
+            &store,
+            &db,
+            &master,
+            &builder.suspended,
+            &policies,
+            &mut report,
+        )
         .await?;
     if let Some(source) = source {
         usage::import(&source, &store, &accounts, &mut report).await?;
@@ -382,6 +429,15 @@ async fn usable(
     built.map(Some).map_err(|error| error.to_string())
 }
 
+fn storage(dir: &Path, name: &str) -> Result<file::Operator> {
+    let path = dir.join(name);
+    if !path.is_dir() {
+        private_dir(&path)?;
+    }
+    file::filesystem(path.to_str().ok_or("paths must be valid UTF-8")?)
+        .map_err(context("open file storage"))
+}
+
 /// Store encrypted connections before publishing their routing references.
 async fn publish(
     profiles: BTreeMap<String, Profile>,
@@ -395,13 +451,10 @@ async fn publish(
         .seed_profiles(profiles)
         .await
         .map_err(context("store provider connections"))?;
-    let path = dir.join("logs");
-    private_dir(&path)?;
-    let storage = file::filesystem(path.to_str().ok_or("paths must be valid UTF-8")?)
-        .map_err(context("open log storage"))?;
-    let logs = LogStore::new(store.clone(), storage);
+    let logs = LogStore::new(store.clone(), storage(dir, "logs")?);
     let (writer, _) = LogWriter::spawn(logs.clone(), NonZeroUsize::MIN, 1, 1);
     let mut host = Host::new(store, Arc::new(MemoryCache::default()), Arc::new(channels));
+    host.tokenizer_storage = Some(storage(dir, "tokenizers")?);
     // Nothing is logged here, but capture is refused without a log store.
     host.logs = Some(Logs {
         store: logs,

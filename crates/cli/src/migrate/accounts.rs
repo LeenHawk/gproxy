@@ -13,7 +13,7 @@ use gpmux::{
         identity::{Operator, Role},
     },
 };
-use gpmux_axum::oauth::{GRANTS, INFERENCE, MODELS_READ, check};
+use gpmux_axum::oauth::{GRANTS, INFERENCE, MCP, MODELS_READ, check};
 use sea_orm::{DatabaseConnection, DbBackend, Statement};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,6 +72,26 @@ impl Accounts {
         self.teams.iter().find(|team| team.id == id)
     }
 
+    /// The organizations and teams of a user. A team brings its organization.
+    pub fn memberships(&self, user: &str) -> (BTreeSet<&str>, BTreeSet<&str>) {
+        let of = |row: &&Member| row.user_id == user;
+        let teams: BTreeSet<&str> = self
+            .team_members
+            .iter()
+            .filter(of)
+            .map(|row| row.owner_id.as_str())
+            .collect();
+        let parents = teams.iter().filter_map(|id| self.team(id));
+        let organizations = self
+            .members
+            .iter()
+            .filter(of)
+            .map(|row| row.owner_id.as_str())
+            .chain(parents.map(|team| team.organization_id.as_str()))
+            .collect();
+        (organizations, teams)
+    }
+
     pub fn administrators(&self) -> Vec<String> {
         let rows = self.users.iter().filter(|user| user.role == "admin");
         rows.map(|user| user.id.clone()).collect()
@@ -107,6 +127,7 @@ impl Accounts {
         db: &DatabaseConnection,
         master: &MasterKey,
         suspended: &BTreeSet<String>,
+        policies: &BTreeMap<String, String>,
         report: &mut Report,
     ) -> Result<()> {
         for user in &self.users {
@@ -142,7 +163,7 @@ impl Accounts {
         }
         self.organizations(store, report).await?;
         self.oauth_clients(store, report).await?;
-        self.keys(db, master, suspended, report).await
+        self.keys(db, master, suspended, policies, report).await
     }
 
     async fn organizations(&self, store: &Store, report: &mut Report) -> Result<()> {
@@ -231,7 +252,7 @@ impl Accounts {
                 redirect_uris: serde_json::from_str(&row.redirect_uris)
                     .map_err(|_| format!("OAuth client {}: malformed redirect URIs", row.id))?,
                 grant_types: GRANTS.into(),
-                scopes: vec![INFERENCE.into(), MODELS_READ.into()],
+                scopes: vec![INFERENCE.into(), MODELS_READ.into(), MCP.into()],
                 resources: Vec::new(),
                 introspection: None,
             };
@@ -258,6 +279,7 @@ impl Accounts {
         db: &DatabaseConnection,
         master: &MasterKey,
         suspended: &BTreeSet<String>,
+        policies: &BTreeMap<String, String>,
         report: &mut Report,
     ) -> Result<()> {
         let now = crate::bootstrap::now_ms();
@@ -303,7 +325,11 @@ impl Accounts {
                 hint.unwrap_or_else(|| key.prefix.clone()).into(),
                 now.into(),
                 expires.into(),
-                key.management.then_some(MANAGEMENT).into(),
+                policies
+                    .get(&key.id)
+                    .map(String::as_str)
+                    .or(key.management.then_some(MANAGEMENT))
+                    .into(),
             ];
             execute(
                 db,
