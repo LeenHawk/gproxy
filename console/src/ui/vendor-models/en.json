@@ -1,13 +1,11 @@
 {
   "title": "Choose upstream models",
   "reload": "Load again",
-  "more": "Load more",
   "search": "Search models",
   "all": "Select all",
   "add": "Add {{count}}",
   "added": "Added",
   "empty": "The vendor lists no models for this account.",
   "none": "No loaded model matches.",
-  "limited": "Showing {{shown}} of {{total}}. Search to narrow the list.",
   "failed": "The model list could not be loaded: {{reason}}"
 }

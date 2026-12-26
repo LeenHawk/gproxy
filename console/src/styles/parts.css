@@ -234,7 +234,17 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 .table tbody :is(td, th) .icon-button { height: calc(var(--row) - 10px); }
 .table tbody :is(td, th):has(> .icon-button) { width: 1%; text-align: end; }
 .table tbody :is(td, th) > select { width: auto; min-height: calc(var(--row) - 8px); padding-block: 2px; }
-.table-more { padding-top: 12px; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; padding-top: 12px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+:has(+ .pager) { scroll-margin-top: 64px; }
+.pager > [role="status"] { margin-right: auto; }
+.pager > div { display: flex; align-items: center; }
+.pager > div > span { min-width: 20px; text-align: center; }
+.pager > div > button:not(.icon-button) { min-width: 32px; height: 32px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; }
+.pager > div > button:not(.icon-button):hover { background: var(--hover); color: var(--ink); }
+.pager > div > button[aria-current] { border-color: var(--rule); color: var(--ink); font-weight: 600; }
+.pager select, .pager input { width: auto; min-height: 32px; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); color: var(--ink); font: inherit; }
+.pager label { display: flex; align-items: center; gap: 8px; }
+.pager label input { width: 56px; }
 
 @container (max-width: 719px) {
   .table table, .table tbody { display: block; }

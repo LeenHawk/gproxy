@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { Button, Field, IconButton, Menu, type MenuItem } from "./controls"
 import { Dialog } from "./dialog"
 import { ModelRouting, RouteSummary } from "./model-routing"
+import { Pager, usePaging } from "./pager"
 import { FormSection, Panel, SearchBox } from "./provider-parts"
 import { ErrorText } from "./states"
 import { VendorModels } from "./vendor-models"
@@ -29,8 +30,7 @@ interface Props {
   footer?: ReactNode
 }
 
-/** Longer lists start folded and get a search. */
-const FOLDED = 20
+/** Longer lists get a search. */
 const SEARCHED = 8
 
 const isBlank = ([name, native]: ModelRow) => !name.trim() && !native.trim()
@@ -77,7 +77,7 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
   const [bulk, setBulk] = useState("")
   const [search, setSearch] = useState("")
   const [editing, setEditing] = useState<number | null>(null)
-  const [unfolded, setUnfolded] = useState(false)
+  const [adding, setAdding] = useState(false)
   const body = useRef<HTMLTableSectionElement>(null)
   const adder = useRef<HTMLButtonElement>(null)
   const words = search.toLowerCase().trim()
@@ -99,7 +99,7 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
   const set = (index: number, row: ModelRow) => apply(rows.map((item, i) => (i === index ? row : item)))
   const add = () => {
     setSearch("")
-    setUnfolded(true)
+    setAdding(true)
     setRows([...rows.filter((row) => !isBlank(row)), ["", ""]])
     requestAnimationFrame(() => body.current?.querySelector<HTMLElement>("tr:last-child textarea")?.focus())
   }
@@ -129,6 +129,10 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
     const cells = [...(body.current?.querySelectorAll("textarea") ?? [])]
     const next = cells[cells.indexOf(event.currentTarget) + 1]
     if (next) next.focus()
+    else if (paging.page < paging.pages) {
+      paging.go(paging.page + 1)
+      requestAnimationFrame(() => body.current?.querySelector("textarea")?.focus())
+    }
     else if (!words) add()
   }
 
@@ -143,9 +147,13 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
   })
   const found = words ? listed.filter(({ row, index, error, repeated }) => editing === index || error || repeated || isBlank(row)
     || [row[0], row[1], ...(row[2]?.alternatives ?? []).map(({ model }) => model)].join("\n").toLowerCase().includes(words)) : listed
-  const folded = !words && !unfolded && found.length > FOLDED
-  // A row with a mistake is never folded away.
-  const shown = folded ? found.filter(({ error, repeated }, i) => i < FOLDED || error || repeated) : found
+  const paging = usePaging(found.length, words)
+  if (adding) {
+    setAdding(false)
+    paging.go(Infinity)
+  }
+  // A row with a mistake is on every page.
+  const shown = found.filter(({ error, repeated }, i) => (i >= paging.start && i < paging.end) || error || repeated)
 
   const credentials = provider?.profile ? provider.credentials.map(({ id }) => id) : []
   const pick = async () => {
@@ -225,13 +233,13 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
           </Table>
         )}
       {rows.length > 0 && !shown.length && <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>}
-      {folded && <Button variant="quiet" className="mt-2" onClick={() => setUnfolded(true)}>{t("provider.showModels", { count: found.length })}</Button>}
+      <Pager paging={paging} label={title} />
 
       {dialog === "pick" && provider?.profile && credentials.length > 0 && (
         <VendorModels profile={provider.profile} credentials={credentials} chosen={rows.map(([name, native]) => native.trim() || name.trim())}
           onClose={() => setDialog(null)}
           onAdd={(ids) => {
-            setUnfolded(true)
+            setAdding(true)
             apply([...rows.filter((row) => !isBlank(row)), ...ids.map((id): ModelRow => [id, id])])
           }} />
       )}

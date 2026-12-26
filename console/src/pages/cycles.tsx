@@ -4,7 +4,6 @@ import { call } from "@/api/client"
 import type { AllowanceCycle } from "@/api/types"
 import { useCredentialNames } from "@/lib/credentials"
 import { useFormat } from "@/lib/format"
-import { Button } from "@/ui/controls"
 import { Section } from "@/ui/page"
 import { Loaded } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
@@ -55,8 +54,8 @@ export function Cycles({ credential }: { credential?: string }) {
         {({ pages }) => {
           const rows = pages.flat()
           return rows.length ? <>
-            <Table label={t("cycles.title")} columns={columns} rows={rows} rowKey={({ id }) => id} />
-            {result.hasNextPage && <Button className="mt-3" busy={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>{t("table.more")}</Button>}
+            <Table label={t("cycles.title")} columns={columns} rows={rows} rowKey={({ id }) => id} busy={result.isFetchingNextPage}
+              more={result.hasNextPage ? () => void result.fetchNextPage() : undefined} />
           </> : <p className="hint">{t("cycles.none")}</p>
         }}
       </Loaded>

@@ -14,7 +14,7 @@ import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { OPERATIONS } from "./audit-operations"
 
-const PAGE = 100
+const PAGE = 500
 
 const known = (operation: string): operation is keyof typeof OPERATIONS => operation in OPERATIONS
 
@@ -87,7 +87,7 @@ export function AuditPage() {
         {({ pages }) => {
           const rows = pages.flat()
           return rows.length
-            ? <Table label={t("nav.audit")} columns={columns} rows={rows} rowKey={(event) => String(event.id)} busy={result.isFetchingNextPage}
+            ? <Table label={t("nav.audit")} columns={columns} rows={rows} rowKey={(event) => String(event.id)} scope={params.toString()} busy={result.isFetchingNextPage}
                 more={result.hasNextPage ? () => void result.fetchNextPage() : undefined} />
             : <Empty title={t("audit.empty")} />
         }}

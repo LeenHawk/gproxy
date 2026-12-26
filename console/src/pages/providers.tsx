@@ -99,7 +99,7 @@ function ProviderTable({ document, published }: { document: ConfigDocument; publ
     <>
       {(providers.length > SEARCHED || search) && <SearchBox className="mb-4 max-w-xs" label={t("providers.search")} value={search} onChange={setSearch} />}
       {found.length
-        ? <Table opens label={t("nav.providers")} columns={columns} rows={found} rowKey={(provider) => provider.id} />
+        ? <Table opens label={t("nav.providers")} columns={columns} rows={found} scope={search} rowKey={(provider) => provider.id} />
         : <p role="status" className="py-4 text-muted-foreground">{t("providers.noMatch")}</p>}
     </>
   )

@@ -528,8 +528,7 @@
     "removeTitle": "移除 {{name}}？",
     "routes": "模型与凭证",
     "searchModels": "搜索模型",
-    "settings": "设置",
-    "showModels_other": "显示全部 {{count}} 个模型"
+    "settings": "设置"
   },
   "cycles": {
     "title": "额度周期",
@@ -765,7 +764,19 @@
   },
   "stage": { "admission": "准入", "authentication": "认证", "channel": "渠道", "connect": "连接", "conversion": "转换", "download": "下载", "request_rewrite": "请求改写", "response_head": "响应头", "response_rewrite": "响应改写", "scheduling": "调度", "settlement": "结算", "upload": "上传", "web_socket": "WebSocket" },
   "state": { "disabled": "已停用", "enabled": "已启用", "loading": "加载中", "no": "否", "yes": "是" },
-  "table": { "actions": "操作", "more": "显示更多", "shown": "已显示 {{rows}} 行", "sort": "排序" },
+  "pager": {
+    "label": "{{name}}的页码",
+    "range": "第 {{from}}–{{to}} 行，共 {{total}} 行",
+    "loaded": "第 {{from}}–{{to}} 行，已加载 {{total}} 行",
+    "size": "每页行数",
+    "rows_other": "{{count}} 行/页",
+    "previous": "上一页",
+    "next": "下一页",
+    "older": "加载更早的",
+    "page": "第 {{page}} 页",
+    "jump": "跳至页码"
+  },
+  "table": { "actions": "操作", "more": "显示更多", "sort": "排序" },
   "theme": { "dark": "深色", "light": "浅色", "system": "跟随系统" },
   "traceAction": { "authenticated": "已认证", "completed": "已完成", "converted": "已转换", "failed": "失败", "retry": "重试，原因", "rewrite": "已改写，规则", "selected": "已选定目标" },
   "usage": {

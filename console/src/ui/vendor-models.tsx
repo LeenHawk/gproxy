@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { Button, IconButton, SelectField } from "./controls"
 import { Dialog } from "./dialog"
+import { Pager, usePaging } from "./pager"
 import { keepForm, SearchBox } from "./provider-parts"
 import { ErrorText, Loading } from "./states"
 import { Status } from "./status"
@@ -20,9 +21,6 @@ interface Props {
   onAdd: (models: string[]) => void
   onClose: () => void
 }
-
-/** Rendering thousands of rows would stall the page. */
-const SHOWN = 200
 
 /** Asks the vendor when it is opened, and again only on request. */
 export function VendorModels(props: Props) {
@@ -51,8 +49,9 @@ function Picker({ profile, credentials, chosen, onAdd, onClose }: Props) {
   const taken = new Set(chosen)
   const words = search.toLowerCase().trim()
   const found = models.filter((model) => `${model.id} ${model.label ?? ""}`.toLowerCase().includes(words))
-  const shown = found.slice(0, SHOWN)
-  const free = shown.filter((model) => !taken.has(model.id) && !selected.has(model.id))
+  const paging = usePaging(found.length, `${credential} ${words}`)
+  const shown = found.slice(paging.start, paging.end)
+  const free = found.filter((model) => !taken.has(model.id) && !selected.has(model.id))
   const picked = [...selected].filter((id) => !taken.has(id))
   const toggle = (ids: string[], on: boolean) => {
     const next = new Set(selected)
@@ -104,10 +103,8 @@ function Picker({ profile, credentials, chosen, onAdd, onClose }: Props) {
           ))}
         </ul>
       )}
-      {found.length > SHOWN && <p className="hint">{text("limited", { shown: SHOWN, total: found.length })}</p>}
-      {list.hasNextPage && <div className="actions">
-        <Button busy={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{text("more")}</Button>
-      </div>}
+      {(found.length > 0 || list.hasNextPage) && <Pager paging={paging} label={text("title")} busy={list.isFetchingNextPage}
+        more={list.hasNextPage ? () => void list.fetchNextPage() : undefined} />}
     </Dialog>
   )
 }

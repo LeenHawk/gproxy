@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
+import { useState, type MouseEvent, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Button } from "./controls"
-import { announce } from "./toast"
+import { Pager, usePaging } from "./pager"
 
 export interface Column<T> {
   id: string
@@ -16,8 +15,6 @@ export interface Column<T> {
   /** Sits beside the heading of a stacked row, without a label. */
   aside?: boolean
 }
-
-const STEP = 100
 
 function compare(a: string | number | null, b: string | number | null): number {
   if (a === b) return 0
@@ -42,7 +39,7 @@ function open(event: MouseEvent<HTMLTableRowElement>) {
  * Below 720 px of its own width each row becomes a labelled list. The roles
  * are explicit because that layout would drop the implied ones.
  */
-export function Table<T>({ label, columns, rows, rowKey, opens, more, busy }: {
+export function Table<T>({ label, columns, rows, rowKey, opens, more, busy, scope }: {
   label: string
   columns: Column<T>[]
   rows: T[]
@@ -52,19 +49,16 @@ export function Table<T>({ label, columns, rows, rowKey, opens, more, busy }: {
   /** Loads older rows from the gateway. */
   more?: () => void
   busy?: boolean
+  /** What the rows were filtered by. A change leads back to the first page. */
+  scope?: string
 }) {
   const { t } = useTranslation()
   const [order, setOrder] = useState<{ id: string; down: boolean } | null>(null)
-  const [shown, setShown] = useState(STEP)
+  const paging = usePaging(rows.length, `${scope ?? ""}\n${order?.id} ${order?.down}`)
 
   const by = columns.find((column) => column.id === order?.id)?.sort
   const sorted = by ? [...rows].sort((a, b) => compare(by(a), by(b)) * (order?.down ? -1 : 1)) : rows
-  const visible = sorted.slice(0, shown)
-  const asked = useRef(false)
-  useEffect(() => {
-    if (asked.current) announce(t("table.shown", { rows: visible.length }))
-    asked.current = false
-  }, [t, visible.length])
+  const visible = sorted.slice(paging.start, paging.end)
   const toggle = (column: Column<T>) =>
     setOrder((current) => ({ id: column.id, down: current?.id === column.id ? !current.down : !!column.numeric }))
 
@@ -113,20 +107,7 @@ export function Table<T>({ label, columns, rows, rowKey, opens, more, busy }: {
           ))}
         </tbody>
       </table>
-      {(shown < rows.length || more) && (
-        <div className="table-more">
-          <Button
-            busy={busy}
-            onClick={() => {
-              asked.current = true
-              if (shown + STEP > rows.length) more?.()
-              setShown(shown + STEP)
-            }}
-          >
-            {t("table.more")}
-          </Button>
-        </div>
-      )}
+      <Pager paging={paging} label={label} more={more} busy={busy} />
     </div>
   )
 }

@@ -19,6 +19,9 @@ function applyFont() {
   document.documentElement.dataset.font = font.get()
 }
 
+export const ROWS_PER_PAGE = [20, 50, 100]
+export const rowsPerPage = createStore(50, "gpmux.rows", localStorage)
+
 font.subscribe(applyFont)
 applyFont()
 

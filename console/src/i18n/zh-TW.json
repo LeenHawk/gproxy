@@ -528,8 +528,7 @@
     "removeTitle": "移除 {{name}}？",
     "routes": "模型與憑證",
     "searchModels": "搜尋模型",
-    "settings": "設定",
-    "showModels_other": "顯示全部 {{count}} 個模型"
+    "settings": "設定"
   },
   "cycles": {
     "title": "額度週期",
@@ -755,7 +754,19 @@
   },
   "stage": { "admission": "准入", "authentication": "驗證", "channel": "渠道", "connect": "連線", "conversion": "轉換", "download": "下載", "request_rewrite": "請求改寫", "response_head": "回應標頭", "response_rewrite": "回應改寫", "scheduling": "排程", "settlement": "結算", "upload": "上傳", "web_socket": "WebSocket" },
   "state": { "disabled": "已停用", "enabled": "已啟用", "loading": "載入中", "no": "否", "yes": "是" },
-  "table": { "actions": "操作", "more": "顯示更多", "shown": "已顯示 {{rows}} 列", "sort": "排序" },
+  "pager": {
+    "label": "{{name}}的頁碼",
+    "range": "第 {{from}}–{{to}} 列，共 {{total}} 列",
+    "loaded": "第 {{from}}–{{to}} 列，已載入 {{total}} 列",
+    "size": "每頁列數",
+    "rows_other": "{{count}} 列/頁",
+    "previous": "上一頁",
+    "next": "下一頁",
+    "older": "載入更早的",
+    "page": "第 {{page}} 頁",
+    "jump": "跳至頁碼"
+  },
+  "table": { "actions": "操作", "more": "顯示更多", "sort": "排序" },
   "theme": { "dark": "深色", "light": "淺色", "system": "跟隨系統" },
   "traceAction": { "authenticated": "已驗證", "completed": "已完成", "converted": "已轉換", "failed": "失敗", "retry": "重試，原因", "rewrite": "已改寫，規則", "selected": "已選定目標" },
   "usage": {

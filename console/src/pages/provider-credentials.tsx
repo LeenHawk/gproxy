@@ -11,6 +11,7 @@ import { useProfiles } from "@/lib/profiles"
 import { useStore } from "@/lib/store"
 import { Button, Menu, type MenuItem } from "@/ui/controls"
 import { Confirm } from "@/ui/dialog"
+import { Pager, usePaging } from "@/ui/pager"
 import { Panel } from "@/ui/provider-parts"
 import { CredentialDialog, type Stored } from "./credential-dialog"
 import { CredentialPage, CredentialState } from "./credential"
@@ -34,6 +35,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
   const taken = new Set(document?.providers.flatMap((item) => item.credentials.map((credential) => credential.id)))
   // Unassigned ones can come back, unless they were deleted.
   const free = view?.credential_ids.filter((id) => !taken.has(id) && stored.data?.some((item) => item.id === id && item.version !== null)) ?? []
+  const paging = usePaging(provider.credentials.length)
   const states = new Map(upstreams.data?.map((item) => [item.credential_id, item]))
   const { credentials } = provider
   /** A single credential takes all requests, so it needs no share. */
@@ -49,7 +51,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
         ? <p className="border-y border-border py-6 text-muted-foreground">{t("provider.noCredentials")}</p>
         : (
           <ul className="border-t border-border">
-            {credentials.map((item) => {
+            {credentials.slice(paging.start, paging.end).map((item) => {
               const { id } = item
               const known = stored.data?.find((credential) => credential.id === id) ?? { id, version: null, enabled: true, providers: [] }
               const missing = stored.data !== undefined && known.version === null
@@ -80,6 +82,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
             })}
           </ul>
         )}
+      <Pager paging={paging} label={t("nav.credentials")} />
       {free.length > 0 && <div className="mt-2 grid justify-items-start">
         {free.map((id) => (
           <Button key={id} variant="quiet" onClick={() => change({ credentials: [...credentials, { id, weight: null, slots: null }] })}>

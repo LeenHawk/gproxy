@@ -89,7 +89,7 @@ export function Operations({ provider, connection, rows, settling, readOnly, mod
           options={[{ value: "", label: say("model_any") }, ...models.map((name) => ({ value: name, label: name }))]} />
       </div>
       {visible.length
-        ? <Table label={say("operations")} columns={columns} rows={visible} rowKey={(row) => row.key} busy={settling} />
+        ? <Table label={say("operations")} columns={columns} rows={visible} rowKey={(row) => row.key} scope={`${shown} ${product} ${search}`} busy={settling} />
         : <p className="border-y border-border py-6 text-muted-foreground">{say("none")}</p>}
       {edited && <RouteDialog row={edited} rows={rows} provider={provider} connection={connection} update={update} onClose={() => setEditing(null)} />}
     </Panel>

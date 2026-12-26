@@ -7,6 +7,7 @@ import type { Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { Button } from "@/ui/controls"
 import { Dialog } from "@/ui/dialog"
+import { Pager, usePaging } from "@/ui/pager"
 import { keepForm, SearchBox } from "@/ui/provider-parts"
 import { ErrorText, Loading } from "@/ui/states"
 import { toast } from "@/ui/toast"
@@ -26,6 +27,7 @@ export function PriceCatalog({ document, providers, edit, onClose }: { document:
   const words = search.toLowerCase().trim()
   const shown = offers.filter(({ provider, model, found }) => `${model} ${provider.id} ${provider.name} ${found?.name ?? ""}`.toLowerCase().includes(words))
     .sort((a, b) => Number(!a.found) - Number(!b.found))
+  const paging = usePaging(shown.length, words)
   const isChosen = (offer: Offer) => !!offer.found
     && (marked.get(keyOf(offer)) ?? (offer.found.exact && (offer.current === null || offer.current === "free")))
   const chosen = offers.filter(isChosen)
@@ -56,7 +58,7 @@ export function PriceCatalog({ document, providers, edit, onClose }: { document:
         </div>
         {!shown.length && <p role="status" className="py-6 text-center text-muted-foreground">{t(offers.length ? "provider.noMatch" : "priceCatalog.empty")}</p>}
         {shown.length > 0 && <ul className="vendor-models" aria-label={t("priceCatalog.title")}>
-          {shown.map((offer) => {
+          {shown.slice(paging.start, paging.end).map((offer) => {
             const { provider, model, found } = offer
             return (
               <li key={keyOf(offer)}>
@@ -76,6 +78,7 @@ export function PriceCatalog({ document, providers, edit, onClose }: { document:
             )
           })}
         </ul>}
+        <Pager paging={paging} label={t("priceCatalog.title")} />
       </>}
     </Dialog>
   )

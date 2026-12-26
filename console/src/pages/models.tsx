@@ -105,7 +105,7 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
   ]
   if (!rows.size) return <Empty title={t("models.none")}><p>{t("models.noneBody")}</p></Empty>
   if (!found.length) return <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>
-  const table = (label: string, models: PublicModel[]) => <Table label={label} columns={columns} rows={models} rowKey={({ name }) => name} />
+  const table = (label: string, models: PublicModel[]) => <Table label={label} columns={columns} rows={models} rowKey={({ name }) => name} scope={words} />
   if (providers.length === 1) return table(t("models.public"), found)
   return providers.map((provider) => {
     const own = found.filter(({ sources }) => sources.some((source) => source.provider.id === provider.id))
@@ -253,7 +253,7 @@ function UpstreamModels({ providers, words }: { providers: Provider[]; words: st
           )
         })}
       </ul>}
-      {found.length > 0 && <Table label={t("models.upstream")} columns={columns} rows={found} rowKey={({ provider, id }) => JSON.stringify([provider.id, id])} busy={loading} />}
+      {found.length > 0 && <Table label={t("models.upstream")} columns={columns} rows={found} rowKey={({ provider, id }) => JSON.stringify([provider.id, id])} scope={`${words}\n${providers.map(({ id }) => id).join()}`} busy={loading} />}
       {loading && !found.length && <Loading rows={6} />}
       {!loading && !found.length && <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>}
     </>

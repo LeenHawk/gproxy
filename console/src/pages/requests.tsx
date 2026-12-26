@@ -99,7 +99,7 @@ export function RequestsPage() {
                 <RequestCleanup records={records} selected={selected} onSelect={setSelected}
                   filter={settled ? { ...filter, status: status ? Number(status) : null, from_ms: from, until_ms: until + 1 } : undefined} />
               )}
-              <RequestTable records={records} side={side} metered={metered} more={more} busy={result.isFetchingNextPage}
+              <RequestTable records={records} side={side} metered={metered} more={more} busy={result.isFetchingNextPage} scope={params.toString()}
                 selected={selected ?? undefined} onSelect={setSelected} />
             </>
           : <Empty title={t("requests.empty")}><p>{t("requests.emptyFilter")}</p></Empty>}
@@ -183,13 +183,14 @@ function meter(records: UsageRecord[], side: LogSide, older: boolean): Metered {
   return { calls, since: older ? records.at(-1)?.ended_at_ms ?? 0 : 0 }
 }
 
-export function RequestTable({ records, side, metered, more, busy, selected, onSelect }: {
+export function RequestTable({ records, side, metered, more, busy, scope, selected, onSelect }: {
   records: LogRecord[]
   side: LogSide
   /** Absent without permission to see usage. */
   metered?: Metered
   more?: () => void
   busy?: boolean
+  scope?: string
   /** Shows a box to select each record. */
   selected?: Set<string>
   onSelect?: (ids: Set<string>) => void
@@ -249,7 +250,7 @@ export function RequestTable({ records, side, metered, more, busy, selected, onS
   ]
   return (
     <div className="usage-table">
-      <Table opens label={t("nav.requests")} columns={columns} rows={records} rowKey={(record) => record.id} more={more} busy={busy} />
+      <Table opens label={t("nav.requests")} columns={columns} rows={records} rowKey={(record) => record.id} more={more} busy={busy} scope={scope} />
     </div>
   )
 }

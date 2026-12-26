@@ -64,7 +64,7 @@ export function OwnRequestsPage() {
           return rows.length
             ? <>
                 <Coverage count={rows.length} oldest={rows.at(-1)?.started_at_ms} busy={result.isFetchingNextPage} more={more} />
-                <Table label={t("nav.requests")} columns={columns} rows={rows} rowKey={(r) => r.id} more={more} busy={result.isFetchingNextPage} />
+                <Table label={t("nav.requests")} columns={columns} rows={rows} rowKey={(r) => r.id} scope={`${selected} ${params}`} more={more} busy={result.isFetchingNextPage} />
               </>
             : <Empty title={t("requests.empty")}><p>{t("requests.emptyFilter")}</p></Empty>
         }}

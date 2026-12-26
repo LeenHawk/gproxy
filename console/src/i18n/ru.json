@@ -582,11 +582,7 @@
     "removeTitle": "Удалить {{name}}?",
     "routes": "Модели и учётные данные",
     "searchModels": "Поиск моделей",
-    "settings": "Настройки",
-    "showModels_few": "Показать все {{count}} модели",
-    "showModels_many": "Показать все {{count}} моделей",
-    "showModels_one": "Показать {{count}} модель",
-    "showModels_other": "Показать все {{count}} модели"
+    "settings": "Настройки"
   },
   "cycles": {
     "title": "Периоды лимитов",
@@ -876,7 +872,22 @@
   },
   "stage": { "admission": "Допуск", "authentication": "Аутентификация", "channel": "Канал", "connect": "Соединение", "conversion": "Преобразование", "download": "Получение", "request_rewrite": "Замены в запросе", "response_head": "Заголовки ответа", "response_rewrite": "Замены в ответе", "scheduling": "Планирование", "settlement": "Расчёт", "upload": "Отправка", "web_socket": "WebSocket" },
   "state": { "disabled": "Отключено", "enabled": "Включено", "loading": "Загрузка", "no": "Нет", "yes": "Да" },
-  "table": { "actions": "Действия", "more": "Показать ещё", "shown": "Показано строк: {{rows}}", "sort": "Сортировка" },
+  "pager": {
+    "label": "Страницы: {{name}}",
+    "range": "{{from}}–{{to}} из {{total}}",
+    "loaded": "{{from}}–{{to}} из загруженных {{total}}",
+    "size": "Строк на странице",
+    "rows_one": "{{count}} на странице",
+    "rows_few": "{{count}} на странице",
+    "rows_many": "{{count}} на странице",
+    "rows_other": "{{count}} на странице",
+    "previous": "Предыдущая страница",
+    "next": "Следующая страница",
+    "older": "Загрузить более старые",
+    "page": "Страница {{page}}",
+    "jump": "Перейти на страницу"
+  },
+  "table": { "actions": "Действия", "more": "Показать ещё", "sort": "Сортировка" },
   "theme": { "dark": "Тёмное", "light": "Светлое", "system": "Как в системе" },
   "traceAction": { "authenticated": "проверено", "completed": "завершено", "converted": "преобразовано", "failed": "ошибка", "retry": "повтор после", "rewrite": "изменено правилом", "selected": "цель выбрана" },
   "usage": {
