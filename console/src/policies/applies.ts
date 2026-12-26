@@ -27,7 +27,7 @@ function modelTest(member: ModelMember): (model: string) => boolean {
   return (model) => whole.test(model)
 }
 
-function reaches(document: ConfigDocument, when: Condition, provider: Provider): boolean {
+export function reaches(document: ConfigDocument, when: Condition, provider: Provider): boolean {
   const { id, credentials } = provider
   if (!allows(document, when, provider)) return false
   if (when.credentials && !credentials.some((item) => when.credentials?.includes(item.id))) return false

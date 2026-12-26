@@ -28,6 +28,7 @@
   "scopes": "访问范围",
   "scope_inference": "所有模型请求",
   "scope_models_read": "查看模型列表",
+  "scope_mcp": "MCP 服务器的工具",
   "scopes_missing": "请至少选择一项。",
   "introspection": "允许查询令牌",
   "introspection_hint": "用于需要验证令牌的服务器。应用可以查询此网关的任何访问令牌。",

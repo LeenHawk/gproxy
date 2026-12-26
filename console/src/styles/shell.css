@@ -36,6 +36,8 @@
   color: var(--ink);
   text-decoration: none;
 }
+.brand img { flex: none; }
+.brand span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .side .brand { padding: 3px 12px 26px; }
 .nav-group ul { display: grid; gap: 3px; }
 .nav-group + .nav-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
@@ -74,6 +76,7 @@
 
 .content { display: flex; flex-direction: column; min-width: 0; }
 main { flex: 1; min-width: 0; }
+.instance-footer { padding: 12px var(--gutter); color: var(--ink-2); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
 .page { margin: 0 auto; max-width: 1480px; padding: 30px var(--gutter) 56px; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 26px; }
 .page-head > div:first-child { min-width: 0; }
@@ -124,6 +127,7 @@ html { scroll-padding-block: 20px 84px; }
   }
   .compact-bar .appearance { margin-left: auto; }
   .compact-bar .brand { font-size: 17px; gap: 8px; }
+  .compact-bar .brand span { -webkit-line-clamp: 1; }
   .compact-bar .brand img { width: 22px; height: 22px; }
   .page { padding-block: 20px 32px; }
   .page-head { margin-bottom: 20px; }

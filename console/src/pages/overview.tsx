@@ -12,6 +12,7 @@ import { buildRoutes } from "@/lib/routes"
 import { navigate, to } from "@/lib/router"
 import { health, isOutdated, problems, resetsAt, usedShare } from "@/lib/upstream"
 import { useWindow } from "@/lib/window"
+import { AnnouncementBanner } from "@/ui/announcements"
 import { Button, Link } from "@/ui/controls"
 import { Coverage } from "@/ui/coverage"
 import { Page, Section } from "@/ui/page"
@@ -41,6 +42,7 @@ export function OverviewPage() {
 
   return (
     <Page title={t("nav.overview")} tools={<WindowControl window={window} busy={busy} />}>
+      <AnnouncementBanner />
       <Attention />
       <Section
         title={t("routes.title")}

@@ -552,5 +552,15 @@
   "group_members": "Members",
   "group_empty": "No members",
   "group_delete": "No rule uses this group.",
-  "group_used": "Rules still use this group. Change or delete them first."
+  "group_used": "Rules still use this group. Change or delete them first.",
+  "operation_mcp_read": "MCP: read",
+  "operation_mcp_write": "MCP: add",
+  "operation_mcp_destructive": "MCP: change or delete",
+  "mcp_who": "Who can use this server",
+  "mcp_who_note": "Everyone else does not see its tools.",
+  "mcp_everyone": "Everyone whom the access rules allow.",
+  "mcp_choose": "Choose",
+  "mcp_rules": "Access rules for tools",
+  "mcp_rules_note": "In access rules this server is a provider and its tools are upstream models. What a tool does is the operation. Rules for all requests apply as well.",
+  "mcp_rules_none": "No rule is about this server or its tools. Only the general rules apply."
 }

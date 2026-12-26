@@ -12,6 +12,7 @@ import { Empty, Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
+import { AllowedApps } from "@/pages/client-settings"
 import { AppForm } from "./form"
 import { useText } from "./text"
 
@@ -34,7 +35,7 @@ const change = (kind: Change, id: string): Promise<void> => {
 
 /** The applications that can request tokens from this gateway. */
 export function OAuthApps() {
-  return <Suspense fallback={<Loading />}><Apps /></Suspense>
+  return <><Suspense fallback={<Loading />}><Apps /></Suspense><AllowedApps /></>
 }
 
 function Apps() {
@@ -67,7 +68,7 @@ function Apps() {
     { id: "type", label: say("type"), cell: (app) => say(`type_${app.auth}`) },
     {
       id: "scopes", label: say("scopes"),
-      cell: (app) => app.settings.scopes.map((scope) => say(scope === "inference" ? "scope_inference" : "scope_models_read")).join(", "),
+      cell: (app) => app.settings.scopes.map((scope) => say(scope === "inference" ? "scope_inference" : scope === "mcp" ? "scope_mcp" : "scope_models_read")).join(", "),
     },
     {
       id: "state", label: say("state"), sort: (app) => Number(app.enabled),

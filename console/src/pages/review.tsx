@@ -114,7 +114,7 @@ function Effect({ preview }: { preview: ConfigPreview }) {
       <p><Status tone="clear">{t("review.valid")}</Status></p>
       <Facts items={[
         [t("review.sections"), <code key="s">{list(preview.changed_sections)}</code>],
-        [t("review.scope"), preview.global ? t("review.everyone") : t("review.organizations", { list: list(preview.affected_organizations) })],
+        [t("review.scope"), preview.global ? t("review.everyone") : !preview.affected_organizations.length ? "–" : t("review.organizations", { list: list(preview.affected_organizations) })],
         [t("review.enabledProviders"), format.number(preview.enabled_providers)],
         [t("nav.credentials"), format.number(preview.credentials)],
         ...(preview.removed.length ? [[t("changes.removed"), list(preview.removed)] as [string, string]] : []),

@@ -552,5 +552,15 @@
   "group_members": "成员",
   "group_empty": "没有成员",
   "group_delete": "没有规则使用此用户组。",
-  "group_used": "仍有规则在使用此用户组。请先更改或删除这些规则。"
+  "group_used": "仍有规则在使用此用户组。请先更改或删除这些规则。",
+  "operation_mcp_read": "MCP：读取",
+  "operation_mcp_write": "MCP：新增",
+  "operation_mcp_destructive": "MCP：修改或删除",
+  "mcp_who": "谁可以使用此服务器",
+  "mcp_who_note": "其他人看不到它的工具。",
+  "mcp_everyone": "访问规则允许的所有人。",
+  "mcp_choose": "选择",
+  "mcp_rules": "工具的访问规则",
+  "mcp_rules_note": "在访问规则中，此服务器是供应商，它的工具是上游模型，工具的用途是操作。适用于所有请求的规则同样生效。",
+  "mcp_rules_none": "没有针对此服务器或其工具的规则，仅适用一般规则。"
 }

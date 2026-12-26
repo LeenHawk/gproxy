@@ -10,7 +10,7 @@ export default defineConfig({
   base: "/console/",
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  server: { proxy: { "/admin/api": backend } },
+  server: { proxy: { "/admin/api": backend, "/v1/oauth": backend } },
   build: {
     // Android WebViews without updates stay on Chrome 108.
     target: ["chrome108", "firefox121", "safari16.4"],

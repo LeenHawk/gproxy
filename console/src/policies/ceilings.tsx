@@ -73,7 +73,7 @@ function CeilingForm({ document, edit, id, ceiling, onClose }: Props & { id: str
         : <Notice>{say("ceiling_shared")}</Notice>}
       <RadioEntries label={say("ceiling_calls")} value={calls ? "some" : "none"} onChange={(next) => setCalls(next === "some")}
         options={[{ value: "some", label: say("ceiling_calls_some") }, { value: "none", label: say("ceiling_calls_none") }]} />
-      {calls && <ConditionFields document={document} value={when} onChange={setWhen}
+      {calls && <ConditionFields document={document} tools={[]} value={when} onChange={setWhen}
         parts={["public_models", "operations", "providers", "upstream_models", "credentials"]} />}
       {calls && !!when.operations?.length && !when.operations.includes("list_models") && <Notice tone="idle">{say("ceiling_no_list")}</Notice>}
       <Picks label={say("management")} hint={say("ceiling_rights_hint")} value={management}

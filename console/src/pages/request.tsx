@@ -80,6 +80,7 @@ function Detail({ detail, updated }: { detail: LogDetail; updated: number }) {
               [t("filter.credential_id"), shown.record.credential_id ? <Link key="c" to={to("credentials", shown.record.credential_id)}>{names.credential(shown.record.credential_id)}</Link> : "–"],
             ] as [string, React.ReactNode][] : []),
             [t("filter.user_id"), shown.record.identity.user_id ?? "–"],
+            ...(shown.record.client_ip ? [[t("clients.ip"), <code key="ip">{shown.record.client_ip}</code>] as [string, React.ReactNode]] : []),
             [t("filter.key_id"), <code key="k">{shown.record.identity.key_id ?? "–"}</code>],
             [t("requests.duration"), format.duration(durationOf(shown.record))],
             [t("requests.firstOutput"), format.duration(firstOutput(shown.record))],

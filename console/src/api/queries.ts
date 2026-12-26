@@ -7,7 +7,7 @@ import { ApiError, call, session } from "./client"
 import { hasRoundedNumber } from "@/lib/document"
 import { createStore } from "@/lib/store"
 import type {
-  BillingReport, ConfigDocument, Direction, LedgerUnit, LogEntry, LogFilter, PendingFilter, UsageFilter,
+  BillingReport, ConfigDocument, Direction, LedgerUnit, LogEntry, LogFilter, OwnRequest, OwnRequestFilter, PendingFilter, UsageFilter,
   UsageRecord, Versioned,
 } from "./types"
 
@@ -148,6 +148,11 @@ export const useLogs = (filter: LogFilter, enabled = true) =>
   useRecords<LogEntry>("logs", filter,
     (page, signal) => call("GET /operator/logs", { query: { ...filter, ...page }, signal }),
     ({ record }) => ({ before_ms: record.started_at_ms, before_id: record.id }), enabled)
+
+export const useOwnRequests = (organization: string | null, filter: OwnRequestFilter) =>
+  useRecords<OwnRequest>("own-requests", { organization, ...filter },
+    (page, signal) => call("GET /account/requests", { query: { ...filter, ...page }, organization, signal }),
+    (request) => ({ before_ms: request.started_at_ms, before_id: request.id }), true)
 
 export const useUsage = (filter: UsageFilter, enabled = true) =>
   useRecords<UsageRecord>("usage", filter,

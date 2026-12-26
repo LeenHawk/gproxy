@@ -9,7 +9,7 @@ export function useNames() {
   const { document } = useDraft()
   const credentials = useCredentialNames()
   return useMemo(() => {
-    const providers = new Map(document?.providers.map(({ id, name }) => [id, name || id]))
+    const providers = new Map([...document?.providers ?? [], ...document?.mcp_servers ?? []].map(({ id, name }) => [id, name || id]))
     const provider = (id: string) => providers.get(id) ?? id
     const credential = (id: string) => credentials.get(id) ?? id
     return {

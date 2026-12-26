@@ -7,6 +7,7 @@ import { AllLimits } from "./limits"
 import { UserGroupList } from "./groups"
 import { OwnRules, PlatformRules, UserRules } from "./organization"
 import { Management, Permissions } from "./permissions"
+import { McpAccess, type McpAccessProps } from "./mcp"
 import { Prices } from "./prices"
 import { ProviderAccounts, ProviderRules } from "./provider"
 import { Rewrites } from "./rewrites"
@@ -102,4 +103,9 @@ export function ProviderRulesTab({ provider }: { provider: Provider }) {
       <div className="policies"><ProviderSets key={provider.id} document={document} edit={edit} readOnly={readOnly} provider={provider} /></div>
     </Texts>
   )
+}
+
+/** Who may use one MCP server and which of its tools. */
+export function McpServerAccess(props: McpAccessProps) {
+  return <Texts><div className="policies grid gap-10"><McpAccess {...props} /></div></Texts>
 }

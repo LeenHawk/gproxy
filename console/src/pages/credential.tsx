@@ -21,6 +21,7 @@ import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
 import { CredentialDialog } from "./credential-dialog"
 import { Resets } from "./credential-resets"
+import { CredentialTest } from "./credential-test"
 import { Cycles } from "./cycles"
 
 export function CredentialState({ item, upstream, now }: { item: CredentialView; upstream?: Upstream; now: number }) {
@@ -36,7 +37,7 @@ export function CredentialState({ item, upstream, now }: { item: CredentialView;
   )
 }
 
-type DialogName = "replace" | "disable" | "remove"
+type DialogName = "test" | "replace" | "disable" | "remove"
 
 export function CredentialPage({ id, onClose }: { id: string; onClose?: () => void }) {
   const { t } = useTranslation()
@@ -59,6 +60,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
 
   const note = item && <CredentialState item={item} upstream={upstream} now={upstreams.dataUpdatedAt} />
   const actions = item && <>
+    {item.version !== null && <Button onClick={() => setDialog("test")}>{t("credentialTest.open")}</Button>}
     {item.version !== null && (item.enabled
       ? <Button onClick={() => setDialog("disable")}>{t("credential.disable")}</Button>
       : <Button busy={enable.isPending} onClick={() => enable.mutate(true, {
@@ -93,6 +95,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
           <Policy id={id} paid={channel?.capabilities.paidUsage ?? false} dimensions={(upstream?.limits ?? []).filter((limit) => limit.reading.kind === "allowance").map((limit) => limit.reading.dimension)} />
         </> : <Empty title={t("credential.missing")}><Link to="/credentials">{t("nav.credentials")}</Link></Empty>}
       </Loaded>
+      {dialog === "test" && <CredentialTest id={id} onClose={close} />}
       {dialog === "replace" && item && <CredentialDialog provider={provider} stored={item} onClose={close} />}
       {dialog === "disable" && (
         <Confirm title={t("credential.disableTitle", { id })} action={t("credential.disable")} onClose={close}

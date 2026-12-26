@@ -2,22 +2,26 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useQuery } from "@tanstack/react-query"
 import { ApiError, call, sessionExpired, signIn } from "@/api/client"
+import { useInstanceName } from "@/lib/instance"
 import { useStore } from "@/lib/store"
 import { Appearance } from "@/ui/appearance"
 import { Button, TextField } from "@/ui/controls"
 import { useSubmit } from "@/ui/dialog"
+import { InstanceFooter } from "@/ui/instance-footer"
 import { ErrorText } from "@/ui/states"
 
 export function SignInPage() {
   const [setup, setSetup] = useState(false)
+  const name = useInstanceName()
   return (
     <main className="sign-in">
       <header>
         <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="28" height="28" />
-        gpmux
+        {name}
         <Appearance />
       </header>
       <LoginForm key={String(setup)} setup={setup} switchMode={() => setSetup(!setup)} />
+      <InstanceFooter />
     </main>
   )
 }

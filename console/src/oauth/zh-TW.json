@@ -28,6 +28,7 @@
   "scopes": "存取範圍",
   "scope_inference": "所有模型請求",
   "scope_models_read": "檢視模型清單",
+  "scope_mcp": "MCP 伺服器的工具",
   "scopes_missing": "請至少選擇一項。",
   "introspection": "允許查詢權杖",
   "introspection_hint": "用於需要驗證權杖的伺服器。應用程式可以查詢此閘道的任何存取權杖。",

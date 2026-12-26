@@ -552,5 +552,15 @@
   "group_members": "成員",
   "group_empty": "沒有成員",
   "group_delete": "沒有規則使用此使用者群組。",
-  "group_used": "仍有規則在使用此使用者群組。請先更改或刪除這些規則。"
+  "group_used": "仍有規則在使用此使用者群組。請先更改或刪除這些規則。",
+  "operation_mcp_read": "MCP：讀取",
+  "operation_mcp_write": "MCP：新增",
+  "operation_mcp_destructive": "MCP：修改或刪除",
+  "mcp_who": "誰可以使用此伺服器",
+  "mcp_who_note": "其他人看不到它的工具。",
+  "mcp_everyone": "存取規則允許的所有人。",
+  "mcp_choose": "選擇",
+  "mcp_rules": "工具的存取規則",
+  "mcp_rules_note": "在存取規則中，此伺服器是供應商，它的工具是上游模型，工具的用途是操作。適用於所有請求的規則同樣生效。",
+  "mcp_rules_none": "沒有針對此伺服器或其工具的規則，僅適用一般規則。"
 }

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import type { ConfigDocument, Effect, ManagementAction, ManagementCondition, PolicyRules, Resources } from "@/api/types"
+import type { ConfigDocument, Effect, ManagementAction, ManagementCondition, PolicyRules, Resources, UpstreamModel } from "@/api/types"
 import { EffectValues, ManagementActionValues } from "@/api/generated"
 import { spoken } from "@/lib/label"
 import type { Edit } from "@/lib/draft"
@@ -18,16 +18,16 @@ import {
 import { useText } from "./text"
 import { RestrictedObjects } from "./visibility"
 
-type CallRule = PolicyRules["permissions"][number]
+export type CallRule = PolicyRules["permissions"][number]
 type ManageRule = PolicyRules["management"][number]
 interface Props { document: ConfigDocument; edit: Edit; within?: Within }
 
 /** The order of evaluation: the highest priority first, and denials before permissions. */
-function inOrder<T extends { then: { effect: Effect; priority: number } }>(rules: T[]): T[] {
+export function inOrder<T extends { then: { effect: Effect; priority: number } }>(rules: T[]): T[] {
   return [...rules].sort((a, b) => b.then.priority - a.then.priority || Number(a.then.effect === "allow") - Number(b.then.effect === "allow"))
 }
 
-function EffectText({ effect }: { effect: Effect }) {
+export function EffectText({ effect }: { effect: Effect }) {
   const { say } = useText()
   return <Status tone={effect === "allow" ? "clear" : "fault"}>{say(`effect_${effect}`)}</Status>
 }
@@ -82,7 +82,7 @@ export function Permissions({ document, edit, within }: Props) {
   )
 }
 
-function PermissionForm({ document, edit, within, rule, isNew, onClose }: Props & { rule: CallRule; isNew: boolean; onClose: () => void }) {
+export function PermissionForm({ document, edit, within, rule, isNew, tools = [], onClose }: Props & { rule: CallRule; isNew: boolean; tools?: UpstreamModel[]; onClose: () => void }) {
   const { say } = useText()
   const [value, setValue] = useState(rule)
   const problem = neverMatches(value.when) ? say("choose_missing") : undefined
@@ -90,7 +90,7 @@ function PermissionForm({ document, edit, within, rule, isNew, onClose }: Props 
     <Form title={say(isNew ? "permission_add" : "permission_edit")} onClose={onClose} problem={problem}
       onSave={() => editRules(edit, "permissions", (rules) => put(rules, value))}>
       <EffectFields value={value.then} onChange={(then) => setValue({ ...value, then })} />
-      <ConditionFields document={document} within={within} value={value.when} onChange={(when) => setValue({ ...value, when })}
+      <ConditionFields document={document} within={within} tools={tools} value={value.when} onChange={(when) => setValue({ ...value, when })}
         parts={["scope", "users", "public_models", "providers", "operations", "upstream_models"]} />
       <IdField value={value.id} isNew={isNew} taken={idTaken(document, value.id)} onChange={(id) => setValue({ ...value, id })} />
     </Form>

@@ -7,7 +7,10 @@ export const ORGANIZATION_HEADER = "gpmux-organization"
 export interface Api {
   "GET /account": { organization: true; status: 200; response: AccountView }
   "GET /account/access": { organization: true; status: 200; response: AccountAccess }
+  "GET /account/authorizations": { organization: true; status: 200; response: Array<Authorization> }
+  "DELETE /account/authorizations/{id}": { organization: true; path: { id: string }; status: 204; response: void }
   "GET /account/choices": { organization: true; status: 200; response: OrganizationChoices }
+  "GET /account/requests": { organization: true; query: OwnRequestFilter; status: 200; response: Array<OwnRequest> }
   "GET /account/rules": { organization: true; status: 200; response: Versioned<OrganizationRules> }
   "PUT /account/rules": { organization: true; body: Publish<OrganizationRules>; status: 200; response: number }
   "POST /billing/stats": { organization: true; body: BillingReport; status: 200; response: Array<BillingStats> }
@@ -22,19 +25,38 @@ export interface Api {
   "PUT /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; body: ReplaceKey; status: 204; response: void }
   "POST /keys/{id}/rotate": { organization: true; path: { id: string }; status: 200; response: RotatedKey }
   "GET /operator/access": { query: AccessQuery; status: 200; response: AccountAccess }
+  "GET /operator/announcements": { status: 200; response: Array<Announcement> }
+  "GET /operator/audit": { query: AuditFilter; status: 200; response: Array<AuditEvent> }
   "GET /operator/billing/pending": { query: PendingFilter; status: 200; response: Array<LedgerUnit> }
+  "GET /operator/build": { status: 200; response: Build }
   "GET /operator/channels": { status: 200; response: Array<ChannelInfo> }
   "GET /operator/credentials": { status: 200; response: Array<CredentialView> }
   "POST /operator/credentials": { body: CreateCredential; status: 201; response: CredentialVersion }
   "DELETE /operator/credentials/{id}": { path: { id: string }; status: 204; response: void }
   "PUT /operator/credentials/{id}": { path: { id: string }; body: RotateCredential; status: 200; response: CredentialVersion }
   "PUT /operator/credentials/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 200; response: CredentialVersion }
+  "POST /operator/credentials/{id}/test": { path: { id: string }; body: TestModel; status: 200; response: ModelTest }
   "GET /operator/cycles": { query: CyclesPage; status: 200; response: Array<AllowanceCycle> }
+  "POST /operator/export": { body: ExportConfiguration; status: 200; response: string }
+  "POST /operator/import": { body: Import; status: 200; response: ImportResult }
+  "POST /operator/import/preview": { body: ImportConfiguration; status: 200; response: ImportPreview }
+  "GET /operator/instance": { status: 200; response: InstanceSettings }
   "POST /operator/login": { body: SignInPassword; status: 200; response: Session }
   "POST /operator/logout": { status: 204; response: void }
   "GET /operator/logs": { query: LogFilter; status: 200; response: Array<LogEntry> }
+  "POST /operator/logs/delete": { body: DeleteLogs; status: 200; response: number }
   "GET /operator/logs/{id}": { path: { id: string }; status: 200; response: LogDetail }
   "GET /operator/logs/{id}/bodies/{direction}": { path: { id: string; direction: Direction }; query: BodyTurn; status: 200; response: LogBody }
+  "GET /operator/maintenance": { status: 200; response: MaintenanceState }
+  "POST /operator/maintenance/check": { body: UpdateCheck; status: 200; response: UpdateOffer | null }
+  "POST /operator/maintenance/install": { body: InstallUpdate; status: 204; response: void }
+  "POST /operator/maintenance/restart": { status: 204; response: void }
+  "POST /operator/maintenance/rollback": { status: 204; response: void }
+  "GET /operator/mcp/credentials": { query: McpCredentialsQuery; status: 200; response: Array<McpStoredCredential> }
+  "POST /operator/mcp/credentials": { body: SaveMcpCredential; status: 200; response: SavedMcpCredential }
+  "POST /operator/mcp/sign-in": { body: StartMcpSignIn; status: 200; response: McpSignInStarted }
+  "POST /operator/mcp/sign-in/{session}": { path: { session: string }; body: FinishMcpSignIn; status: 200; response: SavedMcpCredential }
+  "POST /operator/mcp/tools": { body: ListMcpTools; status: 200; response: Array<McpTool> }
   "GET /operator/models": { status: 200; response: Array<ModelSummary> }
   "GET /operator/models/metadata": { query: ModelQuery; status: 200; response: ModelFacts }
   "PUT /operator/models/metadata": { body: SetModelFacts; status: 204; response: void }
@@ -59,6 +81,12 @@ export interface Api {
   "POST /operator/routing": { body: OperationRouting; status: 200; response: Array<OperationRouteRow> }
   "GET /operator/setup": { status: 200; response: boolean }
   "POST /operator/setup": { body: NewPassword; status: 200; response: Session }
+  "GET /operator/tokenizers": { status: 200; response: Vocabularies }
+  "POST /operator/tokenizers/download": { body: HubVocabulary; status: 204; response: void }
+  "DELETE /operator/tokenizers/files/{kind}/{id}": { path: { kind: VocabularyKind; id: string }; status: 204; response: void }
+  "DELETE /operator/tokenizers/token": { status: 204; response: void }
+  "PUT /operator/tokenizers/token": { body: DownloadToken; status: 204; response: void }
+  "POST /operator/tokenizers/upload": { body: UploadVocabulary; status: 204; response: void }
   "GET /operator/upstreams": { status: 200; response: Array<Upstream> }
   "GET /operator/usage": { query: UsageFilter; status: 200; response: Array<UsageRecord> }
   "GET /operator/users": { status: 200; response: Array<ConsoleUser> }
@@ -1231,6 +1259,12 @@ used: number | null, used_at_ms: number | null,
 cost: { [key in string]: number }, };
 
 /**
+ * The OAuth clients that may act for a user. Both lists have to contain a
+ * client. Without a list every client is allowed.
+ */
+export type AllowedOAuthClients = { everyone: Array<string> | null, users: { [key in string]: Array<string> }, };
+
+/**
  * Where an amount comes from.
  */
 export type AmountBasis = "contract" | "estimated" | "free";
@@ -1242,12 +1276,59 @@ export const AmountBasisValues = ["contract", "estimated", "free"] as const
 export type Amounts = { contract: number, estimated: number, };
 
 /**
+ * A signed notice of the publisher that applies to this build.
+ */
+export type Announcement = { id: string, severity: AnnouncementSeverity, published_at: string,
+/**
+ * By language. There is always `en`.
+ */
+content: { [key in string]: AnnouncementText }, };
+
+export type AnnouncementSeverity = "info" | "warning" | "critical";
+export const AnnouncementSeverityValues = ["info", "warning", "critical"] as const
+
+export type AnnouncementText = { title: string, body: string, };
+
+/**
  * Which try of a request an upstream exchange belongs to. One attempt may
  * perform several exchanges, for example a credential refresh and a retry.
  */
 export type Attempt = { id: string, ordinal: number, };
 
 export type Audience = { scope: AccountScope, users: Selector<string>, };
+
+export type AuditEvent = { id: number, at_ms: number,
+/**
+ * None for a sign-in that failed.
+ */
+user_id: string | null,
+/**
+ * None for a console session.
+ */
+key_id: string | null, organization_id: string | null, client_ip: string | null,
+/**
+ * Method and route, such as `PUT /operator/users/{id}/enabled`.
+ */
+operation: string, object: string | null, detail: string | null,
+/**
+ * HTTP status of the answer.
+ */
+status: number, };
+
+export type AuditFilter = { user_id?: string | null, operation?: string | null, object?: string | null, succeeded?: boolean | null,
+/**
+ * ID of the last event of the previous page.
+ */
+before?: number | null, limit?: number | null, };
+
+/**
+ * An application that acts for a user.
+ */
+export type Authorization = { id: string, client_id: string, client_name: string | null, organization_id: string | null, key_id: string | null, scopes: Array<string>, created_at_ms: number | null,
+/**
+ * Without another refresh.
+ */
+expires_at_ms: number, };
 
 export type Backend = "reqwest" | "wreq" | "reqwest_native";
 export const BackendValues = ["reqwest", "wreq", "reqwest_native"] as const
@@ -1304,6 +1385,8 @@ export type BodyTurn = { turn?: number, };
 export type Budget = { rule_id: string, scope: QuotaScope, measure: Measure, maximum: number, used: number, enforcement: Enforcement, window: BudgetWindow, resets_at_ms: number | null, };
 
 export type BudgetWindow = { "calendar": CalendarPeriod } | { "first_use": { seconds: number, } } | { "rolling": { seconds: number, } };
+
+export type Build = { version: string, commit: string | null, channel: UpdateChannel | null, };
 
 export type CalendarPeriod = "total" | { "fixed": { anchor_ms: number, duration_ms: number, } } | { "day": string } | { "week": string } | { "month": string };
 
@@ -1384,6 +1467,21 @@ emulation?: string, };
 
 export type ClientProxy = "direct" | "system" | { "explicit": ProxyRef };
 
+export type ClientSettings = {
+/**
+ * IP addresses of reverse proxies whose `X-Forwarded-For` is believed.
+ * Loopback always is.
+ */
+trusted_proxies: Array<string>,
+/**
+ * Web origins whose scripts may call the proxy and the OAuth endpoints.
+ */
+cors_origins: Array<string>,
+/**
+ * Client headers forwarded upstream in addition to those of each channel.
+ */
+forward_headers: Array<string>, oauth_clients: AllowedOAuthClients, };
+
 export type Completeness = "missing" | "partial" | "complete";
 export const CompletenessValues = ["missing", "partial", "complete"] as const
 
@@ -1392,7 +1490,7 @@ export const CompletenessValues = ["missing", "partial", "complete"] as const
  */
 export type Condition = { scope: AccountScope, users: Selector<string>, keys?: Array<string>, operations?: Array<string>, public_models: Selector<string>, providers: Selector<string>, upstream_models: Selector<UpstreamModel>, credentials?: Array<string>, };
 
-export type ConfigDocument = { network: NetworkSettings, providers: Array<Provider>, offers: { [key in string]: Offers },
+export type ConfigDocument = { network: NetworkSettings, clients: ClientSettings, providers: Array<Provider>, mcp_servers: Array<McpServer>, offers: { [key in string]: Offers },
 /**
  * How long an idle session keeps preferring its last credential.
  */
@@ -1404,7 +1502,7 @@ accounting: Accounting, default_strategy: SchedulingPolicy, strategies: { [key i
 /**
  * Rule sets by provider ID, in execution order.
  */
-provider_rule_sets: { [key in string]: Array<RuleSetBinding> }, execution: Execution, capture: CaptureConfig, trace: boolean, retention: Retention, tokenizers: TokenizerConfig, };
+provider_rule_sets: { [key in string]: Array<RuleSetBinding> }, execution: Execution, capture: CaptureConfig, trace: boolean, redaction: RedactedNames, retention: Retention, tokenizers: TokenizerConfig, instance: InstanceSettings, };
 
 /**
  * One entry of a provider's configuration. Unless noted, the name is a key of
@@ -1537,12 +1635,23 @@ export type DecodedPart = { name: string, file_name: string | null, data: Decode
 export type Delegation = { id: string, organization: string, rules: Array<RuleKind>, when: Condition, management: Array<ManagementAction>, };
 
 /**
+ * Exactly one of both.
+ */
+export type DeleteLogs = { ids?: Array<string> | null,
+/**
+ * Everything that matches, on all pages.
+ */
+filter?: LogFilter | null, };
+
+/**
  * How to split a report.
  */
 export type Dimension = "user" | "organization" | "key" | "provider" | "credential" | "product" | "model" | "operation" | "price_rule" | "outcome" | { "time": { width_ms: number, offset_ms: number, } };
 
 export type Direction = "request" | "response";
 export const DirectionValues = ["request", "response"] as const
+
+export type DownloadToken = { token: string, };
 
 export type Effect = "allow" | "deny";
 export const EffectValues = ["allow", "deny"] as const
@@ -1573,9 +1682,23 @@ upload_base_url?: string, stream_idle_secs: number, attempts: number, max_exchan
  */
 event_limit: number,
 /**
- * Maximum bytes of a JSON body that has to be buffered.
+ * Maximum bytes of a request body, except for file uploads.
  */
-document_limit: number, };
+document_limit: number,
+/**
+ * Maximum bytes of an uploaded file.
+ */
+upload_limit: number,
+/**
+ * Maximum bytes of an upstream response that has to be buffered.
+ */
+response_limit: number, };
+
+export type ExportConfiguration = {
+/**
+ * Include credentials, proxy passwords and secret channel settings.
+ */
+secrets: boolean, };
 
 export type Expression = string;
 
@@ -1597,6 +1720,16 @@ export const FallbackValues = ["Stop", "SameCredential", "NextCredential", "Next
 
 export type FinishLogin = { session: string, callback_url?: string | null, };
 
+export type FinishMcpSignIn = {
+/**
+ * The address on which the browser ended.
+ */
+address: string,
+/**
+ * Replaces this credential instead of creating one.
+ */
+credential?: string | null, };
+
 export type Group<M> = {
 /**
  * Letters, digits and underscores, so expressions can name it.
@@ -1607,6 +1740,8 @@ export type GroupConfig = { users: Array<Group<string>>, providers: Array<Group<
 
 export type HttpExchange = { method: string, url: Redacted, request_headers: Array<[string, Redacted]>, status: number | null, response_headers: Array<[string, Redacted]>, };
 
+export type HubVocabulary = { repo: string, revision: string | null, filename: string | null, };
+
 /**
  * The authenticated caller. Upstream records carry the caller they serve.
  */
@@ -1615,6 +1750,68 @@ export type Identity = { user_id: string | null,
  * The ID of the API key, never the key itself.
  */
 key_id: string | null, organization_id?: string | null, grant_id?: string | null, };
+
+export type Import = {
+/**
+ * Of the preview.
+ */
+expected_revision: number, value: ImportConfiguration, };
+
+/**
+ * What an import changes besides the document.
+ */
+export type ImportChanges = { credentials_added: Array<string>, credentials_changed: Array<string>, credentials_removed: Array<string>,
+/**
+ * Neither in the file nor stored here.
+ */
+credentials_missing: Array<string>,
+/**
+ * Providers that are disabled because a credential is missing.
+ */
+providers_disabled: Array<string>,
+/**
+ * Paths of secrets that are neither in the file nor stored here.
+ */
+incomplete: Array<string>, };
+
+export type ImportConfiguration = {
+/**
+ * The text of the exported file.
+ */
+file: string,
+/**
+ * Remove everything that the file does not contain. Otherwise it is kept,
+ * and only entries with the same ID are overwritten.
+ */
+replace: boolean, };
+
+export type ImportPreview = { revision: number,
+/**
+ * Whether the file holds secrets.
+ */
+secrets: boolean,
+/**
+ * The configuration after the import.
+ */
+document: ConfigDocument, changes: ImportChanges, };
+
+export type ImportResult = { revision: number, changes: ImportChanges,
+/**
+ * Changed at the same time by someone else, and therefore left alone.
+ */
+credentials_failed: Array<string>, };
+
+export type InstallUpdate = {
+/**
+ * Of the offer to install.
+ */
+commit: string, };
+
+export type InstanceSettings = { name: string | null, footer_text: string | null,
+/**
+ * Opened from the footer text.
+ */
+footer_url: string | null, };
 
 export type IssuedKey = { key: Key,
 /**
@@ -1718,6 +1915,12 @@ export type ListKeys = {
  */
 all_members?: boolean, cursor?: string | null, limit: number, };
 
+export type ListMcpTools = { server: McpServer,
+/**
+ * The first usable one if omitted.
+ */
+credential?: string | null, };
+
 export type ListOrganizations = { cursor?: string | null, limit: number, };
 
 export type ListProviders = { search?: string | null, cursor?: string | null, limit: number, };
@@ -1746,7 +1949,11 @@ export type LogRecord = {
 /**
  * Unique across both sides, chosen by the host.
  */
-id: string, side: LogSide, identity: Identity, exchange: Exchange, operation: string | null, model: string | null, provider: string | null, credential_id: string | null, attempt: Attempt | null, started_at_ms: number, first_byte_at_ms: number | null, timing: Timing, traffic: Traffic, trace?: Trace | null, ended_at_ms: number | null, outcome: Outcome, error: ErrorInfo | null, };
+id: string, side: LogSide, identity: Identity,
+/**
+ * Only of downstream records.
+ */
+client_ip?: string, exchange: Exchange, operation: string | null, model: string | null, provider: string | null, credential_id: string | null, attempt: Attempt | null, started_at_ms: number, first_byte_at_ms: number | null, timing: Timing, traffic: Traffic, trace?: Trace | null, ended_at_ms: number | null, outcome: Outcome, error: ErrorInfo | null, };
 
 export type LogSide = "downstream" | "upstream";
 export const LogSideValues = ["downstream", "upstream"] as const
@@ -1788,12 +1995,77 @@ label: string,
  */
 mode: LoginMode, };
 
+export type MaintenanceState = { build: Build,
+/**
+ * None if this gateway can replace its executable.
+ */
+refusal: UpdateRefusal | null, restart: boolean, rollback: boolean,
+/**
+ * The executable was replaced and runs after the next restart.
+ */
+replaced: boolean, progress: UpdateProgress | null,
+/**
+ * Why the last installation failed.
+ */
+error: string | null, };
+
 export type ManagementAction = "view_configuration" | "manage_configuration" | "manage_keys" | "manage_members" | "manage_users" | "manage_organizations" | "manage_groups" | "manage_group_members" | "manage_permissions" | "manage_prices" | "manage_limits" | "manage_strategies" | "manage_rewrites" | "manage_providers" | "manage_credentials" | "view_usage" | "view_billing" | "view_logs" | "view_log_bodies";
 export const ManagementActionValues = ["view_configuration", "manage_configuration", "manage_keys", "manage_members", "manage_users", "manage_organizations", "manage_groups", "manage_group_members", "manage_permissions", "manage_prices", "manage_limits", "manage_strategies", "manage_rewrites", "manage_providers", "manage_credentials", "view_usage", "view_billing", "view_logs", "view_log_bodies"] as const
 
 export type ManagementCondition = { scope: AccountScope, users: Selector<string>, actions: Array<ManagementAction>, resources: Resources, ids?: Array<string>, };
 
 export type ManagementError = "Forbidden" | "NotFound" | { "Conflict": { reason: string, } } | { "InvalidField": { field: string, reason: string, } } | "Unavailable";
+
+export type McpCredential = { id: string, label: string, };
+
+export type McpCredentialKind = "none" | "key" | "sign_in";
+export const McpCredentialKindValues = ["none", "key", "sign_in"] as const
+
+export type McpCredentialsQuery = {
+/**
+ * Separated by commas.
+ */
+ids: string, };
+
+/**
+ * Access rules treat a server as a provider of the channel `mcp` and its
+ * tools as upstream models.
+ */
+export type McpServer = {
+/**
+ * Part of tool names and of the endpoint's path. Unique among providers.
+ */
+id: string, name: string, enabled: boolean, url: string, network?: NetworkBinding,
+/**
+ * A caller uses the first one that is visible to them.
+ */
+credentials: Array<McpCredential>,
+/**
+ * What tools do, where the server's own statement is not to be believed.
+ */
+tools: { [key in string]: ToolNature }, };
+
+export type McpSignInStarted = { session: string, authorize_url: string, };
+
+export type McpStoredCredential = { id: string, kind: McpCredentialKind,
+/**
+ * The names of additional headers.
+ */
+headers: Array<string>,
+/**
+ * Set for a sign-in that cannot be renewed.
+ */
+expires_at_ms: number | null,
+/**
+ * Why the server stopped accepting it for good.
+ */
+invalid: string | null, };
+
+export type McpTool = { name: string, title: string | null, description: string | null,
+/**
+ * What the server says the tool does.
+ */
+declared: ToolNature, };
 
 /**
  * What a window counts. A settlement moves a window by the change of this
@@ -1881,6 +2153,12 @@ export type ModelSummary = { provider: string, model: string, display_name: stri
  */
 edited: boolean, };
 
+export type ModelTest = { ok: boolean,
+/**
+ * None if no answer of the vendor arrived.
+ */
+status: number | null, latency_ms: number, reply: string | null, error: string | null, };
+
 export type NetworkBinding = { profile?: string, };
 
 export type NetworkSettings = { max_clients: number, client_idle_secs: number, defaults: NetworkBinding, profiles: { [key in string]: ClientProfile }, };
@@ -1910,8 +2188,8 @@ issuer: string | null, clients: Array<OAuthClient>, };
 export type OAuthFlow = "authorization_code" | "device_code" | "refresh_token";
 export const OAuthFlowValues = ["authorization_code", "device_code", "refresh_token"] as const
 
-export type OAuthScope = "inference" | "models.read";
-export const OAuthScopeValues = ["inference", "models.read"] as const
+export type OAuthScope = "inference" | "models.read" | "mcp";
+export const OAuthScopeValues = ["inference", "models.read", "mcp"] as const
 
 /**
  * Strategy and rewrite IDs the platform expressly offers to one organization.
@@ -1990,6 +2268,13 @@ constraints: { [key in string]: Constraint }, };
 
 export type Outcome = "in_progress" | "succeeded" | "failed" | "cancelled";
 export const OutcomeValues = ["in_progress", "succeeded", "failed", "cancelled"] as const
+
+/**
+ * Nothing about how the gateway served the request.
+ */
+export type OwnRequest = { id: string, started_at_ms: number, first_output_at_ms: number | null, ended_at_ms: number | null, operation: string | null, model: string | null, key_id: string | null, outcome: Outcome, status: number | null, };
+
+export type OwnRequestFilter = { model?: string | null, key_id?: string | null, outcome?: Outcome | null, from_ms?: number | null, until_ms?: number | null, before_ms?: number | null, before_id?: string | null, limit?: number | null, };
 
 export type Page<T> = { items: Array<T>, next_cursor: string | null, };
 
@@ -2190,6 +2475,11 @@ export const ReadingSourceValues = ["headers", "query", "refusal"] as const
 export type Redacted = string;
 
 /**
+ * Lower-case names redacted in addition to the built-in ones.
+ */
+export type RedactedNames = { request_headers: Array<string>, response_headers: Array<string>, query_parameters: Array<string>, };
+
+/**
  * Names one listed option. The caller chooses `request_id` once per intended
  * redemption.
  */
@@ -2267,6 +2557,20 @@ rewrites: Array<string>, };
 
 export type RuleSetBinding = { rule_set: string, enabled: boolean, };
 
+export type SaveMcpCredential = {
+/**
+ * The only origin that will receive the credential.
+ */
+url: string,
+/**
+ * Replaces this credential instead of creating one.
+ */
+id?: string | null,
+/**
+ * Sent as a bearer token.
+ */
+key?: string | null, headers: { [key in string]: string }, };
+
 export type SaveProfile = { provider_id: string, source?: string | null, channel: string, credential_ids: Array<string>, base_url?: string | null,
 /**
  * Full URLs by operation key. Omitted URLs keep the previous ones.
@@ -2282,6 +2586,8 @@ token_url?: string | null, setup_network?: NetworkBinding | null, websocket: boo
 clear: Array<string>, };
 
 export type SaveProxy = { url: string, };
+
+export type SavedMcpCredential = { id: string, };
 
 /**
  * Evaluate rules in order, then use the explicit default.
@@ -2336,6 +2642,8 @@ export const StageValues = ["authentication", "admission", "scheduling", "conver
 
 export type StartLogin = { flow: LoginRequest, expected_version?: number | null, };
 
+export type StartMcpSignIn = { server: McpServer, };
+
 export type Strategy = { pools: Array<string>, prefer_session: boolean, providers: Selection, credentials: Selection, on_capacity: Capacity, on_failure: Fallback, };
 
 /**
@@ -2343,13 +2651,33 @@ export type Strategy = { pools: Array<string>, prefer_session: boolean, provider
  */
 export type Tariff = "free" | { "book": string };
 
+export type TestModel = {
+/**
+ * The vendor's name of the model.
+ */
+model: string, };
+
 export type Timing = { sent_at_ms: number | null, headers_at_ms: number | null, first_output_at_ms: number | null, last_output_at_ms: number | null, };
 
-export type TokenizerConfig = { auto_download: boolean,
+export type TokenizerConfig = {
+/**
+ * Fetch and refresh vocabularies on demand. Stored ones are used either way.
+ */
+auto_download: boolean,
 /**
  * Hugging Face Hub or a trusted compatible mirror.
  */
-endpoint: string | null, models: { [key in string]: VocabularySource }, };
+endpoint: string | null, models: { [key in string]: VocabularySource },
+/**
+ * For models without an entry, a catalog vocabulary or a built-in encoder.
+ */
+default: VocabularySource | null, };
+
+/**
+ * What calling a tool can do.
+ */
+export type ToolNature = "read" | "write" | "destructive";
+export const ToolNatureValues = ["read", "write", "destructive"] as const
 
 export type Trace = { events: Array<TraceEvent>, omitted: number, };
 
@@ -2358,6 +2686,36 @@ export type TraceAction = { "action": "authenticated" } | { "action": "selected"
 export type TraceEvent = { at_ms: number, stage: Stage, action: TraceAction, };
 
 export type Traffic = { request_bytes: number, response_bytes: number, };
+
+export type UpdateChannel = "release" | "beta" | "dev";
+export const UpdateChannelValues = ["release", "beta", "dev"] as const
+
+export type UpdateCheck = { channel: UpdateChannel, };
+
+export type UpdateOffer = { version: string, commit: string, };
+
+export type UpdatePhase = "downloading" | "installing";
+export const UpdatePhaseValues = ["downloading", "installing"] as const
+
+export type UpdateProgress = { phase: UpdatePhase, received: number, total: number, };
+
+/**
+ * Who replaces the executable if the gateway cannot.
+ */
+export type UpdateRefusal = "host" | "package" | "container" | "desktop" | "read_only";
+export const UpdateRefusalValues = ["host", "package", "container", "desktop", "read_only"] as const
+
+export type UploadVocabulary = { name: string,
+/**
+ * The text of a `tokenizer.json` file.
+ */
+content: string, };
+
+export type UploadedVocabulary = {
+/**
+ * The name given at the upload.
+ */
+upload: string, };
 
 export type Upstream = { credential_id: string, enabled: boolean,
 /**
@@ -2441,4 +2799,29 @@ export type Versioned<T> = { revision: number, value: T, };
  */
 export type Visibility = { public_models: { [key in string]: Audience }, providers: { [key in string]: Audience }, credentials: { [key in string]: Audience }, };
 
-export type VocabularySource = { repo: string, revision: string | null, filename: string | null, };
+export type Vocabularies = { stored: Array<Vocabulary>, downloads: Array<VocabularyDownload>,
+/**
+ * The endpoint an access token is stored for. The token is never returned.
+ */
+token_endpoint: string | null, };
+
+export type Vocabulary = { kind: VocabularyKind, id: string,
+/**
+ * None for a download whose origin was not recorded.
+ */
+source: VocabularySource | null, bytes: number, stored_at_ms: number | null,
+/**
+ * A file of an endpoint that is no longer configured is not in use.
+ */
+current: boolean, };
+
+export type VocabularyDownload = { repo: string, revision: string, filename: string, received: number, total: number | null,
+/**
+ * Set once the download has failed.
+ */
+error: string | null, };
+
+export type VocabularyKind = "download" | "upload";
+export const VocabularyKindValues = ["download", "upload"] as const
+
+export type VocabularySource = HubVocabulary | UploadedVocabulary;

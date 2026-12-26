@@ -6,15 +6,21 @@ import { hosted } from "./api/transport"
 import { rebase } from "./lib/draft"
 import { useRoute } from "./lib/router"
 import { useStore } from "./lib/store"
+import { AuditPage } from "./pages/audit"
+import { AuthorizationsPage } from "./pages/authorizations"
+import { AboutPage } from "./pages/about"
 import { BillingPage } from "./pages/billing"
 import { UserPage, UsersPage } from "./pages/users"
 import { ConfigurationPage } from "./pages/configuration"
+import { AuthorizePage, DevicePage } from "./pages/consent"
 import { CredentialPage } from "./pages/credential"
 import { CredentialsPage } from "./pages/credentials"
 import { KeysPage } from "./pages/keys"
+import { McpPage, McpServerPage } from "./pages/mcp"
 import { ModelsPage } from "./pages/models"
 import { OrganizationPage, OrganizationsPage, OwnOrganizationPage } from "./pages/organizations"
 import { OverviewPage } from "./pages/overview"
+import { OwnRequestsPage } from "./pages/own-requests"
 import { PersonalPage } from "./pages/personal"
 import { ProviderPage } from "./pages/provider"
 import { ProvidersPage } from "./pages/providers"
@@ -22,22 +28,25 @@ import { RequestPage } from "./pages/request"
 import { RequestsPage } from "./pages/requests"
 import { ReviewPage } from "./pages/review"
 import { SignInPage } from "./pages/sign-in"
+import { UpdatePage } from "./pages/update"
 import { UsagePage } from "./pages/usage"
 import { Shell } from "./shell"
 import { Link } from "./ui/controls"
 import { Page } from "./ui/page"
 import { Toasts } from "./ui/toast"
 
+// Whoever signs in next must not see what this session loaded.
+session.subscribe(() => {
+  if (!session.get()) queryClient.clear()
+})
+
 export function App() {
   const current = useStore(session)
   const signedIn = hosted || current !== null
-  useEffect(() => {
-    // Whoever signs in next must not see what this session loaded.
-    if (!signedIn) queryClient.clear()
-  }, [signedIn])
+  const { parts: [page] } = useRoute()
   return (
     <>
-      {!signedIn ? <SignInPage /> : hosted || current?.administrator ? <SignedIn /> : <Personal />}
+      {!signedIn ? <SignInPage /> : page === "authorize" ? <AuthorizePage /> : page === "device" ? <DevicePage /> : hosted || current?.administrator ? <SignedIn /> : <Personal />}
       <Toasts />
     </>
   )
@@ -45,7 +54,7 @@ export function App() {
 
 function Personal() {
   const { parts: [page] } = useRoute()
-  return <Shell personal>{page === "usage" ? <UsagePage /> : page === "organization" ? <OwnOrganizationPage /> : page === "keys" ? <KeysPage /> : <PersonalPage />}</Shell>
+  return <Shell personal>{page === "about" ? <AboutPage /> : page === "usage" ? <UsagePage /> : page === "organization" ? <OwnOrganizationPage /> : page === "keys" ? <KeysPage /> : page === "requests" ? <OwnRequestsPage /> : page === "authorizations" ? <AuthorizationsPage /> : <PersonalPage />}</Shell>
 }
 
 function SignedIn() {
@@ -80,12 +89,17 @@ function CurrentPage() {
     case "providers": return id ? <ProviderPage key={id} id={id} /> : <ProvidersPage />
     case "credentials": return id ? <CredentialPage key={id} id={id} /> : <CredentialsPage />
     case "models": return <ModelsPage />
+    case "mcp": return id ? <McpServerPage key={id} id={id} /> : <McpPage />
     case "users": return id ? <UserPage key={id} id={id} /> : <UsersPage />
     case "keys": return <KeysPage />
+    case "authorizations": return <AuthorizationsPage />
+    case "audit": return <AuditPage />
     case "organizations": return id ? <OrganizationPage key={id} id={id} /> : <OrganizationsPage />
     case "configuration":
       if (id === "review") return <ReviewPage />
       return <ConfigurationPage tab={id ?? "settings"} />
+    case "update": return <UpdatePage />
+    case "about": return <AboutPage />
     default: return <NotFound />
   }
 }

@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from "lucide-react"
+import { SlidersHorizontal, Trash2 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useLogs, useUsage } from "@/api/queries"
@@ -17,6 +17,7 @@ import { OutcomeText } from "@/ui/outcome"
 import { Page } from "@/ui/page"
 import { Empty, Loaded } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
+import { RequestCleanup } from "./request-cleanup"
 import { amount } from "./usage/breakdown"
 import { useMetricLabel } from "./usage/ledger"
 import { LiveControl } from "./usage/live-control"
@@ -41,8 +42,8 @@ export function RequestsPage() {
   const base = useWindow()
   const [params, update] = useParams()
   const side: LogSide = params.get("side") === "upstream" ? "upstream" : "downstream"
-  // The gateway chooses the provider later, so client requests carry none.
-  const names = FILTERS.filter((name) => side === "upstream" || (name !== "provider" && name !== "credential_id"))
+  // The gateway chooses the provider later, so client requests carry none. Only calls of MCP tools do.
+  const names = FILTERS.filter((name) => side === "upstream" || params.get(name) || (name !== "provider" && name !== "credential_id"))
   const filter = {
     side, outcome: OUTCOMES.find((value) => value === params.get("outcome")),
     from_ms: base.from, until_ms: base.range ? undefined : base.until,
@@ -61,6 +62,9 @@ export function RequestsPage() {
       .filter((record) => record.started_at_ms >= from && record.started_at_ms <= until),
     [result.data, from, until])
   const metered = useMemo(() => usage.data && meter(usage.data.pages.flat(), side, usage.hasNextPage), [usage.data, usage.hasNextPage, side])
+  const [selected, setSelected] = useState<Set<string> | null>(null)
+  const status = params.get("status")
+  const settled = !result.isPlaceholderData && !result.error && (!status || /^[1-5]\d\d$/.test(status))
   const oldest = result.data?.pages.at(-1)?.at(-1)?.record.started_at_ms
   const more = result.hasNextPage && oldest !== undefined && oldest >= from
     ? () => {
@@ -70,7 +74,12 @@ export function RequestsPage() {
     : undefined
 
   return (
-    <Page title={t("nav.requests")} tools={<LiveControl live={live} busy={result.isFetching} />}>
+    <Page title={t("nav.requests")} tools={<>
+      {!selected && records.length > 0 && (
+        <Button onClick={() => setSelected(new Set())}><Trash2 size={14} aria-hidden />{t("requestCleanup.start")}</Button>
+      )}
+      <LiveControl live={live} busy={result.isFetching} />
+    </>}>
       <div className="filter-bar">
         <Segments<LogSide>
           label={t("requests.side")} value={side}
@@ -86,7 +95,12 @@ export function RequestsPage() {
                 onOpen={(record) => navigate(to("requests", record.id))} onRange={window.setCustom} />
               <RequestPlotKey records={records} />
               <Coverage count={records.length} oldest={records.at(-1)?.started_at_ms} busy={result.isFetchingNextPage} more={more} />
-              <RequestTable records={records} side={side} metered={metered} more={more} busy={result.isFetchingNextPage} />
+              {selected && (
+                <RequestCleanup records={records} selected={selected} onSelect={setSelected}
+                  filter={settled ? { ...filter, status: status ? Number(status) : null, from_ms: from, until_ms: until + 1 } : undefined} />
+              )}
+              <RequestTable records={records} side={side} metered={metered} more={more} busy={result.isFetchingNextPage}
+                selected={selected ?? undefined} onSelect={setSelected} />
             </>
           : <Empty title={t("requests.empty")}><p>{t("requests.emptyFilter")}</p></Empty>}
       </Loaded>
@@ -169,13 +183,16 @@ function meter(records: UsageRecord[], side: LogSide, older: boolean): Metered {
   return { calls, since: older ? records.at(-1)?.ended_at_ms ?? 0 : 0 }
 }
 
-export function RequestTable({ records, side, metered, more, busy }: {
+export function RequestTable({ records, side, metered, more, busy, selected, onSelect }: {
   records: LogRecord[]
   side: LogSide
   /** Absent without permission to see usage. */
   metered?: Metered
   more?: () => void
   busy?: boolean
+  /** Shows a box to select each record. */
+  selected?: Set<string>
+  onSelect?: (ids: Set<string>) => void
 }) {
   const { t } = useTranslation()
   const format = useFormat()
@@ -196,7 +213,19 @@ export function RequestTable({ records, side, metered, more, busy }: {
     { id: "provider", label: t("filter.provider"), cell: (r) => r.provider ? names.provider(r.provider) : "–", sort: (r) => r.provider },
     { id: "credential", label: t("filter.credential_id"), cell: (r) => r.credential_id ? names.credential(r.credential_id) : "–", sort: (r) => r.credential_id },
   ]
+  const select = (id: string) => {
+    const next = new Set(selected)
+    if (!next.delete(id)) next.add(id)
+    onSelect?.(next)
+  }
   const columns: Column<LogRecord>[] = [
+    ...(selected ? [{
+      id: "select", label: t("requestCleanup.select"),
+      cell: (r: LogRecord) => (
+        <input type="checkbox" checked={selected.has(r.id)} onChange={() => select(r.id)}
+          aria-label={t("requestCleanup.selectRow", { name: r.model ?? r.operation ?? t("requests.unnamed"), time: format.seconds(r.started_at_ms) })} />
+      ),
+    }] : []),
     {
       id: "model", label: t("filter.model"), primary: true, sort: (r) => r.model,
       cell: (r) => <Link to={to("requests", r.id)}>{r.model ?? r.operation ?? t("requests.unnamed")}</Link>,

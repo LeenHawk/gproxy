@@ -111,6 +111,7 @@ export function AppForm({ app, onIssued, onClose }: {
             options={[
               { value: "inference", label: say("scope_inference") },
               { value: "models.read", label: say("scope_models_read") },
+              { value: "mcp", label: say("scope_mcp") },
             ]} />}
         </Field>
         <Toggle label={say("refresh")} hint={say("refresh_hint")} checked={refresh} onChange={setRefresh} />

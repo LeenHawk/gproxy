@@ -13,6 +13,9 @@ import { SchedulingForm } from "@/ui/scheduling"
 import { Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
+import { ClientAccess, LogRedaction } from "./client-settings"
+import { InstanceSection } from "./instance-settings"
+import { TokenizerSettings } from "./tokenizers"
 
 import { Quantity } from "@/ui/quantity"
 
@@ -21,8 +24,9 @@ const Rules = lazy(() => import("@/policies").then(({ RulesPage }) => ({ default
 const Network = lazy(() => import("@/network").then(({ NetworkSettings }) => ({ default: NetworkSettings })))
 const Limits = lazy(() => import("@/policies").then(({ LimitSettings }) => ({ default: LimitSettings })))
 const OAuth = lazy(() => import("@/oauth").then(({ OAuthApps }) => ({ default: OAuthApps })))
-const TABS = ["settings", "network", "scheduling", "limits", "rules", "policies", "pricing", "oauth", "logs", "document"] as const
-const sections = { rules: Rules, network: Network, limits: Limits, oauth: OAuth }
+const Transfer = lazy(() => import("./transfer").then(({ TransferSettings }) => ({ default: TransferSettings })))
+const TABS = ["settings", "network", "scheduling", "limits", "rules", "policies", "pricing", "oauth", "logs", "tokenizers", "transfer", "document"] as const
+const sections = { rules: Rules, network: Network, limits: Limits, oauth: OAuth, transfer: Transfer }
 
 export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const { t } = useTranslation()
@@ -31,7 +35,7 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const tabs = TABS.filter((name) => raw || name !== "document")
   const tab = tabs.find((name) => name === asked) ?? "settings"
   const page = () => {
-    if (tab === "rules" || tab === "network" || tab === "limits" || tab === "oauth") {
+    if (tab === "rules" || tab === "network" || tab === "limits" || tab === "oauth" || tab === "transfer") {
       const SectionPage = sections[tab]
       return <SectionPage />
     }
@@ -42,7 +46,8 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
       <fieldset className="plain" disabled={readOnly}>
         {tab === "scheduling" ? <SchedulingForm {...props} />
           : tab === "policies" || tab === "pricing" ? <Policies {...props} pricing={tab === "pricing"} />
-            : tab === "logs" ? <LogSettings {...props} /> : <Settings {...props} />}
+            : tab === "tokenizers" ? <TokenizerSettings {...props} />
+            : tab === "logs" ? <><LogSettings {...props} /><LogRedaction {...props} /></> : <><InstanceSection {...props} /><Settings {...props} /><ClientAccess {...props} /></>}
       </fieldset>
     )
   }
@@ -133,6 +138,8 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
         <NumberField min={1} {...required("max_exchanges")} />
         <Quantity kind="bytes" {...required("event_limit")} />
         <Quantity kind="bytes" {...required("document_limit")} />
+        <Quantity kind="bytes" {...required("upload_limit")} />
+        <Quantity kind="bytes" {...required("response_limit")} />
         <Quantity kind="time" {...required("resource_ttl_secs")} />
         <Quantity kind="time" label={t("settings.session_ttl_secs")} value={document.session_ttl_secs}
           onChange={(value) => value && edit((current) => ({ ...current, session_ttl_secs: value }))} />
@@ -149,7 +156,7 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
 /** Sections without a form, by path. The gateway checks them in the review. */
 const SECTIONS = [
   "accounting.rules", "accounting.constraints", "accounting.books", "accounting.credentials",
-  "default_strategy", "strategies", "rewrites", "rule_sets", "provider_rule_sets", "offers", "providers", "tokenizers",
+  "default_strategy", "strategies", "rewrites", "rule_sets", "provider_rule_sets", "offers", "providers", "tokenizers", "instance",
 ] as const
 
 function readSection(document: ConfigDocument, section: string): unknown {

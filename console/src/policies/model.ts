@@ -22,6 +22,9 @@ export const OPERATIONS = [
   "connect_realtime", "connect_live", "upload_file",
 ]
 
+/** What the tools of MCP servers do. Only access rules know them. */
+export const TOOL_OPERATIONS = ["mcp_read", "mcp_write", "mcp_destructive"]
+
 // Rules
 
 export const selectAll = <T = string>(): Selector<T> => ({ exclude: { ids: [], groups: [] } })

@@ -13,20 +13,20 @@ import { useText } from "./text"
 const KINDS = ["public_models", "providers", "credentials"] as const
 type Kind = (typeof KINDS)[number]
 interface Props { document: ConfigDocument; edit: Edit }
-interface Entry { kind: Kind; id: string; name: string; audience: Audience }
+export interface Entry { kind: Kind; id: string; name: string; audience: Audience }
 
 /** Long lists, such as one entry for each imported credential, get a search field. */
 const SEARCHED = 8
 
-const editVisibility = (edit: Edit, kind: Kind, change: (audiences: Visibility[Kind]) => Visibility[Kind]) =>
+export const editVisibility = (edit: Edit, kind: Kind, change: (audiences: Visibility[Kind]) => Visibility[Kind]) =>
   editAccounting(edit, ({ rules }) => ({ rules: { ...rules, visibility: { ...rules.visibility, [kind]: change(rules.visibility[kind]) } } }))
 
 function objects(document: ConfigDocument, kind: Kind): Option[] {
   switch (kind) {
     case "public_models": return publicModels(document).map((id) => ({ value: id, label: id }))
-    case "providers": return document.providers.map(({ id, name }) => ({ value: id, label: name || id }))
-    case "credentials": return document.providers.flatMap(({ id, name, credentials }) =>
-      credentials.map((credential) => ({ value: credential.id, label: `${name || id}: ${credential.id}` })))
+    case "providers": return [...document.providers, ...document.mcp_servers].map(({ id, name }) => ({ value: id, label: name || id }))
+    case "credentials": return [...document.providers, ...document.mcp_servers].flatMap(({ id, name, credentials }) =>
+      credentials.map((credential: { id: string }) => ({ value: credential.id, label: `${name || id}: ${credential.id}` })))
   }
 }
 
@@ -85,7 +85,7 @@ export function RestrictedObjects({ document, edit }: Props) {
   )
 }
 
-function AudienceForm({ document, edit, entry, onClose }: Props & { entry?: Entry; onClose: () => void }) {
+export function AudienceForm({ document, edit, entry, onClose }: Props & { entry?: Entry; onClose: () => void }) {
   const { say } = useText()
   const [kind, setKind] = useState<Kind>(entry?.kind ?? "public_models")
   const [ids, setIds] = useState<string[]>(entry ? [entry.id] : [])

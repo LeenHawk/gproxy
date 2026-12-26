@@ -1,4 +1,4 @@
-import { KeyRound, Link2, Plus } from "lucide-react"
+import { KeyRound, Link2, ListPlus, Plus } from "lucide-react"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useCredentials, useUpstreams } from "@/api/queries"
@@ -14,6 +14,8 @@ import { Confirm } from "@/ui/dialog"
 import { Panel } from "@/ui/provider-parts"
 import { CredentialDialog, type Stored } from "./credential-dialog"
 import { CredentialPage, CredentialState } from "./credential"
+import { CredentialImport } from "./credential-import"
+import { CredentialTest } from "./credential-test"
 
 /** The accounts of a provider and how they share its requests. */
 export function ProviderCredentials({ provider, change }: { provider: Provider; change: (next: Partial<Provider>) => void }) {
@@ -24,6 +26,8 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
   const profiles = useProfiles()
   const raw = useStore(advanced)
   const [dialog, setDialog] = useState<{ stored?: Stored } | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [testing, setTesting] = useState<string | null>(null)
   const [details, setDetails] = useState<string | null>(null)
   const [detaching, setDetaching] = useState<string | null>(null)
   const view = profiles.data?.find((item) => item.name === provider.profile)
@@ -37,9 +41,10 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
   const set = (id: string, next: Partial<CredentialRef>) =>
     change({ credentials: credentials.map((item) => (item.id === id ? { ...item, ...next } : item)) })
   return (
-    <Panel title={t("nav.credentials")} count={credentials.length} tools={
+    <Panel title={t("nav.credentials")} count={credentials.length} tools={<>
+      <Button variant="quiet" onClick={() => setImporting(true)}><ListPlus size={16} aria-hidden data-icon="inline-start" />{t("credentialImport.title")}</Button>
       <Button onClick={() => setDialog({})}><Plus size={16} aria-hidden data-icon="inline-start" />{t("credentials.add")}</Button>
-    }>
+    </>}>
       {credentials.length === 0
         ? <p className="border-y border-border py-6 text-muted-foreground">{t("provider.noCredentials")}</p>
         : (
@@ -50,7 +55,10 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
               const missing = stored.data !== undefined && known.version === null
               const items: MenuItem[] = [
                 { label: t("routes.openCredential"), onSelect: () => setDetails(id) },
-                ...(known.version !== null ? [{ label: t("credential.replace"), onSelect: () => setDialog({ stored: known }) }] : []),
+                ...(known.version !== null ? [
+                  { label: t("credentialTest.open"), onSelect: () => setTesting(id) },
+                  { label: t("credential.replace"), onSelect: () => setDialog({ stored: known }) },
+                ] : []),
                 { label: t("provider.detach"), danger: true, onSelect: () => setDetaching(id) },
               ]
               return (
@@ -81,6 +89,8 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
       </div>}
       {details && <CredentialPage id={details} onClose={() => setDetails(null)} />}
       {dialog && <CredentialDialog provider={provider} stored={dialog.stored} onClose={() => setDialog(null)} />}
+      {importing && <CredentialImport provider={provider} onClose={() => setImporting(false)} />}
+      {testing !== null && <CredentialTest id={testing} onClose={() => setTesting(null)} />}
       {detaching !== null && (
         <Confirm danger title={t("provider.detachTitle", { id: detaching })} action={t("provider.detach")} onClose={() => setDetaching(null)}
           run={async () => change({ credentials: credentials.filter((item) => item.id !== detaching) })}>

@@ -42,6 +42,11 @@
   --gutter: clamp(24px, 3.1vw, 52px);
 }
 
+:root[data-font="system"] {
+  --sans: system-ui, var(--han), sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", var(--han), monospace;
+}
+
 :root:lang(zh-TW) {
   --han: "Console TC", "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", "PingFang TC", "Microsoft JhengHei";
 }

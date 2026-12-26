@@ -2,7 +2,7 @@ import { Check, Languages, Monitor, Moon, Sun } from "lucide-react"
 import { DropdownMenu } from "radix-ui"
 import { useTranslation } from "react-i18next"
 import { LANGUAGES, setLanguage, type Language } from "@/i18n"
-import { theme, THEMES, type Theme } from "@/lib/preferences"
+import { font, FONTS, theme, THEMES, type Font, type Theme } from "@/lib/preferences"
 import { useStore } from "@/lib/store"
 
 const modes = { light: Sun, dark: Moon, system: Monitor }
@@ -10,6 +10,7 @@ const modes = { light: Sun, dark: Moon, system: Monitor }
 export function Appearance() {
   const { t, i18n } = useTranslation()
   const chosen = useStore(theme)
+  const face = useStore(font)
   const Icon = modes[chosen]
   return (
     <div className="appearance">
@@ -51,6 +52,18 @@ export function Appearance() {
                   </DropdownMenu.RadioItem>
                 )
               })}
+            </DropdownMenu.RadioGroup>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Label>{t("instance.font")}</DropdownMenu.Label>
+            <DropdownMenu.RadioGroup value={face} onValueChange={(v) => font.set(v as Font)}>
+              {FONTS.map((id) => (
+                <DropdownMenu.RadioItem key={id} value={id}>
+                  {t(`instance.font_${id}`)}
+                  <DropdownMenu.ItemIndicator>
+                    <Check size={15} aria-hidden />
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.RadioItem>
+              ))}
             </DropdownMenu.RadioGroup>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

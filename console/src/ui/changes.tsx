@@ -17,6 +17,9 @@ function connection(profile: ProfileView) {
   }
 }
 
+const INSTANCE: Record<string, string> = { name: "name", footer_text: "footerText", footer_url: "footerUrl" }
+const MCP: Record<string, string> = { credentials: "credential" }
+
 export const pathText = (path: Path) => path.join(" / ")
 
 export function ValueText({ value }: { value: unknown }) {
@@ -31,7 +34,7 @@ export function ValueText({ value }: { value: unknown }) {
   if (!entries.length) return <span className="faint">–</span>
   return <dl className="change-fields">
     {entries.map(([key, child]) => <div key={key}>
-      <dt>{Array.isArray(value) ? Number(key) + 1 : label(`network.${key}`, label(`providers.${key}`, label(`settings.${key}`, spoken(key))))}</dt>
+      <dt>{Array.isArray(value) ? Number(key) + 1 : key === "id" ? "ID" : label(`network.${key}`, label(`providers.${key}`, label(`settings.${key}`, spoken(key))))}</dt>
       <dd><ValueText value={child} /></dd>
     </div>)}
   </dl>
@@ -47,6 +50,22 @@ export function ChangeList({ changes }: { changes: Change[] }) {
     if (change.path[0] === "network") {
       const [, section, ...rest] = change.path
       return [{ ...change, path: [t("configuration.network"), label(`network.${section}`, spoken(String(section))), ...rest] }]
+    }
+    if (change.path[0] === "instance") {
+      return [{ ...change, path: [t("instance.title"), ...change.path.slice(1).map(key => label(`instance.${INSTANCE[key]}`, spoken(String(key))))] }]
+    }
+    if (change.path[0] === "mcp_servers") {
+      const name = (key: string) => label(`mcp.${MCP[key] ?? key}`, key === "enabled" ? t("provider.enabled") : key === "network" ? t("provider.network") : spoken(key))
+      const renamed = (value: unknown): unknown => {
+        if (Array.isArray(value)) return value.map(renamed)
+        if (!value || typeof value !== "object") return value
+        return Object.fromEntries(Object.entries(value).map(([key, child]) =>
+          [name(key), key === "tools" || key === "network" ? child : renamed(child)]))
+      }
+      const [, server, field, ...rest] = change.path
+      const path = [t("nav.mcp"), server!, ...(field === undefined ? [] : [name(String(field))]), ...rest]
+      const inside = field === undefined || field === "credentials"
+      return [{ ...change, path, ...(inside && { before: renamed(change.before), after: renamed(change.after) }) }]
     }
     if (change.path[0] !== "providers") return [change]
     const path = [t("nav.providers"), ...change.path.slice(1)]

@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react"
 import { useEffect, useRef, type ReactNode } from "react"
+import { useInstanceName } from "@/lib/instance"
 import { Link } from "./controls"
 
 export function Page({ title, back, mark, note, tools, children }: {
@@ -12,9 +13,10 @@ export function Page({ title, back, mark, note, tools, children }: {
   children: ReactNode
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
+  const instance = useInstanceName()
   useEffect(() => {
-    document.title = `${title} – gpmux`
-  }, [title])
+    document.title = `${title} – ${instance}`
+  }, [title, instance])
   // A new page starts at its heading, for scrolling and for screen readers.
   useEffect(() => {
     window.scrollTo(0, 0)

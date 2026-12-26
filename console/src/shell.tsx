@@ -1,6 +1,6 @@
 import {
-  Activity, Boxes, Building2, ChartColumn, CircleUserRound, KeyRound, LayoutDashboard,
-  Menu as MenuIcon, Network, ReceiptText, Settings2, Users, X, type LucideIcon,
+  Activity, ArrowUpCircle, AppWindow, Boxes, Building2, ChartColumn, CircleUserRound, KeyRound, LayoutDashboard,
+  Menu as MenuIcon, Network, Plug, ReceiptText, ScrollText, Settings2, Users, X, type LucideIcon,
 } from "lucide-react"
 import { Button as UiButton } from "@/components/ui/button"
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -10,8 +10,10 @@ import { ApiError, call, session, signOut } from "./api/client"
 import { useAccount } from "./api/queries"
 import { hosted } from "./api/transport"
 import { Appearance } from "./ui/appearance"
+import { InstanceFooter } from "./ui/instance-footer"
 import type en from "./i18n/en.json"
 import { draft, useDraft } from "./lib/draft"
+import { useInstanceName } from "./lib/instance"
 import { useFormat } from "./lib/format"
 import { ownDraft } from "./lib/own-rules"
 import { organization } from "./lib/preferences"
@@ -30,20 +32,23 @@ type Group = { group: Name; items: Entry[] }
 const home = { id: "", name: "overview", icon: LayoutDashboard } as const
 const usage = { id: "usage", name: "usage", icon: ChartColumn } as const
 const keys = { id: "keys", name: "keys", icon: KeyRound } as const
+const requests = { id: "requests", name: "requests", icon: Activity } as const
+const authorizations = { id: "authorizations", name: "authorizations", icon: AppWindow } as const
 const own = { id: "organization", name: "organizations", icon: Building2 } as const
 const navigation: Group[] = [
-  { group: "watch", items: [home, { id: "requests", name: "requests", icon: Activity },
+  { group: "watch", items: [home, requests,
     usage, { id: "billing", name: "billing", icon: ReceiptText }] },
-  { group: "route", items: [{ id: "providers", name: "providers", icon: Network }, { id: "models", name: "models", icon: Boxes }] },
+  { group: "route", items: [{ id: "providers", name: "providers", icon: Network }, { id: "models", name: "models", icon: Boxes }, { id: "mcp", name: "mcp", icon: Plug }] },
   { group: "access", items: [
     { id: "users", name: "users", icon: Users }, keys,
     { id: "organizations", name: "organizations", icon: Building2 },
   ] },
-  { group: "system", items: [{ id: "configuration", name: "configuration", icon: Settings2 }] },
+  { group: "system", items: [{ id: "configuration", name: "configuration", icon: Settings2 }, { id: "update", name: "update", icon: ArrowUpCircle }, { id: "audit", name: "audit", icon: ScrollText }] },
 ]
 
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
-  return <Link to="/" className="brand" onClick={onNavigate}><img src={`${import.meta.env.BASE_URL}icon.svg`} width="25" height="25" alt="" />gpmux</Link>
+  const name = useInstanceName()
+  return <Link to="/" className="brand" onClick={onNavigate}><img src={`${import.meta.env.BASE_URL}icon.svg`} width="25" height="25" alt="" /><span title={name}>{name}</span></Link>
 }
 
 export function Shell({ children, personal = false }: { children: ReactNode; personal?: boolean }) {
@@ -51,10 +56,10 @@ export function Shell({ children, personal = false }: { children: ReactNode; per
   const signed = useStore(session)
   const { t } = useTranslation()
   const { parts: [requested = ""] } = useRoute()
-  const page = personal && !["keys", "usage", "organization"].includes(requested) ? "" : requested === "credentials" ? "providers" : requested
+  const page = personal && !["keys", "usage", "requests", "authorizations", "organization"].includes(requested) ? "" : requested === "credentials" ? "providers" : requested
   const [dialog, setDialog] = useState<"menu" | "account" | null>(null)
   const administers = useAccount().data?.organizations.some(({ role }) => role === "owner" || role === "admin")
-  const groups: Group[] = personal ? [{ group: "access", items: [home, keys, usage, ...(administers ? [own] : [])] }] : navigation
+  const groups: Group[] = personal ? [{ group: "access", items: [home, keys, requests, usage, authorizations, ...(administers ? [own] : [])] }] : navigation
   const account = (
     <button type="button" className="account" aria-haspopup="dialog" onClick={() => setDialog("account")}>
       <CircleUserRound size={18} aria-hidden /><span>{signed?.user_id ?? t("account.title")}</span>
@@ -115,6 +120,7 @@ export function Shell({ children, personal = false }: { children: ReactNode; per
         </div>
         <SessionNotice />
         <main id="main" tabIndex={-1}>{children}</main>
+        <InstanceFooter />
         {!personal && <DraftBar />}
       </div>
       {dialog === "account" && <AccountDialog onClose={() => setDialog(null)} />}
@@ -173,6 +179,8 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
         {account.data && t("account.signedInAs", { user: account.data.account.user_id })}{" "}
         {hosted ? t("account.hosted") : current && t("account.until", { time: format.minute(current.expires_at_ms) })}
       </p>
+      <p><Link to="/about" onClick={onClose}>{t("instance.about")}</Link></p>
+      <p><Link to="/authorizations" onClick={onClose}>{t("nav.authorizations")}</Link></p>
     </Dialog>
   )
 }

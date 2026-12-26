@@ -28,6 +28,7 @@
   "scopes": "Access",
   "scope_inference": "All model requests",
   "scope_models_read": "List models",
+  "scope_mcp": "Tools of MCP servers",
   "scopes_missing": "Choose at least one.",
   "introspection": "Allow token introspection",
   "introspection_hint": "For servers that verify tokens. The app can look up any access token of this gateway.",

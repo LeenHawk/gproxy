@@ -1,7 +1,8 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import type { ConfigDocument, PolicyRules, PriceBook, Priced, Tariff } from "@/api/types"
 import type { Edit } from "@/lib/draft"
-import { SelectField } from "@/ui/controls"
+import { Button, SelectField } from "@/ui/controls"
 import { Section } from "@/ui/page"
 import { BookForm } from "./books"
 import { ConditionFields, useConditionText, type Part } from "./condition"
@@ -9,6 +10,7 @@ import { AddButton, Form, IdField, Notice, Rows, type Row } from "./fields"
 import {
   anyRequest, currencies, editAccounting, editRules, freeId, idTaken, move, nativeModels, neverMatches, put,
 } from "./model"
+import { PriceCatalog } from "./price-catalog-dialog"
 import { useText } from "./text"
 
 type PriceRule = PolicyRules["prices"][number]
@@ -17,7 +19,9 @@ interface Props { document: ConfigDocument; edit: Edit }
 const bookOf = (tariff: Tariff) => (tariff === "free" ? null : tariff.book)
 
 export function Prices({ document, edit }: Props) {
+  const { t } = useTranslation()
   const { say } = useText()
+  const [catalog, setCatalog] = useState(false)
   const describe = useConditionText(document)
   const [book, setBook] = useState<{ item: Priced<PriceBook>; isNew: boolean } | null>(null)
   const [rule, setRule] = useState<{ rule: PriceRule; isNew: boolean } | null>(null)
@@ -80,9 +84,9 @@ export function Prices({ document, edit }: Props) {
   })
   return (
     <>
-      <Section title={say("books")} note={say("books_note")} tools={<AddButton onClick={() => setBook({
+      <Section title={say("books")} note={say("books_note")} tools={<><Button onClick={() => setCatalog(true)}>{t("priceCatalog.open")}</Button><AddButton onClick={() => setBook({
         isNew: true, item: { id: "", terms: { currency: currencies(document)[0] ?? "USD", subscription: false, cards: [] } },
-      })}>{say("book_add")}</AddButton>}>
+      })}>{say("book_add")}</AddButton></>}>
         {bookRows.length ? <Rows label={say("books")} rows={bookRows} /> : <p className="hint">{say("books_none")}</p>}
       </Section>
       <Section title={say("price_rules")} note={say("price_rules_note")} tools={<AddButton onClick={() => setRule({
@@ -91,6 +95,7 @@ export function Prices({ document, edit }: Props) {
         {!rules.prices.some(({ disabled }) => !disabled) && <Notice>{say("price_rules_none")}</Notice>}
         {ruleRows.length > 0 && <Rows numbered label={say("price_rules")} rows={ruleRows} />}
       </Section>
+      {catalog && <PriceCatalog document={document} providers={document.providers} edit={edit} onClose={() => setCatalog(false)} />}
       {book && <BookForm {...book} document={document} edit={edit} onClose={() => setBook(null)} />}
       {rule && <PriceRuleForm {...rule} document={document} edit={edit} onClose={() => setRule(null)} />}
     </>

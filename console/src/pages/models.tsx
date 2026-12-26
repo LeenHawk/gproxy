@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
 import { Info, Plus, RotateCw } from "lucide-react"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { useUpstreams } from "@/api/queries"
@@ -19,12 +19,15 @@ import { Table, type Column } from "@/ui/table"
 import { ModelFactsDialog } from "./model-facts"
 import { setupPath } from "./setup"
 
+const PriceCatalog = lazy(() => import("@/policies/price-catalog-dialog").then((module) => ({ default: module.PriceCatalog })))
+
 type View = "public" | "upstream"
 
 /** What clients can ask for, and what the vendors offer. */
 export function ModelsPage() {
   const { t } = useTranslation()
-  const { config, document, base } = useDraft()
+  const { config, document, base, edit, readOnly } = useDraft()
+  const [pricing, setPricing] = useState(false)
   const [params, update] = useParams()
   const view: View = params.get("view") === "upstream" ? "upstream" : "public"
   const chosen = document?.providers.find(({ id }) => id === params.get("provider"))
@@ -32,7 +35,7 @@ export function ModelsPage() {
   const words = search.toLowerCase().trim()
   const providers = chosen ? [chosen] : document?.providers ?? []
   return (
-    <Page title={t("nav.models")}>
+    <Page title={t("nav.models")} tools={!!document?.providers.length && <Button disabled={readOnly} onClick={() => setPricing(true)}>{t("priceCatalog.open")}</Button>}>
       {document
         ? !document.providers.length
           ? <Empty title={t("providers.empty")} action={<Link to={setupPath()}>{t("providers.add")}</Link>} />
@@ -51,6 +54,7 @@ export function ModelsPage() {
                 : <UpstreamModels providers={providers} words={words} />}
             </>
         : <Loaded result={config} permission="view_configuration" rows={6}>{() => null}</Loaded>}
+      {pricing && document && <Suspense fallback={null}><PriceCatalog document={document} providers={providers} edit={edit} onClose={() => setPricing(false)} /></Suspense>}
     </Page>
   )
 }
