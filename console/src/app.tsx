@@ -17,6 +17,7 @@ import { CredentialPage } from "./pages/credential"
 import { CredentialsPage } from "./pages/credentials"
 import { KeysPage } from "./pages/keys"
 import { McpPage, McpServerPage } from "./pages/mcp"
+import { RewritesPage, SchedulingPage } from "./pages/rules"
 import { ModelsPage } from "./pages/models"
 import { OrganizationPage, OrganizationsPage, OwnOrganizationPage } from "./pages/organizations"
 import { OverviewPage } from "./pages/overview"
@@ -90,6 +91,8 @@ function CurrentPage() {
     case "credentials": return id ? <CredentialPage key={id} id={id} /> : <CredentialsPage />
     case "models": return <ModelsPage />
     case "mcp": return id ? <McpServerPage key={id} id={id} /> : <McpPage />
+    case "scheduling": return <SchedulingPage />
+    case "rewrites": return <RewritesPage />
     case "users": return id ? <UserPage key={id} id={id} /> : <UsersPage />
     case "keys": return <KeysPage />
     case "authorizations": return <AuthorizationsPage />

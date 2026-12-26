@@ -9,7 +9,6 @@ import { useStore } from "@/lib/store"
 import { AdvancedToggle } from "@/ui/advanced"
 import { Button, CopyButton, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
 import { Page, Section, Tabs } from "@/ui/page"
-import { SchedulingForm } from "@/ui/scheduling"
 import { Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
@@ -20,13 +19,12 @@ import { TokenizerSettings } from "./tokenizers"
 import { Quantity } from "@/ui/quantity"
 
 const Policies = lazy(() => import("@/policies").then(({ PolicySections }) => ({ default: PolicySections })))
-const Rules = lazy(() => import("@/policies").then(({ RulesPage }) => ({ default: RulesPage })))
 const Network = lazy(() => import("@/network").then(({ NetworkSettings }) => ({ default: NetworkSettings })))
 const Limits = lazy(() => import("@/policies").then(({ LimitSettings }) => ({ default: LimitSettings })))
 const OAuth = lazy(() => import("@/oauth").then(({ OAuthApps }) => ({ default: OAuthApps })))
 const Transfer = lazy(() => import("./transfer").then(({ TransferSettings }) => ({ default: TransferSettings })))
-const TABS = ["settings", "network", "scheduling", "limits", "rules", "policies", "pricing", "oauth", "logs", "tokenizers", "transfer", "document"] as const
-const sections = { rules: Rules, network: Network, limits: Limits, oauth: OAuth, transfer: Transfer }
+const TABS = ["settings", "network", "limits", "policies", "pricing", "oauth", "logs", "tokenizers", "transfer", "document"] as const
+const sections = { network: Network, limits: Limits, oauth: OAuth, transfer: Transfer }
 
 export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const { t } = useTranslation()
@@ -35,7 +33,7 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const tabs = TABS.filter((name) => raw || name !== "document")
   const tab = tabs.find((name) => name === asked) ?? "settings"
   const page = () => {
-    if (tab === "rules" || tab === "network" || tab === "limits" || tab === "oauth" || tab === "transfer") {
+    if (tab === "network" || tab === "limits" || tab === "oauth" || tab === "transfer") {
       const SectionPage = sections[tab]
       return <SectionPage />
     }
@@ -44,8 +42,7 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
     const props = { document, edit }
     return (
       <fieldset className="plain" disabled={readOnly}>
-        {tab === "scheduling" ? <SchedulingForm {...props} />
-          : tab === "policies" || tab === "pricing" ? <Policies {...props} pricing={tab === "pricing"} />
+        {tab === "policies" || tab === "pricing" ? <Policies {...props} pricing={tab === "pricing"} />
             : tab === "tokenizers" ? <TokenizerSettings {...props} />
             : tab === "logs" ? <><LogSettings {...props} /><LogRedaction {...props} /></> : <><InstanceSection {...props} /><Settings {...props} /><ClientAccess {...props} /></>}
       </fieldset>

@@ -173,12 +173,11 @@
   "configuration": {
     "tokenizers": "分词器",
     "transfer": "导出与导入",
-    "rules": "规则集",
     "pricing": "价格与计费", "logs": "日志与存储",
     "network": "网络与客户端", "limits": "限制与预算", "oauth": "OAuth 应用",
     "policies": "权限与策略",
     "behind": "已发布修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "refresh": "立即加载",
-    "scheduling": "调度", "settings": "基础设置"
+    "settings": "基础设置"
   },
   "connect": {
     "operation_endpoints": "操作地址",
@@ -364,6 +363,8 @@
     "minLength": "至少 8 个字符"
   },
   "nav": {
+    "scheduling": "调度",
+    "rewrites": "改写规则",
     "mcp": "MCP 服务器",
     "update": "更新",
     "authorizations": "已授权的应用",

@@ -180,12 +180,11 @@
   "configuration": {
     "tokenizers": "Токенизаторы",
     "transfer": "Экспорт и импорт",
-    "rules": "Наборы правил",
     "pricing": "Цены и расчёты", "logs": "Журналы и хранение",
     "network": "Сеть и клиенты", "limits": "Лимиты и бюджеты", "oauth": "OAuth-приложения",
     "policies": "Доступ и правила",
     "behind": "Опубликована ревизия {{stored}}, работает {{active}}", "document": "Документ",
-    "refresh": "Загрузить сейчас", "scheduling": "Распределение", "settings": "Основные"
+    "refresh": "Загрузить сейчас", "settings": "Основные"
   },
   "connect": {
     "operation_endpoints": "Адреса операций",
@@ -405,6 +404,8 @@
     "minLength": "Не менее 8 символов"
   },
   "nav": {
+    "scheduling": "Распределение",
+    "rewrites": "Правила замены",
     "mcp": "Серверы MCP",
     "update": "Обновление",
     "authorizations": "Разрешённые приложения",

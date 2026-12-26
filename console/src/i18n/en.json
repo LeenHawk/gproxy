@@ -190,12 +190,11 @@
   "configuration": {
     "tokenizers": "Tokenizers",
     "transfer": "Export and import",
-    "rules": "Rule sets",
     "pricing": "Pricing and billing", "logs": "Logs and storage",
     "network": "Network and clients", "limits": "Limits and budgets", "oauth": "OAuth apps",
     "policies": "Access and policies",
     "behind": "Revision {{stored}} is published, {{active}} is still running",
-    "document": "Document", "refresh": "Load now", "scheduling": "Scheduling", "settings": "General"
+    "document": "Document", "refresh": "Load now", "settings": "General"
   },
   "connect": {
     "operation_endpoints": "Operation endpoints",
@@ -431,6 +430,8 @@
     "minLength": "At least 8 characters"
   },
   "nav": {
+    "scheduling": "Scheduling",
+    "rewrites": "Rewrite rules",
     "mcp": "MCP servers",
     "update": "Update",
     "authorizations": "Authorized applications",

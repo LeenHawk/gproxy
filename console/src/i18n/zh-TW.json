@@ -173,12 +173,11 @@
   "configuration": {
     "tokenizers": "分詞器",
     "transfer": "匯出與匯入",
-    "rules": "規則集",
     "pricing": "價格與計費", "logs": "日誌與儲存",
     "network": "網路與用戶端", "limits": "限制與預算", "oauth": "OAuth 應用程式",
     "policies": "權限與策略",
     "behind": "已發布修訂 {{stored}}，仍在執行 {{active}}", "document": "文件", "refresh": "立即載入",
-    "scheduling": "排程", "settings": "基本設定"
+    "settings": "基本設定"
   },
   "connect": {
     "operation_endpoints": "操作位址",
@@ -364,6 +363,8 @@
     "minLength": "至少 8 個字元"
   },
   "nav": {
+    "scheduling": "排程",
+    "rewrites": "改寫規則",
     "mcp": "MCP 伺服器",
     "update": "更新",
     "authorizations": "已授權的應用程式",
