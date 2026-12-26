@@ -57,5 +57,11 @@
   "idle_short": "閒置保留 {{value}}",
   "per_host_short": "每個主機 {{value}} 個閒置連線",
   "explicit": "自訂代理",
-  "keep_url": "留空保留原位址和登入資訊。"
+  "keep_url": "留空保留原位址和登入資訊。",
+  "global_proxy": "全域代理",
+  "follow_global": "跟隨全域代理",
+  "check_exit": "檢測出口 IP",
+  "exit_connection": "連線失敗",
+  "exit_timeout": "逾時",
+  "exit_response": "回應異常"
 }

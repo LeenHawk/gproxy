@@ -945,7 +945,7 @@
     "op_loginFinish": "完成凭证登录",
     "op_quotaReset": "重置额度",
     "op_paidUsage": "修改付费用量",
-    "op_proxySave": "保存代理",
+    "op_proxySave": "保存代理", "op_proxyExits": "检测代理出口",
     "op_modelFacts": "修改模型信息",
     "op_appCreate": "添加应用",
     "op_appChange": "修改应用",

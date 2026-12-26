@@ -7,6 +7,7 @@ import { Button, Field, NumberField, SelectField, TextField } from "@/ui/control
 import { SecretField } from "@/ui/entries"
 import { ErrorText } from "@/ui/states"
 import { Dialog, useSubmit } from "@/ui/dialog"
+import { useExits } from "./exit"
 import { CUSTOM, identityProblem, PRESET, pretty, prettySource } from "./identity"
 import { BACKENDS, defined, editNetwork, ENCODINGS, nameProblem } from "./model"
 import { useSay, type Say } from "./text"
@@ -41,10 +42,12 @@ export function ProfileDialog({ name: stored, onSaved, onClose }: EntryDialogPro
   const nameError = stored === undefined ? nameProblem(name, profiles, say) : undefined
   const jsonError = useJsonError(identity === "json" ? json : "null", say)
 
+  const address = url.trim()
+  const exits = useExits(mode === "explicit" ? address || !existing ? { url: address } : { proxy: { explicit: existing } }
+    : { proxy: mode === "channel" ? document?.network.proxy ?? "direct" : mode })
   const { busy, error, submit } = useSubmit(async () => {
     let proxy: ClientProfile["proxy"]
     if (mode === "explicit") {
-      const address = url.trim()
       const explicit = existing && !address ? existing : await call("POST /operator/proxies", { body: { url: address } })
       proxy = { explicit }
     } else if (mode !== "channel") proxy = mode
@@ -73,11 +76,19 @@ export function ProfileDialog({ name: stored, onSaved, onClose }: EntryDialogPro
         <Button type="submit" variant="primary" busy={busy}>{t("action.save")}</Button>
       </>}>
       {stored === undefined && <TextField label={say("name")} value={typed} onChange={setName} autoComplete="off" error={checked ? nameError : undefined} />}
-      <SelectField label={say("proxy")} value={mode} onChange={next => setMode(next as ProxyMode)}
-        options={[unset, ...(["direct", "system", "explicit"] as const).map(value => ({ value, label: say(value) }))]} />
+      <Field label={say("proxy")}>
+        {field => <div className="with-action">
+          <select {...field} value={mode} onChange={event => setMode(event.target.value as ProxyMode)}>
+            <option value="channel">{say("follow_global")}</option>
+            {(["direct", "system", "explicit"] as const).map(value => <option key={value} value={value}>{say(value)}</option>)}
+          </select>
+          {exits.button}
+        </div>}
+      </Field>
       {mode === "explicit" && <SecretField label={say("address")} value={url} onChange={setUrl}
         required={!existing} placeholder={existing?.address ?? "http://127.0.0.1:8080"}
         hint={existing ? say("keep_url") : "HTTP · HTTPS · SOCKS4 · SOCKS4a · SOCKS5 · SOCKS5h"} />}
+      {exits.result}
       <ErrorText error={error} />
       <details className="fold" open={jsonError && checked ? true : undefined}>
         <summary>{t("advanced.mode")}</summary>

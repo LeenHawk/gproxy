@@ -4,6 +4,7 @@ import type { NetworkSettings } from "@/api/types"
 import { useFormat } from "@/lib/format"
 import { Field, IconButton } from "@/ui/controls"
 import { SearchableSelect } from "@/ui/searchable-select"
+import { effectiveProxy, useExits } from "./exit"
 import { describeProfile, sortedNames } from "./model"
 import { ProfileDialog } from "./profile-dialog"
 import { useSay } from "./text"
@@ -32,15 +33,18 @@ export function BindingField({ network, value, inherited, label, publishedOnly, 
     ...(value === "channel" || (inherited && inherited !== "channel") ? [{ value: "channel", label: channel }] : []),
     ...sortedNames(profiles).map(name => ({ value: name, label: name })),
   ]
+  const exits = useExits(effectiveProxy(network, current))
   const title = label ?? say("profile")
-  return (
+  return <div className="stack">
     <Field label={title} hint={profile && describeProfile(profile, say, format)} error={missing ? say("missing_hint") : undefined}>
       {field => <div className="with-action">
         <SearchableSelect {...field} label={title} value={value ?? ""} options={options} onChange={next => onChange(next || undefined)} />
+        {!missing && exits.button}
         {!publishedOnly && value && profile && <IconButton icon={Pencil} label={say("edit_named", { name: value })} onClick={() => setEditor({ name: value })} />}
         {!publishedOnly && <IconButton icon={Plus} label={say("add_profile")} onClick={() => setEditor({})} />}
         {editor && <ProfileDialog name={editor.name} onClose={() => setEditor(null)} onSaved={editor.name ? undefined : onChange} />}
       </div>}
     </Field>
-  )
+    {exits.result}
+  </div>
 }

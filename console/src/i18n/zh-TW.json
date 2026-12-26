@@ -936,7 +936,7 @@
     "op_loginFinish": "完成憑證登入",
     "op_quotaReset": "重設額度",
     "op_paidUsage": "修改付費用量",
-    "op_proxySave": "儲存代理",
+    "op_proxySave": "儲存代理", "op_proxyExits": "檢測代理出口",
     "op_modelFacts": "修改模型資訊",
     "op_appCreate": "新增應用程式",
     "op_appChange": "修改應用程式",

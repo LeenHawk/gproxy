@@ -1059,7 +1059,7 @@
     "op_loginFinish": "Finish credential sign-in",
     "op_quotaReset": "Reset quota",
     "op_paidUsage": "Change paid usage",
-    "op_proxySave": "Save proxy",
+    "op_proxySave": "Save proxy", "op_proxyExits": "Check proxy exit addresses",
     "op_modelFacts": "Change model details",
     "op_appCreate": "Add application",
     "op_appChange": "Change application",

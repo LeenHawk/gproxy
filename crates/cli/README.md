@@ -100,19 +100,24 @@ credential IDs. Select a different channel by adding another provider.
 
 ## Outbound connections
 
-Open **System → Network and clients** to create a client profile and choose
-the default client. Set the proxy inside the profile. Proxy URLs can use HTTP, HTTPS,
+Open **System → Network and clients**. **Global proxy** applies to every
+provider and credential, unless their client profile has a proxy of its own.
+Client profiles and the default client are on the same page. Proxy URLs can use HTTP, HTTPS,
 SOCKS5 or SOCKS5 with remote DNS. The database encrypts each URL under the
 master key. The configuration contains the public address and a revision
 number. Replacing the URL requires re-entering its login. Never put credentials in the fingerprint editor.
 
 Under **Providers → Network**, choose one client profile. A credential can
 override its provider, which can override the gateway default. The whole
-profile is selected together, including its proxy. Unset fields use the
+profile is selected together, including its proxy if it has one. Unset fields use the
 channel defaults. In the profile, choose **No proxy** for direct access or
 **System proxy** to use the system settings. The network selector in **Add provider** uses
 published entries for the first sign-in and model lookup. Review and publish
 draft changes before expecting them to affect live traffic.
+
+The radar button next to a proxy or client selector connects through that proxy
+and shows the IPv4 and IPv6 address, region and latency seen by
+`icanhazip.com`, a Cloudflare service.
 
 A client profile can set the HTTP backend, connection timeout, idle socket
 retention, decompression, safe transport retries and TLS or HTTP/2 identity.

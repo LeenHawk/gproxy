@@ -57,5 +57,11 @@
   "idle_short": "idle {{value}}",
   "per_host_short": "{{value}} idle per host",
   "explicit": "Custom proxy",
-  "keep_url": "Leave blank to keep the saved URL and credentials."
+  "keep_url": "Leave blank to keep the saved URL and credentials.",
+  "global_proxy": "Global proxy",
+  "follow_global": "Global proxy",
+  "check_exit": "Check exit IP",
+  "exit_connection": "Connection failed",
+  "exit_timeout": "Timed out",
+  "exit_response": "Unexpected response"
 }

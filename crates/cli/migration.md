@@ -134,7 +134,7 @@ skipped. The run fails if they do not add up.
 | --- | --- |
 | Providers | Providers and their encrypted channel settings. The display name becomes the name |
 | Credentials | Same ID, label and content, encrypted with the v5 key. One without a label is named after its provider. Dead and disabled ones stay disabled |
-| Proxies of the instance, providers and credentials | Each effective proxy and transport pair becomes a client profile. The URL is encrypted |
+| Proxies of the instance, providers and credentials | The proxy of the instance becomes the global proxy. Each proxy of a provider or credential, with its transport, becomes a client profile. The URL is encrypted |
 | Connection profiles | Client profiles with the same name, selected in the same places |
 | Timeouts of providers | Timeouts of the provider, in whole seconds |
 | Credential owners | Visible to the user, organization or team that owned them |

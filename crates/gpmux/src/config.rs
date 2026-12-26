@@ -1,6 +1,7 @@
 //! A native host publishes configuration as one immutable execution snapshot.
 pub mod clients;
 mod document;
+mod exit;
 mod host;
 mod impact;
 mod instance;
@@ -8,6 +9,7 @@ mod mcp;
 mod network;
 mod routes;
 mod rule_sets;
+pub use exit::{ExitFailure, ProbeProxy, ProxyExit, ProxyExits};
 pub use network::*;
 pub use routes::{OperationRoute, OperationRouteRow};
 pub use rule_sets::{RewriteGroup, RuleSet, RuleSetBinding};

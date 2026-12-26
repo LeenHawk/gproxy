@@ -15,6 +15,8 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
 pub struct NetworkSettings {
     pub max_clients: NonZeroU32,
     pub client_idle_secs: NonZeroU32,
+    /// For every connection whose client profile names no proxy itself.
+    pub proxy: ClientProxy,
     pub defaults: NetworkBinding,
     /// Read only when importing split network settings.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -26,13 +28,27 @@ pub struct NetworkSettings {
 impl NetworkSettings {
     /// The revisions of all proxies in use.
     pub(crate) fn proxies(&self) -> Vec<i64> {
-        self.profiles
-            .values()
-            .filter_map(|profile| match &profile.proxy {
-                Some(ClientProxy::Explicit(proxy)) => Some(proxy.revision),
+        let profiles = self.profiles.values();
+        profiles
+            .filter_map(|profile| profile.proxy.as_ref())
+            .chain([&self.proxy])
+            .filter_map(|proxy| match proxy {
+                ClientProxy::Explicit(proxy) => Some(proxy.revision),
                 _ => None,
             })
             .collect()
+    }
+
+    /// With the profile that names it. The global one has an empty name.
+    pub(crate) fn explicit_proxies(&mut self) -> impl Iterator<Item = (&str, &mut ProxyRef)> {
+        let profiles = self.profiles.iter_mut();
+        profiles
+            .filter_map(|(name, profile)| Some((name.as_str(), profile.proxy.as_mut()?)))
+            .chain([("", &mut self.proxy)])
+            .filter_map(|(name, proxy)| match proxy {
+                ClientProxy::Explicit(proxy) => Some((name, proxy)),
+                _ => None,
+            })
     }
 }
 
@@ -41,6 +57,7 @@ impl Default for NetworkSettings {
         Self {
             max_clients: NonZeroU32::new(256).unwrap(),
             client_idle_secs: NonZeroU32::new(600).unwrap(),
+            proxy: Default::default(),
             defaults: Default::default(),
             proxies: Default::default(),
             profiles: Default::default(),
@@ -79,13 +96,26 @@ pub struct ProxyRef {
     pub address: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ClientProxy {
+    #[default]
     Direct,
     System,
     Explicit(ProxyRef),
+}
+
+impl ClientProxy {
+    pub(crate) async fn open(&self, vault: &Credentials) -> Result<ProxyConfig> {
+        Ok(match self {
+            Self::Direct => ProxyConfig::Direct,
+            Self::System => ProxyConfig::System,
+            Self::Explicit(reference) => ProxyConfig::Explicit {
+                url: vault.proxy_url(reference).await?,
+            },
+        })
+    }
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,7 +147,7 @@ pub struct ClientProfile {
     pub emulation: Option<String>,
 }
 
-fn invalid(field: impl Into<String>, reason: &str) -> ManagementError {
+pub(super) fn invalid(field: impl Into<String>, reason: &str) -> ManagementError {
     ManagementError::InvalidField {
         field: field.into(),
         reason: reason.into(),
@@ -216,6 +246,7 @@ pub(crate) fn proxy_address(url: &str) -> Result<String> {
 #[derive(Default)]
 pub struct Network {
     pub(crate) clients: ClientPool,
+    proxy: ProxyConfig,
     defaults: NetworkBinding,
     profiles: BTreeMap<String, (ClientProfile, Option<ProxyConfig>)>,
     pub(crate) forward_headers: Vec<String>,
@@ -270,6 +301,15 @@ impl Network {
             )
             .map_err(|_| invalid("network", "invalid pool limits"))?,
         };
+        let global = settings.proxy.open(vault).await?;
+        let config = ConnectionConfig {
+            proxy: global.clone(),
+            ..Default::default()
+        };
+        clients
+            .get(&config)
+            .await
+            .map_err(|_| invalid("network.proxy", "could not construct HTTP client"))?;
         let mut profiles = BTreeMap::new();
         for (name, profile) in &settings.profiles {
             if !valid(name) || name == "channel" {
@@ -280,13 +320,9 @@ impl Network {
             }
             let proxy = match &profile.proxy {
                 None => None,
-                Some(ClientProxy::Direct) => Some(ProxyConfig::Direct),
-                Some(ClientProxy::System) => Some(ProxyConfig::System),
-                Some(ClientProxy::Explicit(reference)) => Some(ProxyConfig::Explicit {
-                    url: vault.proxy_url(reference).await?,
-                }),
+                Some(proxy) => Some(proxy.open(vault).await?),
             };
-            let mut config = ConnectionConfig::default();
+            let mut config = config.clone();
             if let Some(value) = &proxy {
                 config.proxy = value.clone();
             }
@@ -301,6 +337,7 @@ impl Network {
         }
         Ok(Arc::new(Self {
             clients,
+            proxy: global,
             defaults: settings.defaults.clone(),
             profiles,
             forward_headers: doc.clients.forward_headers.clone(),
@@ -319,6 +356,7 @@ impl Network {
             Some(&self.defaults),
         ];
         let mut config = base.clone();
+        config.proxy = self.proxy.clone();
         if let Some(name) = bindings.iter().flatten().find_map(|b| b.profile.as_deref())
             && name != "channel"
         {
@@ -377,6 +415,22 @@ impl Document {
             return Ok(());
         }
         let proxies = std::mem::take(&mut network.proxies);
+        let named = |proxy: &str| -> Result<ClientProxy> {
+            Ok(match proxy {
+                "direct" => ClientProxy::Direct,
+                "system" => ClientProxy::System,
+                name => ClientProxy::Explicit(
+                    proxies
+                        .get(name)
+                        .ok_or_else(|| invalid("network.proxy", "unknown proxy"))?
+                        .clone(),
+                ),
+            })
+        };
+        let global = network.defaults.proxy.take();
+        if let Some(proxy) = &global {
+            network.proxy = named(proxy)?;
+        }
         let mut clients = BTreeMap::new();
         let mut combine = |binding: &mut NetworkBinding, parent: &NetworkBinding| -> Result<()> {
             let base = binding.profile.as_ref().or(parent.profile.as_ref());
@@ -395,16 +449,7 @@ impl Document {
                         .ok_or_else(|| invalid("network.profile", "unknown client profile"))?
                         .clone(),
                 };
-                profile.proxy = Some(match proxy.as_str() {
-                    "direct" => ClientProxy::Direct,
-                    "system" => ClientProxy::System,
-                    name => ClientProxy::Explicit(
-                        proxies
-                            .get(name)
-                            .ok_or_else(|| invalid("network.proxy", "unknown proxy"))?
-                            .clone(),
-                    ),
-                });
+                profile.proxy = Some(named(proxy)?);
                 let label = base.map_or_else(|| proxy.clone(), |name| format!("{name} · {proxy}"));
                 let mut name = label.clone();
                 let mut i = 2;
@@ -421,7 +466,6 @@ impl Document {
             Ok(())
         };
         let defaults = network.defaults.clone();
-        combine(&mut network.defaults, &NetworkBinding::default())?;
         for provider in &mut self.providers {
             let mut inherited = defaults.clone();
             if let Some(binding) = &mut provider.network {
@@ -443,8 +487,8 @@ impl Document {
             }
         }
         // Keep saved proxies that did not have any consumers yet.
-        for (name, reference) in proxies {
-            if !clients.keys().any(|(_, proxy)| proxy == &name) {
+        for (name, reference) in &proxies {
+            if global.as_ref() != Some(name) && !clients.keys().any(|(_, proxy)| proxy == name) {
                 let mut label = name.clone();
                 let mut suffix = 2;
                 while network.profiles.contains_key(&label) || label == "channel" {
@@ -454,7 +498,7 @@ impl Document {
                 network.profiles.insert(
                     label,
                     ClientProfile {
-                        proxy: Some(ClientProxy::Explicit(reference)),
+                        proxy: Some(ClientProxy::Explicit(reference.clone())),
                         ..Default::default()
                     },
                 );

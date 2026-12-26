@@ -4,6 +4,7 @@ use gpmux::standard::{ProfileView, SaveProfile};
 routes! {
     pub(super) fn routes() -> Router<Operator>;
     post "/admin/api/operator/proxies" => save_proxy;
+    post "/admin/api/operator/proxies/exits" => proxy_exits;
     get "/admin/api/operator/profiles" => list;
     post "/admin/api/operator/profiles" => save;
 }
@@ -46,4 +47,17 @@ async fn save_proxy(
     Ok(Created(Json(
         op.credentials.save_proxy(&body(input)?.url).await?,
     )))
+}
+
+/// Sends requests through the proxy, so it takes the same grants as saving one.
+async fn proxy_exits(
+    State(op): State<Operator>,
+    user: User,
+    input: Body<gpmux::config::ProbeProxy>,
+) -> Reply<gpmux::config::ProxyExits> {
+    user.authorize(Action::ManageConfiguration, None)?;
+    user.authorize(Action::ManageCredentials, None)?;
+    let snapshot = op.manager.snapshot();
+    let exits = snapshot.proxy_exits(&op.credentials, body(input)?).await?;
+    Ok(Json(exits))
 }

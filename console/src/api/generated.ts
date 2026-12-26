@@ -87,6 +87,7 @@ export interface Api {
   "GET /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; status: 200; response: Resets }
   "POST /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; body: Redeem; status: 200; response: Redeemed }
   "POST /operator/proxies": { body: SaveProxy; status: 201; response: ProxyRef }
+  "POST /operator/proxies/exits": { body: ProbeProxy; status: 200; response: ProxyExits }
   "POST /operator/routing": { body: OperationRouting; status: 200; response: Array<OperationRouteRow> }
   "GET /operator/setup": { status: 200; response: boolean }
   "POST /operator/setup": { body: NewPassword; status: 200; response: Session }
@@ -1724,6 +1725,9 @@ upload_limit: number,
  */
 response_limit: number, };
 
+export type ExitFailure = "connection" | "timeout" | "response";
+export const ExitFailureValues = ["connection", "timeout", "response"] as const
+
 export type ExportConfiguration = {
 /**
  * Include credentials, proxy passwords and secret channel settings.
@@ -2243,7 +2247,11 @@ status: number | null, latency_ms: number, reply: string | null, error: string |
 
 export type NetworkBinding = { profile?: string, };
 
-export type NetworkSettings = { max_clients: number, client_idle_secs: number, defaults: NetworkBinding, profiles: { [key in string]: ClientProfile }, };
+export type NetworkSettings = { max_clients: number, client_idle_secs: number,
+/**
+ * For every connection whose client profile names no proxy itself.
+ */
+proxy: ClientProxy, defaults: NetworkBinding, profiles: { [key in string]: ClientProfile }, };
 
 export type NewPassword = { password: string, };
 
@@ -2443,6 +2451,8 @@ export type PriceRate = { "flat": number } | { "whole": Array<PriceBand> } | { "
 
 export type Priced<T> = { id: string, terms: T, };
 
+export type ProbeProxy = { "url": string } | { "proxy": ClientProxy };
+
 export type ProfileView = { provider_id: string, name: string, channel: string, credential_ids: Array<string>, base_url: string | null, endpoints: { [key in string]: string }, token_url: string | null,
 /**
  * Credentials are plain keys or OAuth JSON instead of vendor accounts.
@@ -2489,6 +2499,14 @@ export type ProviderMember = { "id": string } | { "channel": string };
 export type ProviderSummary = { id: string, name: string, channel: string, enabled: boolean, };
 
 export type ProviderTimeouts = { deadline_secs?: number, stream_idle_secs?: number, attempts?: number, };
+
+export type ProxyExit = { "reached": { ip: string,
+/**
+ * Two letters.
+ */
+country: string | null, latency_ms: number, } } | { "failed": ExitFailure };
+
+export type ProxyExits = { ipv4: ProxyExit, ipv6: ProxyExit, };
 
 export type ProxyRef = { revision: number, address: string, };
 

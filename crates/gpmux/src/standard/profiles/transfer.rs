@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     billing::pricing::Named,
-    config::{ClientProxy, Manager, proxy_address},
+    config::{Manager, proxy_address},
     observability::{is_secret_field, is_secret_parameter},
     rewrite::{Action, Edit, Rule as Rewrite, Target},
     store::Facts,
@@ -205,6 +205,13 @@ macro_rules! merge_lists {
     };
 }
 
+fn proxy_path(profile: &str) -> String {
+    match profile {
+        "" => "network.proxy".into(),
+        name => format!("network.profiles.{name}.proxy"),
+    }
+}
+
 /// Settings without an ID come from the file.
 fn keep(next: &mut Document, current: &Document) {
     merge_maps!(next, current;
@@ -301,17 +308,13 @@ impl Channels {
             }
             file.connections.insert(name.clone(), connection);
         }
-        for (name, profile) in &mut file.document.network.profiles {
-            let Some(ClientProxy::Explicit(reference)) = &mut profile.proxy else {
-                continue;
-            };
+        for (name, reference) in file.document.network.explicit_proxies() {
             let url = self.credentials.proxy_url(reference).await?;
             reference.revision = 0;
             if secrets {
-                file.proxies.insert(name.clone(), url);
+                file.proxies.insert(name.to_owned(), url);
             } else if url.trim_end_matches('/') != reference.address {
-                file.omitted
-                    .insert(format!("network.profiles.{name}.proxy"));
+                file.omitted.insert(proxy_path(name));
             }
         }
         if !secrets {
@@ -358,18 +361,16 @@ impl Channels {
         let current = &snapshot.document;
         let mut changes = ImportChanges::default();
 
-        for (name, profile) in &mut file.document.network.profiles {
-            let Some(ClientProxy::Explicit(reference)) = &mut profile.proxy else {
-                file.proxies.remove(name);
-                continue;
-            };
-            let here = current.network.profiles.get(name);
-            let here = match here.and_then(|profile| profile.proxy.as_ref()) {
-                Some(ClientProxy::Explicit(here)) if here.address == reference.address => {
-                    Some(here)
-                }
-                _ => None,
-            };
+        let mut unused = std::mem::take(&mut file.proxies);
+        let mut known = current.network.clone();
+        for (name, reference) in file.document.network.explicit_proxies() {
+            if let Some(url) = unused.remove(name) {
+                file.proxies.insert(name.to_owned(), url);
+            }
+            let here = known
+                .explicit_proxies()
+                .find(|(other, here)| *other == name && here.address == reference.address);
+            let here = here.map(|(_, here)| &*here);
             let url = file.proxies.get(name);
             if let Some(url) = url {
                 proxy_address(url)?;
@@ -383,11 +384,12 @@ impl Channels {
                 continue;
             }
             if url.is_none() {
-                let path = format!("network.profiles.{name}.proxy");
+                let path = proxy_path(name);
                 if file.omitted.contains(&path) {
                     changes.incomplete.push(path);
                 }
-                file.proxies.insert(name.clone(), reference.address.clone());
+                file.proxies
+                    .insert(name.to_owned(), reference.address.clone());
             }
         }
 
@@ -542,9 +544,9 @@ impl Channels {
         }
         for (name, url) in &plan.proxies {
             let saved = self.credentials.save_proxy(url).await?;
-            let profile = plan.document.network.profiles.get_mut(name);
-            let profile = profile.ok_or(Error::Unavailable)?;
-            profile.proxy = Some(ClientProxy::Explicit(saved));
+            let mut proxies = plan.document.network.explicit_proxies();
+            let reference = proxies.find(|(other, _)| other == name);
+            *reference.ok_or(Error::Unavailable)?.1 = saved;
         }
         for (provider_id, profile) in std::mem::take(&mut plan.connections) {
             let _guard = self.profiles.update.lock().await;

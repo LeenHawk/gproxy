@@ -57,5 +57,11 @@
   "idle_short": "空闲保留 {{value}}",
   "per_host_short": "每个主机 {{value}} 个空闲连接",
   "explicit": "自定义代理",
-  "keep_url": "留空保留原地址和登录信息。"
+  "keep_url": "留空保留原地址和登录信息。",
+  "global_proxy": "全局代理",
+  "follow_global": "跟随全局代理",
+  "check_exit": "检测出口 IP",
+  "exit_connection": "连接失败",
+  "exit_timeout": "超时",
+  "exit_response": "响应异常"
 }

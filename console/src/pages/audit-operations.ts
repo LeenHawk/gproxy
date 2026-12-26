@@ -38,6 +38,7 @@ export const OPERATIONS = {
   "POST /operator/profiles/{name}/credentials/{id}/resets": "op_quotaReset",
   "PUT /operator/profiles/{name}/credentials/{id}/paid-usage": "op_paidUsage",
   "POST /operator/proxies": "op_proxySave",
+  "POST /operator/proxies/exits": "op_proxyExits",
   "PUT /operator/models/metadata": "op_modelFacts",
   "POST /operator/oauth/clients": "op_appCreate",
   "PUT /operator/oauth/clients/{id}": "op_appChange",

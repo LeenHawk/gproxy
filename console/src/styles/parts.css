@@ -52,6 +52,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 .field :disabled { background: none; border-color: var(--rule); color: var(--ink-2); }
 .field .error { color: var(--fault); font-size: 13px; }
 ::placeholder { color: var(--ink-2); opacity: 0.8; }
+.saved ::placeholder { color: inherit; opacity: 1; }
 
 .toggle { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
 .toggle label { padding: calc((var(--control) - 20px) / 2) 0; cursor: pointer; }
@@ -102,6 +103,10 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 /* Forms of a vendor */
 .with-action { display: flex; gap: 4px; align-items: flex-start; }
 .with-action > :first-child { flex: 1; }
+.exits dl { display: flex; flex-wrap: wrap; gap: 4px 28px; font-size: 14px; }
+.exits dl > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; }
+.exits dt { color: var(--ink-2); }
+.exits code { overflow-wrap: anywhere; }
 .field textarea.concealed { -webkit-text-security: disc; }
 
 .entries { margin: 0; padding: 0; border: 0; justify-items: stretch; }
