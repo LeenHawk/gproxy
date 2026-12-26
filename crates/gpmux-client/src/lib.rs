@@ -33,25 +33,3 @@ pub use reqwest_native;
 pub use {reqwest, reqwest_websocket};
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
 pub use {wreq, wreq_util};
-
-/// Preset names accepted by the compiled wreq backend; empty without it.
-pub fn emulation_profiles() -> Vec<String> {
-    #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
-    {
-        wreq_util::Profile::VARIANTS
-            .iter()
-            .rev()
-            .map(|profile| {
-                serde_json::to_value(profile)
-                    .expect("profile serialization")
-                    .as_str()
-                    .expect("profile name")
-                    .to_owned()
-            })
-            .collect()
-    }
-    #[cfg(not(all(feature = "wreq", not(target_arch = "wasm32"))))]
-    {
-        Vec::new()
-    }
-}

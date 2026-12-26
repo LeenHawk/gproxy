@@ -88,24 +88,6 @@ impl Store {
         self.grant(&grant.id, now_ms).await
     }
 
-    /// Check an identity again before more work on its behalf. None if it lost
-    /// access. This does not notice a rotated key, reduced client scopes or a
-    /// disabled actor; authenticate the original secret again for those.
-    pub async fn revalidate(&self, identity: &Identity, now_ms: i64) -> Result<Option<Caller>> {
-        let caller = match &identity.access {
-            Access::Session => {
-                let account = Account {
-                    user_id: identity.user_id.clone(),
-                    organization_id: identity.organization_id.clone(),
-                };
-                session(&self.db, &account).await?
-            }
-            Access::Key(id) => self.key(key_by!("id"), id.into(), now_ms).await?,
-            Access::Grant { id, .. } => self.grant(id, now_ms).await?,
-        };
-        Ok(caller.filter(|caller| caller.identity == *identity))
-    }
-
     async fn key(&self, sql: &str, value: Value, now_ms: i64) -> Result<Option<Caller>> {
         let Some(row) = query(&self.db, sql, [value, now_ms.into()]).await? else {
             return Ok(None);

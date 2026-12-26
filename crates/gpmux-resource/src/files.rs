@@ -1,7 +1,6 @@
 //! Media-specific operations on the same private operator used by the host.
 use crate::{Error, Publisher, Resource, SignedUrl};
 use bytes::Bytes;
-use futures_util::StreamExt;
 use gpmux_file::{Buffer, ErrorKind, Operator};
 use gpmux_ir::media::MediaStream;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -25,33 +24,6 @@ impl Resource {
         key.update(self.owner.as_bytes());
         key.update(self.id.0.as_bytes());
         format!("media/{}", key.finalize().to_hex())
-    }
-
-    /// Commit an immutable object only after consuming the complete input.
-    /// Backpressure comes from awaiting each OpenDAL write.
-    pub async fn ingest(&self, files: &Operator, mut input: MediaStream) -> Result<u64, Error> {
-        let mut writer = files
-            .writer_with(&self.object_key())
-            .if_not_exists(true)
-            .await?;
-        let result = async {
-            let mut length = 0;
-            while let Some(chunk) = input.next().await {
-                let chunk = chunk.map_err(|_| Error::Storage)?;
-                length += chunk.len() as u64;
-                writer.write(chunk).await?;
-            }
-            if self.length.is_some_and(|expected| expected != length) {
-                return Err(Error::LengthMismatch);
-            }
-            writer.close().await?;
-            Ok(length)
-        }
-        .await;
-        if result.is_err() {
-            let _ = writer.abort().await;
-        }
-        result
     }
 
     /// Read without materializing the file. The caller has already checked ownership.

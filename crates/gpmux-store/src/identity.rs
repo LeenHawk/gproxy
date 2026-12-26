@@ -12,7 +12,6 @@
 //! | Host session | `Store::authenticate_session` with the selected account |
 //! | API key | `Store::authenticate_key` |
 //! | OAuth token | `Issuer::authenticate`, then `Store::authenticate_grant` |
-//! | Next turn of a long connection | `Store::revalidate` |
 //!
 //! A grant without an account is rejected. Call `Store::bind_grant` with the
 //! authorization code before redirecting, or with the user code after approving

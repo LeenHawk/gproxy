@@ -17,7 +17,7 @@ assert_eq!(other.source(), Source::DeepSeekFallback);
 # Ok::<(), gpmux_tokenizer::CountError>(())
 ```
 
-The default `local` feature enables tiktoken for GPT-family names and the bundled DeepSeek V4 Pro encoder for other names. Unknown GPT encodings fall back to o200k. A slim build with no applicable encoder estimates one token per two Unicode scalars, rounded up. Use `source().is_fallback()` to distinguish estimates. Counts do not include chat framing, padding, truncation or special tokens. They do not supersede provider-reported usage.
+The default `local` feature enables tiktoken for GPT-family names and the bundled DeepSeek V4 Pro encoder for other names. Unknown GPT encodings fall back to o200k. A slim build with no applicable encoder estimates one token per two Unicode scalars, rounded up. `source()` names the encoder and shows estimates. Counts do not include chat framing, padding, truncation or special tokens. They do not supersede provider-reported usage.
 
 The built-in encoders are shared. To supply an already available tokenizer manually, call `Vocabulary::from_bytes` once, then `Tokenizer::from_vocabulary`. The [gateway manager](../gpmux/src/tokenizers/README.md) handles optional downloads and caching.
 

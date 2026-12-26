@@ -26,15 +26,6 @@ pub enum Source {
     CharacterEstimate,
 }
 
-impl Source {
-    pub fn is_fallback(self) -> bool {
-        matches!(
-            self,
-            Self::TiktokenFallback | Self::DeepSeekFallback | Self::CharacterEstimate
-        )
-    }
-}
-
 /// A reusable encoder. Cloning shares the vocabulary rather than copying it.
 #[derive(Clone)]
 pub struct Tokenizer {
@@ -91,22 +82,6 @@ impl Tokenizer {
         Self {
             backend: Backend::CharacterEstimate,
             source: Source::CharacterEstimate,
-        }
-    }
-
-    #[cfg(feature = "tiktoken")]
-    pub fn cl100k_base() -> Self {
-        Self {
-            backend: Backend::Tiktoken(tiktoken_rs::cl100k_base_singleton()),
-            source: Source::Tiktoken,
-        }
-    }
-
-    #[cfg(feature = "tiktoken")]
-    pub fn o200k_base() -> Self {
-        Self {
-            backend: Backend::Tiktoken(tiktoken_rs::o200k_base_singleton()),
-            source: Source::Tiktoken,
         }
     }
 

@@ -60,16 +60,6 @@ pub struct UsageRecord {
     pub exchanges: Vec<VendorExchange>,
 }
 
-impl UsageRecord {
-    pub fn ttft_ms(&self) -> Option<u64> {
-        self.timing.ttft_ms(self.started_at_ms)
-    }
-    pub fn output_tokens_per_second(&self) -> Option<f64> {
-        self.timing
-            .tokens_per_second(*self.usage.quantities.get(&Metric::OutputTokens)?)
-    }
-}
-
 /// A trusted query may aggregate across accounts. A personal query must
 /// explicitly exclude organization traffic, even for the same user.
 #[derive(Debug, Default, Clone, Copy)]

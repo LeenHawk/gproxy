@@ -173,20 +173,6 @@ impl<C: Channel, S> Upstream<C, S> {
 }
 
 impl<C: SocketChannel, S> Upstream<C, S> {
-    /// Observe each standard turn after the channel has normalized the socket.
-    pub async fn connect_metered(
-        &self,
-        target: &Target,
-        context: Context,
-        facts: Facts<'_>,
-        handshake: Handshake,
-        publish: impl FnMut(crate::metering::SocketUsage) + Send + 'static,
-    ) -> Result<Connection, Failure> {
-        let mut connection = self.connect(target, context, facts, handshake).await?;
-        connection.socket = super::meter_socket(target.operation, connection.socket, publish);
-        Ok(connection)
-    }
-
     /// The context covers the handshake only. Each turn begins its own.
     pub async fn connect(
         &self,

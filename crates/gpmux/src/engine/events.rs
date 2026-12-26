@@ -35,25 +35,6 @@ pub fn rewrite_stream(
     Ok(())
 }
 
-/// Also hand over the context once the body has been read to a clean end.
-/// A failed or abandoned stream drops it. A complete body without records to
-/// rewrite finishes before this returns.
-pub fn rewrite_stream_with(
-    response: &mut Response,
-    context: Context,
-    facts: Facts<'_>,
-    limit: usize,
-    finish: impl FnOnce(Context) + Send + 'static,
-) -> Result<(), Error> {
-    let framing = framing(response, &context, &facts)?;
-    if framing.is_none() && matches!(response.body, Body::Complete(_)) {
-        finish(context);
-    } else {
-        install(response, context, &facts, limit, framing, None, finish);
-    }
-    Ok(())
-}
-
 /// None if no record needs decoding.
 fn framing(
     response: &Response,

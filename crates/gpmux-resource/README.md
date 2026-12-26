@@ -25,7 +25,6 @@ Publish only when the specific target operation accepts an external URL and can 
 
 Supply the [file operator](../gpmux-file/README.md) directly. The application must authorize the owner and resolve the resource metadata before exposing bytes or a link. The [media operations](src/files.rs) derive a key under `media/` from the owner and immutable gateway ID. The filename and client-supplied paths never select a storage key. The tokenizer cache uses a separate private `tokenizers/` prefix.
 
-- `resource.ingest(&files, input)` streams chunks into a conditional writer, checks any declared length and closes the writer on success. Reusing the same ID cannot overwrite a stored object.
 - `resource.stream(&files)` returns a lazy byte stream. `resource.inline(&files, max_bytes)` limits the read before materializing bytes, including for unknown lengths.
 - Use the operator directly for metadata, ranges and deletion. For instance, after revoking all grants and resolving the last reference, call `files.delete(&resource.object_key()).await`.
 - `Publisher::sign_read(&files, resource, fetch_by)` uses OpenDAL presigning when supported. A bare URL cannot carry additional signed headers. Allow time for signing and whole-second rounding before the resource expires. The host must provide its own publisher if it wants to expose local files.

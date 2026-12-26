@@ -109,7 +109,7 @@ unknown fields are errors.
 - `connect_timeout_ms`: 30 seconds by default. There is no total response timeout.
 
 A `preset` emulation names a wreq-util profile and platform and applies to wreq only.
-`emulation_profiles()` lists the profile names. `http2` and `headers` select whether the
+`http2` and `headers` select whether the
 preset's HTTP/2 settings and headers are applied.
 
 A `custom` emulation is a `Fingerprint`. Unset fields keep the backend's defaults, and

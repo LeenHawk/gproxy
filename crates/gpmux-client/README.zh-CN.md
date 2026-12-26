@@ -100,8 +100,7 @@ HTTP/1.1（包括 ALPN），并单独缓存。`reqwest-native` 在这里返回 r
   重试。
 - `connect_timeout_ms`：默认 30 秒。没有整个响应的总超时。
 
-`preset` 指纹指定 wreq-util 的 profile 和 platform，仅对 wreq 生效，可用的 profile 名称由
-`emulation_profiles()` 列出。`http2` 和 `headers` 决定是否应用预设的 HTTP/2 参数和请求头。
+`preset` 指纹指定 wreq-util 的 profile 和 platform，仅对 wreq 生效。`http2` 和 `headers` 决定是否应用预设的 HTTP/2 参数和请求头。
 
 `custom` 指纹是一份 `Fingerprint`。未设置的字段保持后端默认值，同名的请求头会替换指纹中的
 请求头。wreq 应用全部字段。reqwest 的两个后端应用请求头、TLS 版本、仅 HTTP/1 或仅 HTTP/2

@@ -18,10 +18,3 @@ pub trait Ir {
     type Response;
     type Event;
 }
-
-/// A session has two independent event sequences. Each protocol owns its turn state.
-/// Implementations may buffer fragments or emit multiple events from one message.
-pub trait SessionIr {
-    type ClientEvent;
-    type ServerEvent;
-}
