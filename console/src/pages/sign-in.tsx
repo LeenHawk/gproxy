@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useQuery } from "@tanstack/react-query"
 import { ApiError, call, sessionExpired, signIn } from "@/api/client"
@@ -13,6 +13,11 @@ import { ErrorText } from "@/ui/states"
 export function SignInPage() {
   const [setup, setSetup] = useState(false)
   const name = useInstanceName()
+  const { t } = useTranslation()
+  const title = t(setup ? "users.first" : "signIn.action")
+  useEffect(() => {
+    document.title = `${title} – ${name}`
+  }, [title, name])
   return (
     <main className="sign-in">
       <header>
