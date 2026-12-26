@@ -79,26 +79,11 @@ impl Session {
         self.platform(true)?.0.refresh().await
     }
 
-    pub fn organization_offers(&self) -> Result<organization::Offers> {
+    pub fn organization_choices(&self) -> Result<organization::Choices> {
         self.require_admin()?;
         let (_, snapshot) = self.managed()?;
         let owner = self.organization_id().ok_or(ManagementError::Forbidden)?;
-        let rules = organization::read(&snapshot.document, owner, &self.policy_caller()?)?;
-        let mut choices = snapshot
-            .document
-            .offers
-            .get(owner)
-            .cloned()
-            .unwrap_or_default();
-        choices.before_strategy = None;
-        choices.before_rewrite = None;
-        if rules.strategies.is_none() {
-            choices.strategies.clear();
-        }
-        if rules.rewrites.is_none() {
-            choices.rewrites.clear();
-        }
-        Ok(choices)
+        organization::choices(&snapshot.document, owner, &self.policy_caller()?)
     }
 
     pub fn organization_rules(&self) -> Result<Versioned<OrganizationRules>> {

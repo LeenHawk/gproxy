@@ -9,7 +9,7 @@ import { Confirm, Dialog } from "@/ui/dialog"
 import { FieldSet, focusProblem, ListEntries } from "@/ui/entries"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { Status } from "@/ui/status"
-import { FACTOR, fromNanos, METRICS, toNanos, valueKind, type ValueKind } from "./model"
+import { fromNanos, METRICS, toNanos, valueKind, type ValueKind } from "./model"
 import { useText } from "./text"
 
 export function useMetric() {
@@ -96,12 +96,6 @@ export function AmountField({ label, hint, currency, value, onChange, optional }
       </div>}
     </Field>
   )
-}
-
-export function FactorField({ label, hint, value, onChange }: { label: string; hint?: string; value: string; onChange: (value: string) => void }) {
-  const { say } = useText()
-  return <TextField label={label} hint={hint} inputMode="decimal" autoComplete="off" required value={value} onChange={onChange}
-    error={value && !FACTOR.test(value) ? say("factor_wrong") : undefined} />
 }
 
 export function CurrencyField({ value, known, hint, onChange }: { value: string; known: string[]; hint?: string; onChange: (value: string) => void }) {

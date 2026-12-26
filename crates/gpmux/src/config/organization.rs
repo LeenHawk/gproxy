@@ -4,7 +4,7 @@ use super::Document;
 use crate::{
     billing::{
         policy::{
-            Caller, Config, Delegation, ManagementAction as Action, ManagementCondition,
+            Caller, Candidate, Config, Delegation, ManagementAction as Action, ManagementCondition,
             Permission, Resource, Resources, Rule, RuleKind, Scope, Side,
         },
         quota,
@@ -15,7 +15,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     slice,
 };
 
@@ -30,6 +30,19 @@ pub struct Offers {
     /// An absent anchor puts new rules after all platform rules.
     pub before_strategy: Option<String>,
     pub before_rewrite: Option<String>,
+    pub strategies: Vec<String>,
+    pub rewrites: Vec<String>,
+}
+
+/// What an administrator of the organization can write rules about.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "OrganizationChoices"))]
+pub struct Choices {
+    pub rules: Vec<RuleKind>,
+    pub management: Vec<Action>,
+    pub models: Vec<String>,
+    /// Currencies that a budget can count.
+    pub currencies: Vec<String>,
     pub strategies: Vec<String>,
     pub rewrites: Vec<String>,
 }
@@ -89,6 +102,69 @@ pub fn read(
         limits,
         constraints,
     })
+}
+
+pub fn choices(document: &Document, organization: &str, caller: &Caller<'_>) -> Result<Choices> {
+    let access = Access::new(&document.accounting.rules.delegations, organization, caller)?;
+    let rules: Vec<_> = [
+        (RuleKind::Permission, Action::ManagePermissions),
+        (RuleKind::CallerLimit, Action::ManageLimits),
+        (RuleKind::UpstreamLimit, Action::ManageLimits),
+        (RuleKind::Strategy, Action::ManageStrategies),
+        (RuleKind::Rewrite, Action::ManageRewrites),
+    ]
+    .into_iter()
+    .filter(|(kind, action)| access.edits(*action, *kind))
+    .map(|(kind, _)| kind)
+    .collect();
+    let mut management = Vec::new();
+    if access.edits_management() {
+        for action in access.delegations.iter().flat_map(|item| &item.management) {
+            if !management.contains(action) && access.manages(*action) {
+                management.push(*action);
+            }
+        }
+    }
+    let offers = document.offers.get(organization);
+    let offered = |kind, list: fn(&Offers) -> &Vec<String>| {
+        offers
+            .filter(|_| rules.contains(&kind))
+            .map(|offers| list(offers).clone())
+            .unwrap_or_default()
+    };
+    let books = &document.accounting.books;
+    let currencies: BTreeSet<_> = books.iter().map(|book| &book.terms.currency).collect();
+    Ok(Choices {
+        strategies: offered(RuleKind::Strategy, |offers| &offers.strategies),
+        rewrites: offered(RuleKind::Rewrite, |offers| &offers.rewrites),
+        models: models(document, caller),
+        currencies: currencies.into_iter().cloned().collect(),
+        rules,
+        management,
+    })
+}
+
+/// The public models the caller finds in the model list.
+fn models(document: &Document, caller: &Caller<'_>) -> Vec<String> {
+    let mut found = BTreeSet::new();
+    for provider in document.providers.iter().filter(|item| item.enabled) {
+        for (product, native) in provider.routed_models() {
+            let candidate = Candidate {
+                provider: &provider.id,
+                channel: &provider.channel,
+                upstream_model: Some(native),
+            };
+            let candidates: Vec<_> = provider
+                .credentials
+                .iter()
+                .map(|credential| (candidate, credential.id.as_str()))
+                .collect();
+            if !found.contains(product) && caller.can_call("list_models", product, &candidates) {
+                found.insert(product.clone());
+            }
+        }
+    }
+    found.into_iter().collect()
 }
 
 /// The document is unchanged on error. Compile it before publishing.

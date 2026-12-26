@@ -19,7 +19,7 @@
   "billing": {
     "charged": "費用（{{currency}}）", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗", "note": "僅統計你自己帳戶的費用，不含其他帳戶。", "noteMembers": "統計該組織全部成員的費用。",
     "opened": "開始時間", "pending": "金額未定", "pendingEmpty": "沒有紀錄", "reason": "原因", "state": "狀態", "state_open": "已登記，不確定是否已送出。", "state_sent": "已送出或部分結算，仍在等待最終結果。",
-    "state_unknown": "閘道無法確定金額，預留額度維持不變。", "succeeded": "成功", "units": "呼叫", "unknown": "未知", "unpriced": "無價格"
+    "state_unknown": "閘道無法確定金額。", "succeeded": "成功", "units": "呼叫", "unknown": "未知", "unpriced": "無價格"
   },
   "body": {
     "closed": "連線已關閉，代碼 {{code}}。", "copy": "複製 JSON", "direction": "方向", "media": "此處不顯示媒體內容。", "none": "未記錄內容", "noneBody": "這次交換只記錄了中繼資料。", "pruned": "內容已超過保留期限。", "request": "請求", "response": "回應",
@@ -92,7 +92,7 @@
   "dimension": { "key": "金鑰", "product": "模型", "operation": "操作", "outcome": "結果", "price_rule": "價格規則", "provider": "供應商", "user": "使用者" },
   "document": {
     "rule_sets": "規則集", "provider_rule_sets": "供應商規則集",
-    "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_plans": "價格方案", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "default_strategy": "預設排程",
+    "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "default_strategy": "預設排程",
     "note": "用於編輯沒有表單的部分，發布前會在檢閱時檢查。", "offers": "組織可選項", "providers": "供應商", "reset": "還原", "rewrites": "改寫", "section": "部分", "stale": "你開始編輯後，此部分已有變動。套用你的文字會覆寫該變動。", "strategies": "排程策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "詞表"
   },
   "draft": {
@@ -263,6 +263,7 @@
     "memberActions": "{{user}} 的操作",
     "members": "成員",
     "name": "名稱",
+    "own": "我的組織",
     "owner": "擁有者",
     "ownerHint": "現有使用者的 ID。",
     "remove": "移出組織",

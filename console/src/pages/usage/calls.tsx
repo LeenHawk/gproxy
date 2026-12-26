@@ -68,7 +68,7 @@ function CallDialog({ record, onClose }: { record: UsageRecord; onClose: () => v
   const names = useNames()
   const { usage, identity, timing } = record
   const { request } = usage
-  const logs = [...record.downstream_ids.map((id) => [t("side.client"), id] as const), [t("side.upstream"), record.upstream_id] as const]
+  const logs = [...(record.downstream_id ? [[t("side.client"), record.downstream_id] as const] : []), [t("side.upstream"), record.upstream_id] as const]
   /** What was asked for and what the vendor used, or one value if they agree. */
   const pair = (asked: string | null, used: string | null) =>
     asked && used && asked !== used ? t("usage.changed", { asked, used }) : used ?? (asked ? t("usage.askedOnly", { asked }) : null)

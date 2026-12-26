@@ -29,7 +29,7 @@
     "opened": "Started", "pending": "Without a final amount", "pendingEmpty": "Nothing here", "reason": "Reason",
     "state": "State",
     "state_open": "Registered, but not known to be sent.", "state_sent": "Sent or partly settled. The final result is still expected.",
-    "state_unknown": "The gateway could not determine the amount. Reservations stay in place.",
+    "state_unknown": "The gateway could not determine the amount.",
     "succeeded": "Succeeded", "units": "Calls", "unknown": "Unknown", "unpriced": "Without price"
   },
   "body": {
@@ -123,7 +123,7 @@
   },
   "document": {
     "rule_sets": "Rule sets", "provider_rule_sets": "Provider rule sets",
-    "accounting_books": "Price books", "accounting_constraints": "Limits", "accounting_credentials": "Credential policies", "accounting_plans": "Price plans",
+    "accounting_books": "Price books", "accounting_constraints": "Limits", "accounting_credentials": "Credential policies",
     "accounting_rules": "Permissions and rules", "applied": "Added to your unpublished changes", "apply": "Apply to draft", "copyAll": "Copy whole document",
     "default_strategy": "Default scheduling", "note": "For everything without a form. The review checks it before publication.", "offers": "Organization offers",
     "providers": "Providers", "reset": "Reset", "rewrites": "Rewrites", "section": "Section",
@@ -331,6 +331,7 @@
     "memberActions": "Actions for {{user}}",
     "members": "Members",
     "name": "Name",
+    "own": "My organization",
     "owner": "Owner",
     "ownerHint": "ID of an existing user.",
     "remove": "Remove from organization",

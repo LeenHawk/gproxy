@@ -1,5 +1,5 @@
 import type {
-  AccountScope, Condition, ConfigDocument, JsonValue, PolicyRules, PriceCondition, PriceSettlement, RewriteEdit, RewriteRule, Selector,
+  AccountScope, Condition, ConfigDocument, JsonValue, OrganizationChoices, PolicyRules, PriceCondition, RewriteEdit, RewriteRule, Selector,
 } from "@/api/types"
 import { survives } from "@/lib/document"
 import type { Edit } from "@/lib/draft"
@@ -50,7 +50,20 @@ export function neverMatches(when: Condition): boolean {
     || [when.keys, when.operations, when.credentials].some((list) => list?.length === 0)
 }
 
-type RuleList = "permissions" | "management" | "rewrites" | "prices" | "limits"
+/** One organization's part of the rules. With `own` its administrators edit the rules they maintain. */
+export interface Within { id: string; own?: OrganizationChoices }
+interface Owned { managed_by?: string }
+
+export const isEditable = (rule: Owned, within?: Within) => (rule.managed_by ?? undefined) === (within?.own ? within.id : undefined)
+export const isOnly = (scope: AccountScope, id: string) => scopeMode(scope) === "only" && scopeIds(scope).length === 1 && scopeIds(scope)[0] === id
+export const concerns = (rule: Owned & { when: { scope: AccountScope } }, within?: Within) =>
+  !within || rule.managed_by === within.id || (scopeMode(rule.when.scope) === "only" && scopeIds(rule.when.scope).includes(within.id))
+/** What a new rule starts with. */
+export const ownership = (within?: Within): Owned => (within?.own ? { managed_by: within.id } : {})
+export const scopeWithin = (within?: Within): AccountScope => (within ? { only: [within.id] } : "any")
+export const idWithin = (prefix: string, within?: Within) => (within ? `${within.id}-${within.own ? "own-" : ""}${prefix}` : prefix)
+
+export type RuleList = "permissions" | "strategies" | "management" | "rewrites" | "prices" | "limits"
 
 export function editRules<K extends RuleList>(edit: Edit, list: K, change: (rules: PolicyRules[K]) => PolicyRules[K]): void {
   edit((document) => {
@@ -106,28 +119,16 @@ export function fromNanos(nanos: number): string {
   return `${nanos < 0 ? "-" : ""}${digits.slice(0, -9)}${decimals && `.${decimals}`}`
 }
 
-export const FACTOR = /^\d{1,12}(\.\d{1,6})?$/
-export const exactSettlement = (): PriceSettlement => ({ quantum: 1, rounding: "half_up" })
 export const always = (): PriceCondition => ({ service_tiers: null, sizes: null, qualities: null, min_context: null })
 export const isAlways = (when: PriceCondition) => Object.values(when).every((value) => value === null)
 
-/** Currencies that price plans can charge. */
-export function currencies({ accounting: { books, plans } }: ConfigDocument): string[] {
-  return unique([
-    ...books.map(({ terms }) => terms.currency),
-    ...plans.flatMap(({ terms }) =>
-      typeof terms === "string" ? [] : "per_request" in terms ? [terms.per_request.currency] : []),
-  ])
-}
+/** Currencies of the price books. */
+export const currencies = ({ accounting: { books } }: ConfigDocument): string[] => unique(books.map(({ terms }) => terms.currency))
 
 /** Those that the price rules select. A money budget must use one of them. */
-export function chargedCurrencies({ accounting: { books, plans, rules } }: ConfigDocument): string[] {
-  const selected = rules.prices.filter((rule) => !rule.disabled).map((rule) => rule.then)
-  return unique(plans.filter(({ id }) => selected.includes(id)).flatMap(({ terms }) => {
-    if (typeof terms === "string") return []
-    if ("per_request" in terms) return [terms.per_request.currency]
-    return books.filter(({ id }) => id === terms.book.book).map((book) => book.terms.currency)
-  }))
+export function chargedCurrencies({ accounting: { books, rules } }: ConfigDocument): string[] {
+  const used = new Set(rules.prices.flatMap(({ disabled, then }) => (disabled || then === "free" ? [] : [then.book])))
+  return unique(books.filter(({ id }) => used.has(id)).map(({ terms }) => terms.currency))
 }
 
 // Rewrites

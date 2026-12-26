@@ -4,6 +4,7 @@ import type { ConfigDocument, Provider } from "@/api/types"
 import { useDraft, type Edit } from "@/lib/draft"
 import { Loaded, Loading } from "@/ui/states"
 import { AllLimits } from "./limits"
+import { OwnRules, PlatformRules } from "./organization"
 import { Management, Permissions } from "./permissions"
 import { Prices } from "./prices"
 import { ProviderAccounts, ProviderRules } from "./provider"
@@ -33,6 +34,11 @@ export function PolicySections({ pricing, ...props }: { document: ConfigDocument
       </div>
     </Texts>
   )
+}
+
+/** Limits and rights of one organization, set by the platform or by its own administrators. */
+export function OrganizationRules({ id, own }: { id: string; own?: boolean }) {
+  return <Texts>{own ? <OwnRules key={id} id={id} /> : <PlatformRules id={id} />}</Texts>
 }
 
 /** Rates, budgets and concurrency for every caller and provider. */

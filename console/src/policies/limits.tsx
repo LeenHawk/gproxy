@@ -11,12 +11,15 @@ import { Section } from "@/ui/page"
 import { isUpstream, namesOnly, type LimitRule } from "./applies"
 import { ConditionFields, useConditionText, type Part } from "./condition"
 import { AddButton, AmountField, DurationField, Form, IdField, MetricField, Notice, Rows, TimeField, useMetric, useSpan, type Row } from "./fields"
-import { anyRequest, chargedCurrencies, currencies, editAccounting, freeId, fromNanos, idTaken, neverMatches, put, selectAll, type ScopeMode } from "./model"
+import {
+  anyRequest, chargedCurrencies, concerns, currencies, editAccounting, freeId, fromNanos, idTaken, idWithin, isEditable, neverMatches, ownership, put, scopeWithin, selectAll,
+  type ScopeMode, type Within,
+} from "./model"
 import { useText } from "./text"
 
 // A limit is a constraint and the rule of the same ID that says when it counts.
 
-interface Props { document: ConfigDocument; edit: Edit }
+interface Props { document: ConfigDocument; edit: Edit; within?: Within }
 interface Limit { rule: LimitRule; constraint: Constraint }
 /** The limit in the dialog, and the provider it stays within. */
 export interface Editing extends Limit { isNew: boolean; provider?: Provider }
@@ -27,16 +30,25 @@ const PROVIDER_PARTS: Part[] = ["credentials", "upstream_models", "public_models
 const UPSTREAM_SCOPES = QuotaScopeValues.filter(isUpstream)
 const CALLER_SCOPES = QuotaScopeValues.filter((scope) => !isUpstream(scope))
 
+const ORGANIZATION_SCOPES: QuotaScope[] = ["organization", "member", "key"]
+
 const perMinute = (): ConstraintKind => ({ rate: { maximum: 60, seconds: 60 } })
 
-export function newLimit(document: ConfigDocument, side: LimitSide, provider?: Provider): Editing {
+const newBudget = (document: ConfigDocument): ConstraintKind => ({ budget: {
+  ...(unpriced(document)
+    ? { measure: { quantity: "output_tokens" }, maximum: 1_000_000 }
+    : { measure: { money: chargedCurrencies(document)[0] ?? currencies(document)[0] ?? "USD" }, maximum: 10_000_000_000 }),
+  enforcement: "soft", window: { calendar: { month: Intl.DateTimeFormat().resolvedOptions().timeZone } },
+} })
+
+export function newLimit(document: ConfigDocument, side: LimitSide, provider?: Provider, within?: Within): Editing {
   return {
     isNew: true, provider,
     rule: {
-      id: freeId(document, provider ? `${provider.id}-limit` : "limit"), disabled: false, then: side,
-      when: { ...anyRequest(), ...(provider && { providers: { ...selectAll(), ids: [provider.id] } }) },
+      id: freeId(document, provider ? `${provider.id}-limit` : idWithin("limit", within)), disabled: false, then: side, ...ownership(within),
+      when: { ...anyRequest(), scope: scopeWithin(within), ...(provider && { providers: { ...selectAll(), ids: [provider.id] } }) },
     },
-    constraint: { scope: side === "caller" ? "user" : provider ? "provider" : "credential", kind: perMinute() },
+    constraint: { scope: side === "caller" ? (within ? "organization" : "user") : provider ? "provider" : "credential", kind: within ? newBudget(document) : perMinute() },
   }
 }
 
@@ -88,9 +100,9 @@ function useLimitText() {
 const isKnown = ({ kind }: Constraint) => "rate" in kind || "concurrent" in kind || "budget" in kind
 
 /** Rows with everything that can be done to a limit in place. */
-export function useLimitRows({ document, edit }: Props, open: (limit: Editing) => void, provider?: Provider) {
+export function useLimitRows({ document, edit, within: organization }: Props, open: (limit: Editing) => void, provider?: Provider) {
   const { say } = useText()
-  const describe = useConditionText(document, provider)
+  const describe = useConditionText(document, provider, organization)
   const limitText = useLimitText()
   const { constraints } = document.accounting
   const setRules = (change: (rules: LimitRule[]) => LimitRule[]) =>
@@ -118,22 +130,21 @@ export function useLimitRows({ document, edit }: Props, open: (limit: Editing) =
         ...(!constraint ? [say("limit_missing_body")] : []),
         ...(currency && unpriced(document) ? [say("budget_unpriced")]
           : currency && !used.includes(currency) ? [say("currency_unused", { list: used.join(", ") || "–" })] : []),
-        ...(budget?.enforcement === "strict" && !("quantity" in budget.measure && budget.measure.quantity === "requests") ? [say("strict_note")] : []),
         ...(neverMatches(rule.when) ? [say("never_matches")] : []),
       ],
       disabled: rule.disabled,
-      managedBy: rule.managed_by,
-      edit: rule.managed_by || (constraint && !isKnown(constraint)) ? undefined : () => open({
+      managedBy: organization?.own ? undefined : rule.managed_by,
+      edit: !isEditable(rule, organization) || (constraint && !isKnown(constraint)) ? undefined : () => open({
         // Clearing another choice must not let the limit out of the provider.
         rule: within && !namesOnly(rule.when.providers, within.id) ? { ...rule, when: { ...rule.when, providers: { ...selectAll(), ids: [within.id] } } } : rule,
         constraint: constraint ?? { scope: rule.then === "caller" ? "user" : "credential", kind: perMinute() },
         isNew: false, provider: within,
       }),
-      items: rule.managed_by ? [] : [{
+      items: !isEditable(rule, organization) ? [] : [{
         label: say(rule.disabled ? "enable" : "disable"),
         onSelect: () => setRules((list) => put(list, { ...rule, disabled: !rule.disabled })),
       }],
-      remove: rule.managed_by ? undefined : {
+      remove: !isEditable(rule, organization) ? undefined : {
         body: say("limit_delete"),
         run: () => editAccounting(edit, (accounting) => {
           const { [rule.id]: _, ...others } = accounting.constraints
@@ -144,19 +155,23 @@ export function useLimitRows({ document, edit }: Props, open: (limit: Editing) =
   }
 }
 
-/** Every limit, on callers and on what goes upstream. */
+/** Every limit, on callers and on what goes upstream, or those of one organization. */
 export function AllLimits(props: Props) {
   const { say } = useText()
   const [editing, setEditing] = useState<Editing | null>(null)
   const row = useLimitRows(props, setEditing)
+  const { document, within } = props
   return (
     <>
       {(["caller", "upstream"] as const).map((side) => {
-        const rules = props.document.accounting.rules.limits.filter((rule) => rule.then === side)
+        const rules = document.accounting.rules.limits.filter((rule) => rule.then === side && concerns(rule, within))
+        const offered = !within || (within.own ? within.own.rules.includes(`${side}_limit`) : side === "caller")
+        if (!offered && !rules.length) return null
+        const name = within && side === "caller" ? "organization" : side
         return (
-          <Section key={side} title={say(`limits_${side}`)} note={say(`limits_${side}_note`)}
-            tools={<AddButton onClick={() => setEditing(newLimit(props.document, side))}>{say("limit_add")}</AddButton>}>
-            {rules.length ? <Rows label={say(`limits_${side}`)} rows={rules.map((rule) => row(rule))} /> : <p className="hint">{say(`limits_${side}_none`)}</p>}
+          <Section key={side} title={say(`limits_${name}`)} note={say(`limits_${name}_note`)}
+            tools={offered && <AddButton onClick={() => setEditing(newLimit(document, side, undefined, within))}>{say("limit_add")}</AddButton>}>
+            {rules.length ? <Rows label={say(`limits_${name}`)} rows={rules.map((rule) => row(rule))} /> : <p className="hint">{say(`limits_${name}_none`)}</p>}
           </Section>
         )
       })}
@@ -165,7 +180,7 @@ export function AllLimits(props: Props) {
   )
 }
 
-export function LimitForm({ document, edit, isNew, provider, notice, onClose, ...start }: Props & Editing & { notice?: string; onClose: () => void }) {
+export function LimitForm({ document, edit, within, isNew, provider, notice, onClose, ...start }: Props & Editing & { notice?: string; onClose: () => void }) {
   const { say } = useText()
   const raw = useStore(advanced)
   const [{ rule, constraint }, setValue] = useState<Limit>(start)
@@ -182,12 +197,6 @@ export function LimitForm({ document, edit, isNew, provider, notice, onClose, ..
         : when.scope === "personal" ? "any" : when.scope
     setValue({ constraint: { ...constraint, scope: next }, rule: { ...rule, when: { ...when, scope: account } } })
   }
-  const newBudget = (): ConstraintKind => ({ budget: {
-    ...(unpriced(document)
-      ? { measure: { quantity: "output_tokens" }, maximum: 1_000_000 }
-      : { measure: { money: known[0] ?? currencies(document)[0] ?? "USD" }, maximum: 10_000_000_000 }),
-    enforcement: "soft", window: { calendar: { month: Intl.DateTimeFormat().resolvedOptions().timeZone } },
-  } })
   const problem = neverMatches(rule.when) ? say("choose_missing") : undefined
   return (
     <Form title={say(isNew ? "limit_add" : "limit_edit")} onClose={onClose} problem={problem}
@@ -198,7 +207,7 @@ export function LimitForm({ document, edit, isNew, provider, notice, onClose, ..
       {notice && <Notice>{notice}</Notice>}
       <RadioEntries label={say("limit_kind")} value={"rate" in kind ? "rate" : "concurrent" in kind ? "concurrent" : "budget"}
         options={(["rate", "concurrent", "budget"] as const).map((value) => ({ value, label: say(`kind_${value}`), hint: say(`kind_${value}_hint`) }))}
-        onChange={(next) => setKind(next === "rate" ? perMinute() : next === "concurrent" ? { concurrent: { maximum: 5, ttl_secs: 60 } } : newBudget())} />
+        onChange={(next) => setKind(next === "rate" ? perMinute() : next === "concurrent" ? { concurrent: { maximum: 5, ttl_secs: 60 } } : newBudget(document))} />
       {"rate" in kind && <div className="form-grid">
         <NumberField required min={1} label={say("requests")} value={kind.rate.maximum || null} onChange={(maximum) => setKind({ rate: { ...kind.rate, maximum: maximum ?? 0 } })} />
         <DurationField label={say("within")} value={kind.rate.seconds} onChange={(seconds) => setKind({ rate: { ...kind.rate, seconds } })} />
@@ -212,10 +221,10 @@ export function LimitForm({ document, edit, isNew, provider, notice, onClose, ..
       {provider
         ? <RadioEntries label={say("share")} value={scope} onChange={(next) => setScope(next as QuotaScope)}
             options={UPSTREAM_SCOPES.map((value) => ({ value, label: say(`share_${value}`), hint: say(`counted_${value}_hint`) }))} />
-        : <SelectField label={say("share")} hint={say(`counted_${scope}_hint`)} value={scope} onChange={(next) => setScope(next as QuotaScope)}
-            options={(side === "upstream" ? UPSTREAM_SCOPES : CALLER_SCOPES).map((value) => ({ value, label: say(`counted_${value}`) }))} />}
+        : <SelectField label={say("share")} hint={say(within && scope === "organization" ? "counted_shared_hint" : within && scope === "member" ? "counted_member_hint_organization" : `counted_${scope}_hint`)} value={scope} onChange={(next) => setScope(next as QuotaScope)}
+            options={(side === "upstream" ? UPSTREAM_SCOPES : within ? [...new Set([...ORGANIZATION_SCOPES, scope])] : CALLER_SCOPES).map((value) => ({ value, label: say(`counted_${value}`) }))} />}
       <h3>{say("applies_to")}</h3>
-      <ConditionFields document={document} provider={provider} value={rule.when} onChange={(when) => setValue({ constraint, rule: { ...rule, when } })} scopes={scopesFor(scope)}
+      <ConditionFields document={document} provider={provider} within={within} value={rule.when} onChange={(when) => setValue({ constraint, rule: { ...rule, when } })} scopes={scopesFor(scope)}
         parts={provider ? PROVIDER_PARTS : side === "upstream" ? UPSTREAM_PARTS : scope === "personal" ? CALLER_PARTS.slice(1) : CALLER_PARTS} />
       {(!provider || raw) && <IdField value={rule.id} isNew={isNew} taken={idTaken(document, rule.id)} onChange={(id) => setValue({ constraint, rule: { ...rule, id } })} />}
     </Form>
@@ -232,13 +241,8 @@ function BudgetFields({ value, currencies: known, unpriced, onChange }: {
 }) {
   const { say } = useText()
   const { measure, window } = value
-  const countsRequests = "quantity" in measure && measure.quantity === "requests"
   const set = (next: Partial<Budget>) => onChange({ ...value, ...next })
-  // A strict budget reserves an upper bound, which only a request count always has.
-  const setMeasure = (next: Measure, maximum = value.maximum) => set({
-    measure: next, maximum, enforcement: value.enforcement === "strict" && !("quantity" in next && next.quantity === "requests") ? "soft" : value.enforcement,
-  })
-  const modes = EnforcementValues.filter((mode) => mode !== "strict" || countsRequests || value.enforcement === "strict")
+  const setMeasure = (next: Measure, maximum = value.maximum) => set({ measure: next, maximum })
   const unused = "money" in measure && value.enforcement !== "notify" && !known.includes(measure.money)
   return (
     <>
@@ -260,8 +264,7 @@ function BudgetFields({ value, currencies: known, unpriced, onChange }: {
       {unused && <Notice>{unpriced ? say("budget_unpriced") : say("currency_unused", { list: known.join(", ") || "–" })}</Notice>}
       <WindowFields value={window} onChange={(next) => set({ window: next })} />
       <RadioEntries label={say("enforcement")} value={value.enforcement} onChange={(next) => set({ enforcement: next as Budget["enforcement"] })}
-        options={modes.map((mode) => ({ value: mode, label: say(`enforcement_${mode}`), hint: say(`enforcement_${mode}_hint`) }))} />
-      {value.enforcement === "strict" && !countsRequests && <Notice>{say("strict_note")}</Notice>}
+        options={EnforcementValues.map((mode) => ({ value: mode, label: say(`enforcement_${mode}`), hint: say(`enforcement_${mode}_hint`) }))} />
     </>
   )
 }

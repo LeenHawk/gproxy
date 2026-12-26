@@ -19,7 +19,7 @@
   "billing": {
     "charged": "费用（{{currency}}）", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败", "note": "仅统计你自己账户的费用，不含其他账户。", "noteMembers": "统计该组织全部成员的费用。",
     "opened": "开始时间", "pending": "金额未定", "pendingEmpty": "没有记录", "reason": "原因", "state": "状态", "state_open": "已登记，不确定是否已发送。", "state_sent": "已发送或部分结算，仍在等待最终结果。",
-    "state_unknown": "网关无法确定金额，预留额度保持不变。", "succeeded": "成功", "units": "调用", "unknown": "未知", "unpriced": "无价格"
+    "state_unknown": "网关无法确定金额。", "succeeded": "成功", "units": "调用", "unknown": "未知", "unpriced": "无价格"
   },
   "body": {
     "closed": "连接已关闭，代码 {{code}}。", "copy": "复制 JSON", "direction": "方向", "media": "此处不显示媒体内容。", "none": "未记录内容", "noneBody": "这次交换只记录了元数据。", "pruned": "内容已超过保留期限。", "request": "请求", "response": "响应",
@@ -92,7 +92,7 @@
   "dimension": { "key": "密钥", "product": "模型", "operation": "操作", "outcome": "结果", "price_rule": "价格规则", "provider": "供应商", "user": "用户" },
   "document": {
     "rule_sets": "规则集", "provider_rule_sets": "供应商规则集",
-    "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_plans": "价格方案", "accounting_rules": "权限与规则", "applied": "已加入未发布的更改", "apply": "应用到草稿", "copyAll": "复制整个文档", "default_strategy": "默认调度",
+    "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_rules": "权限与规则", "applied": "已加入未发布的更改", "apply": "应用到草稿", "copyAll": "复制整个文档", "default_strategy": "默认调度",
     "note": "用于编辑没有表单的部分，发布前会在审阅时检查。", "offers": "组织可选项", "providers": "供应商", "reset": "还原", "rewrites": "改写", "section": "部分", "stale": "你开始编辑后，此部分已有改动。应用你的文本会覆盖该改动。", "strategies": "调度策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "词表"
   },
   "draft": {
@@ -263,6 +263,7 @@
     "memberActions": "{{user}} 的操作",
     "members": "成员",
     "name": "名称",
+    "own": "我的组织",
     "owner": "所有者",
     "ownerHint": "已有用户的 ID。",
     "remove": "移出组织",

@@ -8,7 +8,7 @@ import { namesOnly } from "./applies"
 import { Kept, Picks } from "./fields"
 import {
   hasExclusions, nothingSelected, OPERATIONS, publicModels, scopeEmpty, scopeIds, scopeMode, selectAll, selectorMode,
-  type ScopeMode, type SelectorMode,
+  isOnly, type ScopeMode, type SelectorMode, type Within,
 } from "./model"
 import { useText } from "./text"
 
@@ -29,8 +29,8 @@ export function useOperation() {
   return (name: string) => word(`operation_${name}`, spoken(name))
 }
 
-/** The conditions of a rule as short phrases. Empty if it applies to everything. Within a `provider` its name goes without saying. */
-export function useConditionText(document: ConfigDocument, provider?: Provider) {
+/** The conditions of a rule as short phrases. Empty if it applies to everything. Within a `provider` or an organization its name goes without saying. */
+export function useConditionText(document: ConfigDocument, provider?: Provider, within?: Within) {
   const { say } = useText()
   const operation = useOperation()
   const { groups } = document.accounting.rules
@@ -54,7 +54,7 @@ export function useConditionText(document: ConfigDocument, provider?: Provider) 
 
   const scope = (value: AccountScope): string[] => {
     const mode = scopeMode(value)
-    return mode === "any" ? [] : [say(`scope_phrase_${mode}`, { list: scopeIds(value).join(", ") || say("nothing") })]
+    return mode === "any" || (within && isOnly(value, within.id)) ? [] : [say(`scope_phrase_${mode}`, { list: scopeIds(value).join(", ") || say("nothing") })]
   }
   return {
     scope,
@@ -167,10 +167,12 @@ function ListField({ part, value, onChange, options, free }: {
   )
 }
 
-export function ConditionFields({ document, provider, value, onChange, parts, scopes }: {
+export function ConditionFields({ document, provider, within, value, onChange, parts: possible, scopes }: {
   document: ConfigDocument
   /** Offers only what this provider has. The rule is already bound to it. */
   provider?: Provider
+  /** Hides the account of a rule for this organization alone. */
+  within?: Within
   value: Condition
   onChange: (value: Condition) => void
   /** What this kind of rule can depend on. */
@@ -179,7 +181,10 @@ export function ConditionFields({ document, provider, value, onChange, parts, sc
 }) {
   const { say } = useText()
   const operation = useOperation()
-  const describe = useConditionText(document)
+  const describe = useConditionText(document, undefined, within)
+  // Organizations do not learn what the platform has upstream.
+  const parts = possible.filter((part) => (part === "scope" ? !within || (!within.own && !isOnly(value.scope, within.id))
+    : !within?.own || (part !== "providers" && part !== "upstream_models" && part !== "credentials")))
   const { groups } = document.accounting.rules
   const set = (next: Partial<Condition>) => onChange({ ...value, ...next })
   const setList = (part: "keys" | "operations" | "credentials", next: string[] | undefined) => {

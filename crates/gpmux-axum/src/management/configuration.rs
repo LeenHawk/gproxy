@@ -17,7 +17,7 @@ routes! {
     get "/admin/api/config/status" => status;
     post "/admin/api/config/preview" => preview;
     post "/admin/api/config/refresh" => refresh;
-    get "/admin/api/account/offers" => offers;
+    get "/admin/api/account/choices" => choices;
     get "/admin/api/account/rules" => rules;
     put "/admin/api/account/rules" => replace;
 }
@@ -66,6 +66,6 @@ async fn replace(
     Ok(Json(session.publish_organization_rules(request).await?))
 }
 
-async fn offers(Selected(session): Selected) -> Reply<gpmux::config::organization::Offers> {
-    Ok(Json(session.organization_offers()?))
+async fn choices(Selected(session): Selected) -> Reply<gpmux::config::organization::Choices> {
+    Ok(Json(session.organization_choices()?))
 }

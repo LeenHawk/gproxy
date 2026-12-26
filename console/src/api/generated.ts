@@ -6,7 +6,7 @@ export const ORGANIZATION_HEADER = "gpmux-organization"
 /** Requests by method and path below the prefix. */
 export interface Api {
   "GET /account": { organization: true; status: 200; response: AccountView }
-  "GET /account/offers": { organization: true; status: 200; response: Offers }
+  "GET /account/choices": { organization: true; status: 200; response: OrganizationChoices }
   "GET /account/rules": { organization: true; status: 200; response: Versioned<OrganizationRules> }
   "PUT /account/rules": { organization: true; body: Publish<OrganizationRules>; status: 200; response: number }
   "POST /billing/stats": { organization: true; body: BillingReport; status: 200; response: Array<BillingStats> }
@@ -69,7 +69,6 @@ export interface Api {
   "DELETE /organizations/{id}/members/{user_id}": { organization: true; path: { id: string; user_id: string }; status: 204; response: void }
   "PUT /organizations/{id}/members/{user_id}": { organization: true; path: { id: string; user_id: string }; body: Role; status: 204; response: void }
   "PUT /organizations/{id}/name": { organization: true; path: { id: string }; body: string; status: 204; response: void }
-  "POST /policy/trial": { organization: true; body: TrialRequest; status: 200; response: TrialReport }
   "GET /providers": { organization: true; query: ListProviders; status: 200; response: Page<ProviderSummary> }
 }
 
@@ -1178,7 +1177,7 @@ export type AccountView = { account: Account, role: Role | null,
  */
 organizations: Array<Membership>, };
 
-export type Accounting = { rules: PolicyRules, constraints: { [key in string]: Constraint }, credentials: { [key in string]: CredentialPolicy }, books: Array<Priced<PriceBook>>, plans: Array<Priced<PricePlan>>, };
+export type Accounting = { rules: PolicyRules, constraints: { [key in string]: Constraint }, credentials: { [key in string]: CredentialPolicy }, books: Array<Priced<PriceBook>>, };
 
 export type AllowanceCycle = { id: string,
 /**
@@ -1349,35 +1348,6 @@ loginVariants: Array<LoginVariant>,
  */
 credentialKinds: Array<string>, capabilities: ChannelCapabilities, configKeys: Array<ConfigKey>, };
 
-/**
- * What an upstream request costs. The exact line amounts are summed, rounded
- * once and raised to the minimum.
- */
-export type Charge = { status: ChargeStatus, source: ChargeSource,
-/**
- * Absent, never zero, when nothing is known or nothing is to be billed.
- */
-amount: Money | null, lines: Array<ChargeLine>, issues: Array<ChargeIssue>, };
-
-export type ChargeIssue = { "unpriced": Metric } | { "unmeasured": Metric } | { "conflict": Metric } | { "mixed_cache": Metric };
-
-export type ChargeLine = { metric: Metric, origin: PriceOrigin,
-/**
- * After rounding up to the price's increment.
- */
-quantity: number, unit_nanos: number, per: number, multipliers: Array<Factor>,
-/**
- * `quantity * unit_nanos / per * multipliers`. Fractions of a nano carry
- * over to the next line.
- */
-nanos: number, };
-
-export type ChargeSource = "contract" | "subscription";
-export const ChargeSourceValues = ["contract", "subscription"] as const
-
-export type ChargeStatus = "free" | "statistics_only" | "final" | "partial" | "unknown";
-export const ChargeStatusValues = ["free", "statistics_only", "final", "partial", "unknown"] as const
-
 export type ClientProfile = { proxy?: ClientProxy, backend?: Backend, retry?: RetryPolicy, connect_timeout_ms?: number, pool_idle_timeout_ms?: number, pool_max_idle_per_host?: number, gzip?: boolean, brotli?: boolean, deflate?: boolean, zstd?: boolean,
 /**
  * JSON null disables the channel identity. An absent field inherits it.
@@ -1539,8 +1509,8 @@ export const DirectionValues = ["request", "response"] as const
 export type Effect = "allow" | "deny";
 export const EffectValues = ["allow", "deny"] as const
 
-export type Enforcement = "notify" | "soft" | "strict";
-export const EnforcementValues = ["notify", "soft", "strict"] as const
+export type Enforcement = "notify" | "soft";
+export const EnforcementValues = ["notify", "soft"] as const
 
 export type ErrorInfo = { kind: ErrorKind, stage: Stage | null, message: Redacted, };
 
@@ -1664,7 +1634,7 @@ export type LedgerPeriod = { "cycle": { cycle: number, ends_at_ms: number | null
 /**
  * The price selected before dispatch.
  */
-export type LedgerQuote = { rule_id: string, plan: string, };
+export type LedgerQuote = { rule_id: string, tariff: Tariff, };
 
 export type LedgerState = "open" | "sent" | "settled" | "unknown" | "released";
 export const LedgerStateValues = ["open", "sent", "settled", "unknown", "released"] as const
@@ -1871,11 +1841,6 @@ export type ModelSummary = { provider: string, model: string, display_name: stri
  */
 edited: boolean, };
 
-/**
- * `nanos` are billionths of the currency's main unit.
- */
-export type Money = { currency: string, nanos: number, };
-
 export type NetworkBinding = { profile?: string, };
 
 export type NetworkSettings = { max_clients: number, client_idle_secs: number, defaults: NetworkBinding, profiles: { [key in string]: ClientProfile }, };
@@ -1965,6 +1930,15 @@ export type Order = { "asc": Expression } | { "desc": Expression };
 export type Organization = { id: string, name: string, enabled: boolean, };
 
 /**
+ * What an administrator of the organization can write rules about.
+ */
+export type OrganizationChoices = { rules: Array<RuleKind>, management: Array<ManagementAction>, models: Array<string>,
+/**
+ * Currencies that a budget can count.
+ */
+currencies: Array<string>, strategies: Array<string>, rewrites: Array<string>, };
+
+/**
  * Reading omits the sections closed to the caller. Replacing keeps omitted
  * sections, and replaces the others as a whole.
  */
@@ -1985,8 +1959,6 @@ export type PendingFilter = { state?: LedgerState | null, before_ms?: number | n
 
 export type Permission = { effect: Effect, priority: number, };
 
-export type PermissionMatch = { rule: string, effect: Effect, priority: number, };
-
 export type PolicyRule<T, W = Condition> = { id: string,
 /**
  * The organization that maintains this rule, within what the platform delegated to it.
@@ -2003,9 +1975,9 @@ strategies: Array<PolicyRule<string, Condition>>,
  */
 rewrites: Array<PolicyRule<Array<string>, Condition>>,
 /**
- * Price plan IDs, first match wins.
+ * First match wins.
  */
-prices: Array<PolicyRule<string, Condition>>, limits: Array<PolicyRule<LimitSide, Condition>>, };
+prices: Array<PolicyRule<Tariff, Condition>>, limits: Array<PolicyRule<LimitSide, Condition>>, };
 
 /**
  * A detail such as reasoning is taken out of its total only if it has a price
@@ -2029,7 +2001,7 @@ export type PriceAdjustment = { when: PriceCondition, metrics: Array<Metric> | n
 
 export type PriceBand = { from: number, nanos: number, };
 
-export type PriceBook = { currency: string, settlement: PriceSettlement,
+export type PriceBook = { currency: string,
 /**
  * Amounts value a subscription's use and were not paid per call.
  */
@@ -2052,10 +2024,6 @@ prices: Array<Price>,
  */
 adjustments: Array<PriceAdjustment>,
 /**
- * Lowest total of a unit, in nanos, after adjustments.
- */
-minimum: number,
-/**
  * What `min_context` counts.
  */
 context: Array<Metric>, mixed_cache: MixedCache, };
@@ -2066,33 +2034,9 @@ context: Array<Metric>, mixed_cache: MixedCache, };
 export type PriceCondition = { service_tiers: Array<string> | null, sizes: Array<string> | null, qualities: Array<string> | null, min_context: number | null, };
 
 /**
- * The position of the price in the card or in the plan's overrides.
- */
-export type PriceOrigin = { "card": number } | { "plan": number };
-
-export type PricePlan = "free" | "statistics_only" | { "per_request": Money } | { "book": { book: string,
-/**
- * Applied on top of the card's own adjustments.
- */
-adjustments: Array<PriceAdjustment>,
-/**
- * Final prices that go before the card's and are never adjusted.
- */
-overrides: Array<Price>,
-/**
- * Replaces the card's minimum.
- */
-minimum: number | null, } };
-
-/**
  * Prices in nanos. Bands ascend from zero.
  */
 export type PriceRate = { "flat": number } | { "whole": Array<PriceBand> } | { "graduated": Array<PriceBand> };
-
-/**
- * The total of one unit is rounded once, to a multiple of `quantum` nanos.
- */
-export type PriceSettlement = { quantum: number, rounding: Rounding, };
 
 export type Priced<T> = { id: string, terms: T, };
 
@@ -2272,13 +2216,8 @@ export type RotateCredential = { channel?: string | null, secret?: string | null
 
 export type RotatedKey = { secret: string, };
 
-export type Rounding = "down" | "up" | "half_up" | "half_even";
-export const RoundingValues = ["down", "up", "half_up", "half_even"] as const
-
 export type RuleKind = "permission" | "strategy" | "rewrite" | "price" | "caller_limit" | "upstream_limit";
 export const RuleKindValues = ["permission", "strategy", "rewrite", "price", "caller_limit", "upstream_limit"] as const
-
-export type RulePlan = { rule: string, plan: string, };
 
 export type RuleSet = { id: string, name: string, enabled: boolean,
 /**
@@ -2359,6 +2298,11 @@ export type StartLogin = { flow: LoginRequest, expected_version?: number | null,
 
 export type Strategy = { pools: Array<string>, prefer_session: boolean, providers: Selection, credentials: Selection, on_capacity: Capacity, on_failure: Fallback, };
 
+/**
+ * What a price rule selects.
+ */
+export type Tariff = "free" | { "book": string };
+
 export type Timing = { sent_at_ms: number | null, headers_at_ms: number | null, first_output_at_ms: number | null, last_output_at_ms: number | null, };
 
 export type TokenizerConfig = { auto_download: boolean,
@@ -2374,41 +2318,6 @@ export type TraceAction = { "action": "authenticated" } | { "action": "selected"
 export type TraceEvent = { at_ms: number, stage: Stage, action: TraceAction, };
 
 export type Traffic = { request_bytes: number, response_bytes: number, };
-
-/**
- * The first entry of `permissions` and `prices` decides. The others
- * match but are covered by it.
- */
-export type TrialOutcome = { allowed: boolean,
-/**
- * Denied by the visibility of an object, whatever the permissions say.
- */
-restricted?: boolean, permissions?: Array<PermissionMatch>, prices?: Array<RulePlan>, simulated_cost?: { Ok : Charge } | { Err : string }, caller_limits?: Array<string>, upstream_limits?: Array<string>, rewrites?: Array<string>, };
-
-/**
- * Fields the user may not see are absent.
- */
-export type TrialReport = { revision: number, strategies?: Array<RulePlan>, limits?: Array<string>,
-/**
- * In the order of the request.
- */
-candidates: Array<TrialOutcome>, };
-
-export type TrialRequest = {
-/**
- * The selected account by default. Others take `manage_permissions`.
- */
-account?: Account | null, key_id?: string | null, operation: string, public_model?: string | null, candidates: Array<TrialTarget>,
-/**
- * Optional simulated usage.
- */
-usage?: Usage | null, };
-
-export type TrialTarget = { provider: string, channel: string, upstream_model?: string | null,
-/**
- * Takes `manage_credentials`. Prices and upstream limits can depend on it.
- */
-credential?: string | null, };
 
 export type Upstream = { credential_id: string, enabled: boolean,
 /**
@@ -2447,17 +2356,18 @@ export type UsageFilter = { upstream_id?: string | null, downstream_id?: string 
 
 /**
  * The final usage of one upstream exchange, or of one unit on an upstream
- * WebSocket. It does not depend on logs being enabled or kept.
+ * WebSocket. It is kept with the cost of the ledger unit of the same ID and
+ * does not depend on logs being enabled or kept.
  */
-export type UsageRecord = {
+export type UsageRecord = { id: string,
 /**
- * Chosen by the host and the same when a save is retried.
+ * The log record of the exchange, or of the connection that carried it.
  */
-id: string, upstream_id: string,
+upstream_id: string,
 /**
- * A set. Queries return it sorted.
+ * The log record of the request it was made for.
  */
-downstream_ids: Array<string>, identity: Identity, provider: string, credential_id: string, operation: string, model: string | null, attempt: Attempt | null, started_at_ms: number, ended_at_ms: number, timing: Timing, unit: SocketUnit | null, usage: Usage, exchanges?: Array<VendorExchange>, };
+downstream_id: string | null, identity: Identity, provider: string, credential_id: string, operation: string, model: string | null, attempt: Attempt | null, started_at_ms: number, ended_at_ms: number, timing: Timing, unit: SocketUnit | null, usage: Usage, exchanges?: Array<VendorExchange>, };
 
 /**
  * A physical HTTP call made inside a vendor operation. Keep this evidence

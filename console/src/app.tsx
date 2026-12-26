@@ -13,7 +13,7 @@ import { CredentialPage } from "./pages/credential"
 import { CredentialsPage } from "./pages/credentials"
 import { KeysPage } from "./pages/keys"
 import { ModelsPage } from "./pages/models"
-import { OrganizationPage, OrganizationsPage } from "./pages/organizations"
+import { OrganizationPage, OrganizationsPage, OwnOrganizationPage } from "./pages/organizations"
 import { OverviewPage } from "./pages/overview"
 import { ProviderPage } from "./pages/provider"
 import { ProvidersPage } from "./pages/providers"
@@ -44,7 +44,7 @@ export function App() {
 
 function Personal() {
   const { parts: [page] } = useRoute()
-  return <Shell personal>{page === "usage" ? <UsagePage /> : <KeysPage />}</Shell>
+  return <Shell personal>{page === "usage" ? <UsagePage /> : page === "organization" ? <OwnOrganizationPage /> : <KeysPage />}</Shell>
 }
 
 function SignedIn() {

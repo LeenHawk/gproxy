@@ -13,6 +13,7 @@ import { Appearance } from "./ui/appearance"
 import type en from "./i18n/en.json"
 import { draft, useDraft } from "./lib/draft"
 import { useFormat } from "./lib/format"
+import { ownDraft } from "./lib/own-rules"
 import { organization } from "./lib/preferences"
 import { useRoute } from "./lib/router"
 import { useStore } from "./lib/store"
@@ -28,7 +29,7 @@ type Group = { group: Name; items: Entry[] }
 const home = { id: "", name: "overview", icon: LayoutDashboard } as const
 const usage = { id: "usage", name: "usage", icon: ChartColumn } as const
 const keys = { id: "keys", name: "keys", icon: KeyRound } as const
-const personalNavigation: Group[] = [{ group: "access", items: [keys, usage] }]
+const own = { id: "organization", name: "organizations", icon: Building2 } as const
 const navigation: Group[] = [
   { group: "watch", items: [home, { id: "requests", name: "requests", icon: Activity },
     usage, { id: "billing", name: "billing", icon: ReceiptText }] },
@@ -49,9 +50,10 @@ export function Shell({ children, personal = false }: { children: ReactNode; per
   const signed = useStore(session)
   const { t } = useTranslation()
   const { parts: [requested = ""] } = useRoute()
-  const page = personal && requested !== "usage" ? "keys" : requested === "credentials" ? "providers" : requested
+  const page = personal && requested !== "usage" && requested !== "organization" ? "keys" : requested === "credentials" ? "providers" : requested
   const [dialog, setDialog] = useState<"menu" | "account" | null>(null)
-  const groups = personal ? personalNavigation : navigation
+  const administers = useAccount().data?.organizations.some(({ role }) => role === "owner" || role === "admin")
+  const groups: Group[] = personal ? [{ group: "access", items: [keys, usage, ...(administers ? [own] : [])] }] : navigation
   const account = (
     <button type="button" className="account" aria-haspopup="dialog" onClick={() => setDialog("account")}>
       <CircleUserRound size={18} aria-hidden /><span>{signed?.user_id ?? t("account.title")}</span>
@@ -143,9 +145,11 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
   const format = useFormat()
   const account = useAccount()
   const current = useStore(session)
-  const unpublished = useStore(draft) !== null
+  const platform = useStore(draft) !== null
+  const unpublished = useStore(ownDraft) !== null || platform
   const leave = async () => {
     draft.set(null)
+    ownDraft.set(null)
     organization.set(null)
     try {
       await signOut()

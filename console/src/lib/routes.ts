@@ -73,7 +73,7 @@ export function buildRoutes(configured: Provider[], usage: UsageRecord[], reques
     provider.calls += 1
     credential(record.credential_id, id).calls += 1
 
-    let product = record.downstream_ids.map((parent) => products.get(parent)).find(Boolean)
+    let product = products.get(record.downstream_id ?? "")
     if (!product) {
       // Without the client's record an alias is only certain if it is unique.
       const aliases = [...links.values()].filter((item) => item.provider === id && item.native.includes(record.model ?? ""))

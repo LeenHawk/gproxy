@@ -160,7 +160,7 @@ interface Metered {
 function meter(records: UsageRecord[], side: LogSide, older: boolean): Metered {
   const calls: Metered["calls"] = new Map()
   for (const record of records) {
-    for (const id of side === "upstream" ? [record.upstream_id] : record.downstream_ids) {
+    for (const id of side === "upstream" ? [record.upstream_id] : record.downstream_id ? [record.downstream_id] : []) {
       const list = calls.get(id)
       if (list) list.push(record)
       else calls.set(id, [record])

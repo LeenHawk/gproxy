@@ -148,7 +148,7 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
 
 /** Sections without a form, by path. The gateway checks them in the review. */
 const SECTIONS = [
-  "accounting.rules", "accounting.constraints", "accounting.books", "accounting.plans", "accounting.credentials",
+  "accounting.rules", "accounting.constraints", "accounting.books", "accounting.credentials",
   "default_strategy", "strategies", "rewrites", "rule_sets", "provider_rule_sets", "offers", "providers", "tokenizers",
 ] as const
 

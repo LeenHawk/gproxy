@@ -89,8 +89,9 @@ export const useOrganizations = () =>
     getNextPageParam: (page) => page.next_cursor,
   })
 
-export const useMembers = (id: string) =>
-  useQuery({ queryKey: ["members", id], queryFn: ({ signal }: Context) => call("GET /organizations/{id}/members", { path: { id }, signal }) })
+/** `organization` asks as an administrator of the organization instead of the platform. */
+export const useMembers = (id: string, organization?: string) =>
+  useQuery({ queryKey: ["members", id], queryFn: ({ signal }: Context) => call("GET /organizations/{id}/members", { path: { id }, organization, signal }) })
 
 // Records. The gateway has no totals across users, so pages are read newest
 // first and views state how far back they reach.

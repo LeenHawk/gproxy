@@ -1,7 +1,6 @@
 import { Plus, Trash2 } from "lucide-react"
 import { useState } from "react"
-import { RoundingValues } from "@/api/generated"
-import type { ConfigDocument, Price, PriceAdjustment, PriceBook, PriceCard, PriceCondition, Priced, Rounding } from "@/api/types"
+import type { ConfigDocument, Price, PriceAdjustment, PriceBook, PriceCard, PriceCondition, Priced } from "@/api/types"
 import type { Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { Button, IconButton, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
@@ -52,8 +51,6 @@ export function useBookText() {
   }
 }
 
-const STEPS = [1, 1_000, 1_000_000, 10_000_000]
-
 export function BookForm({ document, edit, item, isNew, onClose }: {
   document: ConfigDocument
   edit: Edit
@@ -65,7 +62,6 @@ export function BookForm({ document, edit, item, isNew, onClose }: {
   const { books } = document.accounting
   const [id, setId] = useState(item.id)
   const [terms, setTerms] = useState(item.terms)
-  const { settlement } = terms
   const set = (next: Partial<PriceBook>) => setTerms({ ...terms, ...next })
   const [cardKeys, setCardKeys] = useState(() => terms.cards.map((_, index) => index))
   const setCards = (cards: PriceCard[], keys = cardKeys) => {
@@ -73,7 +69,7 @@ export function BookForm({ document, edit, item, isNew, onClose }: {
     setCardKeys(keys)
   }
   const add = () => setCards([...terms.cards, {
-    models: terms.cards.length ? [] : null, operations: null, adjustments: [], minimum: 0, context: ["input_tokens", "cache_read_tokens", "cache_write_tokens"], mixed_cache: "review",
+    models: terms.cards.length ? [] : null, operations: null, adjustments: [], context: ["input_tokens", "cache_read_tokens", "cache_write_tokens"], mixed_cache: "review",
     prices: (["input_tokens", "output_tokens"] as const).map((metric) => ({ metric, when: always(), rate: { flat: 0 }, per: MILLION, increment: null })),
   }], [...cardKeys, Math.max(-1, ...cardKeys) + 1])
   const incomplete = !terms.cards.length || terms.cards.some(({ models, operations }) => models?.length === 0 || operations?.length === 0)
@@ -84,11 +80,6 @@ export function BookForm({ document, edit, item, isNew, onClose }: {
       <div className="form-grid">
         <IdField value={id} isNew={isNew} taken={books.some((item) => item.id === id)} hint={say("book_id_hint")} onChange={setId} />
         <CurrencyField value={terms.currency} known={currencies(document)} onChange={(currency) => set({ currency })} />
-        <SelectField label={say("rounding_step")} hint={say("rounding_hint")} value={String(settlement.quantum)}
-          options={[...new Set([...STEPS, settlement.quantum])].sort((a, b) => a - b).map((step) => ({ value: String(step), label: `${fromNanos(step)} ${terms.currency}` }))}
-          onChange={(quantum) => set({ settlement: { ...settlement, quantum: Number(quantum) } })} />
-        <SelectField label={say("rounding")} value={settlement.rounding} options={RoundingValues.map((value) => ({ value, label: say(`rounding_${value}`) }))}
-          onChange={(rounding) => set({ settlement: { ...settlement, rounding: rounding as Rounding } })} />
       </div>
       <Toggle label={say("subscription")} hint={say("subscription_hint")} checked={terms.subscription} onChange={(subscription) => set({ subscription })} />
       <h3>{say("cards")}</h3>
@@ -154,9 +145,6 @@ function CardFields({ document, currency, number, value, onChange, onUp, onRemov
         [...value.prices, { metric: "cache_read_tokens", when: always(), rate: { flat: 0 }, per: MILLION, increment: null }],
         [...keys, Math.max(-1, ...keys) + 1],
       )}><Plus size={14} aria-hidden />{say("price_add")}</Button>
-      <div className="form-grid">
-        <AmountField label={say("card_minimum")} currency={currency} value={value.minimum} onChange={(minimum) => set({ minimum: minimum ?? 0 })} />
-      </div>
       <Kept items={value.adjustments.map(adjustment)} />
     </fieldset>
   )

@@ -1,17 +1,21 @@
 import { Plus } from "lucide-react"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { call } from "@/api/client"
+import { ApiError, call } from "@/api/client"
 import { useAccount, useAction, useMembers, useOrganizations } from "@/api/queries"
 import { ROLES, type Member, type Organization, type Role } from "@/api/types"
+import { organization } from "@/lib/preferences"
 import { to } from "@/lib/router"
+import { useStore } from "@/lib/store"
 import { Button, Link, Menu, SelectField, TextField } from "@/ui/controls"
 import { Confirm, Dialog, useSubmit } from "@/ui/dialog"
 import { Page, Section } from "@/ui/page"
-import { Empty, ErrorText, Loaded } from "@/ui/states"
+import { Empty, ErrorText, Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
+
+const Rules = lazy(() => import("@/policies").then(({ OrganizationRules }) => ({ default: OrganizationRules })))
 
 export function OrganizationsPage() {
   const { t } = useTranslation()
@@ -71,18 +75,75 @@ function CreateOrganization({ onClose }: { onClose: () => void }) {
   )
 }
 
-type Action = { kind: "rename" } | { kind: "disable" } | { kind: "add" } | { kind: "remove"; user: string }
-
 export function OrganizationPage({ id }: { id: string }) {
   const { t } = useTranslation()
   const organizations = useOrganizations()
-  const members = useMembers(id)
-  const [action, setAction] = useState<Action | null>(null)
+  const [action, setAction] = useState<"rename" | "disable" | null>(null)
   const item = organizations.data?.pages.flatMap((page) => page.items).find((entry) => entry.id === id)
   const enable = useAction((enabled: boolean) => call("PUT /organizations/{id}/enabled", { path: { id }, body: enabled }), ["organizations", "account"])
+  const close = () => setAction(null)
+  const back = { to: "/organizations", label: t("nav.organizations") }
+  if (organizations.data && !organizations.hasNextPage && !item) {
+    return <Page title={id} back={back}><Empty title={t("organizations.missing")} /></Page>
+  }
+  return (
+    <Page title={item?.name ?? id} back={back}
+      note={<><code>{id}</code>{item && !item.enabled && <Status tone="idle">{t("state.disabled")}</Status>}</>}
+      tools={item && <>
+        <Button onClick={() => setAction("rename")}>{t("organizations.rename")}</Button>
+        {item.enabled
+          ? <Button variant="danger" onClick={() => setAction("disable")}>{t("organizations.disable")}</Button>
+          : <Button busy={enable.isPending} onClick={() => enable.mutate(true)}>{t("organizations.enable")}</Button>}
+      </>}>
+      <ErrorText error={enable.error} />
+      <Members id={id} />
+      <Suspense fallback={<Loading rows={6} />}><Rules id={id} /></Suspense>
+      {action === "rename" && item && <Rename item={item} onClose={close} />}
+      {action === "disable" && (
+        <Confirm danger title={t("organizations.disableTitle", { name: item?.name })} action={t("organizations.disable")} onClose={close}
+          run={() => enable.mutateAsync(false)}>
+          <p>{t("organizations.disableBody")}</p>
+        </Confirm>
+      )}
+    </Page>
+  )
+}
+
+/** For administrators of an organization who do not manage the platform. */
+export function OwnOrganizationPage() {
+  const { t } = useTranslation()
+  const account = useAccount()
+  const chosen = useStore(organization)
+  const administered = (account.data?.organizations ?? []).filter(({ role }) => role === "owner" || role === "admin").map((item) => item.organization)
+  const current = administered.find(({ id }) => id === chosen) ?? administered[0]
+  return (
+    <Page title={t("organizations.own")}>
+      <Loaded result={account}>
+        {() => current ? <>
+          {administered.length > 1 && <div className="filter-bar">
+            <SelectField label={t("nav.organizations")} value={current.id} onChange={(id) => organization.set(id)}
+              options={administered.map(({ id, name }) => ({ value: id, label: name || id }))} />
+          </div>}
+          <Members key={current.id} id={current.id} own />
+          <Suspense fallback={<Loading rows={6} />}><Rules id={current.id} own /></Suspense>
+        </> : <Empty title={t("organizations.empty")} />}
+      </Loaded>
+    </Page>
+  )
+}
+
+type Action = { kind: "add" } | { kind: "remove"; user: string }
+
+/** With `own` the requests are made as a member of the organization. */
+function Members({ id, own }: { id: string; own?: boolean }) {
+  const { t } = useTranslation()
+  const as = own ? id : undefined
+  const members = useMembers(id, as)
+  const [action, setAction] = useState<Action | null>(null)
   const setRole = useAction(({ user, role }: { user: string; role: Role }) =>
-    call("PUT /organizations/{id}/members/{user_id}", { path: { id, user_id: user }, body: role }), ["members", "account"])
-  const remove = useAction((user: string) => call("DELETE /organizations/{id}/members/{user_id}", { path: { id, user_id: user } }), ["members", "account"])
+    call("PUT /organizations/{id}/members/{user_id}", { path: { id, user_id: user }, organization: as, body: role }), ["members", "account"])
+  const remove = useAction((user: string) =>
+    call("DELETE /organizations/{id}/members/{user_id}", { path: { id, user_id: user }, organization: as }), ["members", "account"])
   const close = () => setAction(null)
   const columns: Column<Member>[] = [
     { id: "user", label: t("filter.user_id"), primary: true, cell: (member) => member.user_id, sort: (member) => member.user_id },
@@ -102,40 +163,22 @@ export function OrganizationPage({ id }: { id: string }) {
       ]} />,
     },
   ]
-  const back = { to: "/organizations", label: t("nav.organizations") }
-  if (organizations.data && !organizations.hasNextPage && !item) {
-    return <Page title={id} back={back}><Empty title={t("organizations.missing")} /></Page>
-  }
+  // Managing members is a right of its own, which the platform may withhold.
+  if (own && members.error instanceof ApiError && members.error.kind === "forbidden") return null
   return (
-    <Page title={item?.name ?? id} back={back}
-      note={<><code>{id}</code>{item && !item.enabled && <Status tone="idle">{t("state.disabled")}</Status>}</>}
-      tools={item && <>
-        <Button onClick={() => setAction({ kind: "rename" })}>{t("organizations.rename")}</Button>
-        {item.enabled
-          ? <Button variant="danger" onClick={() => setAction({ kind: "disable" })}>{t("organizations.disable")}</Button>
-          : <Button busy={enable.isPending} onClick={() => enable.mutate(true)}>{t("organizations.enable")}</Button>}
-      </>}>
-      <ErrorText error={enable.error ?? setRole.error} />
-      <Section title={t("organizations.members")} tools={<Button onClick={() => setAction({ kind: "add" })}>{t("organizations.add")}</Button>}>
-        <Loaded result={members} permission="manage_members">
-          {(rows) => <Table label={t("organizations.members")} columns={columns} rows={rows} rowKey={(member) => member.user_id} />}
-        </Loaded>
-      </Section>
-      {action?.kind === "rename" && item && <Rename item={item} onClose={close} />}
+    <Section title={t("organizations.members")} tools={<Button onClick={() => setAction({ kind: "add" })}>{t("organizations.add")}</Button>}>
+      <ErrorText error={setRole.error} />
+      <Loaded result={members} permission="manage_members">
+        {(rows) => <Table label={t("organizations.members")} columns={columns} rows={rows} rowKey={(member) => member.user_id} />}
+      </Loaded>
       {action?.kind === "add" && <AddMember save={(user, role) => setRole.mutateAsync({ user, role })} onClose={close} />}
-      {action?.kind === "disable" && (
-        <Confirm danger title={t("organizations.disableTitle", { name: item?.name })} action={t("organizations.disable")} onClose={close}
-          run={() => enable.mutateAsync(false)}>
-          <p>{t("organizations.disableBody")}</p>
-        </Confirm>
-      )}
       {action?.kind === "remove" && (
         <Confirm danger title={t("organizations.removeTitle", { user: action.user })} action={t("organizations.remove")} onClose={close}
           run={() => remove.mutateAsync(action.user)}>
           <p>{t("organizations.removeBody")}</p>
         </Confirm>
       )}
-    </Page>
+    </Section>
   )
 }
 
