@@ -7,7 +7,6 @@ import type { ConfigDocument, McpCredential, McpServer, McpSignInStarted, McpSto
 import { hosted } from "@/api/transport"
 import { ToolNatureValues } from "@/api/types"
 import { Button as ButtonShape } from "@/components/ui/button"
-import { equal } from "@/lib/document"
 import { useDraft, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { navigate, to } from "@/lib/router"
@@ -74,10 +73,9 @@ function Address({ id }: { id?: string }) {
 
 export function McpPage() {
   const { t } = useTranslation()
-  const { config, document, base, edit, readOnly } = useDraft()
+  const { config, document, edit, readOnly } = useDraft()
   const [adding, setAdding] = useState(false)
   const servers = document?.mcp_servers ?? []
-  const before = new Map(base?.value.mcp_servers.map((server) => [server.id, server]))
   const adder = <Button variant="primary" disabled={readOnly} onClick={() => setAdding(true)}><Plus size={16} aria-hidden data-icon="inline-start" />{t("mcp.add")}</Button>
   const columns: Column<McpServer>[] = [
     {
@@ -85,7 +83,6 @@ export function McpPage() {
       cell: (server) => (
         <div className="py-1">
           <Link className="font-medium text-foreground no-underline hover:underline" to={to("mcp", server.id)}>{server.name || server.id}</Link>
-          {!equal(server, before.get(server.id)) && <em className="edited">{t(before.has(server.id) ? "draft.edited" : "draft.new")}</em>}
           <div className="text-[13px] font-normal text-muted-foreground"><code className="[overflow-wrap:anywhere]">{server.url.replace(/^https:\/\//, "")}</code></div>
         </div>
       ),
@@ -135,22 +132,23 @@ function AddServer({ document, edit, onClose }: { document: ConfigDocument; edit
   const taken = [...document.providers, ...document.mcp_servers].some((item) => item.id === id)
   const idError = taken ? t("mcp.idTaken") : checked && !new RegExp(`^${ID}$`).test(id) ? t("mcp.idWrong") : undefined
   const urlError = checked && urlProblem(url) ? t("mcp.urlWrong") : undefined
+  const { busy, error, submit } = useSubmit(() => edit((current) => ({
+    ...current, mcp_servers: [...current.mcp_servers, { id, name: name.trim(), enabled: true, url: url.trim(), credentials: [], tools: {} }],
+  })), () => navigate(to("mcp", id)))
   const save = () => {
     setChecked(true)
     if (taken || !new RegExp(`^${ID}$`).test(id) || urlProblem(url)) return
-    edit((current) => ({
-      ...current, mcp_servers: [...current.mcp_servers, { id, name: name.trim(), enabled: true, url: url.trim(), credentials: [], tools: {} }],
-    }))
-    navigate(to("mcp", id))
+    submit()
   }
   return (
     <Dialog title={t("mcp.add")} onClose={onClose} onSubmit={save} footer={<>
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary">{t("mcp.add")}</Button>
+      <Button type="submit" variant="primary" busy={busy}>{t("mcp.add")}</Button>
     </>}>
       <TextField code label={t("mcp.url")} hint={t("mcp.urlHint")} error={urlError} placeholder="https://mcp.example.com/mcp" value={url} onChange={(next) => setUrl(next.trim())} />
       <TextField code label={t("mcp.id")} hint={t("mcp.idHint")} error={idError} value={id} onChange={(next) => setId(next.trim())} />
       <TextField label={t("mcp.name")} value={name} onChange={setName} />
+      <ErrorText error={error} />
     </Dialog>
   )
 }

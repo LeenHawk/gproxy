@@ -102,7 +102,8 @@ main { flex: 1; min-width: 0; }
   border-top: 1px solid var(--line);
   background: var(--sheet);
 }
-.draft-bar p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-right: auto; font-weight: 600; }
+.draft-bar > div { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
+.draft-bar > div > p:first-child { font-weight: 600; }
 html { scroll-padding-block: 20px 84px; }
 .overview-data > :only-child { grid-column: 1 / -1; }
 

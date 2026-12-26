@@ -4,12 +4,12 @@ import { call } from "@/api/client"
 import { useAction, useConfigStatus } from "@/api/queries"
 import { type ConfigDocument, type Execution, type Retention, type SideCapture } from "@/api/types"
 import { advanced } from "@/lib/advanced"
-import { useDraft, type Edit } from "@/lib/draft"
+import { saving, type Edit, useDraft } from "@/lib/draft"
 import { useStore } from "@/lib/store"
 import { AdvancedToggle } from "@/ui/advanced"
 import { Button, CopyButton, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
 import { Page, Section, Tabs } from "@/ui/page"
-import { Loaded, Loading } from "@/ui/states"
+import { ErrorText, Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
 import { ClientAccess, LogRedaction } from "./client-settings"
@@ -151,7 +151,7 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
   )
 }
 
-/** Sections without a form, by path. The gateway checks them in the review. */
+/** Sections without a form, by path. The gateway checks them. */
 const SECTIONS = [
   "accounting.rules", "accounting.constraints", "accounting.books", "accounting.credentials",
   "scheduling", "rewrites", "rule_sets", "provider_rule_sets", "offers", "providers", "tokenizers", "instance",
@@ -194,28 +194,31 @@ function SectionEditor({ text, readOnly, apply, typed, setTyped }: {
   const [error, setError] = useState<Error | null>(null)
   const value = typed?.value ?? text
   const changed = value !== text
-  const submit = () => {
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
     try {
       const parsed: unknown = JSON.parse(value)
-      apply(parsed)
+      await saving(() => apply(parsed))
       setTyped(null)
-      setError(null)
-      toast(t("document.applied"))
+      toast(t("draft.saved"))
     } catch (reason) {
       setError(reason as Error)
     }
+    setBusy(false)
   }
   return (
     <form className="editor" onSubmit={(event) => {
       event.preventDefault()
-      submit()
+      void submit()
     }}>
       <textarea className="code" aria-label={t("document.section")} spellCheck={false} autoCapitalize="none" readOnly={readOnly}
         rows={Math.min(32, Math.max(8, value.split("\n").length + 1))} value={value} onChange={(event) => setTyped({ value: event.target.value, from: typed?.from ?? text })} />
       {changed && typed && typed.from !== text && <p><Status tone="caution">{t("document.stale")}</Status></p>}
-      {error && <p role="alert" className="error-text"><Status tone="fault">{t("document.syntax", { reason: error.message })}</Status></p>}
+      {error instanceof SyntaxError ? <p role="alert" className="error-text"><Status tone="fault">{t("document.syntax", { reason: error.message })}</Status></p> : <ErrorText error={error} />}
       <div className="actions">
-        <Button type="submit" variant="primary" disabled={!changed || readOnly}>{t("document.apply")}</Button>
+        <Button type="submit" variant="primary" busy={busy} disabled={!changed || readOnly}>{t("action.save")}</Button>
         {changed && <Button onClick={() => {
           setTyped(null)
           setError(null)

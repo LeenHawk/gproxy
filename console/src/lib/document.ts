@@ -69,58 +69,29 @@ export function diff(before: Json, after: Json, path: Path = []): Change[] {
   return [{ path, before, after }]
 }
 
-export interface Conflict {
-  path: Path
-  mine: Json
-  theirs: Json
-}
-
-/** `value` keeps `mine` wherever both sides changed the same place. */
-export function merge(base: Json, mine: Json, theirs: Json, path: Path = []): { value: Json; conflicts: Conflict[] } {
-  if (equal(mine, theirs) || equal(base, theirs)) return { value: mine, conflicts: [] }
-  if (equal(base, mine)) return { value: theirs, conflicts: [] }
-  const conflicts: Conflict[] = []
-  const at = (key: string, b: Json, m: Json, t: Json) => {
-    const merged = merge(b, m, t, [...path, key])
-    conflicts.push(...merged.conflicts)
-    return merged.value
-  }
+/** What both sides changed. Mine wins where they changed the same place. */
+export function merge(base: Json, mine: Json, theirs: Json): Json {
+  if (equal(mine, theirs) || equal(base, theirs)) return mine
+  if (equal(base, mine)) return theirs
   if (isDict(base) && isDict(mine) && isDict(theirs)) {
     const value: Dict = {}
     for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
-      const merged = at(key, base[key], mine[key], theirs[key])
+      const merged = merge(base[key], mine[key], theirs[key])
       if (merged !== undefined) value[key] = merged
     }
-    return { value, conflicts }
+    return value
   }
   if (Array.isArray(base) && Array.isArray(mine) && Array.isArray(theirs)) {
     const [b, m, t] = [keyed(base), keyed(mine), keyed(theirs)]
     if (b && m && t) {
-      const reordered = (side: Map<string, Json>) => !equal(commonOrder(side.keys(), b), commonOrder(b.keys(), side))
-      if (reordered(m) && reordered(t)) return { value: mine, conflicts: [{ path, mine, theirs }] }
-      const [first, second] = reordered(m) ? [m, t] : [t, m]
-      const value = [...new Set([...first.keys(), ...second.keys()])]
-        .map((key) => at(key, b.get(key), m.get(key), t.get(key)))
+      const reordered = !equal(commonOrder(m.keys(), b), commonOrder(b.keys(), m))
+      const [first, second] = reordered ? [m, t] : [t, m]
+      return [...new Set([...first.keys(), ...second.keys()])]
+        .map((key) => merge(b.get(key), m.get(key), t.get(key)))
         .filter((item) => item !== undefined)
-      return { value, conflicts }
     }
   }
-  return { value: mine, conflicts: [{ path, mine, theirs }] }
-}
-
-/** Replace the value at a path made by `merge`. Undefined removes it. */
-export function assign(root: Json, path: Path, value: Json): Json {
-  const [head, ...rest] = path
-  if (head === undefined) return value
-  if (Array.isArray(root)) {
-    const index = root.findIndex((item) => entryKey(item) === head)
-    const next = assign(root[index], rest, value)
-    if (index < 0) return next === undefined ? root : [...root, next]
-    return next === undefined ? root.filter((_, i) => i !== index) : root.map((item: Json, i) => (i === index ? next : item))
-  }
-  const { [head]: current, ...others } = root as Dict
-  const next = assign(current, rest, value)
-  return next === undefined ? others : { ...(root as Dict), [head]: next }
+  return mine
 }
 
 /** Whether an integer would be written back as it was read. Above 2^53 only some are. */

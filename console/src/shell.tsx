@@ -8,14 +8,14 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call, session, signOut } from "./api/client"
 import { useAccount } from "./api/queries"
-import { useChangeCount } from "./ui/changes"
 import { hosted } from "./api/transport"
 import { Appearance } from "./ui/appearance"
 import { InstanceFooter } from "./ui/instance-footer"
 import type en from "./i18n/en.json"
-import { draft, useDraft } from "./lib/draft"
+import { discard, draft, saveDraft, useDraft } from "./lib/draft"
 import { useInstanceName } from "./lib/instance"
 import { useFormat } from "./lib/format"
+import { invalidRows } from "./lib/model-rows"
 import { ownDraft } from "./lib/own-rules"
 import { organization } from "./lib/preferences"
 import { useRoute } from "./lib/router"
@@ -23,8 +23,9 @@ import { useStore } from "./lib/store"
 import { Button, Link, TextField } from "./ui/controls"
 import { Dialog, useSubmit } from "./ui/dialog"
 import { ErrorText } from "./ui/states"
+import { SaveBar } from "./ui/save-bar"
 import { Status } from "./ui/status"
-import { announce, toast } from "./ui/toast"
+import { toast } from "./ui/toast"
 
 type Name = keyof typeof en.nav
 type Entry = { id: string; name: Name; icon: LucideIcon }
@@ -159,7 +160,7 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
   const platform = useStore(draft) !== null
   const unpublished = useStore(ownDraft) !== null || platform
   const leave = async () => {
-    draft.set(null)
+    discard()
     ownDraft.set(null)
     organization.set(null)
     try {
@@ -235,22 +236,11 @@ function SessionNotice() {
 
 function DraftBar() {
   const { t } = useTranslation()
-  const { parts: [page, sub] } = useRoute()
-  const { changes, conflicts, discard } = useDraft()
-  const shown = changes.length > 0 && !(page === "configuration" && sub === "review")
-  const count = t("draft.changes", { count: useChangeCount() })
-  useEffect(() => {
-    if (shown) announce(count)
-  }, [shown, count])
-  if (!shown) return null
-  return (
-    <aside className="draft-bar" aria-label={t("draft.label")}>
-      <p>
-        {count}
-        {conflicts.length > 0 && <Status tone="caution">{t("draft.conflicts", { count: conflicts.length })}</Status>}
-      </p>
-      <Button variant="quiet" onClick={discard}>{t("draft.discard")}</Button>
-      <Link to="/configuration/review" className="button primary">{t("draft.review")}</Link>
-    </aside>
-  )
+  const { document } = useDraft()
+  const changed = useStore(draft) !== null
+  const invalid = useStore(invalidRows)
+  const blocked = document?.providers.find(({ id }) => Object.hasOwn(invalid, id))
+  if (!changed && !blocked) return null
+  return <SaveBar save={saveDraft} discard={discard} blocked={blocked && <Status tone="fault">
+    {t("draft.duplicates")} <Link to={`/providers/${encodeURIComponent(blocked.id)}`}>{blocked.name || blocked.id}</Link></Status>} />
 }

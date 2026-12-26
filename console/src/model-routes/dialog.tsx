@@ -6,8 +6,9 @@ import type { Edit } from "@/lib/draft"
 import { findRoute, placesOf, routeMembers, upstreamModels, type RouteMember } from "@/lib/model-routes"
 import { saveRoute } from "@/policies/model-names"
 import { Button, IconButton, NumberField, TextField, Toggle } from "@/ui/controls"
-import { Dialog } from "@/ui/dialog"
+import { Dialog, useSubmit } from "@/ui/dialog"
 import { SearchableSelect } from "@/ui/searchable-select"
+import { ErrorText } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { MemberState } from "./state"
 import { loadTexts, say } from "./text"
@@ -65,18 +66,19 @@ function Editor({ document, edit, name: from, onClose }: Props) {
     i === index && !rows[index]!.joined ? { ...row, joined: false } : row)))
   const set = (index: number, next: Partial<Row>) => setRows(rows.map((row, i) => (i === index ? { ...row, ...next } : row)))
 
+  // An ordinary model keeps its own name when a route starts from it.
+  const { busy, error, submit } = useSubmit(() => edit((current) => saveRoute(current, existing ? from : null, id, members)), onClose)
+
   return (
     <Dialog wide title={existing ? text("edit", { name: from }) : text("new")} onClose={onClose}
       onSubmit={() => {
         setChecked(true)
         if (!id || taken || !rows.length) return
-        // An ordinary model keeps its own name when a route starts from it.
-        edit((current) => saveRoute(current, existing ? from : null, id, members))
-        onClose()
+        submit()
       }}
       footer={<>
         <Button onClick={onClose}>{t("action.cancel")}</Button>
-        <Button type="submit" variant="primary">{t("action.save")}</Button>
+        <Button type="submit" variant="primary" busy={busy}>{t("action.save")}</Button>
       </>}>
       <div className="grid gap-5">
         <div className="max-w-md">
@@ -127,6 +129,7 @@ function Editor({ document, edit, name: from, onClose }: Props) {
           </div>
           {checked && !rows.length && <p role="alert" className="error-text"><Status tone="fault">{text("needed")}</Status></p>}
         </section>
+        <ErrorText error={error} />
       </div>
     </Dialog>
   )

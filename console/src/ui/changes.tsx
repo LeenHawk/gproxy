@@ -1,14 +1,11 @@
 import { advanced } from "@/lib/advanced"
 import { spoken, useLabel } from "@/lib/label"
-import { draft } from "@/lib/draft"
 import { useStore } from "@/lib/store"
-import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { diff, type Change, type Path } from "@/lib/document"
 import { useProfiles } from "@/lib/profiles"
 import { operationName } from "@/routing/model"
-import type { ConfigDocument, Constraint, OperationRoute, ProfileView } from "@/api/types"
-import { explain, limitText, type Explained } from "@/policies/changes"
+import type { OperationRoute, ProfileView } from "@/api/types"
 
 function connection(profile: ProfileView) {
   return {
@@ -53,42 +50,13 @@ function chosen(value: unknown): unknown {
   return Object.fromEntries(entries)
 }
 
-/** How many changes of the draft the list shows. */
-export function useChangeCount(): number {
-  const current = useStore(draft)
-  const raw = useStore(advanced)
-  return useMemo(() => {
-    if (!current) return 0
-    const { base: { value: before }, value: after } = current
-    const changes = diff(before, after)
-    if (raw) return changes.length
-    const { prices, limits, rest } = explain(before, after, changes)
-    return prices.length + limits.length + rest.length
-  }, [current, raw])
-}
-
 /** Before and after for every changed place of the document. */
-export function ChangeList({ changes, documents }: { changes: Change[]; documents?: { before: ConfigDocument; after: ConfigDocument } }) {
+export function ChangeList({ changes }: { changes: Change[] }) {
   const { t } = useTranslation()
   const raw = useStore(advanced)
   const label = useLabel()
   const profiles = useProfiles(!raw && changes.some(change => change.path[0] === "providers"))
-  const { prices, limits, rest } = useMemo((): Explained =>
-    (raw || !documents ? { prices: [], limits: [], rest: changes } : explain(documents.before, documents.after, changes)), [raw, documents, changes])
-  const limit = (value?: Constraint) => {
-    if (!value) return undefined
-    const { kind, amount, period, seconds } = limitText(value)
-    return `${t(`access.${kind}`)}: ${amount}${period ? `, ${t(`access.each_${period}`)}` : seconds ? ` / ${seconds} s` : ""}`
-  }
-  const limited = limits.map((id): Change =>
-    ({ path: [t("nav.permissions"), id], before: limit(documents?.before.accounting.constraints[id]), after: limit(documents?.after.accounting.constraints[id]) }))
-  const priced = prices.map(({ provider, model, columns, before, after }): Change => {
-    const side = (name: "before" | "after", tariff: typeof before) => tariff === "free" ? t("priceCatalog.free") : tariff === null ? t("priceCatalog.unpriced")
-      : columns.length ? columns.map((item) => `${label(`metric.${item.column === "cache_write" ? "cache_write_tokens" : item.column}`, spoken(item.column))} ${item.context === null ? "" : `(≥ ${item.context}) `}${item[name] ?? "–"}`).join(" · ")
-        : t("billing.otherPrices")
-    return { path: [t("billing.prices"), provider, model], before: side("before", before), after: side("after", after) }
-  })
-  const visible = raw ? changes : [...priced, ...limited, ...rest.flatMap((change): Change[] => {
+  const visible = raw ? changes : changes.flatMap((change): Change[] => {
     if (change.path[0] === "network") {
       const [, section, ...rest] = change.path
       return [{ ...change, path: [t("configuration.network"), label(`network.${section}`, spoken(String(section))), ...(section === "profiles" && rest[0] === "channel" ? [t("network.default_client"), ...rest.slice(1)] : rest)] }]
@@ -147,7 +115,7 @@ export function ChangeList({ changes, documents }: { changes: Change[]; document
       return stored ? { ...rest, [t("connection.title")]: connection(stored) } : rest
     }
     return [{ ...change, path, before: expand(change.before), after: expand(change.after) }]
-  })]
+  })
   const kind = (change: Change) =>
     change.reordered ? "reordered" : change.before === undefined ? "added" : change.after === undefined ? "removed" : "changed"
   return (

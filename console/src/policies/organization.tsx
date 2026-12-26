@@ -1,14 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
-import { useTranslation } from "react-i18next"
 import { call } from "@/api/client"
-import { useAction } from "@/api/queries"
 import { equal } from "@/lib/document"
 import { useDraft, type Edit } from "@/lib/draft"
-import { asDocument, fromDocument, ownDraft } from "@/lib/own-rules"
+import { asDocument, fromDocument, ownDraft, saveOwnDraft } from "@/lib/own-rules"
 import { useStore } from "@/lib/store"
-import { Button } from "@/ui/controls"
-import { ErrorText, Loaded } from "@/ui/states"
-import { toast } from "@/ui/toast"
+import { SaveBar } from "@/ui/save-bar"
+import { Loaded } from "@/ui/states"
 import { Delegations } from "./delegations"
 import { AllLimits } from "./limits"
 import { Management, Permissions } from "./permissions"
@@ -47,7 +44,6 @@ export function UserRules({ id }: { id: string }) {
 
 /** What the administrators of an organization set themselves. */
 export function OwnRules({ id }: { id: string }) {
-  const { t } = useTranslation()
   const { say } = useText()
   const result = useQuery({
     queryKey: ["account-rules", id],
@@ -60,8 +56,6 @@ export function OwnRules({ id }: { id: string }) {
   })
   const stored = useStore(ownDraft)
   const current = stored?.organization === id ? stored : null
-  const publish = useAction(({ base, value }: NonNullable<typeof current>) =>
-    call("PUT /account/rules", { organization: id, body: { expected_revision: base.revision, value } }), ["account-rules"])
   return (
     <Loaded result={result} rows={8}>
       {({ rules, choices }) => {
@@ -84,21 +78,10 @@ export function OwnRules({ id }: { id: string }) {
               {value.management && <Management {...props} />}
               {value.rewrites && <Selections {...props} />}
             </div>
-            <ErrorText error={publish.error} />
-            {current && <aside className="draft-bar" aria-label={t("draft.label")}>
-              <p>{t("draft.label")}</p>
-              <Button variant="quiet" onClick={() => {
-                ownDraft.set(null)
-                publish.reset()
-                void result.refetch()
-              }}>{t("draft.discard")}</Button>
-              <Button variant="primary" busy={publish.isPending} onClick={() => publish.mutate(current, {
-                onSuccess: () => {
-                  ownDraft.set(null)
-                  toast(say("own_published"))
-                },
-              })}>{say("own_publish")}</Button>
-            </aside>}
+            {current && <SaveBar save={saveOwnDraft} discard={() => {
+              ownDraft.set(null)
+              void result.refetch()
+            }} />}
           </>
         )
       }}

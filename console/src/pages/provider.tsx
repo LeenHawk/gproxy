@@ -99,7 +99,6 @@ function Body({ provider, change, readOnly }: PartProps & { readOnly: boolean })
   const { document, edit } = useDraft()
   const [params, setParams] = useParams()
   const unsaved = isEdited(useStore(connectionEdits)[provider.id] ?? NO_EDITS)
-  // The review sends people back here to save their settings first.
   const [initial] = useState(unsaved ? "settings" : "routes")
   const chosen = params.get("view") ?? initial
   const view = views.find(item => item === chosen) ?? "routes"
@@ -207,7 +206,7 @@ function Connection({ provider, change }: PartProps) {
     return <FormSection title={t("connection.title")}>{failed ? <ErrorState error={failed} permission="manage_credentials" /> : <Loading />}</FormSection>
   }
   if (!channel) return <FormSection title={t("connection.title")}><p>{t("connection.unknownType", { id: provider.channel })}</p></FormSection>
-  return <EditConnection key={view?.name} provider={provider} change={change} view={view} channel={channel} />
+  return <EditConnection provider={provider} change={change} view={view} channel={channel} />
 }
 
 function EditConnection({ provider, change, view, channel }: PartProps & { view: ProfileView | null; channel: Channel }) {
@@ -221,14 +220,17 @@ function EditConnection({ provider, change, view, channel }: PartProps & { view:
     const owned = ownedCredentials(view, attached)
     const ids = owned.length ? owned : [`${provider.id}-1`]
     const saved = await saveProfile(provider.id, channel, view, edits, ids)
-    // What was typed while saving stays an edit of the new snapshot.
-    if ((connectionEdits.get()[provider.id] ?? NO_EDITS) === edits) setConnectionEdits(provider.id, NO_EDITS)
     change({
       profile: saved.name,
       ...(attached.length || view ? {} : { credentials: ids.map((id) => ({ id, weight: null, slots: null })) }),
     })
+  }, () => {
+    // What was typed while saving stays an edit of the new snapshot.
+    if ((connectionEdits.get()[provider.id] ?? NO_EDITS) === edits) setConnectionEdits(provider.id, NO_EDITS)
+    setChecked(false)
+    setDropped(dropped + 1)
     toast(t("connection.saved"))
-  }, () => {})
+  })
   const pending = isEdited(edits)
   const attempt = () => {
     if (!Object.keys(issues(channel, applyEdits(view, edits), keptSecrets(view, edits))).length) return submit()
@@ -243,7 +245,7 @@ function EditConnection({ provider, change, view, channel }: PartProps & { view:
       {!view && <p className="pb-4"><Status tone="caution">{t("connection.missing")}</Status></p>}
       <ConnectionForm key={dropped} channel={channel} view={view} edits={edits} checked={checked} onEdits={(next) => setConnectionEdits(provider.id, next)} />
       {(!view || pending) && <div className="connection-save">
-        <Button type="submit" variant="primary" busy={busy}>{t("connection.save")}</Button>
+        <Button type="submit" variant="primary" busy={busy}>{t("action.save")}</Button>
         {pending && <>
           <Button onClick={() => {
             setConnectionEdits(provider.id, NO_EDITS)

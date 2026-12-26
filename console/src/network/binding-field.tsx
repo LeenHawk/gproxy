@@ -14,12 +14,11 @@ interface Props {
   value?: string
   inherited?: string
   label?: string
-  publishedOnly?: boolean
   onChange: (profile?: string) => void
 }
 
 /** A credential inherits the whole client, including its proxy. */
-export function BindingField({ network, value, inherited, label, publishedOnly, onChange }: Props) {
+export function BindingField({ network, value, inherited, label, onChange }: Props) {
   const say = useSay()
   const format = useFormat()
   const [editor, setEditor] = useState<{ name?: string } | null>(null)
@@ -41,8 +40,8 @@ export function BindingField({ network, value, inherited, label, publishedOnly, 
       {field => <div className="with-action">
         <SearchableSelect {...field} label={title} value={value ?? ""} options={options} onChange={next => onChange(next || undefined)} />
         {!missing && exits.button}
-        {!publishedOnly && value && !missing && <IconButton icon={Pencil} label={say("edit_named", { name: value === CHANNEL ? channel : value })} onClick={() => setEditor({ name: value })} />}
-        {!publishedOnly && <IconButton icon={Plus} label={say("add_profile")} onClick={() => setEditor({})} />}
+        {value && !missing && <IconButton icon={Pencil} label={say("edit_named", { name: value === CHANNEL ? channel : value })} onClick={() => setEditor({ name: value })} />}
+        <IconButton icon={Plus} label={say("add_profile")} onClick={() => setEditor({})} />
         {editor && <ProfileDialog name={editor.name} onClose={() => setEditor(null)} onSaved={editor.name ? undefined : onChange} />}
       </div>}
     </Field>

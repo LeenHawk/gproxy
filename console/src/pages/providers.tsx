@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next"
 import { useChannels, useProviderList, useUpstreams } from "@/api/queries"
 import type { ConfigDocument, Provider, ProviderSummary } from "@/api/types"
 import { advanced } from "@/lib/advanced"
-import { equal } from "@/lib/document"
 import { useDraft } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { to, useParams } from "@/lib/router"
@@ -25,7 +24,7 @@ const SEARCHED = 8
 
 export function ProvidersPage() {
   const { t } = useTranslation()
-  const { config, document, base, edit, readOnly } = useDraft()
+  const { config, document, edit, readOnly } = useDraft()
   const [params, update] = useParams()
   const adding = params.get("new")
   // Listing providers is a smaller right than reading the configuration.
@@ -46,7 +45,7 @@ export function ProvidersPage() {
       {readOnly && <p><Status tone="caution">{t("draft.readOnly")}</Status></p>}
       {document
         ? document.providers.length
-          ? <ProviderTable document={document} published={base?.value} />
+          ? <ProviderTable document={document} />
           : <Empty title={t("providers.empty")} action={adder} />
         : denied && list.data
           ? <Section title={t("providers.visible")} note={t("providers.visibleNote")}><SummaryTable items={list.data.items} /></Section>
@@ -56,7 +55,7 @@ export function ProvidersPage() {
   )
 }
 
-function ProviderTable({ document, published }: { document: ConfigDocument; published?: ConfigDocument }) {
+function ProviderTable({ document }: { document: ConfigDocument }) {
   const { t } = useTranslation()
   const format = useFormat()
   const raw = useStore(advanced)
@@ -64,7 +63,6 @@ function ProviderTable({ document, published }: { document: ConfigDocument; publ
   const addresses = new Map(profiles.data?.map(profile => [profile.name, profile.base_url]))
   const channelName = useChannelName()
   const [search, setSearch] = useState("")
-  const before = new Map(published?.providers.map((provider) => [provider.id, provider]))
   const { providers } = document
   const words = search.toLowerCase().trim()
   const found = providers.filter((provider) =>
@@ -78,7 +76,6 @@ function ProviderTable({ document, published }: { document: ConfigDocument; publ
         <Named channel={provider.channel} note={<>{channelName(provider.channel)}{provider.profile && addresses.get(provider.profile) &&
               <> · <code>{addresses.get(provider.profile)?.replace(/^https?:\/\//, "")}</code></>}{raw && provider.name !== provider.id && <> · <code>{provider.id}</code></>}</>}>
           <Link className="font-medium text-foreground no-underline hover:underline" to={to("providers", provider.id)}>{provider.name || provider.id}</Link>
-          {!equal(provider, before.get(provider.id)) && <em className="edited">{t(before.has(provider.id) ? "draft.edited" : "draft.new")}</em>}
         </Named>
       ),
     },

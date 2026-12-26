@@ -7,13 +7,14 @@ import { useFormat } from "@/lib/format"
 import { spoken, useLabel } from "@/lib/label"
 import { useStore } from "@/lib/store"
 import { Button, Field, IconButton, Menu, SelectField, TextField, type MenuItem, type Option } from "@/ui/controls"
-import { Confirm, Dialog } from "@/ui/dialog"
+import { Confirm, Dialog, useSubmit } from "@/ui/dialog"
 import { FieldSet, focusProblem, ListEntries } from "@/ui/entries"
 import { Pager, usePaging } from "@/ui/pager"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { Status } from "@/ui/status"
 import { fromNanos, METRICS, toNanos, valueKind, type ValueKind } from "./model"
 import { useText } from "./text"
+import { ErrorText } from "@/ui/states"
 
 export function useMetric() {
   const { word } = useText()
@@ -217,24 +218,25 @@ export function Form({ title, action, onClose, onSave, back, problem, children }
   const { say } = useText()
   const [tried, setTried] = useState(false)
   const body = useRef<HTMLDivElement>(null)
+  const { busy, error, submit: save } = useSubmit(onSave, onClose)
   const submit = () => {
     if (problem || body.current?.querySelector("[aria-invalid]")) {
       setTried(true)
       focusProblem(body.current)
       return
     }
-    onSave()
-    onClose()
+    save()
   }
   return (
     <Dialog wide title={title} onClose={onClose} onSubmit={submit} footer={<>
       {back && <Button className="mr-auto" onClick={back}>{say("back")}</Button>}
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary">{action ?? say("save")}</Button>
+      <Button type="submit" variant="primary" busy={busy}>{action ?? say("save")}</Button>
     </>}>
       <div ref={body} className="policy-form">
         {children}
         {tried && problem && <p className="error-text" role="alert" tabIndex={-1} data-invalid><Status tone="fault">{problem}</Status></p>}
+        <ErrorText error={error} />
       </div>
     </Dialog>
   )
@@ -307,7 +309,6 @@ export function Rows({ label, rows, numbered }: { label: string; rows: Row[]; nu
         : <Confirm danger title={say("delete_title", { id: removing.id })} action={say("delete")} onClose={() => setRemoving(null)}
             run={() => Promise.resolve(removing.remove?.run())}>
             <p>{removing.remove.body}</p>
-            <p>{say("draft_note")}</p>
           </Confirm>)}
     </>
   )

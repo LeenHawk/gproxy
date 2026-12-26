@@ -29,6 +29,7 @@ import { FormSection, SearchBox } from "@/ui/provider-parts"
 import { Empty, ErrorText, Loaded } from "@/ui/states"
 import { toast } from "@/ui/toast"
 import { SignInDialog } from "./credential-sign-in"
+import { saveDraft } from "@/lib/draft"
 
 /** The address of the setup, with or without a chosen type of channel. */
 export const setupPath = (channel = "") => `/providers?new=${encodeURIComponent(channel)}`
@@ -221,6 +222,7 @@ function Form({ channel, document, edit, stored, taken }: {
     }
     const replaced = setup.get()?.added
     edit((current) => ({ ...current, providers: [...current.providers.filter((item) => item.id !== replaced && item.id !== id), provider] }))
+    await saveDraft()
     change({ added: id })
     signingIn.current = flow !== null && signedIn !== flow
     if (flow !== null && signingIn.current) await signIn(target, flow, true)

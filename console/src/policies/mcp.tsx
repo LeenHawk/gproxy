@@ -78,7 +78,6 @@ export function McpAccess({ document, edit, readOnly, server, tools }: McpAccess
       {lifting && <Confirm danger title={say("visibility_lift_title", { name })} action={say("visibility_lift")} onClose={() => setLifting(false)}
         run={() => Promise.resolve(editVisibility(edit, "providers", ({ [server.id]: _, ...others }) => others))}>
         <p>{say("visibility_lift_body")}</p>
-        <p>{say("draft_note")}</p>
       </Confirm>}
       {editing && <PermissionForm {...editing} document={document} edit={edit} tools={tools.map((model) => ({ provider: server.id, model }))} onClose={() => setEditing(null)} />}
     </fieldset>

@@ -1,5 +1,5 @@
 import {
-  QueryClient, skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient,
+  QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient,
 } from "@tanstack/react-query"
 import { hosted } from "./transport"
 import { useEffect } from "react"
@@ -8,8 +8,8 @@ import { hasRoundedNumber } from "@/lib/document"
 import { rebase } from "@/lib/draft"
 import { createStore } from "@/lib/store"
 import type {
-  BillingReport, ConfigDocument, Direction, LedgerUnit, LogEntry, LogFilter, OwnRequest, OwnRequestFilter, PendingFilter, UsageFilter,
-  UsageRecord, Versioned,
+  BillingReport, Direction, LedgerUnit, LogEntry, LogFilter, OwnRequest, OwnRequestFilter, PendingFilter, UsageFilter,
+  UsageRecord,
 } from "./types"
 
 export const PAGE = 500
@@ -34,28 +34,19 @@ interface Context {
 /** Whether the browser cannot hold every number of the current configuration. */
 export const configRounded = createStore(false)
 
-export const useConfig = () =>
-  useQuery({
-    queryKey: ["config", "current"],
-    enabled: hosted || !!session.get()?.administrator,
-    queryFn: async ({ signal }: Context) => {
-      const published = await call("GET /config", { signal, inspect: (body) => configRounded.set(hasRoundedNumber(body)) })
-      rebase(published)
-      return published
-    },
-  })
+export const configQuery = {
+  queryKey: ["config", "current"],
+  queryFn: async () => {
+    const stored = await call("GET /config", { inspect: (body) => configRounded.set(hasRoundedNumber(body)) })
+    rebase(stored)
+    return stored
+  },
+}
+
+export const useConfig = () => useQuery({ ...configQuery, enabled: hosted || !!session.get()?.administrator })
 
 export const useConfigStatus = () =>
   useQuery({ queryKey: ["config", "status"], queryFn: ({ signal }: Context) => call("GET /config/status", { signal }), refetchInterval: 15_000 })
-
-export const useConfigPreview = (base: Versioned<ConfigDocument> | undefined, enabled: boolean) =>
-  useQuery({
-    queryKey: ["preview", base],
-    queryFn: base ? ({ signal }: Context) => call("POST /config/preview", { body: base, signal }) : skipToken,
-    enabled,
-    staleTime: Infinity,
-    gcTime: 0,
-  })
 
 export const useProviderList = (enabled: boolean) =>
   useQuery({ queryKey: ["providers"], queryFn: ({ signal }: Context) => call("GET /providers", { query: { limit: 200 }, signal }), enabled })

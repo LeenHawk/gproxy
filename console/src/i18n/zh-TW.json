@@ -1,14 +1,5 @@
 {
   "access": {
-    "budget": "預算",
-    "rate": "請求速率",
-    "concurrent": "並行",
-    "each_minute": "每分鐘",
-    "each_day": "每天",
-    "each_week": "每週",
-    "each_month": "每月",
-    "each_total": "總計",
-    "each_custom": "自訂週期",
     "callers": "呼叫方",
     "upstream": "上游",
     "management": "管理"
@@ -76,10 +67,10 @@
     "changeToken": "更換權杖",
     "default": "預設詞表",
     "delete": "刪除",
-    "deleteBody": "檔案會從閘道中移除。已發布設定正在使用的詞表不能刪除。",
+    "deleteBody": "檔案會從閘道中移除。使用中的詞表不能刪除。",
     "deleteTitle": "刪除 {{name}}？",
     "download": "下載",
-    "downloadHint": "下載在背景進行，使用已發布的下載位址和權杖。",
+    "downloadHint": "下載在背景進行。",
     "downloading": "正在下載",
     "empty": "沒有已儲存的詞表",
     "emptyBody": "新增詞表之前使用內建分詞器計數。",
@@ -107,7 +98,7 @@
     "stored": "儲存時間",
     "token": "存取權杖",
     "tokenFor": "已為 {{endpoint}} 儲存存取權杖，不會傳送給其他位址。",
-    "tokenHint": "加密儲存，僅用於已發布的下載位址，之後不再顯示。",
+    "tokenHint": "加密儲存，僅用於此下載位址，之後不再顯示。",
     "tooLarge": "檔案超過 64 MiB。",
     "unbind": "移除",
     "unsetDefault": "取消預設",
@@ -123,7 +114,7 @@
     "passwordChanged": "密碼已修改",
     "passwordHint": "你的其他工作階段將失效。",
     "wrongPassword": "密碼錯誤",
-    "actAs": "帳戶", "ending": "工作階段將於 {{time}} 結束，之後請重新登入。未發布的變更會保留在此分頁中。", "hosted": "應用程式已自動登入。", "language": "語言", "personal": "個人（{{user}}）",
+    "actAs": "帳戶", "ending": "工作階段將於 {{time}} 結束，之後請重新登入。未儲存的變更會保留在此分頁中。", "hosted": "應用程式已自動登入。", "language": "語言", "personal": "個人（{{user}}）",
     "signOut": "登出", "signOutDiscard": "捨棄變更並登出", "signOutOffline": "已在此處登出，但閘道未確認。該工作階段會在到期時失效。", "signedInAs": "目前使用者：{{user}}。", "theme": "外觀", "title": "帳戶", "until": "工作階段將於 {{time}} 結束。"
   },
   "action": { "cancel": "取消", "close": "關閉", "refresh": "重新整理", "retry": "重試", "save": "儲存", "stored": "我已妥善保存" },
@@ -162,7 +153,6 @@
     "scope_account": "上游帳戶"
   },
   "billing": {
-    "otherPrices": "其他價格",
     "statement": "帳單",
     "prices": "價格",
     "charged": "費用（{{currency}}）", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗",
@@ -185,7 +175,7 @@
     "tokenizers": "分詞器",
     "transfer": "匯出與匯入", "logs": "日誌與儲存",
     "network": "網路與用戶端", "oauth": "OAuth 應用程式",
-    "behind": "已發布修訂 {{stored}}，仍在執行 {{active}}", "document": "文件", "refresh": "立即載入",
+    "behind": "已儲存修訂 {{stored}}，仍在執行 {{active}}", "document": "文件", "refresh": "立即載入",
     "settings": "基本設定"
   },
   "connect": {
@@ -200,9 +190,8 @@
   },
   "connection": {
     "discard": "捨棄",
-    "missing": "此供應商還沒有設定。", "save": "儲存到草稿", "saved": "已儲存到草稿", "title": "渠道設定",
+    "missing": "此供應商還沒有設定。", "saved": "已儲存", "title": "渠道設定",
     "unsaved": "尚未儲存",
-    "saveFirst": "發布前請先儲存或捨棄 {{name}} 的設定。",
     "unknownType": "此閘道不支援渠道 {{id}}。"
   },
   "copy": { "action": "複製", "done": "已複製", "failed": "瀏覽器拒絕複製，請手動選取文字。" },
@@ -215,7 +204,7 @@
     "unblock": "清除故障",
     "unblocked": "{{id}} 已恢復使用",
     "label": "名稱",
-    "add": "新增金鑰", "addTitle": "新增 {{id}} 的金鑰", "disable": "停用", "disableBody": "新請求將使用其他憑證，沒有其他憑證的模型會停止服務。此操作會立即發布一個設定修訂。",
+    "add": "新增金鑰", "addTitle": "新增 {{id}} 的金鑰", "disable": "停用", "disableBody": "新請求將使用其他憑證，沒有其他憑證的模型會停止服務。",
     "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "啟用", "enabled": "{{id}} 已啟用", "failedAt": "最近失敗", "failures": "近期失敗",
     "limits": "廠商回報的限制", "missing": "沒有此憑證", "noLimits": "尚無限制資訊",
     "openRequests": "使用此憑證的請求", "remove": "刪除", "removeBody": "已儲存的金鑰將被刪除且無法復原，使用它的供應商不能再用它傳送請求。",
@@ -243,11 +232,13 @@
   "document": {
     "instance": "名稱和頁尾",
     "rule_sets": "規則集", "provider_rule_sets": "供應商規則集",
-    "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "scheduling": "排程",
+    "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_rules": "權限與規則", "copyAll": "複製整份文件", "scheduling": "排程",
     "offers": "組織可選項", "providers": "供應商", "reset": "還原", "rewrites": "改寫", "section": "部分", "stale": "你開始編輯後，此部分已有變動。套用你的文字會覆寫該變動。", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "詞表"
   },
   "draft": {
-    "changes_other": "{{count}} 處未發布的變更", "conflicts_other": "{{count}} 處衝突", "discard": "捨棄", "edited": "已修改", "label": "未發布的變更", "new": "新增", "readOnly": "此設定包含瀏覽器無法精確表示的數字，請透過 API 編輯。", "review": "檢閱並發布"
+    "duplicates": "模型名稱重複：",
+    "saved": "已儲存",
+    "discard": "捨棄", "label": "有未儲存的變更", "readOnly": "此設定包含瀏覽器無法精確表示的數字，請透過 API 編輯。"
   },
   "entries": {
     "add": "新增", "addTo": "新增：{{label}}", "header": "標頭", "item": "{{label}}，第 {{number}} 項", "name": "名稱", "remove": "移除 {{item}}",
@@ -525,7 +516,7 @@
     "accountNeeded": "有限制按上游帳戶計數。未填寫帳戶時，此憑證無法使用。", "accountMissing": "有限制按上游帳戶計數。以下憑證未填寫帳戶，無法使用：{{list}}", "accountUnknown": "未設定上游帳戶",
     "threshold": "連續失敗次數", "step_secs": "每次失敗冷卻（秒）", "maximum_secs": "最長冷卻（秒）",
     "ceiling": "{{name}} 用到此比例時停止（%）", "paid": "允許付費用量",
-    "paidBody": "額度用完後請求仍會繼續，廠商將向該帳號收費。發布後生效。", "paidConfirm": "允許", "paidHint": "額度用完後，如廠商支援付費，則繼續使用。", "paidTitle": "允許 {{id}} 產生付費用量？",
+    "paidBody": "額度用完後請求仍會繼續，廠商將向該帳號收費。", "paidConfirm": "允許", "paidHint": "額度用完後，如廠商支援付費，則繼續使用。", "paidTitle": "允許 {{id}} 產生付費用量？",
     "title": "自訂限制"
   },
   "problem": { "ceiling": "{{name}} 已達到設定上限", "ceilingUntil": "{{name}} 已達到設定上限，{{time}}重設", "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重設", "failing_other": "連續失敗 {{count}} 次：{{target}}", "invalid": "廠商拒絕此憑證：{{reason}}", "limited": "遭 {{name}} 拒絕", "limitedUntil": "遭 {{name}} 拒絕，{{time}}重試" },
@@ -567,12 +558,12 @@
     "slots": "並行數",
     "actions": "更多操作",
     "actionsFor": "{{name}} 的操作",
-    "detachBody": "發布後，此供應商不再使用它。憑證會保留，可以重新指派。",
+    "detachBody": "此供應商不再使用它。憑證會保留，可以重新指派。",
     "detachTitle": "取消指派 {{id}}？",
     "noMatch": "沒有相符的模型",
     "pasteAdd_other": "新增 {{count}} 個模型",
     "pick": "從上游選擇",
-    "removeBody": "發布後，它不再接收請求。憑證會保留。",
+    "removeBody": "它不再接收請求。憑證會保留。",
     "removeTitle": "移除 {{name}}？",
     "routes": "模型與憑證",
     "searchModels": "搜尋模型",
@@ -609,14 +600,13 @@
     "failed": "無法載入模型清單：{{reason}}",
     "noCredential": "沒有可用憑證",
     "none": "還沒有可用模型",
-    "noneBody": "新供應商預設沒有模型。請在「上游模型」中選擇要開放的模型，發布後生效。",
+    "noneBody": "新供應商預設沒有模型。請在「上游模型」中選擇要開放的模型。",
     "providerOff": "供應商已停用",
     "public": "可用模型",
     "ready": "可用",
     "reload": "重新載入",
     "taken": "同名公開模型已指向其他上游模型",
     "unlisted": "廠商清單中沒有",
-    "unpublished": "未發布",
     "upstream": "上游模型"
   },
   "providers": {
@@ -655,31 +645,6 @@
     "reason_not_at_wall": "達到用量上限後才能使用。", "reason_not_limited": "達到用量上限後才能使用。", "reason_not_next_grant": "會先使用另一次同類重置。",
     "reason_paused": "已被廠商暫停。", "reason_plan_manager_only": "僅方案管理員可以使用。", "reason_unavailable": "目前不可用。",
     "reason_usage_below_threshold": "用量尚未達到使用門檻。", "scope": "重置範圍：{{list}}", "title": "額度重置", "use": "使用"
-  },
-  "review": {
-    "changes_other": "{{count}} 處變更",
-    "conflicts": "雙方都有變更",
-    "conflictsNote": "期間發布了新修訂，請選擇要保留的值。",
-    "effect": "影響",
-    "empty": "沒有可發布的內容",
-    "emptyBody": "對供應商、模型和設定的變更會彙整在這裡。",
-    "enabledProviders": "已啟用的供應商",
-    "everyone": "所有人",
-    "keepMine": "保留我的",
-    "mine": "你的變更",
-    "openDocument": "開啟文件",
-    "openProvider": "開啟 {{name}}",
-    "organizations": "僅 {{list}}",
-    "publish": "發布",
-    "published": "變更已發布",
-    "resolveFirst": "請先處理衝突。",
-    "scope": "影響範圍",
-    "sections": "涉及部分",
-    "theirs": "已發布的值",
-    "title": "檢閱變更",
-    "update": "合併較新的修訂",
-    "useTheirs": "使用已發布的",
-    "valid": "設定有效"
   },
   "role": { "admin": "管理員", "billing": "計費", "member": "成員", "owner": "擁有者" },
   "routes": {
@@ -785,7 +750,7 @@
   "setup": {
     "account": "憑證", "add": "新增供應商", "addAndSignIn": "新增並登入",
     "custom": "相容 OpenAI、Claude 或 Gemini 的 API",
-    "done": "已加入草稿，發布後生效。",
+    "done": "供應商已新增。",
     "title": "新增供應商", "titleCustom": "新增自訂供應商", "titleFor": "新增 {{name}}",
     "types": "渠道",
     "storeForModels": "儲存憑證以載入模型",
@@ -799,7 +764,7 @@
   "side": { "client": "用戶端", "downstream": "用戶端請求", "upstream": "上游呼叫" },
   "signIn": {
     "action": "登入",
-    "expired": "工作階段已結束，未發布的變更仍保留。",
+    "expired": "工作階段已結束，未儲存的變更仍保留。",
     "rejected": "管理員金鑰無效"
   },
   "stage": { "admission": "准入", "authentication": "驗證", "channel": "渠道", "connect": "連線", "conversion": "轉換", "download": "下載", "request_rewrite": "請求改寫", "response_head": "回應標頭", "response_rewrite": "回應改寫", "scheduling": "排程", "settlement": "結算", "upload": "上傳", "web_socket": "WebSocket" },
@@ -887,7 +852,7 @@
   "priceCatalog": {
     "title": "公開價格",
     "open": "新增公開價格",
-    "note": "以美元計的每百萬 token 標價，來自下方連結的頁面，截至 {{date}}。選取的價格會以價格表和價格規則的形式加入變更，審核並發布後才生效。",
+    "note": "以美元計的每百萬 token 標價，來自下方連結的頁面，截至 {{date}}。",
     "amounts": "輸入 {{input}}，輸出 {{output}}",
     "tiered": "長提示詞價格更高",
     "unpriced": "尚無價格",
@@ -919,7 +884,7 @@
     "address": "位址",
     "time": "時間",
     "empty": "沒有變更記錄",
-    "op_publish": "發布設定",
+    "op_publish": "儲存設定",
     "op_orgRules": "修改組織規則",
     "op_login": "登入",
     "op_logout": "登出",
@@ -1047,7 +1012,7 @@
     "providers_disabled": "因缺少憑證而停用的供應商",
     "incomplete": "需要重新填寫",
     "apply": "匯入",
-    "mergeTitle": "合併並發布？",
+    "mergeTitle": "合併？",
     "mergeBody": "上面列出的變更會立即生效。",
     "replaceTitle": "取代現有設定？",
     "replaceBody": "檔案中沒有的供應商、規則和憑證會被刪除，變更立即生效。",
@@ -1101,7 +1066,7 @@
     "calls": "工具呼叫紀錄",
     "remove": "移除伺服器",
     "removeTitle": "移除 {{name}}？",
-    "removeBody": "發布後，它的工具將無法使用，已儲存的憑證也會刪除。提到它的存取規則會保留，需要一併刪除。",
+    "removeBody": "它的工具將無法使用，已儲存的憑證也會刪除。提到它的存取規則會保留，需要一併刪除。",
     "who": "誰可以使用",
     "everyone": "依存取規則",
     "some": "僅指定的呼叫者",
@@ -1111,7 +1076,7 @@
     "noCredentials": "沒有憑證時，任何人都無法使用此伺服器。即使伺服器不需要憑證，也請新增一個。",
     "addCredential": "新增憑證",
     "removeCredential": "移除憑證",
-    "removeCredentialBody": "發布後將被刪除。",
+    "removeCredentialBody": "它會被刪除。",
     "replace": "更換",
     "replaceTitle": "更換 {{name}}",
     "earlier": "上移",

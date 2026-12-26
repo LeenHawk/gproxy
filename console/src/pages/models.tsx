@@ -12,11 +12,11 @@ import { to, useParams } from "@/lib/router"
 import { changeModels, withoutModel } from "@/policies/model-names"
 import { RouteNote } from "@/model-routes/note"
 import { Button, IconButton, Link, Segments, TextField } from "@/ui/controls"
-import { Dialog } from "@/ui/dialog"
+import { Dialog, useSubmit } from "@/ui/dialog"
 import { Page } from "@/ui/page"
 import { SearchBox } from "@/ui/provider-parts"
 import { SearchableSelect } from "@/ui/searchable-select"
-import { Empty, Loaded, Loading } from "@/ui/states"
+import { Empty, ErrorText, Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { ModelActions, ModelNote } from "./model-actions"
@@ -30,7 +30,7 @@ type View = "public" | "upstream"
 /** What clients can ask for, and what the vendors offer. */
 export function ModelsPage() {
   const { t } = useTranslation()
-  const { config, document, base, edit, readOnly } = useDraft()
+  const { config, document, edit, readOnly } = useDraft()
   const [pricing, setPricing] = useState(false)
   const [params, update] = useParams()
   const view: View = params.get("view") === "upstream" ? "upstream" : "public"
@@ -54,7 +54,7 @@ export function ModelsPage() {
                 </div>
               </div>
               {view === "public"
-                ? <PublicModels providers={providers} published={base?.value} words={words} />
+                ? <PublicModels providers={providers} words={words} />
                 : <UpstreamModels providers={providers} words={words} />}
             </>
         : <Loaded result={config} permission="view_configuration" rows={6}>{() => null}</Loaded>}
@@ -70,12 +70,11 @@ interface PublicModel {
   sources: { provider: Provider; natives: string[] }[]
 }
 
-function PublicModels({ providers, published, words }: { providers: Provider[]; published?: ConfigDocument; words: string }) {
+function PublicModels({ providers, words }: { providers: Provider[]; words: string }) {
   const { t } = useTranslation()
   const upstreams = useUpstreams()
   const { document, edit, readOnly } = useDraft()
   const [editing, setEditing] = useState<{ provider: Provider; name: string } | null>(null)
-  const live = new Set(published?.providers.flatMap(({ models }) => Object.keys(models)))
   const rows = new Map<string, PublicModel>()
   for (const provider of providers) {
     for (const [name, native] of Object.entries(provider.models)) {
@@ -86,8 +85,7 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
   }
   const found = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name)).filter(({ name, sources }) =>
     [name, ...sources.flatMap(({ provider, natives }) => [provider.id, provider.name, ...natives])].join("\n").toLowerCase().includes(words))
-  const state = ({ name, sources }: PublicModel) => {
-    if (!live.has(name)) return <Status tone="idle">{t("models.unpublished")}</Status>
+  const state = ({ sources }: PublicModel) => {
     const enabled = sources.filter(({ provider }) => provider.enabled)
     if (!enabled.length) return <Status tone="caution">{t("models.providerOff")}</Status>
     if (!enabled.some(({ provider }) => usableCredential(provider, upstreams.data))) return <Status tone="fault">{t("models.noCredential")}</Status>
@@ -134,21 +132,23 @@ function ModelNames({ document, provider, name, edit, onClose }: { document: Con
   const [native, setNative] = useState(provider.models[name] ?? "")
   const id = publicName.trim()
   const taken = id !== name && Object.hasOwn(provider.models, id)
+  const { busy, error, submit } = useSubmit(() => {
+    // First the name, which its settings follow, and then where it leads.
+    edit((current) => changeModels(current, provider.id, (entries) => entries.map(([key, value]) => [key === name ? id : key, value]), { [name]: id }))
+    edit((current) => changeModels(current, provider.id, (entries) => entries.map(([key, value]) => [key, key === id ? native.trim() || id : value])))
+  }, onClose)
   return (
     <Dialog title={t("provider.editModel", { name })} onClose={onClose} onSubmit={() => {
-      if (!id || taken) return
-      // First the name, which its settings follow, and then where it leads.
-      edit((current) => changeModels(current, provider.id, (entries) => entries.map(([key, value]) => [key === name ? id : key, value]), { [name]: id }))
-      edit((current) => changeModels(current, provider.id, (entries) => entries.map(([key, value]) => [key, key === id ? native.trim() || id : value])))
-      onClose()
+      if (id && !taken) submit()
     }} footer={<>
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary">{t("action.save")}</Button>
+      <Button type="submit" variant="primary" busy={busy}>{t("action.save")}</Button>
     </>}>
       <div className="grid gap-4">
         <TextField code required label={t("routes.model")} value={publicName} error={taken ? t("provider.duplicateModel") : undefined} onChange={setPublicName} />
         <TextField code label={t("routes.native")} value={native} placeholder={id} onChange={setNative} />
         <Suspense fallback={null}><RouteNote renaming document={document} provider={provider} name={name} /></Suspense>
+        <ErrorText error={error} />
       </div>
     </Dialog>
   )

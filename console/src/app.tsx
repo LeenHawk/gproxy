@@ -27,7 +27,6 @@ import { ProviderPage } from "./pages/provider"
 import { ProvidersPage } from "./pages/providers"
 import { RequestPage } from "./pages/request"
 import { RequestsPage } from "./pages/requests"
-import { ReviewPage } from "./pages/review"
 import { SignInPage } from "./pages/sign-in"
 import { UpdatePage } from "./pages/update"
 import { UsagePage } from "./pages/usage"
@@ -100,7 +99,6 @@ function CurrentPage() {
     case "audit": return <AuditPage />
     case "organizations": return id ? <OrganizationPage key={id} id={id} /> : <OrganizationsPage />
     case "configuration":
-      if (id === "review") return <ReviewPage />
       return <ConfigurationPage tab={id ?? "settings"} />
     case "update": return <UpdatePage />
     case "about": return <AboutPage />

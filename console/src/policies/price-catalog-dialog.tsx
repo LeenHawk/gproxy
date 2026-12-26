@@ -6,7 +6,7 @@ import type { ConfigDocument, Provider } from "@/api/types"
 import type { Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { Button } from "@/ui/controls"
-import { Dialog } from "@/ui/dialog"
+import { Dialog, useSubmit } from "@/ui/dialog"
 import { Pager, usePaging } from "@/ui/pager"
 import { keepForm, SearchBox } from "@/ui/provider-parts"
 import { ErrorText, Loading } from "@/ui/states"
@@ -38,17 +38,17 @@ export function PriceCatalog({ document, providers, edit, onClose }: { document:
     t("priceCatalog.amounts", { input: basePrice(entry, "input_tokens") ?? "–", output: basePrice(entry, "output_tokens") ?? "–" }),
     ...(entry.prices.some(([, , context]) => context) ? [t("priceCatalog.tiered")] : []),
   ].join(" · ")
+  const { busy, error, submit } = useSubmit(() => edit((current) => applyOffers(current, chosen)), () => {
+    toast(t("priceCatalog.added", { count: chosen.length }))
+    onClose()
+  })
   return (
     <Dialog wide title={t("priceCatalog.title")} onClose={onClose} footer={<>
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button variant="primary" disabled={!chosen.length} onClick={() => {
-        edit((current) => applyOffers(current, chosen))
-        toast(t("priceCatalog.added", { count: chosen.length }))
-        onClose()
-      }}>{t("priceCatalog.apply", { count: chosen.length })}</Button>
+      <Button variant="primary" busy={busy} disabled={!chosen.length} onClick={submit}>{t("priceCatalog.apply", { count: chosen.length })}</Button>
     </>}>
       {catalog.data && <p>{t("priceCatalog.note", { date: format.dateTime(Date.parse(catalog.data.fetched_at)) })}</p>}
-      <ErrorText error={catalog.error} />
+      <ErrorText error={catalog.error ?? error} />
       {catalog.isPending && <Loading rows={6} />}
       {catalog.data && <>
         <div className="flex items-center gap-1">

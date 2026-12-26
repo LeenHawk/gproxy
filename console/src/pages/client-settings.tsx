@@ -9,11 +9,12 @@ import type { ConfigDocument } from "@/api/types"
 import { equal } from "@/lib/document"
 import { useDraft, type Edit } from "@/lib/draft"
 import { Button, Field, IconButton, SelectField } from "@/ui/controls"
-import { Dialog } from "@/ui/dialog"
+import { Dialog, useSubmit } from "@/ui/dialog"
 import { FieldSet, ListEntries, RadioEntries } from "@/ui/entries"
 import { Section } from "@/ui/page"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { Table } from "@/ui/table"
+import { ErrorText } from "@/ui/states"
 
 interface Props {
   document: ConfigDocument
@@ -143,20 +144,19 @@ function UserApps({ user, value, clients, users, onSave, onClose }: {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState(user)
   const [apps, setApps] = useState(value)
+  const { busy, error, submit } = useSubmit(() => onSave(chosen, apps), onClose)
   return (
     <Dialog title={t(user ? "clients.perUser" : "clients.addUser")} onClose={onClose}
-      onSubmit={() => {
-        onSave(chosen, apps)
-        onClose()
-      }}
+      onSubmit={submit}
       footer={<>
         <Button onClick={onClose}>{t("action.cancel")}</Button>
-        <Button type="submit" variant="primary" disabled={!chosen}>{t("action.save")}</Button>
+        <Button type="submit" variant="primary" busy={busy} disabled={!chosen}>{t("action.save")}</Button>
       </>}>
       <SelectField searchable label={t("filter.user_id")} value={chosen} disabled={!!user} options={users} onChange={setChosen} />
       <Field label={t("clients.chosenApps")} hint={t("clients.userHint")}>
         {(field) => <SearchableSelect {...field} multiple label={t("clients.chosenApps")} value={apps} options={appOptions(clients, apps)} onChange={setApps} />}
       </Field>
+      <ErrorText error={error} />
     </Dialog>
   )
 }

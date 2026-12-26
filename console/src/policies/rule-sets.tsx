@@ -135,7 +135,6 @@ function SetEditor({ set, document, edit, onRewrite, children }: {
         }}>
         <p>{say("rewrite_group_delete", { count: own })}</p>
         {kept > 0 && <p>{say("set_delete_kept", { count: kept })}</p>}
-        <p>{say("draft_note")}</p>
       </Confirm>}
     </>
   )
@@ -249,7 +248,6 @@ function useSetDialogs({ document, edit }: Pick<Props, "document" | "edit">) {
       <p>{users.length ? say("set_delete_used", { list: users.map(({ name, id }) => name || id).join(", ") }) : say("set_delete")}</p>
       {own > 0 && <p>{say("set_delete_own", { count: own })}</p>}
       {kept > 0 && <p>{say("set_delete_kept", { count: kept })}</p>}
-      <p>{say("draft_note")}</p>
     </Confirm>}
   </>
   return { dialogs, setRemoving, openRewrite: (set: string): OpenRewrite => (group, rule, side, when) =>

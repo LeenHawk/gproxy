@@ -1,14 +1,5 @@
 {
   "access": {
-    "budget": "预算",
-    "rate": "请求速率",
-    "concurrent": "并发",
-    "each_minute": "每分钟",
-    "each_day": "每天",
-    "each_week": "每周",
-    "each_month": "每月",
-    "each_total": "总计",
-    "each_custom": "自定周期",
     "callers": "调用方",
     "upstream": "上游",
     "management": "管理"
@@ -76,10 +67,10 @@
     "changeToken": "更换令牌",
     "default": "默认词表",
     "delete": "删除",
-    "deleteBody": "文件会从网关中移除。已发布配置正在使用的词表不能删除。",
+    "deleteBody": "文件会从网关中移除。正在使用的词表不能删除。",
     "deleteTitle": "删除 {{name}}？",
     "download": "下载",
-    "downloadHint": "下载在后台进行，使用已发布的下载地址和令牌。",
+    "downloadHint": "下载在后台进行。",
     "downloading": "正在下载",
     "empty": "没有已保存的词表",
     "emptyBody": "添加词表之前使用内置分词器计数。",
@@ -107,7 +98,7 @@
     "stored": "保存时间",
     "token": "访问令牌",
     "tokenFor": "已为 {{endpoint}} 保存访问令牌，不会发送给其他地址。",
-    "tokenHint": "加密保存，仅用于已发布的下载地址，之后不再显示。",
+    "tokenHint": "加密保存，仅用于此下载地址，之后不再显示。",
     "tooLarge": "文件超过 64 MiB。",
     "unbind": "移除",
     "unsetDefault": "取消默认",
@@ -123,7 +114,7 @@
     "passwordChanged": "密码已修改",
     "passwordHint": "你的其他会话将失效。",
     "wrongPassword": "密码错误",
-    "actAs": "账户", "ending": "会话将于 {{time}} 结束，之后请重新登录。未发布的更改会保留在此标签页中。", "hosted": "应用已自动登录。", "language": "语言", "personal": "个人（{{user}}）",
+    "actAs": "账户", "ending": "会话将于 {{time}} 结束，之后请重新登录。未保存的更改会保留在此标签页中。", "hosted": "应用已自动登录。", "language": "语言", "personal": "个人（{{user}}）",
     "signOut": "退出登录", "signOutDiscard": "放弃更改并退出", "signOutOffline": "已在此处退出，但网关未确认。该会话会在到期时失效。", "signedInAs": "当前用户：{{user}}。", "theme": "外观", "title": "账户", "until": "会话将于 {{time}} 结束。"
   },
   "action": { "cancel": "取消", "close": "关闭", "refresh": "刷新", "retry": "重试", "save": "保存", "stored": "我已妥善保存" },
@@ -162,7 +153,6 @@
     "scope_account": "上游账户"
   },
   "billing": {
-    "otherPrices": "其他价格",
     "statement": "账单",
     "prices": "价格",
     "charged": "费用（{{currency}}）", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败",
@@ -185,7 +175,7 @@
     "tokenizers": "分词器",
     "transfer": "导出与导入", "logs": "日志与存储",
     "network": "网络与客户端", "oauth": "OAuth 应用",
-    "behind": "已发布修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "refresh": "立即加载",
+    "behind": "已保存修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "refresh": "立即加载",
     "settings": "基础设置"
   },
   "connect": {
@@ -200,9 +190,8 @@
   },
   "connection": {
     "discard": "放弃",
-    "missing": "此供应商还没有设置。", "save": "保存到草稿", "saved": "已保存到草稿", "title": "渠道设置",
+    "missing": "此供应商还没有设置。", "saved": "已保存", "title": "渠道设置",
     "unsaved": "尚未保存",
-    "saveFirst": "发布前请先保存或放弃 {{name}} 的设置。",
     "unknownType": "此网关不支持渠道 {{id}}。"
   },
   "copy": { "action": "复制", "done": "已复制", "failed": "浏览器拒绝复制，请手动选择文本。" },
@@ -215,7 +204,7 @@
     "unblock": "清除故障",
     "unblocked": "{{id}} 已恢复使用",
     "label": "名称",
-    "add": "添加密钥", "addTitle": "添加 {{id}} 的密钥", "disable": "停用", "disableBody": "新请求将使用其他凭证，没有其他凭证的模型会停止服务。此操作会立即发布一个配置修订。",
+    "add": "添加密钥", "addTitle": "添加 {{id}} 的密钥", "disable": "停用", "disableBody": "新请求将使用其他凭证，没有其他凭证的模型会停止服务。",
     "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "启用", "enabled": "{{id}} 已启用", "failedAt": "最近失败", "failures": "近期失败",
     "limits": "厂商返回的限制", "missing": "没有此凭证", "noLimits": "尚无限制信息",
     "openRequests": "使用此凭证的请求", "remove": "删除", "removeBody": "已保存的密钥将被删除且无法恢复，使用它的供应商不能再用它发送请求。",
@@ -243,11 +232,13 @@
   "document": {
     "instance": "名称和页脚",
     "rule_sets": "规则集", "provider_rule_sets": "供应商规则集",
-    "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_rules": "权限与规则", "applied": "已加入未发布的更改", "apply": "应用到草稿", "copyAll": "复制整个文档", "scheduling": "调度",
+    "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_rules": "权限与规则", "copyAll": "复制整个文档", "scheduling": "调度",
     "offers": "组织可选项", "providers": "供应商", "reset": "还原", "rewrites": "改写", "section": "部分", "stale": "你开始编辑后，此部分已有改动。应用你的文本会覆盖该改动。", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "词表"
   },
   "draft": {
-    "changes_other": "{{count}} 处未发布的更改", "conflicts_other": "{{count}} 处冲突", "discard": "放弃", "edited": "已修改", "label": "未发布的更改", "new": "新增", "readOnly": "此配置包含浏览器无法精确表示的数字，请通过 API 编辑。", "review": "审阅并发布"
+    "duplicates": "模型名称重复：",
+    "saved": "已保存",
+    "discard": "放弃", "label": "有未保存的更改", "readOnly": "此配置包含浏览器无法精确表示的数字，请通过 API 编辑。"
   },
   "entries": {
     "add": "添加", "addTo": "添加：{{label}}", "header": "请求头", "item": "{{label}}，第 {{number}} 项", "name": "名称", "remove": "移除 {{item}}",
@@ -525,7 +516,7 @@
     "accountNeeded": "有限制按上游账户计数。未填写账户时，此凭证无法使用。", "accountMissing": "有限制按上游账户计数。以下凭证未填写账户，无法使用：{{list}}", "accountUnknown": "未设置上游账户",
     "threshold": "连续失败次数", "step_secs": "每次失败冷却（秒）", "maximum_secs": "最长冷却（秒）",
     "ceiling": "{{name}} 用到此比例时停止（%）", "paid": "允许付费用量",
-    "paidBody": "额度用完后请求仍会继续，厂商将向该账号收费。发布后生效。", "paidConfirm": "允许", "paidHint": "额度用完后，如厂商支持付费，则继续使用。", "paidTitle": "允许 {{id}} 产生付费用量？",
+    "paidBody": "额度用完后请求仍会继续，厂商将向该账号收费。", "paidConfirm": "允许", "paidHint": "额度用完后，如厂商支持付费，则继续使用。", "paidTitle": "允许 {{id}} 产生付费用量？",
     "title": "自定限制"
   },
   "problem": { "ceiling": "{{name}} 已达到设定上限", "ceilingUntil": "{{name}} 已达到设定上限，{{time}}重置", "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重置", "failing_other": "连续失败 {{count}} 次：{{target}}", "invalid": "厂商拒绝此凭证：{{reason}}", "limited": "被 {{name}} 拒绝", "limitedUntil": "被 {{name}} 拒绝，{{time}}重试" },
@@ -567,12 +558,12 @@
     "slots": "并发数",
     "actions": "更多操作",
     "actionsFor": "{{name}} 的操作",
-    "detachBody": "发布后，此供应商不再使用它。凭证会保留，可以重新分配。",
+    "detachBody": "此供应商不再使用它。凭证会保留，可以重新分配。",
     "detachTitle": "取消分配 {{id}}？",
     "noMatch": "没有匹配的模型",
     "pasteAdd_other": "添加 {{count}} 个模型",
     "pick": "从上游选择",
-    "removeBody": "发布后，它不再接收请求。凭证会保留。",
+    "removeBody": "它不再接收请求。凭证会保留。",
     "removeTitle": "移除 {{name}}？",
     "routes": "模型与凭证",
     "searchModels": "搜索模型",
@@ -609,14 +600,13 @@
     "failed": "无法加载模型列表：{{reason}}",
     "noCredential": "没有可用凭证",
     "none": "还没有可用模型",
-    "noneBody": "新供应商默认没有模型。请在“上游模型”中选择要开放的模型，发布后生效。",
+    "noneBody": "新供应商默认没有模型。请在“上游模型”中选择要开放的模型。",
     "providerOff": "供应商已停用",
     "public": "可用模型",
     "ready": "可用",
     "reload": "重新加载",
     "taken": "同名公开模型已指向其他上游模型",
     "unlisted": "厂商列表中没有",
-    "unpublished": "未发布",
     "upstream": "上游模型"
   },
   "providers": {
@@ -664,31 +654,6 @@
     "reason_not_at_wall": "达到用量上限后才能使用。", "reason_not_limited": "达到用量上限后才能使用。", "reason_not_next_grant": "会先使用另一次同类重置。",
     "reason_paused": "已被厂商暂停。", "reason_plan_manager_only": "仅套餐管理员可以使用。", "reason_unavailable": "当前不可用。",
     "reason_usage_below_threshold": "用量尚未达到使用门槛。", "scope": "重置范围：{{list}}", "title": "额度重置", "use": "使用"
-  },
-  "review": {
-    "changes_other": "{{count}} 处更改",
-    "conflicts": "双方都有更改",
-    "conflictsNote": "期间发布了新修订，请选择要保留的值。",
-    "effect": "影响",
-    "empty": "没有可发布的内容",
-    "emptyBody": "对供应商、模型和设置的更改会汇总在这里。",
-    "enabledProviders": "已启用的供应商",
-    "everyone": "所有人",
-    "keepMine": "保留我的",
-    "mine": "你的更改",
-    "openDocument": "打开文档",
-    "openProvider": "打开 {{name}}",
-    "organizations": "仅 {{list}}",
-    "publish": "发布",
-    "published": "更改已发布",
-    "resolveFirst": "请先处理冲突。",
-    "scope": "影响范围",
-    "sections": "涉及部分",
-    "theirs": "已发布的值",
-    "title": "审阅更改",
-    "update": "合并较新的修订",
-    "useTheirs": "使用已发布的",
-    "valid": "配置有效"
   },
   "role": { "admin": "管理员", "billing": "计费", "member": "成员", "owner": "所有者" },
   "routes": {
@@ -794,7 +759,7 @@
   "setup": {
     "account": "凭证", "add": "添加供应商", "addAndSignIn": "添加并登录",
     "custom": "兼容 OpenAI、Claude 或 Gemini 的 API",
-    "done": "已加入草稿，发布后生效。",
+    "done": "供应商已添加。",
     "title": "添加供应商", "titleCustom": "添加自定义供应商", "titleFor": "添加 {{name}}",
     "types": "渠道",
     "storeForModels": "保存凭证以加载模型",
@@ -808,7 +773,7 @@
   "side": { "client": "客户端", "downstream": "客户端请求", "upstream": "上游调用" },
   "signIn": {
     "action": "登录",
-    "expired": "会话已结束，未发布的更改仍保留。",
+    "expired": "会话已结束，未保存的更改仍保留。",
     "rejected": "管理员密钥无效"
   },
   "stage": { "admission": "准入", "authentication": "认证", "channel": "渠道", "connect": "连接", "conversion": "转换", "download": "下载", "request_rewrite": "请求改写", "response_head": "响应头", "response_rewrite": "响应改写", "scheduling": "调度", "settlement": "结算", "upload": "上传", "web_socket": "WebSocket" },
@@ -896,7 +861,7 @@
   "priceCatalog": {
     "title": "公开价格",
     "open": "添加公开价格",
-    "note": "以美元计的每百万 token 标价，来自下方链接的页面，截至 {{date}}。选中的价格会以价格表和价格规则的形式加入更改，审核并发布后才生效。",
+    "note": "以美元计的每百万 token 标价，来自下方链接的页面，截至 {{date}}。",
     "amounts": "输入 {{input}}，输出 {{output}}",
     "tiered": "长提示词价格更高",
     "unpriced": "尚无价格",
@@ -928,7 +893,7 @@
     "address": "地址",
     "time": "时间",
     "empty": "没有更改记录",
-    "op_publish": "发布配置",
+    "op_publish": "保存配置",
     "op_orgRules": "修改组织规则",
     "op_login": "登录",
     "op_logout": "退出登录",
@@ -1056,7 +1021,7 @@
     "providers_disabled": "因缺少凭证而停用的供应商",
     "incomplete": "需要重新填写",
     "apply": "导入",
-    "mergeTitle": "合并并发布？",
+    "mergeTitle": "合并？",
     "mergeBody": "上面列出的更改会立即生效。",
     "replaceTitle": "替换现有配置？",
     "replaceBody": "文件中没有的供应商、规则和凭证会被删除，更改立即生效。",
@@ -1110,7 +1075,7 @@
     "calls": "工具调用记录",
     "remove": "移除服务器",
     "removeTitle": "移除 {{name}}？",
-    "removeBody": "发布后，它的工具将不可用，已保存的凭证也会删除。提到它的访问规则会保留，需要一并删除。",
+    "removeBody": "它的工具将不可用，已保存的凭证也会删除。提到它的访问规则会保留，需要一并删除。",
     "who": "谁可以使用",
     "everyone": "按访问规则",
     "some": "仅指定的调用者",
@@ -1120,7 +1085,7 @@
     "noCredentials": "没有凭证时，任何人都不能使用此服务器。即使服务器不需要凭证，也请添加一个。",
     "addCredential": "添加凭证",
     "removeCredential": "移除凭证",
-    "removeCredentialBody": "发布后将被删除。",
+    "removeCredentialBody": "它会被删除。",
     "replace": "更换",
     "replaceTitle": "更换 {{name}}",
     "earlier": "上移",

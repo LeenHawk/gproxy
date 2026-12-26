@@ -79,7 +79,6 @@ export function RestrictedObjects({ document, edit }: Props) {
       {lifting && <Confirm danger title={say("visibility_lift_title", { name: lifting.name })} action={say("visibility_lift")} onClose={() => setLifting(null)}
         run={() => Promise.resolve(editVisibility(edit, lifting.kind, ({ [lifting.id]: _, ...others }) => others))}>
         <p>{say("visibility_lift_body")}</p>
-        <p>{say("draft_note")}</p>
       </Confirm>}
     </Section>
   )

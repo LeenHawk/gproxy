@@ -7,7 +7,7 @@ import { equal } from "@/lib/document"
 import { invalidRows, pendingRows, type ModelRow } from "@/lib/model-rows"
 import { cn } from "@/lib/utils"
 import { Button, Field, IconButton, Menu, type MenuItem } from "./controls"
-import { Dialog } from "./dialog"
+import { Dialog, useSubmit } from "./dialog"
 import { Pager, usePaging } from "./pager"
 import { FormSection, Panel, SearchBox } from "./provider-parts"
 import { ErrorText } from "./states"
@@ -121,8 +121,6 @@ export function ModelsEditor({ models, routes, provider, extras, onChange, onInv
       ...rows.filter((row) => !isBlank(row)).map(([name, native, route]): ModelRow => [name, targets.get(name.trim()) ?? native, route]),
       ...pasted.filter(([name]) => !known.has(name)),
     ])
-    setBulk("")
-    setDialog(null)
   }
   /** Enter walks through the cells and ends in a new row. */
   const walk = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -251,15 +249,12 @@ export function ModelsEditor({ models, routes, provider, extras, onChange, onInv
           }} />
       )}
       {dialog === "paste" && (
-        <Dialog title={t("provider.paste")} onClose={() => setDialog(null)} footer={<>
-          <Button onClick={() => setDialog(null)}>{t("action.cancel")}</Button>
-          <Button variant="primary" disabled={!pasted.length} onClick={paste}>{t("provider.pasteAdd", { count: pasted.length })}</Button>
-        </>}>
+        <PasteDialog count={pasted.length} paste={paste} onClose={() => setDialog(null)} onDone={() => setBulk("")}>
           <Field label={t("provider.pasteLabel")}>
             {(field) => <textarea {...field} className="code" rows={10} spellCheck={false} autoCapitalize="none" value={bulk}
               placeholder={"gpt-5 = openai/gpt-5\nclaude-sonnet-4-5"} onChange={(event) => setBulk(event.target.value)} />}
           </Field>
-        </Dialog>
+        </PasteDialog>
       )}
     </>
   )
@@ -272,6 +267,23 @@ export function ModelsEditor({ models, routes, provider, extras, onChange, onInv
         {footer && <div className="mt-5">{footer}</div>}
       </div>
     </FormSection>
+  )
+}
+
+function PasteDialog({ count, paste, onDone, onClose, children }: { count: number; paste: () => void; onDone: () => void; onClose: () => void; children: ReactNode }) {
+  const { t } = useTranslation()
+  const { busy, error, submit } = useSubmit(paste, () => {
+    onDone()
+    onClose()
+  })
+  return (
+    <Dialog title={t("provider.paste")} onClose={onClose} footer={<>
+      <Button onClick={onClose}>{t("action.cancel")}</Button>
+      <Button variant="primary" busy={busy} disabled={!count} onClick={submit}>{t("provider.pasteAdd", { count })}</Button>
+    </>}>
+      {children}
+      <ErrorText error={error} />
+    </Dialog>
   )
 }
 

@@ -27,14 +27,12 @@ function Texts({ language, children }: { language: string; children: ReactNode }
   return <TextContext value={use(loadTexts(language))}>{children}</TextContext>
 }
 
-/** Login and model discovery use the published catalogue before the first save. */
 export function SetupNetwork({ value, onChange }: { value?: NetworkBinding; onChange: (value: NetworkBinding) => void }) {
-  const { base } = useDraft()
-  const network = base?.value.network
+  const network = useDraft().document?.network
   if (!network) return null
   return (
     <Localized>
-      <BindingField publishedOnly network={network} value={value?.profile} inherited={network.defaults.profile}
+      <BindingField network={network} value={value?.profile} inherited={network.defaults.profile}
         onChange={profile => onChange(profile ? { profile } : {})} />
     </Localized>
   )

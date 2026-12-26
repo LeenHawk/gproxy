@@ -4,7 +4,7 @@ import { Suspense, use, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { Button, IconButton, SelectField } from "./controls"
-import { Dialog } from "./dialog"
+import { Dialog, useSubmit } from "./dialog"
 import { Pager, usePaging } from "./pager"
 import { keepForm, SearchBox } from "./provider-parts"
 import { ErrorText, Loading } from "./states"
@@ -61,14 +61,13 @@ function Picker({ profile, credentials, chosen, onAdd, onClose }: Props) {
   const { error } = list
   const refused = error instanceof ApiError && error.kind === "invalid" && error.field === "models"
 
+  const submit = useSubmit(() => onAdd(picked), onClose)
   return (
     <Dialog wide title={text("title")} onClose={onClose} footer={<>
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button variant="primary" disabled={!picked.length} onClick={() => {
-        onAdd(picked)
-        onClose()
-      }}>{text("add", { count: picked.length })}</Button>
+      <Button variant="primary" busy={submit.busy} disabled={!picked.length} onClick={submit.submit}>{text("add", { count: picked.length })}</Button>
     </>}>
+      <ErrorText error={submit.error} />
       {credentials.length > 1 && <SelectField searchable label={t("routes.credential")} value={credential}
         options={credentials.map((id) => ({ value: id, label: id }))}
         onChange={(next) => {

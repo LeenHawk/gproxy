@@ -241,17 +241,16 @@ function BindDialog({ document, choices, source, onBind, onClose }: {
   const [model, setModel] = useState("")
   const [index, setIndex] = useState(() => String(Math.max(0, choices.findIndex((other) => same(other, source)))))
   const models = useMemo(() => nativeModels(document), [document])
+  const { busy, error, submit } = useSubmit(() => onBind(model.trim(), choices[Number(index)]), onClose)
   return (
-    <Dialog title={t("tokenizers.bind")} onClose={onClose} onSubmit={() => {
-      onBind(model.trim(), choices[Number(index)])
-      onClose()
-    }} footer={<>
+    <Dialog title={t("tokenizers.bind")} onClose={onClose} onSubmit={submit} footer={<>
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary" disabled={!model.trim()}>{t("tokenizers.bind")}</Button>
+      <Button type="submit" variant="primary" busy={busy} disabled={!model.trim()}>{t("tokenizers.bind")}</Button>
     </>}>
       <TextField code required label={t("tokenizers.model")} suggestions={models} value={model} onChange={setModel} />
       <SelectField label={t("tokenizers.vocabulary")} value={index} onChange={setIndex}
         options={choices.map((choice, at) => ({ value: String(at), label: sourceName(choice) }))} />
+      <ErrorText error={error} />
     </Dialog>
   )
 }

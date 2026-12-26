@@ -87,10 +87,10 @@ migration guide](migration.md), also for a v4 configuration export.
 For a first connection, open **Providers**, choose **Add provider** and select
 the vendor. Enter its connection settings and credential, then add the public
 model names. The vendor list can be fetched once an account has been stored.
-Review and publish the changes to switch traffic. **Models** lists the public
+Saving applies at once. **Models** lists the public
 models and everything the vendors offer. **Sync upstream models** on a provider
 is off by default. If enabled, the gateway asks the vendor every hour and
-publishes newly listed models under their own names. It never changes or
+adds newly listed models under their own names. It never changes or
 removes existing entries. An advanced editor is
 available for settings unsupported by the forms.
 
@@ -113,9 +113,7 @@ override its provider, which can override the gateway default. The whole
 profile is selected together, including its proxy if it has one. Unset fields use the
 channel defaults. Without a selection the **Default client** applies, which can be
 edited like any other profile. In the profile, choose **No proxy** for direct access or
-**System proxy** to use the system settings. The network selector in **Add provider** uses
-published entries for the first sign-in and model lookup. Review and publish
-draft changes before expecting them to affect live traffic.
+**System proxy** to use the system settings.
 
 The radar button next to a proxy or client selector connects through that proxy
 and shows the IPv4 and IPv6 address, region and latency seen by
@@ -136,7 +134,7 @@ The model filter previews an upstream model, including an alternative. Changes
 apply to the provider. Choose a native operation, convert to a supported
 target, disable the source or restore its default. A route may differ between
 HTTP, streaming HTTP and WebSocket. Configure full operation URLs on the
-native destination. Review and publish before sending production traffic.
+native destination. Save before sending production traffic.
 
 The model list and model lookup use the visible public catalog by default.
 An explicit upstream route can delegate the operation to a provider.
@@ -167,7 +165,7 @@ It cannot change history that a vendor already holds behind a reference.
 ## Upstream limits
 
 Give credentials on the same channel the same upstream account ID if they
-share a budget or request limit. Publish the IDs with the account rule.
+share a budget or request limit. Save the IDs with the account rule.
 Changing an ID starts a new count. An account rule skips credentials with
 no known account. A shared caller rule instead uses one counter across
 all matching callers.
@@ -293,7 +291,7 @@ credential JSON. For a structured credential specify
 `{"auth_kind":"oauth","secret":{"access_token":"..."},"metadata":{},"expires_at_ms":...}`
 with the fields required by the channel. The metadata and expiry are optional.
 Vendor channels use their own refresh implementation. Leave `token_url` unset.
-To sign in before publishing a provider, use the provider form or
+To sign in before adding a provider, use the provider form or
 the [operator login flow](../gpmux-axum/operator.md#vendor-accounts).
 
 ## Upstream OAuth tokens
@@ -347,7 +345,7 @@ Routing, models, permissions, prices, logging and retention are changed through
 management and picked up without a restart.
 
 After initialization the database owns provider settings. The original provider entries and seed environment variables
-can be removed. Edit the provider in the console and publish its draft.
+can be removed. Edit the provider in the console and save it.
 
 Initially only `admin` can administer the gateway. New users can issue personal
 API keys and read their own usage. Under the initial rules, calls are

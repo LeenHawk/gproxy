@@ -1,6 +1,7 @@
 import { X } from "lucide-react"
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { saving } from "@/lib/draft"
 import { Button, CopyButton, IconButton } from "./controls"
 import { ErrorText } from "./states"
 import { Toasts } from "./toast"
@@ -88,7 +89,7 @@ interface ConfirmProps {
   children: ReactNode
   action: string
   danger?: boolean
-  run: () => Promise<unknown>
+  run: () => unknown
   onClose: () => void
 }
 
@@ -112,20 +113,20 @@ export function Confirm({ title, children, action, danger, run, onClose }: Confi
   )
 }
 
-/** Run a request from a dialog, which stays open on an error. */
-export function useSubmit(run: () => Promise<unknown>, done: () => void) {
+/** Run a request from a dialog and save what it edited. The dialog stays open on an error. */
+export function useSubmit(run: () => unknown, done: () => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const submit = async () => {
     setBusy(true)
     setError(null)
     try {
-      await run()
+      await saving(run)
       done()
     } catch (reason) {
       setError(reason)
-      setBusy(false)
     }
+    setBusy(false)
   }
   return { busy, error, submit: () => void submit() }
 }
