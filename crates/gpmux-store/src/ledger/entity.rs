@@ -284,22 +284,3 @@ pub mod group_set {
 
     no_relations!();
 }
-
-pub mod price_version {
-    use sea_orm::entity::prelude::*;
-
-    #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
-    #[sea_orm(table_name = "gpmux_price_versions")]
-    pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub book_id: String,
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub version: i64,
-        pub effective_from_ms: i64,
-        pub author: String,
-        pub created_at_ms: i64,
-        pub data: String,
-    }
-
-    no_relations!();
-}

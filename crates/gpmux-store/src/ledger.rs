@@ -6,13 +6,11 @@
 //! append-only entries. Amounts are integers in billionths of a currency unit
 //! and are never added across currencies.
 pub(crate) mod entity;
-mod price;
 mod quota;
 mod report;
 mod work;
 
 pub use entity::{Basis, Effect, Outcome, Side, State};
-pub use price::PriceVersion;
 pub use quota::{Balance, Change, Drift, Enforcement, Limit, Measure, Period};
 pub use report::{
     Amounts, Dimension, Entry, LedgerAccess, LedgerQuery, Movement, Posting, Stats, UnitDetail,

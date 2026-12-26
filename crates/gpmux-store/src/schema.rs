@@ -59,7 +59,6 @@ impl Store {
             .register(crate::ledger::entity::window::Entity)
             .register(crate::ledger::entity::movement::Entity)
             .register(crate::ledger::entity::group_set::Entity)
-            .register(crate::ledger::entity::price_version::Entity)
             .sync(&tx)
             .await
             .map_err(database)?;
