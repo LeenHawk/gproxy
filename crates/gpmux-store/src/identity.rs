@@ -29,7 +29,7 @@ pub use entity::{
     binding::Model as GrantBinding, client_account::Model as ClientAccount,
     member::Model as Member, organization::Model as Organization,
 };
-pub use grant::GrantSource;
+pub use grant::{Authorization, GrantSource};
 pub use key::{KEY_PREFIX, Key, KeyQuery, KeySettings};
 
 use crate::database;

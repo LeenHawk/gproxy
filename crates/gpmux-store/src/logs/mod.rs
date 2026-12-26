@@ -1,4 +1,5 @@
 mod cleanup;
+mod delete;
 pub(crate) mod entity;
 mod read;
 mod retention;
@@ -6,6 +7,7 @@ pub use retention::{Pruned, Retention};
 mod stats;
 mod write;
 
+pub use delete::LogSelection;
 pub use read::{LogAccess, LogDetail, LogEntry, LogQuery};
 pub use write::LogWrite;
 

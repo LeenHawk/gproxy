@@ -25,4 +25,7 @@ pub use record::{
     Attempt, BodyInfo, BodyState, Direction, ErrorInfo, Exchange, HttpExchange, Identity, Outcome,
     Record, Scope, Side,
 };
-pub use redact::{Headers, REDACTED, Redacted, Redactor, WITHHELD, is_secret_parameter};
+pub use redact::{
+    Headers, REDACTED, Redacted, RedactedNames, Redactor, WITHHELD, is_secret_field,
+    is_secret_parameter,
+};

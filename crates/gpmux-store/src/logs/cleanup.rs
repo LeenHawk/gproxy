@@ -23,7 +23,7 @@ NOT EXISTS (SELECT 1 FROM gpmux_log_blob_refs r WHERE r.child_id = b.id)
 AND NOT EXISTS (SELECT 1 FROM gpmux_log_bodies d WHERE d.root_id = b.id)
 AND NOT EXISTS (SELECT 1 FROM gpmux_log_segments s WHERE s.root_id = b.id)";
 
-const PRUNE_LINKS: &str = "
+pub(super) const PRUNE_LINKS: &str = "
 DELETE FROM gpmux_log_links
 WHERE NOT EXISTS (SELECT 1 FROM gpmux_log_records r WHERE r.id = gpmux_log_links.downstream_id)
   AND NOT EXISTS (SELECT 1 FROM gpmux_log_records r WHERE r.id = gpmux_log_links.upstream_id)";

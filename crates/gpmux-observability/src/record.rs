@@ -46,6 +46,10 @@ pub struct Record {
     pub id: String,
     pub side: Side,
     pub identity: Identity,
+    /// Only of downstream records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub client_ip: Option<String>,
     pub exchange: Exchange,
     pub operation: Option<String>,
     pub model: Option<String>,
@@ -77,6 +81,7 @@ impl Record {
             id: id.into(),
             side,
             identity,
+            client_ip: None,
             exchange,
             operation: None,
             model: None,
@@ -202,14 +207,14 @@ impl HttpExchange {
         Self {
             method: method.to_string(),
             url: redactor.url(url),
-            request_headers: redactor.headers(headers),
+            request_headers: redactor.request_headers(headers),
             ..Self::default()
         }
     }
 
     pub fn respond(&mut self, redactor: &Redactor, status: StatusCode, headers: &HeaderMap) {
         self.status = Some(status.as_u16());
-        self.response_headers = redactor.headers(headers);
+        self.response_headers = redactor.response_headers(headers);
     }
 }
 

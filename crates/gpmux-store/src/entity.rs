@@ -202,6 +202,7 @@ pub mod channel_profile {
         #[sea_orm(primary_key, auto_increment = false)]
         pub revision: i64,
         pub ciphertext: Vec<u8>,
+        pub saved_at_ms: Option<i64>,
     }
 
     #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]
@@ -220,6 +221,7 @@ pub mod proxy_revision {
         #[sea_orm(primary_key, auto_increment = false)]
         pub revision: i64,
         pub ciphertext: Vec<u8>,
+        pub saved_at_ms: Option<i64>,
     }
 
     #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]

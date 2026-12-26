@@ -77,6 +77,17 @@ pub type Headers = Vec<(String, Redacted)>;
 #[derive(Clone, Default)]
 pub struct Redactor {
     secrets: std::sync::Arc<[String]>,
+    names: std::sync::Arc<RedactedNames>,
+}
+
+/// Lower-case names redacted in addition to the built-in ones.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct RedactedNames {
+    pub request_headers: Vec<String>,
+    pub response_headers: Vec<String>,
+    pub query_parameters: Vec<String>,
 }
 
 impl Redactor {
@@ -94,7 +105,13 @@ impl Redactor {
         secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
         Self {
             secrets: secrets.into(),
+            names: Default::default(),
         }
+    }
+
+    pub fn with_names(mut self, names: &RedactedNames) -> Self {
+        self.names = names.clone().into();
+        self
     }
 
     pub fn has_secrets(&self) -> bool {
@@ -107,11 +124,22 @@ impl Redactor {
         Redacted(text)
     }
 
-    pub fn headers(&self, headers: &HeaderMap) -> Headers {
+    pub fn request_headers(&self, headers: &HeaderMap) -> Headers {
+        self.headers(headers, &self.names.request_headers)
+    }
+
+    pub fn response_headers(&self, headers: &HeaderMap) -> Headers {
+        self.headers(headers, &self.names.response_headers)
+    }
+
+    fn headers(&self, headers: &HeaderMap, names: &[String]) -> Headers {
         headers
             .iter()
             .map(|(name, value)| {
-                let value = if value.is_sensitive() || is_secret_parameter(name.as_str()) {
+                let value = if value.is_sensitive()
+                    || is_secret_parameter(name.as_str())
+                    || names.iter().any(|listed| listed == name.as_str())
+                {
                     Redacted(REDACTED.into())
                 } else {
                     let value = String::from_utf8_lossy(value.as_bytes());
@@ -151,7 +179,9 @@ impl Redactor {
                 }
                 let (name, value) = split(parameter, '=');
                 if value.is_some_and(|value| {
-                    is_secret_parameter(&percent_decode_str(name).decode_utf8_lossy())
+                    let name = percent_decode_str(name).decode_utf8_lossy();
+                    is_secret_parameter(&name)
+                        || self.listed(&name)
                         || self.contains(&percent_decode_str(value).decode_utf8_lossy())
                 }) {
                     out.push_str(name);
@@ -200,6 +230,11 @@ impl Redactor {
             }
         }
         self.known(text) || changed
+    }
+
+    fn listed(&self, parameter: &str) -> bool {
+        let mut names = self.names.query_parameters.iter();
+        names.any(|name| name.eq_ignore_ascii_case(parameter))
     }
 
     fn contains(&self, text: &str) -> bool {
@@ -330,7 +365,7 @@ fn normalize(name: &str) -> String {
         .collect()
 }
 
-pub(crate) fn is_secret_field(name: &str) -> bool {
+pub fn is_secret_field(name: &str) -> bool {
     let name = normalize(name);
     let ends = |names: &[&str]| names.iter().any(|ending| name.ends_with(ending));
     ends(SECRET_NAMES) && !ends(PUBLIC_NAMES)

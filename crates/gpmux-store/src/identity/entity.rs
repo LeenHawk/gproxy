@@ -96,6 +96,7 @@ pub mod binding {
         /// The grant is limited like this key and ends with it.
         #[sea_orm(indexed)]
         pub key_id: Option<String>,
+        pub created_at_ms: Option<i64>,
     }
 
     #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]

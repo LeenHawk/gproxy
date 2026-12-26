@@ -19,6 +19,7 @@ pub struct Retention {
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct Pruned {
     pub records: u64,
+    pub audit: u64,
     pub segments: u64,
     pub usage: u64,
     pub blobs: u64,
@@ -40,6 +41,7 @@ impl LogStore {
         }
         if let Some(ttl) = policy.records_secs {
             result.records += self.prune_records(cutoff(ttl)).await?;
+            result.audit = self.store.prune_audit_events(cutoff(ttl)).await?;
         }
         if let Some(ttl) = policy.bodies_secs {
             result.segments = self.prune_bodies(cutoff(ttl)).await?;

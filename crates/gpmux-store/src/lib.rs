@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 
+mod audit;
 mod config;
 mod credential;
 mod entity;
@@ -15,10 +16,13 @@ pub mod supply;
 mod usage;
 pub use usage::{UsageQuery, UsageRecord, UsageScope, VendorExchange};
 
+pub use audit::{AuditEvent, AuditQuery};
 pub use config::ConfigSnapshot;
 pub use credential::Credential;
 pub use facts::{Facts, ModelFacts};
-pub use logs::{LogAccess, LogDetail, LogEntry, LogQuery, LogStore, LogWrite, Pruned, Retention};
+pub use logs::{
+    LogAccess, LogDetail, LogEntry, LogQuery, LogSelection, LogStore, LogWrite, Pruned, Retention,
+};
 pub use oauth::RegisteredClient;
 
 use sea_orm::{

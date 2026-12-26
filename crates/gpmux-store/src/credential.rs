@@ -154,10 +154,28 @@ impl Store {
             .collect())
     }
 
-    pub async fn append_channel_profile(&self, revision: i64, ciphertext: Vec<u8>) -> Result<()> {
+    pub async fn channel_profiles_since(&self, saved_at_ms: i64) -> Result<Vec<i64>> {
+        use crate::entity::channel_profile::{Column, Entity};
+        Entity::find()
+            .select_only()
+            .column(Column::Revision)
+            .filter(Column::SavedAtMs.gte(saved_at_ms))
+            .into_tuple()
+            .all(&self.db)
+            .await
+            .map_err(database)
+    }
+
+    pub async fn append_channel_profile(
+        &self,
+        revision: i64,
+        ciphertext: Vec<u8>,
+        now_ms: i64,
+    ) -> Result<()> {
         let row = crate::entity::channel_profile::Model {
             revision,
             ciphertext,
+            saved_at_ms: Some(now_ms),
         };
         if !crate::insert_new(&self.db, row).await? {
             return Err(Error::Conflict);
@@ -192,10 +210,16 @@ impl Store {
             .map(|row| row.ciphertext))
     }
 
-    pub async fn insert_proxy(&self, revision: i64, ciphertext: Vec<u8>) -> Result<()> {
+    pub async fn insert_proxy(
+        &self,
+        revision: i64,
+        ciphertext: Vec<u8>,
+        now_ms: i64,
+    ) -> Result<()> {
         let row = crate::entity::proxy_revision::Model {
             revision,
             ciphertext,
+            saved_at_ms: Some(now_ms),
         };
         if !crate::insert_new(&self.db, row).await? {
             return Err(Error::Conflict);
@@ -203,11 +227,15 @@ impl Store {
         Ok(())
     }
 
-    pub async fn proxy_revisions(&self) -> Result<Vec<i64>> {
+    pub async fn proxies_before(&self, saved_at_ms: i64) -> Result<Vec<i64>> {
         use crate::entity::proxy_revision::{Column, Entity};
+        let old = sea_orm::Condition::any()
+            .add(Column::SavedAtMs.lt(saved_at_ms))
+            .add(Column::SavedAtMs.is_null());
         Entity::find()
             .select_only()
             .column(Column::Revision)
+            .filter(old)
             .into_tuple()
             .all(&self.db)
             .await

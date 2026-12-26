@@ -176,6 +176,57 @@ impl Default for LogQuery<'_> {
     }
 }
 
+impl LogQuery<'_> {
+    pub(super) fn condition(&self) -> Result<Condition> {
+        let mut condition = Condition::all();
+        if let Some(side) = self.side {
+            condition = condition.add(record::Column::Side.eq(to_name(side)?));
+        }
+        for (column, value) in [
+            (record::Column::UserId, self.user_id),
+            (record::Column::KeyId, self.key_id),
+            (record::Column::ConnectionId, self.connection_id),
+            (record::Column::Operation, self.operation),
+            (record::Column::Model, self.model),
+            (record::Column::Provider, self.provider),
+            (record::Column::CredentialId, self.credential_id),
+        ] {
+            if let Some(value) = value {
+                condition = condition.add(column.eq(value));
+            }
+        }
+        if let Some(outcome) = self.outcome {
+            condition = condition.add(record::Column::Outcome.eq(to_name(outcome)?));
+        }
+        if let Some(status) = self.status {
+            condition = condition.add(record::Column::Status.eq(i32::from(status)));
+        }
+        let time = record::Column::StartedAtMs;
+        if let Some(from_ms) = self.from_ms {
+            condition = condition.add(time.gte(from_ms));
+        }
+        if let Some(until_ms) = self.until_ms {
+            condition = condition.add(time.lt(until_ms));
+        }
+        if let Some(min) = self.min_duration_ms {
+            condition = condition.add(duration(BinOper::GreaterThanOrEqual, min));
+        }
+        if let Some(max) = self.max_duration_ms {
+            condition = condition.add(duration(BinOper::SmallerThanOrEqual, max));
+        }
+        if let Some((started_at_ms, id)) = self.before {
+            condition = condition.add(
+                Condition::any().add(time.lt(started_at_ms)).add(
+                    Condition::all()
+                        .add(time.eq(started_at_ms))
+                        .add(record::Column::Id.lt(id)),
+                ),
+            );
+        }
+        Ok(condition)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LogEntry {
     pub record: Record,
@@ -197,53 +248,8 @@ impl LogStore {
         access: LogAccess<'_>,
         query: LogQuery<'_>,
     ) -> Result<Vec<LogEntry>> {
-        let mut condition = access.condition();
-        if let Some(side) = query.side {
-            condition = condition.add(record::Column::Side.eq(to_name(side)?));
-        }
-        for (column, value) in [
-            (record::Column::UserId, query.user_id),
-            (record::Column::KeyId, query.key_id),
-            (record::Column::ConnectionId, query.connection_id),
-            (record::Column::Operation, query.operation),
-            (record::Column::Model, query.model),
-            (record::Column::Provider, query.provider),
-            (record::Column::CredentialId, query.credential_id),
-        ] {
-            if let Some(value) = value {
-                condition = condition.add(column.eq(value));
-            }
-        }
-        if let Some(outcome) = query.outcome {
-            condition = condition.add(record::Column::Outcome.eq(to_name(outcome)?));
-        }
-        if let Some(status) = query.status {
-            condition = condition.add(record::Column::Status.eq(i32::from(status)));
-        }
-        let time = record::Column::StartedAtMs;
-        if let Some(from_ms) = query.from_ms {
-            condition = condition.add(time.gte(from_ms));
-        }
-        if let Some(until_ms) = query.until_ms {
-            condition = condition.add(time.lt(until_ms));
-        }
-        if let Some(min) = query.min_duration_ms {
-            condition = condition.add(duration(BinOper::GreaterThanOrEqual, min));
-        }
-        if let Some(max) = query.max_duration_ms {
-            condition = condition.add(duration(BinOper::SmallerThanOrEqual, max));
-        }
-        if let Some((started_at_ms, id)) = query.before {
-            condition = condition.add(
-                Condition::any().add(time.lt(started_at_ms)).add(
-                    Condition::all()
-                        .add(time.eq(started_at_ms))
-                        .add(record::Column::Id.lt(id)),
-                ),
-            );
-        }
         let rows = record::Entity::find()
-            .filter(condition)
+            .filter(access.condition().add(query.condition()?))
             .order_by_desc(record::Column::StartedAtMs)
             .order_by_desc(record::Column::Id)
             .limit(query.limit)
