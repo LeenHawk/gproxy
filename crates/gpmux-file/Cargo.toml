@@ -15,6 +15,7 @@ fs = ["dep:opendal-service-fs", "dep:opendal-executor-tokio"]
 s3 = ["dep:opendal-executor-tokio", "dep:opendal-service-s3", "opendal-core/reqsign-rustcrypto", "dep:opendal-http-transport-reqwest", "dep:wasm-bindgen-futures"]
 
 [dependencies]
+futures-util.workspace = true
 opendal-core.workspace = true
 opendal-http-transport-reqwest = { workspace = true, optional = true }
 opendal-service-s3 = { workspace = true, optional = true }

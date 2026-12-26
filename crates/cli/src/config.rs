@@ -22,6 +22,8 @@ pub struct Config {
     pub public_url: Option<String>,
     pub database_url: Option<String>,
     pub redis_url: Option<String>,
+    /// Holds files, logged media and vocabularies instead of `data_dir`.
+    pub s3: Option<S3>,
     /// Published once, when the database is new.
     pub providers: Vec<Provider>,
     /// Each OAuth client is imported once. The database owns it afterwards.
@@ -52,6 +54,47 @@ pub struct Provider {
     pub websocket: bool,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct S3 {
+    pub bucket: String,
+    /// AWS if left out.
+    pub endpoint: Option<String>,
+    pub region: Option<String>,
+    /// A directory in the bucket, so that others can use it too.
+    pub prefix: String,
+    /// Without keys the usual AWS variables, files and roles apply.
+    pub access_key_id: Option<String>,
+    pub secret_access_key: Option<String>,
+}
+
+impl S3 {
+    fn from_env(file: Option<Self>) -> Result<Option<Self>> {
+        let mut s3 = file.unwrap_or_default();
+        if let Some(value) = var("GPMUX_S3_BUCKET")? {
+            s3.bucket = value;
+        }
+        if let Some(value) = var("GPMUX_S3_PREFIX")? {
+            s3.prefix = value;
+        }
+        s3.endpoint = var("GPMUX_S3_ENDPOINT")?.or(s3.endpoint);
+        s3.region = var("GPMUX_S3_REGION")?.or(s3.region);
+        s3.access_key_id = var("GPMUX_S3_ACCESS_KEY_ID")?.or(s3.access_key_id);
+        s3.secret_access_key = var("GPMUX_S3_SECRET_ACCESS_KEY")?.or(s3.secret_access_key);
+        if s3.bucket.is_empty() {
+            let set = s3.endpoint.is_some() || s3.access_key_id.is_some();
+            return match set {
+                true => Err("s3 needs a bucket".into()),
+                false => Ok(None),
+            };
+        }
+        if s3.access_key_id.is_some() != s3.secret_access_key.is_some() {
+            return Err("s3 needs both access_key_id and secret_access_key, or neither".into());
+        }
+        Ok(Some(s3))
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -60,6 +103,7 @@ impl Default for Config {
             public_url: None,
             database_url: None,
             redis_url: None,
+            s3: None,
             providers: Vec::new(),
             oauth_clients: Vec::new(),
         }
@@ -124,6 +168,7 @@ impl Config {
             .map(|url| without_version(&url));
         config.database_url = var("GPMUX_DATABASE_URL")?.or(config.database_url);
         config.redis_url = var("GPMUX_REDIS_URL")?.or(config.redis_url);
+        config.s3 = S3::from_env(config.s3)?;
         config.check()?;
         Ok(config)
     }

@@ -10,6 +10,7 @@ pub mod host;
 pub mod maintenance;
 pub mod migrate;
 mod secrets;
+mod storage;
 pub mod transfer;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub mod update;

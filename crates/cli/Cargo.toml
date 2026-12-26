@@ -16,7 +16,7 @@ console = []
 
 [dependencies]
 gpmux-axum.workspace = true
-gpmux = { workspace = true, features = ["redis"] }
+gpmux = { workspace = true, features = ["redis", "s3"] }
 
 aes-gcm.workspace = true
 base64.workspace = true

@@ -2,7 +2,7 @@
 use crate::{
     Result, bootstrap,
     config::{Config, without_version},
-    context, migrate, secrets,
+    context, migrate, secrets, storage,
 };
 use gpmux::{
     cache::{Cache, MemoryCache, RedisCache, RedisOptions},
@@ -180,11 +180,17 @@ async fn open(config: &Config) -> Result<Opened> {
         }
     };
 
-    let storage = |name: &str| -> Result<file::Operator> {
-        let dir = private_dir(&data_dir.join(name))?;
-        file::filesystem(utf8(&dir)?).map_err(context("open file storage"))
+    let [log_files, files, tokenizers] = match &config.s3 {
+        Some(s3) => storage::remote(s3, &data_dir).await?,
+        None => {
+            let open = |name: &str| -> Result<file::Operator> {
+                let dir = private_dir(&data_dir.join(name))?;
+                file::filesystem(utf8(&dir)?).map_err(context("open file storage"))
+            };
+            [open("logs")?, open("files")?, open("tokenizers")?]
+        }
     };
-    let logs = LogStore::new(store.clone(), storage("logs")?);
+    let logs = LogStore::new(store.clone(), log_files);
     let (writer, log_writer) = LogWriter::spawn(
         logs.clone(),
         NonZeroUsize::new(1024).unwrap(),
@@ -199,8 +205,8 @@ async fn open(config: &Config) -> Result<Opened> {
         redactor: Redactor::new([admin_token.clone()]),
         maintenance_interval_secs: NonZeroU64::new(300).unwrap(),
     });
-    host.file_storage = Some(storage("files")?);
-    host.tokenizer_storage = Some(storage("tokenizers")?);
+    host.file_storage = Some(files);
+    host.tokenizer_storage = Some(tokenizers);
     host.tokenizer_seal = Some(Arc::new(credentials.clone()));
     let manager = Manager::open(host, bootstrap::document(config))
         .await

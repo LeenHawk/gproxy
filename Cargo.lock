@@ -2820,6 +2820,7 @@ dependencies = [
 name = "gpmux-file"
 version = "5.0.0-alpha.0"
 dependencies = [
+ "futures-util",
  "opendal-core",
  "opendal-executor-tokio",
  "opendal-http-transport-reqwest",

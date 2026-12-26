@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+use futures_util::TryStreamExt;
 pub use opendal_core as opendal;
 pub use opendal_core::{Buffer, Error, ErrorKind, Metadata, Operator, Result};
 
@@ -46,6 +47,22 @@ pub fn s3_with_transport(builder: S3, transport: opendal::HttpTransporter) -> Re
     #[cfg(target_arch = "wasm32")]
     let context = context.with_executor(opendal::Executor::with(WasmExecutor));
     Ok(Operator::new(builder)?.with_context(context))
+}
+
+/// Copy everything below a prefix from one storage to another, keeping the keys.
+/// Existing objects are replaced. Returns the number of files.
+pub async fn copy(from: &Operator, to: &Operator, prefix: &str) -> Result<u64> {
+    let files = from.lister_with(prefix).recursive(true).await?;
+    files
+        .try_filter(|entry| std::future::ready(entry.metadata().is_file()))
+        .map_ok(|entry| async move {
+            let data = from.read(entry.path()).await?;
+            to.write(entry.path(), data).await?;
+            Ok(1)
+        })
+        .try_buffer_unordered(8)
+        .try_fold(0, |sum, one| std::future::ready(Ok(sum + one)))
+        .await
 }
 
 // OpenDAL needs an executor for concurrent multipart work. Native hosts run

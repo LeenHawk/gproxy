@@ -359,6 +359,12 @@ Variables override the file.
 | `public_url` | `GPMUX_PUBLIC_URL` | **Settings → Instance** in the console, then the listen address; required beyond loopback |
 | `database_url` | `GPMUX_DATABASE_URL` | SQLite in `data_dir`; or `postgres://...` |
 | `redis_url` | `GPMUX_REDIS_URL` | in-process cache |
+| `[s3]` `bucket` | `GPMUX_S3_BUCKET` | files stay in `data_dir` |
+| `[s3]` `endpoint` | `GPMUX_S3_ENDPOINT` | AWS |
+| `[s3]` `region` | `GPMUX_S3_REGION` | `AWS_REGION`, then `us-east-1` |
+| `[s3]` `prefix` | `GPMUX_S3_PREFIX` | the root of the bucket |
+| `[s3]` `access_key_id` | `GPMUX_S3_ACCESS_KEY_ID` | the usual AWS variables, files and roles |
+| `[s3]` `secret_access_key` | `GPMUX_S3_SECRET_ACCESS_KEY` | as above |
 | | `GPMUX_MASTER_KEY` | `master.key`, 64 hex characters |
 | | `GPMUX_ADMIN_TOKEN` | `admin.token`, at least 32 characters |
 | | `GPMUX_LOG` | `info` |
@@ -368,8 +374,21 @@ published configuration. Afterwards a missing one stops the start: restore the
 file or set the variable. The start also stops if the master key does not
 decrypt every stored credential. The variables override the files.
 
+With a bucket, uploaded files, media in logged bodies and tokenizer vocabularies
+are kept in S3 or a compatible service such as R2 or MinIO:
+
+    [s3]
+    bucket = "gpmux"
+    endpoint = "https://ACCOUNT.r2.cloudflarestorage.com"
+    access_key_id = "..."
+    secret_access_key = "..."
+
+The start writes, reads and deletes an object to check the bucket. It then uploads
+what `data_dir` holds from before and renames those directories to `*.uploaded`,
+which can be deleted. Going back to `data_dir` copies nothing.
+
 Instances sharing PostgreSQL need the same master key, admin token, Redis and
-`data_dir` content (logs and files are local). Initialize a new database with
+bucket. Without a bucket they need the same `data_dir` content. Initialize a new database with
 one instance before starting others. The listener speaks plain HTTP;
 put a TLS proxy in front before exposing it.
 

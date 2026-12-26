@@ -1,6 +1,6 @@
 # gpmux-file
 
-Private file storage for gpmux. Reuse one OpenDAL `Operator` per configured root. The filesystem backend stages writes under `.tmp` on the same filesystem. Enable `s3` to use S3-compatible storage with `s3(S3::default().bucket(...).root(...))`. Hosts may inject a transport with `s3_with_transport`.
+Private file storage for gpmux. Reuse one OpenDAL `Operator` per configured root. The filesystem backend stages writes under `.tmp` on the same filesystem. Enable `s3` to use S3-compatible storage with `s3(S3::default().bucket(...).root(...))`. Hosts may inject a transport with `s3_with_transport`. `copy` moves the content of one storage to another under the same keys.
 
 ```rust
 let files = gpmux_file::filesystem("/srv/gpmux/files")?;
