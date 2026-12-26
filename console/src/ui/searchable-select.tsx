@@ -53,14 +53,15 @@ export function SearchableSelect(props: Props) {
       {container && <Popover.Portal container={container}>
         <Popover.Content align="start" sideOffset={5} collisionPadding={10} aria-label={label}
           data-slot="picker" className="z-50 flex max-h-[min(23rem,var(--radix-popover-content-available-height))] w-[max(16rem,var(--radix-popover-trigger-width))] max-w-[calc(100vw-20px)] flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
-          <Options {...props} close={close} />
+          <OptionList {...props} close={close} />
         </Popover.Content>
       </Popover.Portal>}
     </Popover.Root>
   )
 }
 
-function Options(props: Props & { close: () => void }) {
+/** The list alone, for a popover that holds more than the list. */
+export function OptionList(props: Selection & Pick<Props, "label" | "options"> & { close: () => void }) {
   const { t } = useTranslation()
   const list = useId()
   const input = useRef<HTMLInputElement>(null)

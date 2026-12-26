@@ -10,10 +10,12 @@ Turns are counted per public model, and equal weights are plain round robin. A m
 
 ## Rules
 
-`Scheduling::validate` checks every rule when configuration loads. `Scheduling::policy` gives the settings of one request: the first enabled rule whose `when` matches, on top of the settings for all requests. A rule can replace `prefer_session`, `on_capacity` and `on_failure`, and select among `providers` and `credentials`:
+`Scheduling::validate` checks every rule when configuration loads. `Scheduling::policy` gives the settings of one request: the first enabled rule whose `when` matches, on top of the settings for all requests. A rule can replace `prefer_session`, `on_capacity` and `on_failure`, and what the settings say about `providers` and `credentials`:
 
 - `filter` excludes targets. The lowest tier with a target left serves.
 - `order` compares the targets of that tier, key by key. Weights decide between those that are still tied. Missing values come last.
+
+A rule without a `filter` or an `order` keeps that part of the settings. The order `{ "asc": "0" }` ties all targets, which leaves the choice to the weights.
 
 All of them are [read-only expressions](../gpmux-expression/README.md).
 

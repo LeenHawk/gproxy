@@ -78,14 +78,15 @@ export function parseTerms(source: string | undefined): Term[] | null {
   }
 }
 
-const MEASURES = { first_token: ["asc", "first_token_millis"], quota: ["desc", "remaining_quota"], active: ["asc", "active_requests"], reset: ["asc", "quota_reset_millis"] } as const
+/** Equal for all, so the weights decide. A rule needs it to undo a default order. */
+const MEASURES = { weight: ["asc", ""], first_token: ["asc", "first_token_millis"], quota: ["desc", "remaining_quota"], active: ["asc", "active_requests"], reset: ["asc", "quota_reset_millis"] } as const
 export type Measure = keyof typeof MEASURES
 export const MEASURE_NAMES = Object.keys(MEASURES) as Measure[]
 export type Level = "provider" | "credential"
 
 export function measureOrder(level: Level, measure: Measure): Order {
   const [direction, name] = MEASURES[measure]
-  const expression = `${level}.${name}`
+  const expression = name ? `${level}.${name}` : "0"
   return direction === "asc" ? { asc: expression } : { desc: expression }
 }
 

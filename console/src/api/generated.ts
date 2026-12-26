@@ -2601,7 +2601,7 @@ export type SaveProxy = { url: string, };
 
 export type SavedMcpCredential = { id: string, };
 
-export type Scheduling = { prefer_session: boolean, on_capacity: Capacity, on_failure: Fallback,
+export type Scheduling = { prefer_session: boolean, on_capacity: Capacity, on_failure: Fallback, providers: Selection, credentials: Selection,
 /**
  * The first one that matches the request applies.
  */

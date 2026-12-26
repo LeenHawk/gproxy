@@ -668,8 +668,6 @@
     "failure_Stop": "傳回錯誤",
     "on_capacity": "並行數已滿時",
     "on_failure": "請求失敗後",
-    "prefer_session": "同一對話使用同一憑證",
-    "title": "故障與並行",
     "wait": "最長等待（毫秒）"
   },
   "secret": { "conceal": "隱藏輸入內容", "keep": "保留已儲存的值", "remove": "移除", "removed": "將被移除", "replace": "更換", "reveal": "顯示輸入內容", "stored": "已儲存，不顯示" },

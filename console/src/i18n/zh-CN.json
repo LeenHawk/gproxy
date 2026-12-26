@@ -677,8 +677,6 @@
     "failure_Stop": "返回错误",
     "on_capacity": "并发数已满时",
     "on_failure": "请求失败后",
-    "prefer_session": "同一对话使用同一凭证",
-    "title": "故障与并发",
     "wait": "最长等待（毫秒）"
   },
   "secret": { "conceal": "隐藏输入内容", "keep": "保留已保存的值", "remove": "移除", "removed": "将被移除", "replace": "更换", "reveal": "显示输入内容", "stored": "已保存，不显示" },

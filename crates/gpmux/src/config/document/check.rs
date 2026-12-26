@@ -12,7 +12,7 @@ use crate::{
     management::ManagementError,
     observability,
     rewrite::{self, Action},
-    scheduler::{Order, Scheduling},
+    scheduler::{Order, Scheduling, Selection},
     store::ledger::{Enforcement, Measure},
 };
 use std::{collections::HashSet, fmt::Arguments};
@@ -189,21 +189,24 @@ impl<'a> Known<'a> {
         scheduling
             .validate()
             .map_err(|e| invalid(format_args!("scheduling.{}", e.field), e.reason))?;
+        self.selected(&scheduling.providers, &scheduling.credentials, "scheduling")?;
         for (i, rule) in scheduling.rules.iter().enumerate() {
             let at = format!("scheduling.rules.{i}");
             if let Some(when) = &rule.when {
                 self.expression(when, format_args!("{at}.when"))?;
             }
-            for (name, selection) in [
-                ("providers", &rule.providers),
-                ("credentials", &rule.credentials),
-            ] {
-                if let Some(filter) = &selection.filter {
-                    self.expression(filter, format_args!("{at}.{name}.filter"))?;
-                }
-                for (k, Order::Asc(key) | Order::Desc(key)) in selection.order.iter().enumerate() {
-                    self.expression(key, format_args!("{at}.{name}.order.{k}"))?;
-                }
+            self.selected(&rule.providers, &rule.credentials, &at)?;
+        }
+        Ok(())
+    }
+
+    fn selected(&self, providers: &Selection, credentials: &Selection, at: &str) -> Result {
+        for (name, selection) in [("providers", providers), ("credentials", credentials)] {
+            if let Some(filter) = &selection.filter {
+                self.expression(filter, format_args!("{at}.{name}.filter"))?;
+            }
+            for (k, Order::Asc(key) | Order::Desc(key)) in selection.order.iter().enumerate() {
+                self.expression(key, format_args!("{at}.{name}.order.{k}"))?;
             }
         }
         Ok(())

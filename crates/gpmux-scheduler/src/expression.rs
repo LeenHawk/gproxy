@@ -1,6 +1,7 @@
 //! Request matching, provider filtering and candidate ordering share a bounded evaluator.
 use crate::{
-    Candidate, Metrics, Order, Policy, PolicyError, Provider, Request, Scheduling, Selection,
+    Candidate, Choice, Metrics, Order, Policy, PolicyError, Provider, Request, Scheduling,
+    Selection,
 };
 use gpmux_expression::{Expression, Kind, Number, Scalar, compare_numbers};
 use std::cmp::Ordering;
@@ -125,36 +126,19 @@ fn validate(
 impl Scheduling {
     /// Check every rule when loading configuration.
     pub fn validate(&self) -> Result<(), PolicyError> {
+        validate_selections("", &self.providers, &self.credentials)?;
         for (i, rule) in self.rules.iter().enumerate() {
-            let path = |field: &str| format!("rules.{i}.{field}");
+            let at = format!("rules.{i}.");
             if let Some(when) = &rule.when {
-                validate(when, Kind::Bool, Scope::Request, || path("when"))?;
+                validate(when, Kind::Bool, Scope::Request, || format!("{at}when"))?;
             }
-            for (name, scope, selection) in [
-                ("providers", Scope::Provider, &rule.providers),
-                ("credentials", Scope::Credential, &rule.credentials),
-            ] {
-                if let Some(filter) = &selection.filter {
-                    validate(filter, Kind::Bool, scope, || {
-                        path(&format!("{name}.filter"))
-                    })?;
-                }
-                for (k, order) in selection.order.iter().enumerate() {
-                    validate(order.expression(), Kind::Number, scope, || {
-                        path(&format!("{name}.order.{k}"))
-                    })?;
-                }
-            }
+            validate_selections(&at, &rule.providers, &rule.credentials)?;
         }
         Ok(())
     }
 
     /// The settings for all requests, changed by the first rule that matches.
     pub fn policy(&self, request: &Request<'_>) -> Policy<'_> {
-        const ANY: &Selection = &Selection {
-            filter: None,
-            order: Vec::new(),
-        };
         let fields = Fields {
             request,
             provider: None,
@@ -174,8 +158,47 @@ impl Scheduling {
             on_failure: rule
                 .and_then(|rule| rule.on_failure)
                 .unwrap_or(self.on_failure),
-            providers: rule.map_or(ANY, |rule| &rule.providers),
-            credentials: rule.map_or(ANY, |rule| &rule.credentials),
+            providers: self
+                .providers
+                .overridden_by(rule.map(|rule| &rule.providers)),
+            credentials: self
+                .credentials
+                .overridden_by(rule.map(|rule| &rule.credentials)),
+        }
+    }
+}
+
+fn validate_selections(
+    at: &str,
+    providers: &Selection,
+    credentials: &Selection,
+) -> Result<(), PolicyError> {
+    for (name, scope, selection) in [
+        ("providers", Scope::Provider, providers),
+        ("credentials", Scope::Credential, credentials),
+    ] {
+        if let Some(filter) = &selection.filter {
+            validate(filter, Kind::Bool, scope, || format!("{at}{name}.filter"))?;
+        }
+        for (i, order) in selection.order.iter().enumerate() {
+            validate(order.expression(), Kind::Number, scope, || {
+                format!("{at}{name}.order.{i}")
+            })?;
+        }
+    }
+    Ok(())
+}
+
+impl Selection {
+    fn overridden_by<'a>(&'a self, rule: Option<&'a Self>) -> Choice<'a> {
+        Choice {
+            filter: rule
+                .and_then(|rule| rule.filter.as_ref())
+                .or(self.filter.as_ref()),
+            order: rule
+                .map(|rule| rule.order.as_slice())
+                .filter(|order| !order.is_empty())
+                .unwrap_or(&self.order),
         }
     }
 }
@@ -218,10 +241,9 @@ impl<'a> Fields<'a> {
     }
 }
 
-impl Selection {
+impl Choice<'_> {
     pub fn matches(&self, fields: &Fields<'_>) -> bool {
         self.filter
-            .as_ref()
             .is_none_or(|expr| expr.test(|name| fields.get(name)))
     }
 
@@ -233,7 +255,7 @@ impl Selection {
 
     /// Keep the items tied for first place in their original order.
     pub(crate) fn retain_best<T: Copy>(&self, items: &mut Vec<(T, Fields<'_>)>) {
-        for order in &self.order {
+        for order in self.order {
             if items.len() < 2 {
                 return;
             }

@@ -18,6 +18,8 @@ pub struct Scheduling {
     pub prefer_session: bool,
     pub on_capacity: Capacity,
     pub on_failure: Fallback,
+    pub providers: Selection,
+    pub credentials: Selection,
     /// The first one that matches the request applies.
     pub rules: Vec<Rule>,
 }
@@ -77,8 +79,14 @@ pub struct Policy<'a> {
     pub prefer_session: bool,
     pub on_capacity: &'a Capacity,
     pub on_failure: Fallback,
-    pub providers: &'a Selection,
-    pub credentials: &'a Selection,
+    pub providers: Choice<'a>,
+    pub credentials: Choice<'a>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Choice<'a> {
+    pub filter: Option<&'a Expression>,
+    pub order: &'a [Order],
 }
 
 impl Default for Scheduling {
@@ -87,6 +95,8 @@ impl Default for Scheduling {
             prefer_session: true,
             on_capacity: Capacity::Stop,
             on_failure: Fallback::NextCandidate,
+            providers: Selection::default(),
+            credentials: Selection::default(),
             rules: Vec::new(),
         }
     }

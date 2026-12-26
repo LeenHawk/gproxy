@@ -1,12 +1,12 @@
-import { Check, ChevronDown, Copy, MoreHorizontal, type LucideIcon } from "lucide-react"
+import { Check, ChevronDown, Copy, MoreHorizontal, Plus, type LucideIcon } from "lucide-react"
 import { Button as UiButton } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Field as UiField, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
+import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { SearchableSelect, type Option } from "./searchable-select"
 import { announce, toast } from "./toast"
@@ -79,10 +79,19 @@ export interface MenuItem {
   onSelect: () => void
   danger?: boolean
   disabled?: boolean
+  /** Starts a new part of the menu. */
+  apart?: boolean
 }
 
 /** The choice runs once the menu is closed, so a dialog it opens can return the focus to the trigger. */
-export function Menu({ label, items, named = false }: { label: string; items: MenuItem[]; named?: boolean }) {
+export function Menu({ label, items, named = false, adds, defaultOpen }: {
+  label: string
+  items: MenuItem[]
+  named?: boolean
+  /** A small "+" button named by this text. */
+  adds?: string
+  defaultOpen?: boolean
+}) {
   const trigger = useRef<HTMLButtonElement>(null)
   const chosen = useRef<(() => void) | null>(null)
   const run = (event: Event) => {
@@ -94,20 +103,23 @@ export function Menu({ label, items, named = false }: { label: string; items: Me
     action()
   }
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} defaultOpen={defaultOpen}>
       <DropdownMenuTrigger asChild>
-        <UiButton type="button" ref={trigger} variant={named ? "outline" : "ghost"} size={named ? "default" : "icon"}
+        {adds ? <button type="button" ref={trigger} aria-label={label} className="chip-add"><Plus size={14} aria-hidden />{adds}</button> : <UiButton type="button" ref={trigger} variant={named ? "outline" : "ghost"} size={named ? "default" : "icon"}
           aria-label={label} title={label} className={named ? undefined : "icon-button"}>
           {named ? <>{label}<ChevronDown data-icon="inline-end" aria-hidden /></> : <MoreHorizontal aria-hidden />}
-        </UiButton>
+        </UiButton>}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={4} collisionPadding={8} onCloseAutoFocus={run}>
+      <DropdownMenuContent align={adds ? "start" : "end"} sideOffset={4} collisionPadding={8} onCloseAutoFocus={run}>
         <DropdownMenuGroup>
-          {items.map(({ label, onSelect, danger, disabled, icon: Icon }) => (
-            <DropdownMenuItem key={label} variant={danger ? "destructive" : "default"} disabled={disabled}
+          {items.map(({ label, onSelect, danger, disabled, apart, icon: Icon }) => (
+            <Fragment key={label}>
+            {apart && <DropdownMenuSeparator />}
+            <DropdownMenuItem variant={danger ? "destructive" : "default"} disabled={disabled}
               onSelect={() => { chosen.current = onSelect }}>
               {Icon && <Icon aria-hidden />}{label}
             </DropdownMenuItem>
+            </Fragment>
           ))}
         </DropdownMenuGroup>
       </DropdownMenuContent>

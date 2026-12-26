@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { call } from "@/api/client"
 import { useAction, useConfigStatus } from "@/api/queries"
-import { FallbackValues, type ConfigDocument, type Execution, type Fallback, type Retention, type Scheduling, type SideCapture } from "@/api/types"
+import { type ConfigDocument, type Execution, type Retention, type SideCapture } from "@/api/types"
 import { advanced } from "@/lib/advanced"
 import { useDraft, type Edit } from "@/lib/draft"
 import { useStore } from "@/lib/store"
@@ -120,9 +120,7 @@ function LogSettings({ document, edit }: { document: ConfigDocument; edit: Edit 
 
 function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) {
   const { t } = useTranslation()
-  const { execution, scheduling } = document
-  const wait = typeof scheduling.on_capacity === "object" ? scheduling.on_capacity.WaitMillis : null
-  const setScheduling = (next: Partial<Scheduling>) => edit((current) => ({ ...current, scheduling: { ...current.scheduling, ...next } }))
+  const { execution } = document
   const setExecution = (next: Partial<Execution>) => edit((current) => ({ ...current, execution: { ...current.execution, ...next } }))
   const required = (name: Exclude<keyof Execution, "upload_base_url">) => ({
     label: t(`settings.${name}`), value: execution[name],
@@ -148,20 +146,6 @@ function Settings({ document, edit }: { document: ConfigDocument; edit: Edit }) 
             const { upload_base_url: _, ...rest } = current.execution
             return { ...current, execution: value ? { ...rest, upload_base_url: value } : rest }
           })} />
-      </div>
-    </Section>
-    <Section title={t("scheduling.title")}>
-      <div className="form-grid">
-        <SelectField label={t("scheduling.on_failure")} value={scheduling.on_failure}
-          onChange={(value) => setScheduling({ on_failure: value as Fallback })}
-          options={FallbackValues.map((value) => ({ value, label: t(`scheduling.failure_${value}`) }))} />
-        <SelectField label={t("scheduling.on_capacity")} value={wait === null ? "stop" : "wait"}
-          onChange={(value) => setScheduling({ on_capacity: value === "wait" ? { WaitMillis: 5000 } : "Stop" })}
-          options={(["stop", "wait"] as const).map((value) => ({ value, label: t(`scheduling.capacity_${value}`) }))} />
-        {wait !== null && <NumberField label={t("scheduling.wait")} min={1} value={wait} onChange={(value) => value && setScheduling({ on_capacity: { WaitMillis: value } })} />}
-      </div>
-      <div className="mt-4">
-        <Toggle label={t("scheduling.prefer_session")} checked={scheduling.prefer_session} onChange={(prefer_session) => setScheduling({ prefer_session })} />
       </div>
     </Section>
     </>

@@ -768,8 +768,6 @@
     "failure_Stop": "Return the error",
     "on_capacity": "If all slots are taken",
     "on_failure": "After a failed attempt",
-    "prefer_session": "Keep conversations on one credential",
-    "title": "Failures and concurrency",
     "wait": "Longest wait (ms)"
   },
   "secret": {

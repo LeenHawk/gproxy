@@ -380,3 +380,17 @@ details > summary { min-height: 28px; cursor: pointer; }
 .transfers > li { display: grid; gap: 4px; }
 .transfers > li > span { overflow-wrap: anywhere; }
 .link-list { display: grid; gap: 6px; }
+
+/* A setting that is edited where it stands. */
+.chip { display: inline-flex; max-width: 100%; min-height: 30px; border: 1px solid var(--rule); border-radius: 7px; background: var(--sheet); font-size: 13px; }
+.chip button, .chip-add { border: 0; background: none; cursor: pointer; }
+.chip > button:first-child { display: flex; gap: 6px; align-items: center; min-width: 0; padding: 2px 10px; border-radius: 6px; color: var(--ink-2); text-align: start; }
+.chip b { min-width: 0; overflow: hidden; color: var(--ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.chip > button:first-child > span { flex: none; }
+.chip > button + button { display: grid; flex: none; place-items: center; width: 28px; border-radius: 6px; color: var(--ink-2); }
+.chip button:hover, .chip button[data-state="open"], .chip-add:hover, .chip-add[data-state="open"] { background: var(--hover); color: var(--ink); }
+.chip-add { display: inline-flex; gap: 4px; align-items: center; min-height: 30px; padding: 2px 8px; border-radius: 7px; color: var(--ink-2); font-size: 13px; }
+@media (pointer: coarse) {
+  .chip, .chip-add { min-height: 40px; }
+  .chip > button + button { width: 40px; }
+}
