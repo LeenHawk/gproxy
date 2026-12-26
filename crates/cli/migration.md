@@ -1,13 +1,39 @@
 # Migrating from gproxy v4
 
-`gpmux migrate` builds a new v5 data directory from a v4 database in SQLite or
-PostgreSQL. The v4 database is only read and stays usable.
+v5 upgrades a v4 database in SQLite or PostgreSQL when it is started on it.
+`gpmux migrate` builds a new data directory from one instead and only reads it.
 
 With MySQL, or without access to the database, use a
 [configuration export](#from-a-configuration-export). It has no accounts and no
 usage.
 
-## Steps
+## Start v5 on the v4 database
+
+Give v5 the database of v4 and start it. It recognizes the v4 tables, upgrades
+them before it serves requests, and starts normally from then on:
+
+    database_url = "postgres://gproxy@db.example/gproxy"   # or "sqlite:///srv/gproxy/gproxy.db"
+
+1. Upgrade v4 to its latest release and start it once, so that its schema is
+   current. An older schema is refused.
+2. Stop v4 and back up its database.
+3. Start `gpmux` with `database_url` in `gpmux.toml` or `GPMUX_DATABASE_URL`, and
+   with `GPROXY_MASTER_KEY` if v4 encrypted its secrets.
+4. Read `migration-report.json` in the data directory. If the log names the public
+   URL of v4, add it to `gpmux.toml`.
+
+The new tables are written next to those of v4, which are not changed. If the
+upgrade fails or is interrupted, there are no new tables and the next start tries
+again. The free space has to hold the new tables twice. In PostgreSQL the user
+needs the right to create schemas in the database.
+
+The data directory must not hold the `api.key` of another database. Tokenizer
+vocabularies are read from `files` next to a SQLite database, or from `files` in the
+data directory with PostgreSQL. Copy that directory from v4 first.
+
+The commands below do the same into a new place, and can try it first.
+
+## Migrate to a new place
 
 1. Upgrade v4 to its latest release and start it once, so that its schema is
    current. An older schema is refused.

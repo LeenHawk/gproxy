@@ -222,7 +222,7 @@ pub struct Target {
 }
 
 impl Target {
-    pub async fn create(url: &str) -> Result<Self> {
+    pub async fn create(url: &str, staging: String) -> Result<Self> {
         let parsed = parse(url, "--database")?;
         let db = connect(&parsed, "--database").await?;
         let row = db
@@ -238,17 +238,23 @@ impl Target {
         if row.try_get_by_index(1).map_err(context("read schema"))? {
             return Err("the database of --database already has gpmux tables".into());
         }
-        let staging = format!("gpmux_migrating_{}", std::process::id());
         source::execute(&db, sql(format!("CREATE SCHEMA {staging}"))).await?;
         let mut url = parsed;
         url.query_pairs_mut()
-            .append_pair("options[search_path]", &staging);
+            .append_pair("options[search_path]", &staging)
+            // Publishing waits for all of it to be on disk.
+            .append_pair("options[synchronous_commit]", "off");
         Ok(Self {
             db,
             schema,
             staging,
             url: url.into(),
         })
+    }
+
+    /// Remove what an interrupted upgrade left behind.
+    pub async fn clear(db: &DatabaseConnection, staging: &str) -> Result<()> {
+        source::execute(db, sql(format!("DROP SCHEMA IF EXISTS {staging} CASCADE"))).await
     }
 
     pub async fn publish(self) -> Result<()> {

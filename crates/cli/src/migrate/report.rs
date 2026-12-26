@@ -36,6 +36,8 @@ pub struct Report {
     pub organizations: BTreeMap<String, String>,
     pub providers: BTreeMap<String, String>,
     pub warnings: Vec<String>,
+    #[serde(skip)]
+    pub public_url: Option<String>,
 }
 
 impl Report {

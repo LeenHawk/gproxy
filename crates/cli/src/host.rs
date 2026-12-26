@@ -1,5 +1,5 @@
 //! Assembles the shared resources, serves them and runs periodic upkeep.
-use crate::{Result, bootstrap, config::Config, context, secrets};
+use crate::{Result, bootstrap, config::Config, context, migrate, secrets};
 use gpmux::{
     cache::{Cache, MemoryCache, RedisCache, RedisOptions},
     config::{Document, EndpointFactory, Host, Logs, Manager},
@@ -122,6 +122,8 @@ async fn open(config: &Config) -> Result<Opened> {
         }
     };
 
+    // Its future is large, and few databases need it.
+    Box::pin(migrate::upgrade(config, &data_dir, &database)).await?;
     store
         .sync_schema()
         .await

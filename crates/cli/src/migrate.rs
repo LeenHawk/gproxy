@@ -17,6 +17,7 @@ mod prices;
 mod report;
 mod rewrites;
 mod source;
+mod upgrade;
 mod usage;
 
 use crate::{Result, bootstrap, config::Config, context, secrets};
@@ -47,6 +48,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+pub use upgrade::upgrade;
 
 const HELP: &str = "\
 Usage: gpmux migrate --from SOURCE --to NEW_DIR [--database URL] [--dry-run]
@@ -80,6 +82,8 @@ struct Options {
     to: PathBuf,
     database: Option<String>,
     files: Option<PathBuf>,
+    /// Used instead of the one of v4.
+    public_url: Option<String>,
     dry_run: bool,
 }
 
@@ -108,6 +112,7 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
         to: to.ok_or("--to needs a new directory")?.into(),
         database,
         files,
+        public_url: None,
         dry_run,
     };
     let to = std::path::absolute(&options.to).map_err(context("resolve --to"))?;
@@ -119,7 +124,7 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
         return Err(format!("{} exists and is not an empty directory", to.display()).into());
     }
 
-    let staging = staging(&to)?;
+    let staging = staging(&to, &format!("migrating-{}", std::process::id()), false)?;
     let migrated = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -162,15 +167,18 @@ fn utf8(text: OsString) -> Result<String> {
 }
 
 /// A private directory next to the target, so that renaming it is atomic.
-fn staging(to: &Path) -> Result<PathBuf> {
+fn staging(to: &Path, suffix: &str, replace: bool) -> Result<PathBuf> {
     let mut name = to
         .file_name()
         .ok_or("--to needs a directory name")?
         .to_owned();
-    name.push(format!(".migrating-{}", std::process::id()));
+    name.push(format!(".{suffix}"));
     let staging = to.with_file_name(name);
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent).map_err(context("create the parent of --to"))?;
+    }
+    if replace && staging.is_dir() {
+        fs::remove_dir_all(&staging).map_err(context("remove an interrupted upgrade"))?;
     }
     private_dir(&staging)?;
     Ok(staging)
@@ -204,7 +212,8 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     let Some(url) = &options.database else {
         return build(options, dir, None).await;
     };
-    let target = postgres::Target::create(url).await?;
+    let target =
+        postgres::Target::create(url, format!("gpmux_migrating_{}", std::process::id())).await?;
     match build(options, dir, Some(&target.url)).await {
         Ok(report) if !options.dry_run => {
             target.publish().await?;
@@ -259,7 +268,11 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     secrets::admin_token(dir, true)?;
     bootstrap::administrator(&store, dir).await?;
 
-    let config = configuration(&data, &mut report);
+    let mut config = configuration(&data, &mut report);
+    report.public_url = config.public_url.clone();
+    if options.public_url.is_some() {
+        config.public_url = options.public_url.clone();
+    }
     let exported = source.is_none();
     let mut builder = Builder::new(&data, &accounts.keys, &accounts.teams, &config, exported);
     builder.build(&mut report)?;

@@ -562,7 +562,7 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-async fn connect(url: &str) -> Result<DatabaseConnection> {
+pub async fn connect(url: &str) -> Result<DatabaseConnection> {
     let mut options = ConnectOptions::new(url);
     options.max_connections(1).sqlx_logging(false);
     Database::connect(options)
@@ -631,8 +631,8 @@ impl Source {
             .await
             .map_err(|error| {
                 format!(
-                    "cannot read the v4 database, start the latest v4 release once on \
-                     the copy to upgrade its schema: {error}"
+                    "cannot read the v4 database, start the latest v4 release once \
+                     to upgrade its schema: {error}"
                 )
                 .into()
             })
@@ -663,8 +663,8 @@ impl Source {
         match applied.last() {
             Some(last) if last.name.as_str() < SCHEMA => {
                 return Err(
-                    "the v4 schema is too old: start the latest v4 release once on \
-                     the copy, then migrate"
+                    "the v4 schema is too old: start the latest v4 release once, \
+                     then migrate"
                         .into(),
                 );
             }
