@@ -67,8 +67,11 @@
 .account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .appearance { display: flex; align-items: center; }
 .appearance .icon-button { justify-content: center; padding: 0; }
-.menu [role="menuitemradio"] { display: flex; align-items: center; gap: 10px; padding: 5px 12px; min-height: var(--row); outline: none; cursor: pointer; }
-.menu [role="menuitemradio"] > span { margin-left: auto; display: flex; }
+.preference-menu [role="menuitemradio"] { display: flex; align-items: center; gap: 10px; min-height: calc(var(--row) - 6px); padding: 4px 10px; font-size: 14px; outline: none; cursor: pointer; }
+.preference-menu [role="menuitemradio"] > svg { flex: none; width: 18px; color: var(--ink-2); }
+.preference-menu [role="menuitemradio"][aria-checked="true"] { font-weight: 600; }
+.preference-menu [role="menuitemradio"][aria-checked="true"] > svg { color: inherit; }
+.preference-menu .chosen { display: flex; margin-left: auto; padding-left: 14px; }
 .menu-groups { padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); overflow: auto; }
 .menu-groups .account { margin-top: auto; }
 .menu-groups .nav-item, .menu-groups .account { min-height: 44px; font-size: 15px; }

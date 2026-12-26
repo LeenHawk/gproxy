@@ -19,12 +19,12 @@ export function Appearance() {
           <Languages size={18} aria-hidden />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu" sideOffset={4} collisionPadding={8}>
+          <DropdownMenu.Content className="menu preference-menu" align="end" sideOffset={4} collisionPadding={8}>
             <DropdownMenu.RadioGroup value={i18n.language} onValueChange={(v) => void setLanguage(v as Language)}>
               {Object.entries(LANGUAGES).map(([id, label]) => (
                 <DropdownMenu.RadioItem key={id} value={id} lang={id}>
                   {label}
-                  <DropdownMenu.ItemIndicator>
+                  <DropdownMenu.ItemIndicator className="chosen">
                     <Check size={15} aria-hidden />
                   </DropdownMenu.ItemIndicator>
                 </DropdownMenu.RadioItem>
@@ -38,7 +38,7 @@ export function Appearance() {
           <Icon size={18} aria-hidden />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu" sideOffset={4} collisionPadding={8}>
+          <DropdownMenu.Content className="menu preference-menu" align="end" sideOffset={4} collisionPadding={8}>
             <DropdownMenu.RadioGroup value={chosen} onValueChange={(v) => theme.set(v as Theme)}>
               {THEMES.map((id) => {
                 const Mode = modes[id]
@@ -46,7 +46,7 @@ export function Appearance() {
                   <DropdownMenu.RadioItem key={id} value={id}>
                     <Mode size={16} aria-hidden />
                     {t(`theme.${id}`)}
-                    <DropdownMenu.ItemIndicator>
+                    <DropdownMenu.ItemIndicator className="chosen">
                       <Check size={15} aria-hidden />
                     </DropdownMenu.ItemIndicator>
                   </DropdownMenu.RadioItem>
@@ -59,7 +59,7 @@ export function Appearance() {
               {FONTS.map((id) => (
                 <DropdownMenu.RadioItem key={id} value={id}>
                   {t(`instance.font_${id}`)}
-                  <DropdownMenu.ItemIndicator>
+                  <DropdownMenu.ItemIndicator className="chosen">
                     <Check size={15} aria-hidden />
                   </DropdownMenu.ItemIndicator>
                 </DropdownMenu.RadioItem>
