@@ -129,7 +129,7 @@ impl<'a> Access<'a> {
         Err(crate::Error::Forbidden)
     }
 
-    pub fn strategy(&self) -> Option<policy::Selected<'a>> {
+    pub fn strategy(&self) -> Option<&'a str> {
         self.request.strategy()
     }
 
@@ -157,10 +157,6 @@ impl<'a> Access<'a> {
         candidate: policy::Candidate<'a>,
     ) -> Result<policy::Target<'a>, Denial<'a>> {
         self.request.authorize(candidate)
-    }
-
-    pub fn groups(&self, target: &policy::Target<'_>) -> policy::GroupRefs {
-        self.request.group_refs(target)
     }
 
     /// Pass the result to prepare_with. When an edit changes the effective

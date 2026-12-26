@@ -16,7 +16,7 @@ use gpmux::{
         ListProviders, Management as Session, ManagementError, Page, Provider,
         accounts::{
             self, AccountView, CreateOrganization, IssuedKey, ListKeys, ListOrganizations,
-            RotatedKey, SignIn, TrialReport, TrialRequest,
+            RotatedKey, SignIn,
         },
     },
     store::identity::{Key, KeySettings, Member, Organization, Role},
@@ -78,7 +78,6 @@ routes! {
     get "/admin/api/organizations/{id}/members" => members;
     put "/admin/api/organizations/{id}/members/{user_id}" => set_member;
     delete "/admin/api/organizations/{id}/members/{user_id}" => remove_member;
-    post "/admin/api/policy/trial" => trial;
 }
 
 struct Failure(ManagementError);
@@ -263,13 +262,6 @@ async fn remove_member(
 ) -> Done {
     session.remove_member(&id, &user_id).await?;
     Ok(NoContent)
-}
-
-async fn trial(
-    Selected(session): Selected,
-    Json(request): Json<TrialRequest>,
-) -> Reply<TrialReport> {
-    Ok(Json(session.trial(request).await?))
 }
 
 async fn billing(

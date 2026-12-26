@@ -18,7 +18,7 @@ use crate::{
     engine::{
         Maintenance,
         accounting::Accounting,
-        execution::{Bounds, Entrance, Runtime},
+        execution::{Entrance, Runtime},
     },
     management::{ManagementError, accounts::SignIn},
     store::{self, ConfigSnapshot, Store},
@@ -212,7 +212,6 @@ impl Manager {
         Session {
             manager: self.clone(),
             entrance: Arc::new(entrance),
-            bounds: Default::default(),
         }
     }
 
@@ -292,22 +291,16 @@ impl Instance {
 pub struct Session {
     manager: Manager,
     entrance: Arc<Entrance>,
-    bounds: Arc<Bounds>,
 }
 
 impl Session {
-    pub fn with_bounds(mut self, bounds: Bounds) -> Self {
-        self.bounds = Arc::new(bounds);
-        self
-    }
-
     fn current(&self) -> crate::engine::execution::Session {
         self.manager
             .instance
             .active
             .load()
             .runtime
-            .bind(self.entrance.clone(), self.bounds.clone())
+            .bind(self.entrance.clone())
     }
 }
 

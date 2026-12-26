@@ -69,7 +69,7 @@ pub(super) async fn poll(
         exchanges: Vec::new(),
         id: owner.clone(),
         upstream_id: owner,
-        downstream_ids: original.call_id.iter().cloned().collect(),
+        downstream_id: original.call_id.clone(),
         identity: record.identity.clone(),
         provider: original.provider.clone(),
         credential_id: original.credential_id.clone(),

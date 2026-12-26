@@ -22,8 +22,7 @@ and log writer across revisions.
    secrets. Share the runtime in an `Arc`.
 5. Call `runtime.session(entrance)` with the gateway key, verified interactive
    account or OAuth token and issuer. The OAuth callback translates the
-   verified consent and actor into the operation ceiling. The host supplies
-   enforced maxima for strict usage and amount budgets with `with_bounds`.
+   verified consent and actor into the operation ceiling.
    Use the current runtime for new requests and retire obsolete sessions
    when access policies change.
 
@@ -43,7 +42,7 @@ target for the model and must never trust credentials supplied by the caller.
 HTTP and WebSocket handshakes share candidate selection. Permission,
 ownership and availability precede scheduling. A selected HTTP exchange
 runs request rewrites, authorizes the effective target and obtains permits
-and durable reservations before network I/O. Every dispatch settles its own
+and a ledger unit before network I/O. Every dispatch settles its own
 cost, and a request costs what all its dispatches cost. The gateway never
 retries after returning a response. Conversion errors terminate execution.
 
@@ -119,13 +118,12 @@ returns them with its history. See
   and occupy a slot of its credential. Both halves need to be polled.
   Reconnect belongs to the client.
 - A video completion observed on a later poll is attributed to the original
-  job. Configure retrieval separately, including an explicit free plan if
-  polling is free. Keep historical price versions available.
+  job. Configure retrieval separately, including a free price rule if
+  polling is free.
 - A failed database posting after delivery must not cause a second model
   invocation. Run `engine::settlement::reconcile` from a host maintenance
   task with authoritative evidence. Use `Unknown` if consumption is unclear.
-  Only proof of non-dispatch permits releasing a reservation. Unresolved
-  amount windows can block further use until reconciliation.
+  Release a unit only with proof that it was never sent.
 
 ## Live configuration
 
@@ -172,7 +170,7 @@ Organization-only rule changes retire work in that organization alone.
 | PUT config | Publish expected_revision and value |
 | GET config/status | Compare the active, stored and rejected revisions |
 | POST config/refresh | Retry loading the stored version on this host |
-| GET account/offers | Price plans, strategies and rewrites offered by the platform |
+| GET account/choices | Rule kinds, actions, models, currencies, strategies and rewrites the organization can use in its rules |
 | GET or PUT account/rules | Read or replace delegated sections for the selected organization |
 
 Global configuration requires a personal session with `view_configuration`

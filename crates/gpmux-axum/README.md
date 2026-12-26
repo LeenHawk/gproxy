@@ -140,8 +140,8 @@ are delivered on the socket.
 Mount [account routes](src/management.rs) and [configuration routes](src/management/configuration.rs)
 with a separate interactive authenticator under `/admin/api`. Use
 `GET /admin/api/providers` and `GET /admin/api/config/status` to inspect
-the running configuration. `POST /admin/api/policy/trial` and
-`POST /admin/api/billing/stats` expose policy evaluation and billing statistics.
+the running configuration. `POST /admin/api/billing/stats`
+reports costs.
 The optional `gpmux-organization` header selects a management account.
 See the [configuration](../gpmux/README.md) and [billing](../gpmux-billing/README.md)
 guides for authorization requirements.

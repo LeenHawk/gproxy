@@ -16,7 +16,7 @@ use gpmux::{
             Audience, Ceiling, Condition, Effect, Group, ModelMember, Permission as Access, Rule,
             Scope, Selector, Side, UpstreamModel,
         },
-        pricing::{Book, Card, MixedCache, Named, Plan, Price, Rounding, Settlement},
+        pricing::{Book, Card, MixedCache, Named, Price, Tariff},
         quota,
     },
     config::{self, Document, ProviderTimeouts},
@@ -40,7 +40,6 @@ use std::{
 };
 
 const POOL: &str = "default";
-const UNPRICED: &str = "unpriced";
 /// The public models whose members take turns.
 const TURNS: &str = "v4_round_robin";
 /// Owners of the quotas that limit supply. All others limit callers.
@@ -1158,6 +1157,7 @@ impl<'a> Builder<'a> {
         }
 
         let mut rules = Vec::new();
+        let books = &mut self.document.accounting.books;
         for (row, prices) in data.price_rules.iter().zip(&converted) {
             let Some(prices) = prices else { continue };
             let owner = format!("price rule {}", row.id);
@@ -1175,7 +1175,7 @@ impl<'a> Builder<'a> {
                 Ok(prices) => Ok(prices),
                 Err(reason) => Err(*reason),
             };
-            let plan = match prices {
+            let prices = match prices {
                 Ok(prices) => {
                     let mut unmeasured: Vec<_> = prices::unmeasured(prices).collect();
                     unmeasured.dedup();
@@ -1185,19 +1185,19 @@ impl<'a> Builder<'a> {
                             unmeasured.join(", ")
                         ));
                     }
-                    self.book(&row.id, prices.clone())
+                    Some(prices)
                 }
                 Err(reason) => {
                     report.warn(format!(
-                        "{owner} ({}): has {reason}. Its calls are counted but not billed \
-                         until it has a price",
+                        "{owner} ({}): has {reason}. Its calls are free until it \
+                         has a price",
                         row.model_pattern
                     ));
-                    UNPRICED.to_owned()
+                    None
                 }
             };
+            let mut tariff = None;
             let operations = operations(row.operation.as_deref());
-            let mut matched = false;
             for (index, provider) in self.document.providers.iter().enumerate() {
                 if row
                     .provider_id
@@ -1214,7 +1214,10 @@ impl<'a> Builder<'a> {
                 if served.is_empty() && !everything {
                     continue;
                 }
-                matched = true;
+                let tariff = tariff.get_or_insert_with(|| match prices {
+                    Some(prices) => Tariff::Book(book(books, &row.id, prices)),
+                    None => Tariff::Free,
+                });
                 let id = format!("v4-price-{}-{}", row.id, index + 1);
                 let mut when = Condition {
                     providers: only([provider.id.clone()]),
@@ -1232,70 +1235,22 @@ impl<'a> Builder<'a> {
                         ..Default::default()
                     };
                 }
-                rules.push(rule(id, when, plan.clone()));
+                rules.push(rule(id, when, tariff.clone()));
             }
-            if !matched {
+            if tariff.is_none() {
                 report.warn(format!(
-                    "{owner}: {:?} matches no migrated model, its price is kept unused",
+                    "{owner}: {:?} matches no migrated model, its price is left out",
                     row.model_pattern
                 ));
             }
         }
-        // v4 served unpriced models without charging and budgets let them pass.
-        let accounting = &mut self.document.accounting;
-        rules.push(rule(
-            "v4-unpriced".into(),
-            Condition::default(),
-            UNPRICED.to_owned(),
-        ));
-        accounting.rules.prices = rules;
-        accounting
-            .plans
-            .push(named(UNPRICED.to_owned(), Plan::StatisticsOnly));
+        self.document.accounting.rules.prices = rules;
         Ok(())
-    }
-
-    fn book(&mut self, id: &str, prices: Vec<Price>) -> String {
-        let id = format!("v4-{id}");
-        let book = Book {
-            currency: "USD".into(),
-            settlement: Settlement {
-                quantum: NonZeroU32::MIN,
-                rounding: Rounding::HalfEven,
-            },
-            subscription: false,
-            cards: vec![Card {
-                models: None,
-                operations: None,
-                prices,
-                adjustments: Vec::new(),
-                minimum: 0,
-                context: vec![
-                    Metric::InputTokens,
-                    Metric::CacheReadTokens,
-                    Metric::CacheWriteTokens,
-                ],
-                mixed_cache: MixedCache::Total,
-            }],
-        };
-        let plan = Plan::Book {
-            book: id.clone(),
-            adjustments: Vec::new(),
-            overrides: Vec::new(),
-            minimum: None,
-        };
-        self.document.accounting.books.push(named(id.clone(), book));
-        self.document.accounting.plans.push(named(id.clone(), plan));
-        id
     }
 }
 
 fn team_group(index: usize) -> String {
     format!("v4_team_{}", index + 1)
-}
-
-fn named<T>(id: String, terms: T) -> Named<T> {
-    Named { id, terms }
 }
 
 pub fn quota_rule(id: &str) -> String {
@@ -1379,4 +1334,33 @@ fn remove_nulls(value: &mut Value) {
         }
         _ => {}
     }
+}
+
+/// The ID of a book with these prices. Equal ones share it.
+fn book(books: &mut Vec<Named<Book>>, id: &str, prices: &[Price]) -> String {
+    let terms = Book {
+        currency: "USD".into(),
+        subscription: false,
+        cards: vec![Card {
+            models: None,
+            operations: None,
+            prices: prices.to_vec(),
+            adjustments: Vec::new(),
+            context: vec![
+                Metric::InputTokens,
+                Metric::CacheReadTokens,
+                Metric::CacheWriteTokens,
+            ],
+            mixed_cache: MixedCache::Total,
+        }],
+    };
+    if let Some(same) = books.iter().find(|book| book.terms == terms) {
+        return same.id.clone();
+    }
+    let id = format!("v4-{id}");
+    books.push(Named {
+        id: id.clone(),
+        terms,
+    });
+    id
 }

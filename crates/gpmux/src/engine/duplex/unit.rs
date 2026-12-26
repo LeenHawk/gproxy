@@ -407,7 +407,6 @@ impl Context {
             channel: &self.channel,
             target,
             at_ms: now,
-            bounds: &self.bounds,
             supply,
         };
         self.accounting
@@ -522,7 +521,7 @@ impl Context {
             exchanges: Vec::new(),
             id: attempt.id.clone(),
             upstream_id: self.connection_id.clone(),
-            downstream_ids: attempt.call_id.iter().cloned().collect(),
+            downstream_id: attempt.call_id.clone(),
             identity: attribution(&self.caller.identity),
             provider: attempt.provider.clone(),
             credential_id: attempt.credential_id.clone(),

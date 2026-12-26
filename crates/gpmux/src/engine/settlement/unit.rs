@@ -110,7 +110,7 @@ impl Attempt {
             exchanges: self.exchanges.map(|trace| trace.take()).unwrap_or_default(),
             id: attempt.id.clone(),
             upstream_id: attempt.id.clone(),
-            downstream_ids: attempt.call_id.iter().cloned().collect(),
+            downstream_id: attempt.call_id.clone(),
             identity: attempt
                 .identity
                 .as_ref()
@@ -143,11 +143,7 @@ impl Attempt {
         let queued = end.outcome == Outcome::Succeeded
             && super::video::queued(&attempt.operation, &record.usage);
         let result = if queued {
-            store
-                .save_usage(&record)
-                .await
-                .map(drop)
-                .map_err(Into::into)
+            store.observe(&record).await.map_err(Into::into)
         } else {
             accounting
                 .settle(

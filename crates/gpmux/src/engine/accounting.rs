@@ -7,7 +7,7 @@ use crate::{
     store::{self, Store, identity, ledger, supply},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
+use std::{borrow::Cow, collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -93,7 +93,6 @@ pub struct Config {
     pub constraints: BTreeMap<String, Constraint>,
     pub credentials: BTreeMap<String, supply::CredentialPolicy>,
     pub books: Vec<pricing::Named<pricing::Book>>,
-    pub plans: Vec<pricing::Named<pricing::Plan>>,
 }
 
 pub struct Accounting {
@@ -117,7 +116,7 @@ impl Config {
         let policy = policy::Policy::new(self.rules)?;
         Ok(Accounting {
             policy,
-            prices: pricing::Catalog::new(self.books, self.plans)?,
+            prices: pricing::Catalog::new(self.books)?,
             credentials: self.credentials,
             constraints: self.constraints,
         })
@@ -163,8 +162,6 @@ pub struct Dispatch<'a> {
     pub channel: &'a str,
     pub target: &'a super::Target,
     pub at_ms: i64,
-    /// Proven maxima, keyed by strict rule ID. Request count is always one.
-    pub bounds: &'a BTreeMap<String, i64>,
     pub supply: &'a supply::Supply,
 }
 
@@ -223,8 +220,8 @@ impl Prepared {
         }
     }
 
-    /// Acquire short-lived permits before the durable reservation. Nothing
-    /// may be sent unless both have succeeded.
+    /// Acquire short-lived permits before the durable record. Nothing may be
+    /// sent unless both have succeeded.
     pub async fn admit(
         self,
         store: &Store,
@@ -285,7 +282,6 @@ struct Route<'a> {
     provider: &'a str,
     credential: &'a str,
     account: Option<&'a str>,
-    bounds: &'a BTreeMap<String, i64>,
     /// Of the price. None if the dispatch costs nothing.
     currency: Option<&'a str>,
     first: bool,
@@ -357,15 +353,6 @@ impl Accounting {
                     if !route.first && !constraint.scope.supply() && *measure == requests {
                         continue;
                     }
-                    let amount = match (measure, enforcement) {
-                        (ledger::Measure::Quantity(Metric::Requests), _) => 1,
-                        (_, ledger::Enforcement::Strict) => *route
-                            .bounds
-                            .get(id)
-                            .filter(|n| **n >= 0)
-                            .ok_or_else(invalid)?,
-                        _ => 0,
-                    };
                     budgets.push(ledger::Limit {
                         rule_id: id.to_owned(),
                         subject: serde_json::to_string(&subject)?,
@@ -373,7 +360,8 @@ impl Accounting {
                         period: window.resolve(at).ok_or_else(invalid)?,
                         maximum: *maximum,
                         enforcement: *enforcement,
-                        amount,
+                        // The one part that is known in advance.
+                        amount: i64::from(*measure == requests),
                     });
                 }
             }
@@ -398,7 +386,6 @@ impl Accounting {
             channel,
             target,
             at_ms,
-            bounds,
             supply,
         } = dispatch;
         let request = rules.request();
@@ -473,7 +460,7 @@ impl Accounting {
         let currency = match &terms.price {
             Some(price) => self
                 .prices
-                .currency(price.plan, target.model.as_deref(), native)?,
+                .currency(price.tariff, target.model.as_deref(), native)?,
             None => None,
         };
         let route = Route {
@@ -481,7 +468,6 @@ impl Accounting {
             provider: &target.provider,
             credential,
             account,
-            bounds,
             currency,
             first: call.is_some(),
         };
@@ -510,7 +496,7 @@ impl Accounting {
             operation: native.into(),
             quote: terms.price.map(|price| ledger::Quote {
                 rule_id: price.rule.into(),
-                plan: price.plan.into(),
+                tariff: price.tariff.clone(),
             }),
             dispatched_at_ms: at_ms,
             claim: None,
@@ -555,7 +541,22 @@ impl Accounting {
         observation: Observation<'_>,
         now_ms: i64,
     ) -> Result<(), Error> {
-        let settlement = match self.settlement(attempt, &observation) {
+        // A failure that reported no usage costs nothing.
+        let failed = matches!(
+            observation.outcome,
+            ledger::Outcome::Failed | ledger::Outcome::Cancelled
+        );
+        let mut record = Cow::Borrowed(observation.record);
+        let consumed = match observation.cost {
+            CostEvidence::Metered => !(failed && record.usage.quantities.is_empty()),
+            CostEvidence::Unconsumed => {
+                if !record.usage.quantities.is_empty() {
+                    record.to_mut().usage.quantities.clear();
+                }
+                false
+            }
+        };
+        let settlement = match self.settlement(attempt, &observation, consumed) {
             Err(error) => {
                 store
                     .mark_unknown(&attempt.id, &error.to_string(), now_ms)
@@ -565,7 +566,7 @@ impl Accounting {
             Ok(settlement) => settlement,
         };
         store
-            .settle(&settlement, observation.record, now_ms)
+            .settle(&settlement, &record, now_ms)
             .await?
             .then_some(())
             .ok_or(Error::Missing)
@@ -575,35 +576,26 @@ impl Accounting {
         &self,
         attempt: &ledger::Attempt,
         observation: &Observation<'_>,
+        consumed: bool,
     ) -> Result<ledger::Settlement, pricing::Error> {
         use pricing::{Source, Status};
         let usage = &observation.record.usage;
-        // A failure that reported no usage costs nothing.
-        let failed = matches!(
-            observation.outcome,
-            ledger::Outcome::Failed | ledger::Outcome::Cancelled
-        );
-        let consumed = matches!(observation.cost, CostEvidence::Metered)
-            && !(failed && usage.quantities.is_empty());
         let mut settlement = ledger::Settlement {
             version: observation.version,
             complete: true,
             outcome: observation.outcome,
-            finished_at_ms: observation.record.ended_at_ms,
             charge: Some(ledger::Charge::Free),
-            quantities: BTreeMap::new(),
         };
         if consumed {
             let measured = usage.completeness == crate::metering::Completeness::Complete;
             let counted = attempt.limits.iter().any(|limit| {
                 matches!(&limit.measure, ledger::Measure::Quantity(m) if *m != Metric::Requests)
             });
-            settlement.quantities.clone_from(&usage.quantities);
             (settlement.charge, settlement.complete) = match &attempt.quote {
                 None => (None, measured),
                 Some(quote) => {
                     let price = self.prices.charge(
-                        &quote.plan,
+                        &quote.tariff,
                         attempt.model.as_deref(),
                         &attempt.operation,
                         usage,
@@ -625,7 +617,6 @@ impl Accounting {
                 }
             };
         }
-        settlement.quantities.insert(Metric::Requests, 1);
         Ok(settlement)
     }
 }

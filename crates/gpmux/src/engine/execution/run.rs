@@ -125,7 +125,7 @@ impl Session {
         let rt = &self.runtime;
         super::resources::check(route)?;
         let policy = match access.strategy() {
-            Some(s) => rt.config.strategies.get(s.plan).ok_or(Error::Unavailable)?,
+            Some(id) => rt.config.strategies.get(id).ok_or(Error::Unavailable)?,
             None => &rt.config.default,
         };
         // A conversion cannot send what only the upstream remembers.
@@ -966,7 +966,7 @@ impl DispatchScope<'_> {
 }
 
 /// One conversion attempt. Siblings share the target, remaining exchange
-/// count, caller reservation, and only previously committed rewrite values.
+/// count and only previously committed rewrite values.
 struct Steps<'a, 'r> {
     run: &'a DispatchScope<'r>,
     choice: &'a Choice,
@@ -1151,7 +1151,6 @@ impl Steps<'_, '_> {
                     channel,
                     target: &target,
                     at_ms: now_ms(),
-                    bounds: &run.session.bounds,
                     supply: self.supply,
                 },
             )
@@ -1377,8 +1376,8 @@ impl Steps<'_, '_> {
     }
 }
 
-/// Reserve in a task, so that a caller who leaves meanwhile neither strands the
-/// reservation nor returns before it is given back.
+/// Admit in a task, so that a caller who leaves meanwhile neither strands the
+/// unit nor returns before it is released.
 async fn reserve(
     rt: &Runtime,
     prepared: accounting::Prepared,
@@ -1404,7 +1403,7 @@ async fn reserve(
     Ok(admitted.map(|mut reserved| reserved.1.take().expect("taken once")))
 }
 
-/// Return all reservations of a dispatch that was never sent. Runs as a task,
+/// Release a dispatch that was never sent. Runs as a task,
 /// so that it completes even if the caller stops waiting.
 async fn withdraw(store: Store, authorized: Authorized) {
     let id = authorized.attempt.id;
@@ -1694,7 +1693,7 @@ impl Run<'_> {
             } else {
                 "primary"
             };
-            // Reserve the single caller sale before beginning any sibling. No
+            // Admit the first copy before beginning any sibling. No
             // response headers are awaited until the whole batch can run.
             let result = match steps.admit(purpose, choice.target.operation, request).await {
                 Ok(first) if copies > 1 => {
@@ -1960,7 +1959,6 @@ impl Run<'_> {
                 product: self.route.model.clone(),
                 strip_thinking: !choice.forward_thinking && thinking::carried(target.operation),
                 connection_id,
-                bounds: (*self.session.bounds).clone(),
             };
             connection.target = Some(target.clone());
             connection.socket = duplex.wrap(connection.socket).await?;

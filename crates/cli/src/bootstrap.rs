@@ -7,7 +7,7 @@ use gpmux::{
             Condition, Effect, ManagementAction as Action, ManagementCondition, Permission,
             Resources, Rule, Selector,
         },
-        pricing::{Named, Plan},
+        pricing::Tariff,
     },
     config::{Document, Provider},
     engine::routing::Credential,
@@ -124,11 +124,7 @@ pub fn document(config: &Config) -> Document {
         },
         allow,
     ));
-    rules.prices = vec![rule("free", Condition::default(), "free".to_owned())];
-    document.accounting.plans = vec![Named {
-        id: "free".into(),
-        terms: Plan::Free,
-    }];
+    rules.prices = vec![rule("free", Condition::default(), Tariff::Free)];
     // Metadata only. Bodies are opt-in through management.
     document.capture.downstream.metadata = true;
     document.capture.upstream.metadata = true;

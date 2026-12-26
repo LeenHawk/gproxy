@@ -1,11 +1,6 @@
-use super::{Error, Result, Rounding, Settlement};
+use super::{Error, Result};
 use serde::{Deserialize, Serialize};
-use std::{fmt, num::NonZeroU32, str::FromStr};
-
-pub(super) const NANO: Settlement = Settlement {
-    quantum: NonZeroU32::MIN,
-    rounding: Rounding::Down,
-};
+use std::{fmt, str::FromStr};
 
 /// A multiplier with up to six decimals, serialized as a string such as "0.8".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -107,24 +102,12 @@ impl Exact {
         sum().ok_or(Error::Overflow)
     }
 
-    pub fn floor(self) -> Result<i64> {
-        self.round(NANO)
-    }
-
-    pub fn round(self, settlement: Settlement) -> Result<i64> {
-        let quantum = i128::from(settlement.quantum.get());
-        let den = self.den.checked_mul(quantum).ok_or(Error::Overflow)?;
-        let (n, rest) = (self.num / den, self.num % den);
-        let up = match settlement.rounding {
-            Rounding::Down => false,
-            Rounding::Up => rest > 0,
-            Rounding::HalfUp => rest >= den - rest,
-            Rounding::HalfEven => rest > den - rest || rest == den - rest && n % 2 == 1,
-        };
-        (n + i128::from(up))
-            .checked_mul(quantum)
-            .and_then(|n| n.try_into().ok())
-            .ok_or(Error::Overflow)
+    /// To the nearest nano, halves to even.
+    pub fn round(self) -> Result<i64> {
+        let (n, rest) = (self.num / self.den, self.num % self.den);
+        let left = self.den - rest;
+        let up = rest > left || rest == left && n % 2 == 1;
+        (n + i128::from(up)).try_into().map_err(|_| Error::Overflow)
     }
 }
 

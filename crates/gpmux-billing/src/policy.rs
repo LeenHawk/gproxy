@@ -2,7 +2,6 @@
 mod condition;
 mod evaluate;
 mod group;
-mod trial;
 
 pub use condition::{
     Audience, Condition, Exclude, ManagementAction, ManagementCondition, Resources, Scope,
@@ -12,11 +11,10 @@ pub use evaluate::{
     Applicable, Caller, Candidate, Denial, Dispatch, Request, Resource, Selected, Target,
 };
 pub use group::{
-    Group, GroupConfig, GroupKind, GroupRefs, Groups, ModelMember, ProviderMember, UpstreamMember,
+    Group, GroupConfig, GroupKind, Groups, ModelMember, ProviderMember, UpstreamMember,
 };
-pub use trial::{CandidateTrial, PermissionHit, Ranking, Trial};
 
-use crate::Identity;
+use crate::{Identity, pricing::Tariff};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
@@ -137,8 +135,8 @@ pub struct Config {
     pub strategies: Vec<Rule<String>>,
     /// Rewrite rule IDs, every match applies in order.
     pub rewrites: Vec<Rule<Vec<String>>>,
-    /// Price plan IDs, first match wins.
-    pub prices: Vec<Rule<String>>,
+    /// First match wins.
+    pub prices: Vec<Rule<Tariff>>,
     pub limits: Vec<Rule<Side>>,
 }
 
@@ -331,7 +329,7 @@ pub struct Policy {
     management: Vec<Entry<Permission, ManagementCondition>>,
     strategies: Vec<Entry<String>>,
     rewrites: Vec<Entry<Vec<String>>>,
-    prices: Vec<Entry<String>>,
+    prices: Vec<Entry<Tariff>>,
     limits: Vec<Entry<Side>>,
 }
 

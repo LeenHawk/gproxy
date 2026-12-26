@@ -9,7 +9,7 @@ pub enum Resolution {
     Pending,
     /// Positive evidence that the work never left the gateway.
     Unsent,
-    /// Preserve reservations until an operator or provider can reconcile them.
+    /// Consumption is unclear until an operator or provider can tell.
     Unknown(String),
     Observed {
         settlement: Box<Settlement>,

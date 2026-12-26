@@ -4,7 +4,7 @@ use super::{Document, invalid};
 use crate::{
     billing::{
         policy::{Condition, Group, ModelMember, ProviderMember, Rule, Scope, Selector},
-        pricing::Plan,
+        pricing::Tariff,
         quota,
     },
     engine::accounting::{self, Constraint, Kind},
@@ -352,9 +352,9 @@ impl<'a> Known<'a> {
     fn selections(&self, document: &Document) -> Result {
         let rules = &document.accounting.rules;
         let strategies = Ids::new("strategy", document.strategies.keys());
-        let plans = Ids::new(
-            "price plan",
-            document.accounting.plans.iter().map(|p| &p.id),
+        let books = Ids::new(
+            "price book",
+            document.accounting.books.iter().map(|book| &book.id),
         );
         for (org, offer) in &document.offers {
             fn anchor<T>(rules: &[Rule<T>], before: Option<&str>) -> bool {
@@ -377,12 +377,15 @@ impl<'a> Known<'a> {
                 }
             }
         }
-        for (list, rules, ids) in [
-            ("strategies", &rules.strategies, &strategies),
-            ("prices", &rules.prices, &plans),
-        ] {
-            for (i, rule) in active(rules) {
-                ids.check(&rule.then, format_args!("accounting.rules.{list}.{i}.then"))?;
+        for (i, rule) in active(&rules.strategies) {
+            strategies.check(
+                &rule.then,
+                format_args!("accounting.rules.strategies.{i}.then"),
+            )?;
+        }
+        for (i, rule) in active(&rules.prices) {
+            if let Tariff::Book(id) = &rule.then {
+                books.check(id, format_args!("accounting.rules.prices.{i}.then"))?;
             }
         }
         for (i, rule) in active(&rules.rewrites) {
@@ -427,7 +430,7 @@ fn limits(config: &accounting::Config) -> Result {
         }
         if let Kind::Budget {
             measure: Measure::Money(currency),
-            enforcement: Enforcement::Soft | Enforcement::Strict,
+            enforcement: Enforcement::Soft,
             ..
         } = kind
         {
@@ -435,7 +438,7 @@ fn limits(config: &accounting::Config) -> Result {
             if !used.is_empty() && !used.contains(currency.as_str()) {
                 return Err(invalid(
                     format_args!("accounting.constraints.{}.kind.budget.measure", rule.id),
-                    format_args!("no selected price plan charges {currency}"),
+                    format_args!("no selected price book charges {currency}"),
                 ));
             }
         }
@@ -446,17 +449,9 @@ fn limits(config: &accounting::Config) -> Result {
 fn currencies(config: &accounting::Config) -> HashSet<&str> {
     let mut found = HashSet::new();
     for (_, rule) in active(&config.rules.prices) {
-        for plan in config.plans.iter().filter(|plan| plan.id == rule.then) {
-            match &plan.terms {
-                Plan::Free | Plan::StatisticsOnly => {}
-                Plan::PerRequest(money) => {
-                    found.insert(money.currency.as_str());
-                }
-                Plan::Book { book, .. } => {
-                    let books = config.books.iter().filter(|item| item.id == *book);
-                    found.extend(books.map(|item| item.terms.currency.as_str()));
-                }
-            }
+        if let Tariff::Book(id) = &rule.then {
+            let books = config.books.iter().filter(|book| book.id == *id);
+            found.extend(books.map(|book| book.terms.currency.as_str()));
         }
     }
     found

@@ -1,4 +1,4 @@
-use super::{Bounds, Runtime, bridge, now_ms};
+use super::{Runtime, bridge, now_ms};
 use crate::{
     Call, Connect, Connection, Error, Gateway, Reply, Route,
     billing::policy::Ceiling,
@@ -76,32 +76,24 @@ impl Entrance {
 pub struct Session {
     pub(super) runtime: Arc<Runtime>,
     pub(super) entrance: Arc<Entrance>,
-    pub(super) bounds: Arc<Bounds>,
 }
 
 impl Runtime {
-    pub(crate) fn bind(self: &Arc<Self>, entrance: Arc<Entrance>, bounds: Arc<Bounds>) -> Session {
+    pub(crate) fn bind(self: &Arc<Self>, entrance: Arc<Entrance>) -> Session {
         Session {
             runtime: self.clone(),
             entrance,
-            bounds,
         }
     }
     pub fn session(self: &Arc<Self>, entrance: Entrance) -> Session {
         Session {
             runtime: self.clone(),
             entrance: Arc::new(entrance),
-            bounds: Default::default(),
         }
     }
 }
 
 impl Session {
-    pub fn with_bounds(mut self, bounds: Bounds) -> Self {
-        self.bounds = Arc::new(bounds);
-        self
-    }
-
     /// The start of every request. A replaced snapshot accepts none.
     pub(super) fn begin(&self) -> Result<Instant, Error> {
         self.runtime.current()?;

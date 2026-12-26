@@ -1,7 +1,5 @@
-use super::{
-    Audience, Ceiling, Effect, Entry, GroupRefs, ManagementAction, Permission, Policy, Side,
-};
-use crate::{Access, Identity};
+use super::{Audience, Ceiling, Effect, Entry, ManagementAction, Permission, Policy, Side};
+use crate::{Access, Identity, pricing::Tariff};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -34,16 +32,7 @@ pub struct Candidate<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Selected<'a> {
     pub rule: &'a str,
-    pub plan: &'a str,
-}
-
-impl<'a> From<&'a Entry<String>> for Selected<'a> {
-    fn from(entry: &'a Entry<String>) -> Self {
-        Self {
-            rule: &entry.rule.id,
-            plan: &entry.rule.then,
-        }
-    }
+    pub tariff: &'a Tariff,
 }
 
 fn verdict<'a, W>(first: Option<&'a Entry<Permission, W>>) -> Result<&'a str, Denial<'a>> {
@@ -257,17 +246,11 @@ impl<'a> Request<'a> {
     }
 
     /// The first matching scheduling policy, or none for the default one.
-    pub fn strategy(&self) -> Option<Selected<'a>> {
-        self.strategies().next()
-    }
-
-    pub(super) fn strategies(&self) -> impl Iterator<Item = Selected<'a>> {
-        self.caller
-            .policy
-            .strategies
-            .iter()
-            .filter(|entry| entry.matches(|when| when.matches_request(self)))
-            .map(Selected::from)
+    pub fn strategy(&self) -> Option<&'a str> {
+        let mut rules = self.caller.policy.strategies.iter();
+        rules
+            .find(|entry| entry.matches(|when| when.matches_request(self)))
+            .map(|entry| entry.rule.then.as_str())
     }
 
     /// Select the remaining rules once, then reuse them for every candidate and retry.
@@ -278,17 +261,6 @@ impl<'a> Request<'a> {
             rewrites: self.filter(&policy.rewrites),
             prices: self.filter(&policy.prices),
             limits: self.filter(&policy.limits),
-        }
-    }
-
-    pub fn group_refs(&self, target: &Target<'_>) -> GroupRefs {
-        let owned = |groups: &[&str]| groups.iter().map(|&id| id.into()).collect();
-        GroupRefs {
-            revision: self.caller.policy.revision,
-            users: owned(&self.caller.groups),
-            providers: owned(&target.provider_groups),
-            public_models: owned(&self.model_groups),
-            upstream_models: owned(&target.model_groups),
         }
     }
 }
@@ -331,7 +303,7 @@ pub struct Dispatch<'a> {
 pub struct Applicable<'r, 'a> {
     request: &'r Request<'a>,
     rewrites: Vec<&'a Entry<Vec<String>>>,
-    prices: Vec<&'a Entry<String>>,
+    prices: Vec<&'a Entry<Tariff>>,
     limits: Vec<&'a Entry<Side>>,
 }
 
@@ -360,7 +332,13 @@ impl<'a> Applicable<'_, 'a> {
 
     pub fn dispatch(&self, target: &Target<'_>, credential: &str) -> Dispatch<'a> {
         Dispatch {
-            price: self.prices(target, credential).next(),
+            price: self
+                .matching(&self.prices, target)
+                .find(|entry| entry.rule.when.matches_credential(credential))
+                .map(|entry| Selected {
+                    rule: &entry.rule.id,
+                    tariff: &entry.rule.then,
+                }),
             limits: self
                 .matching(&self.limits, target)
                 .filter(|entry| {
@@ -384,16 +362,6 @@ impl<'a> Applicable<'_, 'a> {
             }
         }
         ids
-    }
-
-    pub(super) fn prices(
-        &self,
-        target: &Target<'_>,
-        credential: &str,
-    ) -> impl Iterator<Item = Selected<'a>> {
-        self.matching(&self.prices, target)
-            .filter(move |entry| entry.rule.when.matches_credential(credential))
-            .map(Selected::from)
     }
 
     fn matching<T>(

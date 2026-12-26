@@ -17,6 +17,12 @@ pub use work::{Admission, Attempt, Charge, Quote, Settlement, Unit};
 pub(crate) const INDEXES: &str = "
 CREATE INDEX IF NOT EXISTS gpmux_ledger_units_time
     ON gpmux_ledger_units (opened_at_ms, id);
+CREATE INDEX IF NOT EXISTS gpmux_ledger_units_finished
+    ON gpmux_ledger_units (finished_at_ms, id) WHERE usage IS NOT NULL;
+CREATE INDEX IF NOT EXISTS gpmux_ledger_units_call
+    ON gpmux_ledger_units (call_id);
+CREATE INDEX IF NOT EXISTS gpmux_ledger_units_connection
+    ON gpmux_ledger_units (connection_id) WHERE connection_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS gpmux_ledger_units_user
     ON gpmux_ledger_units (user_id, opened_at_ms);
 CREATE INDEX IF NOT EXISTS gpmux_ledger_units_organization

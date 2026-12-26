@@ -60,16 +60,6 @@ pub struct GroupConfig {
     pub upstream_models: Vec<Group<UpstreamMember>>,
 }
 
-/// Group IDs in effect when a call was admitted. Store with the call.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct GroupRefs {
-    pub revision: u64,
-    pub users: Vec<String>,
-    pub providers: Vec<String>,
-    pub public_models: Vec<String>,
-    pub upstream_models: Vec<String>,
-}
-
 #[derive(Clone, Debug, Default)]
 struct Index(HashMap<String, Vec<String>>);
 

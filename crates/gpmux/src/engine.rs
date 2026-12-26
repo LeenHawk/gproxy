@@ -25,12 +25,10 @@ mod pool;
 mod socket;
 mod turns;
 #[cfg(not(target_arch = "wasm32"))]
-mod usage_writer;
+mod upstream;
+#[cfg(not(target_arch = "wasm32"))]
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod vendor;
-#[cfg(not(target_arch = "wasm32"))]
-pub use usage_writer::{UsageFailure, UsageWriter};
-mod upstream;
 pub use crate::channel::Target;
 use crate::convert::Converter;
 pub use capture::{Capture, Captured};

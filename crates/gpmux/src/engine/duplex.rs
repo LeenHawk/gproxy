@@ -20,7 +20,7 @@ use crate::{
 use download::{Download, Turn};
 use futures_util::{SinkExt, TryStreamExt, stream};
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::VecDeque,
     future::ready,
     ops::Deref,
     sync::{
@@ -54,7 +54,6 @@ pub(super) struct Duplex {
     pub product: Option<String>,
     pub strip_thinking: bool,
     pub connection_id: String,
-    pub bounds: BTreeMap<String, i64>,
 }
 
 /// What reaches the client side from elsewhere than the upstream.

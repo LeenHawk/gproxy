@@ -176,18 +176,11 @@ in use.
 
 ## Usage, querying and retention
 
-`Store::save_usage` persists a final `UsageRecord` and its downstream links
-atomically. Use a stable ID per upstream call or WebSocket unit. Repeating the
-same record returns false and may attach more downstream IDs. A conflicting
-record is rejected. The usage tables have no foreign keys to exchange logs.
+The table `gpmux_ledger_units` has one row per upstream dispatch, with its
+usage and its cost. It has no foreign keys to exchange logs.
 `Store::usage` is a trusted host API. Scope queries to the authenticated user
 or key before exposing the results. Its time window uses the end time.
-
-For asynchronous delivery, `gpmux::engine::UsageWriter` uses a separate queue.
-Pass `http` to the HTTP metering adapter or `socket` to the socket adapter.
-The host binds the report to its stable identity. Failed submissions and
-failed saves return the original record to the supplied recovery callback.
-Use the awaited store method when the caller needs confirmation of persistence.
+`Store::observe` updates the usage of an unfinished unit, such as a queued video.
 
 `LogQuery` filters by time, model, provider, credential, operation, outcome,
 HTTP status, duration, owner and connection. It uses start time for its window.
@@ -197,8 +190,7 @@ The body budget counts compressed text in the database and media bytes. It
 excludes indexes and files waiting for deletion.
 
 `LogStore::maintain` runs one pass with independent limits for log age,
-payload age, physical payload bytes and usage age. The usage age also applies
-to the ledger. All limits default to off.
+payload age, physical payload bytes and usage age. All limits default to off.
 Keep the `gpmux::engine::Maintenance::spawn` guard alive for automatic periodic
 cleanup. Instances with a shared cache coordinate through a renewable lease.
 Only set `abandoned_after_secs` above the maximum lifetime the host enforces for
@@ -210,10 +202,8 @@ See [gpmux-billing](../gpmux-billing/README.md) for the configuration and
 execution sequence. Use the identity module to bind a session, gateway key
 or OAuth grant to one account. Supply readings are per upstream credential.
 
-Use `Store::admit` and `Store::settle` for durable work. The latter also writes
-the usage record, so do not send this unit to `UsageWriter`. Each upstream
-dispatch is one row with its cost. Rows that count towards a running quota
-window are not pruned.
+Use `Store::admit` and `Store::settle` for durable work. Rows that count
+towards a running quota window are not pruned.
 
 Use `LedgerAccess::from(&identity)` for the caller's requests and grant
 organization or operator access only after separate authorization.

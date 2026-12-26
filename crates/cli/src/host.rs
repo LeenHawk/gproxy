@@ -357,7 +357,7 @@ async fn queued_video(store: &Store, unit: &Unit) -> gpmux::store::Result<bool> 
     }
     let query = UsageQuery {
         upstream_id: Some(&unit.id),
-        limit: 100,
+        limit: 1,
         ..Default::default()
     };
     Ok(store.usage(query).await?.iter().any(|record| {
@@ -366,8 +366,8 @@ async fn queued_video(store: &Store, unit: &Unit) -> gpmux::store::Result<bool> 
     }))
 }
 
-/// Work whose instance died keeps its reservation. Without provider evidence
-/// it is marked unknown: never released, repriced or sent again. Queued video
+/// Without provider evidence, work whose instance died is marked unknown:
+/// never released, repriced or sent again. Queued video
 /// jobs stay pending. Retention is already run by the Manager.
 async fn upkeep(store: Store, memory: Option<MemoryCache>) {
     let mut ticks = time::interval(Duration::from_secs(60));

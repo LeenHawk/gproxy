@@ -147,15 +147,13 @@ async fn import_one(store: &Store, row: Usage, organization: Option<&String>) ->
         version: 0,
         complete: true,
         outcome: outcome(row.state.as_deref()),
-        finished_at_ms: ended,
         charge: charge(row.cost),
-        quantities: quantities.clone(),
     };
     let record = UsageRecord {
         exchanges: Vec::new(),
         id: id.clone(),
-        upstream_id: row.attempt_id.clone().unwrap_or_else(|| id.clone()),
-        downstream_ids: vec![id.clone()],
+        upstream_id: id.clone(),
+        downstream_id: Some(id.clone()),
         identity: observability::Identity {
             user_id: row.user_id,
             key_id: identity

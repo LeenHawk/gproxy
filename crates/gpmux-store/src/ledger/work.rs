@@ -2,8 +2,8 @@ use super::{
     entity::{Basis, Outcome, State, claim, unit},
     quota::{self, Balance, Limit, Measure},
 };
-use crate::{Error, Result, Store, UsageRecord, database, insert_new};
-use gpmux_billing::{Access, Identity};
+use crate::{Error, Result, Store, UsageRecord, database, insert_new, usage};
+use gpmux_billing::{Access, Identity, pricing::Tariff};
 use gpmux_metering::Metric;
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, EntityTrait,
@@ -17,7 +17,7 @@ use std::{borrow::Cow, cmp::Ordering, collections::BTreeMap};
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LedgerQuote"))]
 pub struct Quote {
     pub rule_id: String,
-    pub plan: String,
+    pub tariff: Tariff,
 }
 
 /// One upstream dispatch.
@@ -53,7 +53,7 @@ pub enum Admission<'a> {
     Existing,
     /// The claim belongs to this older unit. Nothing was registered.
     Claimed(String),
-    /// Nothing was registered or reserved.
+    /// Nothing was registered.
     Refused(Vec<Balance<'a>>),
 }
 
@@ -74,14 +74,11 @@ pub struct Settlement {
     /// Orders observations. Complete evidence replaces partial evidence, then
     /// the higher version wins, whatever the order of arrival.
     pub version: i64,
-    /// Whether this is final. Reservations are held until then.
+    /// Whether this is final.
     pub complete: bool,
     pub outcome: Outcome,
-    pub finished_at_ms: i64,
     /// None if the amount is unknown. State a free unit with [`Charge::Free`].
     pub charge: Option<Charge>,
-    /// Once complete, an absent quantity counts as zero towards quotas.
-    pub quantities: BTreeMap<Metric, u64>,
 }
 
 /// The current state of an attempt.
@@ -115,7 +112,7 @@ pub struct Unit {
 #[derive(Serialize, Deserialize)]
 struct Data<'a> {
     parent_id: Cow<'a, Option<String>>,
-    plan: Option<Cow<'a, str>>,
+    tariff: Option<Cow<'a, Tariff>>,
     limits: Cow<'a, [Limit]>,
 }
 
@@ -168,10 +165,13 @@ impl Unit {
             product: row.product,
             model: row.model,
             operation: row.operation,
-            quote: row.price_rule.zip(data.plan).map(|(rule_id, plan)| Quote {
-                rule_id,
-                plan: plan.into_owned(),
-            }),
+            quote: row
+                .price_rule
+                .zip(data.tariff)
+                .map(|(rule_id, tariff)| Quote {
+                    rule_id,
+                    tariff: tariff.into_owned(),
+                }),
             limits: data.limits.into_owned(),
             opened_at_ms: row.opened_at_ms,
             finished_at_ms: row.finished_at_ms,
@@ -195,6 +195,7 @@ fn opening(attempt: &Attempt) -> Result<unit::Model> {
     Ok(unit::Model {
         id: attempt.id.clone(),
         call_id: attempt.call_id.clone(),
+        connection_id: None,
         user_id: identity.map(|identity| identity.user_id.clone()),
         organization_id: identity.and_then(|identity| identity.organization_id.clone()),
         grant_id,
@@ -211,7 +212,7 @@ fn opening(attempt: &Attempt) -> Result<unit::Model> {
         opened_at_ms: attempt.dispatched_at_ms,
         data: serde_json::to_string(&Data {
             parent_id: Cow::Borrowed(&attempt.parent_id),
-            plan: quote.map(|quote| quote.plan.as_str().into()),
+            tariff: quote.map(|quote| Cow::Borrowed(&quote.tariff)),
             limits: Cow::Borrowed(&attempt.limits),
         })?,
         state: State::Open,
@@ -223,6 +224,7 @@ fn opening(attempt: &Attempt) -> Result<unit::Model> {
         nanos: 0,
         basis: None,
         quantities: "{}".into(),
+        usage: None,
         evidence_complete: false,
         evidence_version: None,
         revision: 0,
@@ -264,7 +266,9 @@ async fn update(tx: &DatabaseTransaction, row: &unit::Model) -> Result<()> {
             currency: Set(row.currency.clone()),
             nanos: Set(row.nanos),
             basis: Set(row.basis),
+            connection_id: Set(row.connection_id.clone()),
             quantities: Set(row.quantities.clone()),
+            usage: Set(row.usage.clone()),
             evidence_complete: Set(row.evidence_complete),
             evidence_version: Set(row.evidence_version),
             revision: Set(row.revision),
@@ -278,8 +282,8 @@ async fn update(tx: &DatabaseTransaction, row: &unit::Model) -> Result<()> {
 }
 
 impl Store {
-    /// Register work just before it is sent and reserve its strict limits, in
-    /// one transaction. A replay cancels the entire admission. Fails with
+    /// Register work just before it is sent and bind it to its limits, in one
+    /// transaction. A replay cancels the entire admission. Fails with
     /// [`Error::Conflict`] if the ID holds other work.
     pub async fn admit<'a>(&self, attempt: &'a Attempt) -> Result<Admission<'a>> {
         let row = opening(attempt)?;
@@ -298,7 +302,7 @@ impl Store {
                 return Ok(Admission::Claimed(owner));
             }
         }
-        let refused = quota::reserve(&tx, &row, &attempt.limits).await?;
+        let refused = quota::bind(&tx, &row, &attempt.limits).await?;
         if !refused.is_empty() {
             return Ok(Admission::Refused(refused));
         }
@@ -319,8 +323,7 @@ impl Store {
         Ok(updated.rows_affected == 1)
     }
 
-    /// Give up on work whose result cannot be found out. Its reservations stay
-    /// until a complete settlement.
+    /// Give up on work whose result cannot be found out. It can still be settled.
     pub async fn mark_unknown(&self, id: &str, note: &str, now_ms: i64) -> Result<bool> {
         let tx = self.begin().await?;
         let Some(mut unit) = lock(&tx, id).await? else {
@@ -330,7 +333,7 @@ impl Store {
             return Ok(false);
         }
         unit.revision += 1;
-        quota::post(&tx, &unit, now_ms, Some(true), |share| (0, share.held)).await?;
+        quota::post(&tx, &unit, now_ms, Some(true), |_| 0).await?;
         unit.state = State::Unknown;
         unit.note = Some(note.to_owned());
         unit.touched_at_ms = now_ms;
@@ -339,8 +342,8 @@ impl Store {
         Ok(true)
     }
 
-    /// Return the reservations of a unit that was certainly never sent. Returns
-    /// false, changing nothing, once it was sent or settled.
+    /// Close a unit that was certainly never sent. Returns false, changing
+    /// nothing, once it was sent or settled.
     pub async fn release(&self, id: &str, now_ms: i64) -> Result<bool> {
         let tx = self.begin().await?;
         let Some(mut unit) = lock(&tx, id).await? else {
@@ -352,7 +355,6 @@ impl Store {
         unit.revision += 1;
         unit.state = State::Released;
         unit.touched_at_ms = now_ms;
-        quota::post(&tx, &unit, now_ms, None, |_| (0, 0)).await?;
         update(&tx, &unit).await?;
         tx.commit().await.map_err(database)?;
         Ok(true)
@@ -372,9 +374,24 @@ impl Store {
         Ok(row.map(|row| row.unit_id))
     }
 
-    /// Post one observation: the change of the unit and its windows, and the
-    /// usage record it came from, in one transaction. Posting it again changes
-    /// nothing. Returns false if the unit was never admitted.
+    /// Keep the usage of work that is still running upstream. A later settlement
+    /// replaces it.
+    pub async fn observe(&self, usage: &UsageRecord) -> Result<()> {
+        let tx = self.begin().await?;
+        let Some(mut unit) = lock(&tx, &usage.id).await? else {
+            return Err(Error::Conflict);
+        };
+        if unit.evidence_version.is_none() {
+            usage::project(&mut unit, usage)?;
+            update(&tx, &unit).await?;
+            tx.commit().await.map_err(database)?;
+        }
+        Ok(())
+    }
+
+    /// Post one observation: its usage and the change of the unit and its
+    /// windows, in one transaction. Posting it again changes nothing. Returns
+    /// false if the unit was never admitted.
     pub async fn settle(
         &self,
         settlement: &Settlement,
@@ -397,8 +414,13 @@ impl Store {
                 basis,
             }) => (Some(currency), *nanos, Some(*basis)),
         };
-        let old: BTreeMap<Metric, u64> = serde_json::from_str(&unit.quantities)?;
-        let new = &settlement.quantities;
+        // Nothing of an unsettled unit was counted yet.
+        let counted = unit.evidence_version.is_some();
+        let old: BTreeMap<Metric, u64> = match counted {
+            true => serde_json::from_str(&unit.quantities)?,
+            false => BTreeMap::new(),
+        };
+        let new = &usage.usage.quantities;
         // An amount already posted cannot move to another currency.
         let foreign = unit.nanos != 0
             && currency.is_some_and(|currency| unit.currency.as_ref() != Some(currency));
@@ -417,7 +439,7 @@ impl Store {
         }
         unit.revision += 1;
         if order == Some(Ordering::Equal) || foreign {
-            quota::post(&tx, &unit, now_ms, Some(true), |share| (0, share.held)).await?;
+            quota::post(&tx, &unit, now_ms, Some(true), |_| 0).await?;
             unit.state = State::Unknown;
             unit.note = Some("conflicting evidence".to_owned());
         } else {
@@ -430,49 +452,41 @@ impl Store {
             {
                 return Err(Error::Conflict);
             }
-            crate::usage::project(&tx, usage).await?;
             let count = |quantities: &BTreeMap<Metric, u64>, metric: &Metric| {
                 let count = quantities.get(metric).copied().unwrap_or(0);
                 i64::try_from(count).unwrap_or(i64::MAX)
             };
             let pending = !settlement.complete || basis.is_none();
-            let reserved = quota::post(&tx, &unit, now_ms, Some(pending), |share| {
-                let (before, after) = match &share.measure {
+            quota::post(&tx, &unit, now_ms, Some(pending), |measure| {
+                let (before, after) = match measure {
                     Measure::Money(money) => (
                         match unit.currency.as_ref() == Some(money) {
                             true => unit.nanos,
                             false => 0,
                         },
-                        match basis {
-                            Some(Basis::Free) => Some(0),
-                            Some(_) if currency == Some(money) => Some(nanos),
-                            _ => None,
+                        match currency == Some(money) {
+                            true => nanos,
+                            false => 0,
                         },
                     ),
-                    Measure::Quantity(metric) => (count(&old, metric), Some(count(new, metric))),
+                    Measure::Quantity(Metric::Requests) => (i64::from(counted), 1),
+                    Measure::Quantity(metric) => (count(&old, metric), count(new, metric)),
                 };
-                let keep = if settlement.complete && after.is_some() {
-                    0
-                } else {
-                    Ord::max(share.bound.saturating_sub(after.unwrap_or(0)), 0)
-                };
-                (after.unwrap_or(0).saturating_sub(before), keep)
+                after.saturating_sub(before)
             })
             .await?;
-            unit.state = match (settlement.complete, reserved) {
-                (false, _) => State::Sent,
-                (true, false) => State::Settled,
-                (true, true) => State::Unknown,
+            unit.state = match settlement.complete {
+                true => State::Settled,
+                false => State::Sent,
             };
-            unit.note = (unit.state == State::Unknown).then(|| "unknown amount".to_owned());
+            unit.note = None;
             unit.outcome = Some(settlement.outcome);
-            unit.finished_at_ms = Some(settlement.finished_at_ms);
+            usage::project(&mut unit, usage)?;
             if let Some(currency) = currency {
                 unit.currency = Some(currency.clone());
             }
             unit.nanos = nanos;
             unit.basis = basis;
-            unit.quantities = serde_json::to_string(new)?;
             (unit.evidence_complete, unit.evidence_version) = (rank.0, Some(rank.1));
         }
         unit.touched_at_ms = now_ms;

@@ -20,7 +20,7 @@ any, an explicit empty selection matches nothing. All selectors in a rule
 must hold for the same candidate.
 
 This example policy allows members of Acme to use generation on a particular
-provider group. It selects a price plan for one upstream model and counts the
+provider group. It selects a price book for one upstream model and counts the
 cost against a shared organization limit.
 
 ```json
@@ -38,7 +38,7 @@ cost against a shared organization limit.
   ],
   "prices": [
     {"id":"p1_fast","when":{"providers":{"ids":["p1"]},
-      "upstream_models":{"ids":[{"provider":"p1","model":"fast-1"}]}},"then":"p1_list"}
+      "upstream_models":{"ids":[{"provider":"p1","model":"fast-1"}]}},"then":{"book":"p1_list"}}
   ],
   "limits": [
     {"id":"acme_month","when":{"scope":{"only":["acme"]}},"then":"caller"}
@@ -47,7 +47,7 @@ cost against a shared organization limit.
 ```
 
 Use this as the `rules` field of `engine::accounting::Config`. Define the
-plan in `plans` and the budget in `constraints`. For a USD 100 monthly budget
+price book in `books` and the budget in `constraints`. For a USD 100 monthly budget
 the constraint entry can be written as follows.
 
 ```json
@@ -68,9 +68,9 @@ the constraint entry can be written as follows.
 - The first matching price and scheduling rules win independently.
   Rewrites run in declaration order. All applicable limits count once.
   A price rule never grants access. Without one the cost is unknown and money
-  budgets do not count the request.
+  budgets do not count the request. `"free"` instead of a book costs nothing.
 - Use integers in billionths of the currency unit, and decimal strings for
-  multipliers. Usage is priced when it is settled, at the price in force then.
+  multipliers. A cost is rounded once, to the nearest billionth. Usage is priced when it is settled, at the price in force then.
   Posted amounts do not change. Empty, free, unpriced and incomplete measurements have distinct meanings.
 
 ## Host integration
@@ -86,9 +86,8 @@ the constraint entry can be written as follows.
    binding can narrow the selection further.
 3. Read `Store::supply` once per candidate batch. Use the returned state to
    exclude blocked targets before sorting. Use `Accounting::prepare` on the
-   actual post-rewrite target, then await `Prepared::admit`. Strict limits
-   require a proven maximum in `Dispatch::bounds`, except request count.
-   Soft budgets can overshoot under concurrency. Only an authorized dispatch
+   actual post-rewrite target, then await `Prepared::admit`. Budgets
+   can overshoot under concurrency. Only an authorized dispatch
    may be sent. Do not replay an existing or previously claimed unit.
 4. Keep the logical call and its flow lease through all attempts. Renew
    concurrent permits on long operations. Finish each attempt's lease before
@@ -111,5 +110,5 @@ The native account API is mounted with `Management::with_accounts`.
 Return `management::accounts::SignIn` only after interactive authentication.
 The optional `gpmux-organization` header selects the session account. The
 routes under `/admin/api` cover account selection, organizations, members,
-keys, `policy/trial` and `billing/stats`. A key replacement must include both
+keys and `billing/stats`. A key replacement must include both
 `policy_id` and `expires_at_ms`. Explicit null clears that restriction.

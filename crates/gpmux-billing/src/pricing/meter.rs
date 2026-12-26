@@ -1,8 +1,5 @@
 //! Splits a usage into quantities that do not overlap and prices each once.
-use super::{
-    Adjustment, Card, Error, Factor, MixedCache, Price, Rate, Result, When,
-    charge::{Issue, Origin, Tally},
-};
+use super::{Card, Error, Factor, MixedCache, Price, Rate, Result, When, charge::Tally};
 use gpmux_metering::{Metric, Metric::*, Usage};
 use std::collections::BTreeMap;
 
@@ -76,20 +73,29 @@ impl When {
 }
 
 pub(super) struct Pricer<'a> {
-    pub quantities: &'a BTreeMap<Metric, u64>,
-    pub specs: &'a Specs<'a>,
-    pub card: &'a Card,
-    pub overrides: &'a [Price],
-    pub adjustments: &'a [Adjustment],
-    pub tally: Tally,
+    quantities: &'a BTreeMap<Metric, u64>,
+    specs: &'a Specs<'a>,
+    card: &'a Card,
+    tally: Tally,
 }
 
-type Found<'a> = (Origin, &'a Price);
-
 impl<'a> Pricer<'a> {
+    pub fn new(
+        quantities: &'a BTreeMap<Metric, u64>,
+        specs: &'a Specs<'a>,
+        card: &'a Card,
+    ) -> Self {
+        Self {
+            quantities,
+            specs,
+            card,
+            tally: Tally::new(),
+        }
+    }
+
     pub fn run(mut self) -> Result<Tally> {
         let quantities = self.quantities;
-        let itemized = self.prices().any(|p| additive(&p.metric));
+        let itemized = self.card.prices.iter().any(|p| additive(&p.metric));
         for (metric, &total) in quantities {
             let parent = parent(metric);
             if *metric == Requests || parent.as_ref().is_some_and(|p| quantities.contains_key(p)) {
@@ -103,11 +109,10 @@ impl<'a> Pricer<'a> {
             };
             if let Some(price) = price {
                 self.bill(metric, rest, price)?;
-                if let Some(parent) = parent {
-                    self.tally.issue(Issue::Unmeasured(parent));
-                }
+                // Only a detail was reported, not its total.
+                self.tally.open |= parent.is_some();
             } else if rest > 0 && (itemized && additive(metric) || self.lists(metric)) {
-                self.tally.issue(Issue::Unpriced(metric.clone()));
+                self.tally.open = true;
             }
         }
         self.unmeasured();
@@ -116,27 +121,18 @@ impl<'a> Pricer<'a> {
         if let Some(price) = self.find(&Requests) {
             self.bill(&Requests, requests, price)?;
         } else if self.lists(&Requests) {
-            self.tally.issue(Issue::Unpriced(Requests));
+            self.tally.open = true;
         }
         Ok(self.tally)
     }
 
-    fn prices(&self) -> impl Iterator<Item = &'a Price> + use<'a> {
-        self.overrides.iter().chain(&self.card.prices)
-    }
-
     fn lists(&self, metric: &Metric) -> bool {
-        self.prices().any(|p| p.metric == *metric)
+        self.card.prices.iter().any(|p| p.metric == *metric)
     }
 
-    fn find(&self, metric: &Metric) -> Option<Found<'a>> {
-        let first = |prices: &'a [Price], origin: fn(usize) -> Origin| {
-            let mut prices = prices.iter().enumerate();
-            prices
-                .find(|(_, p)| p.metric == *metric && p.when.matches(self.specs))
-                .map(|(i, p)| (origin(i), p))
-        };
-        first(self.overrides, Origin::Plan).or_else(|| first(&self.card.prices, Origin::Card))
+    fn find(&self, metric: &Metric) -> Option<&'a Price> {
+        let mut prices = self.card.prices.iter();
+        prices.find(|p| p.metric == *metric && p.when.matches(self.specs))
     }
 
     /// Bill the details that have their own price. Returns what is left of the
@@ -161,7 +157,7 @@ impl<'a> Pricer<'a> {
                 }
                 _ if self.card.mixed_cache == MixedCache::Total => return Ok(Some(total)),
                 _ => {
-                    self.tally.issue(Issue::MixedCache(metric.clone()));
+                    self.tally.open = true;
                     return Ok(None);
                 }
             }
@@ -170,7 +166,7 @@ impl<'a> Pricer<'a> {
             .iter()
             .try_fold(total, |rest, (_, n, _)| rest.checked_sub(*n))
         else {
-            self.tally.issue(Issue::Conflict(metric.clone()));
+            self.tally.open = true;
             return Ok(None);
         };
         for (detail, n, price) in priced {
@@ -191,41 +187,31 @@ impl<'a> Pricer<'a> {
         if let Some(other) = other
             && self.lists(&other)
         {
-            self.tally.issue(Issue::Unmeasured(other));
+            self.tally.open = true;
         }
-        if self.tally.lines.is_empty() && self.tally.issues.is_empty() {
-            for price in self.prices() {
-                if price.metric != Requests && !self.quantities.contains_key(&price.metric) {
-                    self.tally.issue(Issue::Unmeasured(price.metric.clone()));
-                }
-            }
+        if !self.tally.billed && !self.tally.open {
+            let mut prices = self.card.prices.iter();
+            self.tally.open =
+                prices.any(|p| p.metric != Requests && !self.quantities.contains_key(&p.metric));
         }
     }
 
-    fn bill(&mut self, metric: &Metric, quantity: u64, (origin, price): Found) -> Result<()> {
+    fn bill(&mut self, metric: &Metric, quantity: u64, price: &'a Price) -> Result<()> {
         let quantity = match price.increment {
             Some(step) => quantity
                 .checked_next_multiple_of(step.get())
                 .ok_or(Error::Overflow)?,
             None => quantity,
         };
-        let multipliers: Vec<Factor> = match origin {
-            Origin::Plan(_) => Vec::new(),
-            Origin::Card(_) => self
-                .card
-                .adjustments
-                .iter()
-                .chain(self.adjustments)
-                .filter(|a| a.metrics.as_ref().is_none_or(|m| m.contains(metric)))
-                .filter(|a| a.when.matches(self.specs))
-                .map(|a| a.multiplier)
-                .collect(),
-        };
-        let mut add = |quantity, nanos| {
-            let item = (metric.clone(), origin);
-            self.tally
-                .add(item, quantity, nanos, price.per, multipliers.clone())
-        };
+        let multipliers: Vec<Factor> = self
+            .card
+            .adjustments
+            .iter()
+            .filter(|a| a.metrics.as_ref().is_none_or(|m| m.contains(metric)))
+            .filter(|a| a.when.matches(self.specs))
+            .map(|a| a.multiplier)
+            .collect();
+        let mut add = |quantity, nanos| self.tally.add(quantity, nanos, price.per, &multipliers);
         match &price.rate {
             Rate::Flat(nanos) => add(quantity, *nanos),
             Rate::Whole(bands) => {

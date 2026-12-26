@@ -85,7 +85,7 @@ impl Impact {
                 true,
             ),
             ("delegations", left.delegations != right.delegations, true),
-            ("prices", a.plans != b.plans || a.books != b.books, true),
+            ("prices", a.books != b.books, true),
             ("credentials", a.credentials != b.credentials, true),
             (
                 "capture",

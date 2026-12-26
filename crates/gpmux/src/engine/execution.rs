@@ -38,7 +38,7 @@ use crate::{
     store::Store,
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::HashMap,
     num::NonZeroU32,
     sync::{
         Arc,
@@ -119,10 +119,6 @@ impl Config {
         }
     }
 }
-
-/// The host must derive strict bounds from limits it actually enforces.
-/// A missing bound refuses the dispatch rather than estimating a reservation.
-pub type Bounds = BTreeMap<String, i64>;
 
 pub struct Runtime {
     files: Option<crate::file::Operator>,

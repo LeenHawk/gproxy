@@ -11,7 +11,7 @@ pub enum State {
     /// Sent, or settled only in part.
     Sent,
     Settled,
-    /// Needs review. Its reservations stay in place.
+    /// Needs review.
     Unknown,
     /// Known to have never been sent.
     Released,
@@ -78,6 +78,8 @@ pub mod unit {
         #[sea_orm(primary_key, auto_increment = false)]
         pub id: String,
         pub call_id: Option<String>,
+        /// The upstream WebSocket that carried it.
+        pub connection_id: Option<String>,
         pub user_id: Option<String>,
         pub organization_id: Option<String>,
         pub grant_id: Option<String>,
@@ -104,6 +106,8 @@ pub mod unit {
         pub basis: Option<Basis>,
         /// JSON by metric.
         pub quantities: String,
+        /// The other observations as JSON. Absent until there are any.
+        pub usage: Option<String>,
         pub evidence_complete: bool,
         pub evidence_version: Option<i64>,
         pub revision: i64,
@@ -148,14 +152,14 @@ pub mod window {
         pub ends_at_ms: Option<i64>,
         /// A snapshot for rolling windows, which are summed from movements.
         pub used: i64,
-        pub held: i64,
+        /// Units of unknown cost.
         pub pending: i64,
     }
 
     no_relations!();
 }
 
-/// Revision 0 binds a unit to a window and holds its reservation.
+/// Revision 0 binds a unit to a window.
 pub mod movement {
     use sea_orm::entity::prelude::*;
 
@@ -169,7 +173,6 @@ pub mod movement {
         #[sea_orm(primary_key, auto_increment = false)]
         pub revision: i64,
         pub used: i64,
-        pub held: i64,
         pub pending: i64,
         /// When the unit was opened, also for later corrections.
         pub at_ms: i64,

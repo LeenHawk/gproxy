@@ -1,15 +1,14 @@
-//! Accounts, organizations, keys and policy trials for a signed-in user.
+//! Accounts, organizations and keys for a signed-in user.
 //!
 //! The policy must allow every action, including `manage_keys` on `own` keys.
 //! Only leaving an organization needs no rule. In the selected organization,
 //! managing it also takes an owner or administrator role. Platform operations require a personal sign-in with platform-wide authority.
 mod configuration;
 use super::{ManagementError, Page};
-use crate::{billing::pricing, engine::accounting::Accounting, metering::Usage, store::ledger};
 use crate::{
     billing::{
         Access, Identity,
-        policy::{self, Candidate, Effect, ManagementAction as Action, Resource},
+        policy::{self, ManagementAction as Action, Resource},
     },
     store::{
         self, Store,
@@ -18,6 +17,7 @@ use crate::{
         },
     },
 };
+use crate::{engine::accounting::Accounting, store::ledger};
 pub use configuration::*;
 use serde::{Deserialize, Serialize};
 use std::{num::NonZeroU32, sync::Arc};
@@ -81,80 +81,6 @@ pub struct CreateOrganization {
     pub id: String,
     pub name: String,
     pub owner_id: String,
-}
-
-#[derive(Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
-pub struct TrialRequest {
-    /// The selected account by default. Others take `manage_permissions`.
-    pub account: Option<Account>,
-    pub key_id: Option<String>,
-    pub operation: String,
-    pub public_model: Option<String>,
-    pub candidates: Vec<TrialTarget>,
-    /// Optional simulated usage.
-    pub usage: Option<Usage>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields = nullable))]
-pub struct TrialTarget {
-    pub provider: String,
-    pub channel: String,
-    pub upstream_model: Option<String>,
-    /// Takes `manage_credentials`. Prices and upstream limits can depend on it.
-    pub credential: Option<String>,
-}
-
-/// Fields the user may not see are absent.
-#[derive(Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
-pub struct TrialReport {
-    pub revision: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub strategies: Option<Vec<RulePlan>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub limits: Option<Vec<String>>,
-    /// In the order of the request.
-    pub candidates: Vec<TrialOutcome>,
-}
-
-/// The first entry of `permissions` and `prices` decides. The others
-/// match but are covered by it.
-#[derive(Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
-pub struct TrialOutcome {
-    pub allowed: bool,
-    /// Denied by the visibility of an object, whatever the permissions say.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub restricted: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub permissions: Option<Vec<PermissionMatch>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub prices: Option<Vec<RulePlan>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub simulated_cost: Option<Result<pricing::Charge, String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub caller_limits: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub upstream_limits: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rewrites: Option<Vec<String>>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub struct PermissionMatch {
-    pub rule: String,
-    pub effect: Effect,
-    pub priority: i32,
-}
-
-#[derive(Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub struct RulePlan {
-    pub rule: String,
-    pub plan: String,
 }
 
 /// A user the host authenticated interactively, or a key whose policy names
@@ -507,155 +433,6 @@ impl Session {
         Ok(removed.await?)
     }
 
-    /// Evaluate a session or the policy of a key bound to the same account.
-    pub async fn trial(&self, request: TrialRequest) -> Result<TrialReport> {
-        let caller = self.policy_caller()?;
-        let other = request.account.as_ref().filter(|account| {
-            account.user_id != self.user_id()
-                || account.organization_id.as_deref() != self.organization_id()
-        });
-        let other = match other {
-            Some(account) => {
-                let resource = Resource {
-                    id: None,
-                    organization: account.organization_id.as_deref(),
-                    user: Some(&account.user_id),
-                };
-                allow(&caller, Action::ManagePermissions, resource)?;
-                let found = self.store.authenticate_session(account).await?;
-                Some(found.ok_or(ManagementError::NotFound)?.identity)
-            }
-            None => None,
-        };
-        let subject = other.as_ref().unwrap_or(&self.caller.identity);
-        let mut candidates = Vec::with_capacity(request.candidates.len());
-        for target in &request.candidates {
-            if let Some(id) = &target.credential {
-                if id.is_empty() {
-                    return Err(invalid("credential", "empty credential ID"));
-                }
-                let resource = Resource {
-                    id: Some(id),
-                    ..Default::default()
-                };
-                allow(&caller, Action::ManageCredentials, resource)?;
-            }
-            let candidate = Candidate {
-                provider: &target.provider,
-                channel: &target.channel,
-                upstream_model: target.upstream_model.as_deref(),
-            };
-            candidates.push((candidate, target.credential.as_deref().unwrap_or_default()));
-        }
-
-        let resource = Resource {
-            id: None,
-            organization: subject.organization_id.as_deref(),
-            user: Some(&subject.user_id),
-        };
-        let sees = |action| caller.manage(action, &resource).is_ok();
-        let permissions = sees(Action::ManagePermissions);
-        let prices = sees(Action::ManagePrices);
-        let limits = sees(Action::ManageLimits);
-        let rewrites = sees(Action::ManageRewrites);
-        // Upstream limits belong to the platform, not to the account.
-        let upstream_limits = caller
-            .manage(Action::ManageLimits, &Resource::default())
-            .is_ok();
-
-        let key_identity;
-        let key = match request.key_id {
-            Some(id) => {
-                allow(
-                    &caller,
-                    Action::ManageKeys,
-                    Resource {
-                        id: Some(&id),
-                        ..resource
-                    },
-                )?;
-                let now = now_ms()?;
-                let info = self
-                    .store
-                    .key_info(&id)
-                    .await?
-                    .filter(|k| {
-                        k.user_id == subject.user_id
-                            && k.organization_id == subject.organization_id
-                            && !k.revoked
-                            && k.expires_at_ms.is_none_or(|at| at > now)
-                    })
-                    .ok_or(ManagementError::NotFound)?;
-                key_identity = Identity {
-                    access: crate::billing::Access::Key(id),
-                    ..subject.clone()
-                };
-                Some((&key_identity, info.policy_id))
-            }
-            None => None,
-        };
-        let (identity, policy_id) = key.unwrap_or((subject, None));
-        let subject = self
-            .accounting
-            .policy
-            .restricted(identity, policy_id.as_deref(), None)
-            .map_err(|_| ManagementError::Forbidden)?;
-        let trial = subject.trial(
-            &request.operation,
-            request.public_model.as_deref(),
-            &candidates,
-        );
-        let outcomes = trial.candidates.into_iter().zip(&request.candidates);
-        Ok(TrialReport {
-            revision: trial.revision,
-            strategies: sees(Action::ManageStrategies).then(|| ranked(trial.strategy)),
-            limits: limits.then(|| owned(trial.limits)),
-            candidates: outcomes
-                .map(|(outcome, target)| {
-                    let supply = target.credential.is_some();
-                    TrialOutcome {
-                        allowed: outcome.denial.is_none(),
-                        restricted: permissions
-                            .then_some(outcome.denial == Some(policy::Denial::Restricted)),
-                        permissions: permissions.then(|| {
-                            let hits = outcome.permissions.into_iter();
-                            hits.map(|hit| PermissionMatch {
-                                rule: hit.rule.to_owned(),
-                                effect: hit.permission.effect,
-                                priority: hit.permission.priority,
-                            })
-                            .collect()
-                        }),
-                        simulated_cost: if prices && outcome.denial.is_none() {
-                            request.usage.as_ref().map(|usage| {
-                                let choice = outcome
-                                    .price
-                                    .selected
-                                    .ok_or_else(|| "unpriced".to_owned())?;
-                                self.accounting
-                                    .prices
-                                    .charge(
-                                        choice.plan,
-                                        target.upstream_model.as_deref(),
-                                        &request.operation,
-                                        usage,
-                                    )
-                                    .map_err(|e| e.to_string())
-                            })
-                        } else {
-                            None
-                        },
-                        prices: prices.then(|| ranked(outcome.price)),
-                        caller_limits: limits.then(|| owned(outcome.caller_limits)),
-                        upstream_limits: (upstream_limits && supply)
-                            .then(|| owned(outcome.upstream_limits)),
-                        rewrites: rewrites.then(|| owned(outcome.rewrites)),
-                    }
-                })
-                .collect(),
-        })
-    }
-
     fn require_admin(&self) -> Result<()> {
         self.caller
             .role
@@ -797,20 +574,6 @@ fn next<T>(items: &[T], limit: u32, cursor: impl Fn(&T) -> String) -> Option<Str
         .last()
         .filter(|_| items.len() == limit as usize)
         .map(cursor)
-}
-
-fn ranked(ranking: policy::Ranking<'_>) -> Vec<RulePlan> {
-    let matches = ranking.selected.into_iter().chain(ranking.covered);
-    matches
-        .map(|item| RulePlan {
-            rule: item.rule.to_owned(),
-            plan: item.plan.to_owned(),
-        })
-        .collect()
-}
-
-fn owned(ids: Vec<&str>) -> Vec<String> {
-    ids.into_iter().map(str::to_owned).collect()
 }
 
 fn invalid(field: &str, reason: &str) -> ManagementError {

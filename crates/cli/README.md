@@ -362,7 +362,7 @@ put a TLS proxy in front before exposing it.
 ## Upkeep
 
 Every minute, work not touched for five minutes and not settled is marked
-unknown. Its reservation is kept and the request is not sent again. Accepted
+unknown. The request is not sent again. Accepted
 video jobs stay pending while their usage record is retained, until a poll
 reports the result.
 

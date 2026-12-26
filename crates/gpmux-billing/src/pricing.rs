@@ -1,6 +1,6 @@
-//! Price books, plans and exact costs.
+//! Price books and exact costs.
 //!
-//! The policy layer picks a plan ID and [`Catalog::charge`] prices the usage of
+//! The policy layer picks a [`Tariff`] and [`Catalog::charge`] prices the usage of
 //! an upstream request, always from its cumulative usage.
 mod catalog;
 mod charge;
@@ -8,19 +8,17 @@ mod exact;
 mod meter;
 
 pub use catalog::Catalog;
-pub use charge::{Charge, Issue, Line, Origin, Source, Status};
+pub use charge::{Charge, Source, Status};
 pub use exact::Factor;
 
 use gpmux_metering::Metric;
 use serde::{Deserialize, Serialize};
-use std::num::{NonZeroU32, NonZeroU64};
+use std::num::NonZeroU64;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    #[error("no price plan {0}")]
-    NoPlan(String),
     #[error("no price book {0}")]
     NoBook(String),
     #[error("price book {book} does not cover {operation} on {model:?}")]
@@ -52,31 +50,11 @@ pub struct Money {
     pub nanos: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub enum Rounding {
-    Down,
-    Up,
-    HalfUp,
-    HalfEven,
-}
-
-/// The total of one unit is rounded once, to a multiple of `quantum` nanos.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceSettlement"))]
-pub struct Settlement {
-    pub quantum: NonZeroU32,
-    pub rounding: Rounding,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceBook"))]
 pub struct Book {
     pub currency: String,
-    pub settlement: Settlement,
     /// Amounts value a subscription's use and were not paid per call.
     #[serde(default)]
     pub subscription: bool,
@@ -96,9 +74,6 @@ pub struct Card {
     /// Every match is applied.
     #[serde(default)]
     pub adjustments: Vec<Adjustment>,
-    /// Lowest total of a unit, in nanos, after adjustments.
-    #[serde(default)]
-    pub minimum: i64,
     /// What `min_context` counts.
     #[serde(default = "default_context")]
     pub context: Vec<Metric>,
@@ -188,24 +163,12 @@ pub struct Adjustment {
     pub multiplier: Factor,
 }
 
+/// What a price rule selects.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PricePlan"))]
-pub enum Plan {
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum Tariff {
     Free,
-    /// Count usage without billing it.
-    StatisticsOnly,
-    PerRequest(Money),
-    Book {
-        book: String,
-        /// Applied on top of the card's own adjustments.
-        #[serde(default)]
-        adjustments: Vec<Adjustment>,
-        /// Final prices that go before the card's and are never adjusted.
-        #[serde(default)]
-        overrides: Vec<Price>,
-        /// Replaces the card's minimum.
-        #[serde(default)]
-        minimum: Option<i64>,
-    },
+    /// The ID of a price book.
+    Book(String),
 }
