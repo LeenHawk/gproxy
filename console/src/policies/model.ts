@@ -1,6 +1,7 @@
 import type {
   AccountScope, Condition, ConfigDocument, Edition, JsonValue, LimitSide, PolicyRules, PriceCondition, PriceSettlement, RewriteEdit, RewriteRule, Selector,
 } from "@/api/types"
+import { survives } from "@/lib/document"
 import type { Edit } from "@/lib/draft"
 import { upstreamModels } from "@/lib/model-routes"
 
@@ -94,8 +95,9 @@ export const nativeModels = ({ providers }: ConfigDocument) => unique(providers.
 export function toNanos(text: string): number | null {
   const match = /^(\d+)(?:\.(\d{1,9}))?$/.exec(text.trim())
   if (!match) return null
-  const nanos = Number(match[1] + (match[2] ?? "").padEnd(9, "0"))
-  return Number.isSafeInteger(nanos) ? nanos : null
+  const digits = (match[1] + (match[2] ?? "").padEnd(9, "0")).replace(/^0+(?=\d)/, "")
+  const nanos = Number(digits)
+  return nanos < 2 ** 63 && survives(digits) ? nanos : null
 }
 
 export function fromNanos(nanos: number): string {

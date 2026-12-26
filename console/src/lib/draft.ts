@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { session } from "@/api/client"
-import { useConfig } from "@/api/queries"
+import { configRounded, useConfig } from "@/api/queries"
 import type { ConfigDocument, Provider, Versioned } from "@/api/types"
-import { assign, diff, equal, hasRoundedNumber, merge, type Conflict, type Path } from "./document"
+import { assign, diff, equal, merge, type Conflict, type Path } from "./document"
 import { createStore, useStore } from "./store"
 
 // Every form edits one draft of the whole configuration. It lives in this tab
@@ -67,7 +67,7 @@ export function useDraft() {
       draft.set(null)
       void client.invalidateQueries({ queryKey: ["config"] })
     },
-    readOnly: useMemo(() => hasRoundedNumber(published?.value), [published]),
+    readOnly: useStore(configRounded),
   }
 }
 

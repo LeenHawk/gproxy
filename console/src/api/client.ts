@@ -52,6 +52,8 @@ interface Options {
   signal?: AbortSignal
   /** Overrides the session, for the sign-in itself. */
   token?: string
+  /** Called with the text of a successful response. */
+  inspect?: (body: string) => void
 }
 
 /** The untyped request below `call`. Prefer `call`. */
@@ -71,6 +73,7 @@ async function request<T>(method: string, path: string, options: Options = {}): 
     throw new ApiError("network", 0, error instanceof Error ? error.message : String(error))
   }
   if (response.status >= 200 && response.status < 300) {
+    options.inspect?.(response.body)
     return (response.body ? JSON.parse(response.body) : undefined) as T
   }
   const error = failure(response.status, response.body)
@@ -100,7 +103,7 @@ type Field<E, Name extends string> = E extends Record<Name, infer T>
 
 type Input<E> = Field<E, "path"> & Field<E, "query"> & Field<E, "body">
   & { organization?: E extends { organization: true } ? string | null : never }
-  & Pick<Options, "signal" | "token">
+  & Pick<Options, "signal" | "token" | "inspect">
 
 /** One request of the generated contract, such as `call("GET /keys", { query: { limit: 50 } })`. */
 export function call<E extends Endpoint>(

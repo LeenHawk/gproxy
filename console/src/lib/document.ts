@@ -120,8 +120,13 @@ export function assign(root: Json, path: Path, value: Json): Json {
   return next === undefined ? others : { ...(root as Dict), [head]: next }
 }
 
-/** JSON numbers beyond 2^53 were rounded by the parser. Never publish them. */
-export function hasRoundedNumber(value: Json): boolean {
-  if (typeof value === "number") return Number.isInteger(value) && !Number.isSafeInteger(value)
-  return typeof value === "object" && value !== null && Object.values(value).some(hasRoundedNumber)
+/** Whether an integer would be written back as it was read. Above 2^53 only some are. */
+export const survives = (digits: string) => String(Number(digits)) === digits
+
+/** Whether parsing this JSON rounds an integer. Never publish the result then. */
+export function hasRoundedNumber(json: string): boolean {
+  for (const [token] of json.matchAll(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g)) {
+    if (/^-?\d{16,}$/.test(token) && !survives(token)) return true
+  }
+  return false
 }
