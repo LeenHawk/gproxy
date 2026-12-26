@@ -2,7 +2,7 @@ import { useMemo } from "react"
 import type { CredentialRef } from "@/api/types"
 import { useDraft } from "./draft"
 
-export const credentialName = ({ id, label }: CredentialRef) => label || id
+export const credentialName = ({ id, label }: Pick<CredentialRef, "id" | "label">) => label || id
 
 /** How to show the IDs that records and accounts carry. Unknown IDs stay as they are. */
 export function useNames() {

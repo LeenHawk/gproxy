@@ -7,6 +7,7 @@ import { spoken, useLabel } from "@/lib/label"
 import { Button, Field, IconButton, Menu, SelectField, TextField, type MenuItem, type Option } from "@/ui/controls"
 import { Confirm, Dialog } from "@/ui/dialog"
 import { FieldSet, focusProblem, ListEntries } from "@/ui/entries"
+import { Pager, usePaging } from "@/ui/pager"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { Status } from "@/ui/status"
 import { fromNanos, METRICS, toNanos, valueKind, type ValueKind } from "./model"
@@ -266,13 +267,14 @@ export function Rows({ label, rows, numbered }: { label: string; rows: Row[]; nu
   const { t } = useTranslation()
   const { say } = useText()
   const [removing, setRemoving] = useState<Row | null>(null)
+  const paging = usePaging(rows.length)
   const List = numbered ? "ol" : "ul"
   return (
     <>
       <List className="policy-rows" aria-label={label}>
-        {rows.map((row, index) => (
+        {rows.slice(paging.start, paging.end).map((row, index) => (
           <li key={row.id} data-disabled={row.disabled || undefined}>
-            {numbered && <span className="policy-place" aria-hidden>{index + 1}</span>}
+            {numbered && <span className="policy-place" aria-hidden>{paging.start + index + 1}</span>}
             <div>
               <h3>{row.title}{row.disabled && <em className="edited">{say("disabled")}</em>}</h3>
               {row.details?.map((detail, i) => <p key={i}>{detail}</p>)}
@@ -288,6 +290,7 @@ export function Rows({ label, rows, numbered }: { label: string; rows: Row[]; nu
           </li>
         ))}
       </List>
+      <Pager paging={paging} label={label} />
       {removing?.remove && (removing.remove.blocked
         ? <Dialog title={say("delete_title", { id: removing.id })} onClose={() => setRemoving(null)}
             footer={<Button onClick={() => setRemoving(null)}>{t("action.close")}</Button>}><p>{removing.remove.blocked}</p></Dialog>
