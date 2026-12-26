@@ -9,6 +9,7 @@ use http::{
     HeaderMap,
     header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE},
 };
+use std::borrow::Cow;
 
 /// Both passthrough and converted calls enter here with the selected target's dialect.
 /// Begin each call from the attempt's snapshot. Publish the returned context only after
@@ -84,6 +85,7 @@ fn target_facts<'a>(target: &'a Target, facts: Facts<'a>) -> Facts<'a> {
     Facts {
         dialect: Some(target.operation.dialect().as_str()),
         operation: Some(target.operation.kind().as_str()),
+        websocket: Some(target.operation.transport() == crate::protocol::Transport::WebSocket),
         provider: Some(&target.provider),
         credential_id: Some(&target.credential_id),
         model: target.model.as_deref().or(facts.model),
@@ -151,14 +153,16 @@ fn rewrite(
     facts: &Facts<'_>,
     tap: &mut Option<Box<Tap>>,
 ) {
-    let edit = matches!(body, Body::Complete(_)) && context.needs_json(direction, facts);
     let format = format(headers);
-    let mut parsed = match &*body {
-        Body::Complete(bytes) if format == Format::Json && edit => {
-            serde_json::from_slice(bytes).ok()
-        }
-        _ => None,
+    // The bytes are shared, not copied.
+    let sent = match &*body {
+        Body::Complete(bytes) => Some(bytes.clone()),
+        Body::Stream(_) => None,
     };
+    let mut parsed = sent
+        .as_deref()
+        .filter(|_| format == Format::Json && context.needs_json(direction, facts))
+        .and_then(|bytes| serde_json::from_slice(bytes).ok());
     if direction == Direction::Request
         && let Some(value) = &parsed
     {
@@ -172,9 +176,20 @@ fn rewrite(
     {
         tap.response(body, format, parsed.as_ref());
     }
+    let sent = sent
+        .as_deref()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok());
     let changed = parsed.as_mut().is_some_and(|value| {
-        context.apply_with(direction, Unit::Json { value, event: None }, facts)
+        let unit = Unit::Json {
+            value,
+            event: None,
+            text: sent.map(Cow::Borrowed),
+        };
+        context.apply_with(direction, unit, facts)
     });
+    let text = sent
+        .filter(|_| parsed.is_none())
+        .and_then(|text| edit_text(context, direction, text, facts));
     if direction == Direction::Request
         && let Some(tap) = tap
     {
@@ -192,10 +207,39 @@ fn rewrite(
         }
     }
     context.apply_with(direction, Unit::Headers(headers), facts);
-    if changed && let Some(value) = parsed {
-        *body = Body::Complete(value.to_string().into_bytes().into());
+    let edited = parsed
+        .filter(|_| changed)
+        .map(|value| value.to_string())
+        .or(text);
+    if let Some(edited) = edited {
+        *body = Body::Complete(edited.into_bytes().into());
         headers.remove(CONTENT_LENGTH);
     }
+}
+
+/// None if the text of a body that is not JSON stays the same.
+pub(super) fn edit_text(
+    context: &mut Context,
+    direction: Direction,
+    text: &str,
+    facts: &Facts<'_>,
+) -> Option<String> {
+    if !context.needs_text(direction, facts) {
+        return None;
+    }
+    let mut text = text.to_owned();
+    context
+        .apply_with(direction, Unit::Text(&mut text), facts)
+        .then_some(text)
+}
+
+/// Whether a body is text that can be collected and edited as a whole.
+pub(super) fn is_text(headers: &HeaderMap) -> bool {
+    !headers.contains_key(CONTENT_ENCODING)
+        && headers
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|mime| mime.starts_with("text/") && !mime.starts_with("text/event-stream"))
 }
 
 pub(super) fn format(headers: &HeaderMap) -> Format {

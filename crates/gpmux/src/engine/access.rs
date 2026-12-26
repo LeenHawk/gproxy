@@ -168,6 +168,7 @@ impl<'a> Access<'a> {
         let identity = self.caller.identity();
         let candidate = target.candidate();
         Ok(rewrite::Facts {
+            public_model: self.model,
             user: Some(&identity.user_id),
             organization: identity.organization_id.as_deref(),
             user_groups: self.caller.groups(),

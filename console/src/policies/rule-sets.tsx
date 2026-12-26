@@ -219,7 +219,7 @@ function Group({ set, index, name, document, edit, open, onToggle, onRewrite, it
             <AddButton onClick={() => onRewrite(null, side, shared)}>{say("rewrite_add")}</AddButton>
             {others.length > 0 && <div className="w-full max-w-xs">
               <Field label={say("rewrite_existing")}>
-                {(field) => <SearchableSelect {...field} label={say("rewrite_existing")} value="" options={others.map((rule) => ({ value: rule.name, label: `${targetsOf(rule)} · ${rule.name}` }))}
+                {(field) => <SearchableSelect {...field} label={say("rewrite_existing")} value="" options={others.map((rule) => ({ value: rule.name, label: `${targetsOf(rule, say)} · ${rule.name}` }))}
                   onChange={(id) => change((list) => [...list, id])} />}
               </Field>
             </div>}

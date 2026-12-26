@@ -15,8 +15,11 @@ ts = ["dep:ts-rs", "gpmux-expression/ts"]
 gpmux-expression.workspace = true
 
 fancy-regex.workspace = true
+jmespath.workspace = true
+json-patch.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 http.workspace = true
 form_urlencoded.workspace = true
+sha2.workspace = true
 ts-rs = { workspace = true, optional = true }

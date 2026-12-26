@@ -218,7 +218,8 @@ fn rewrite(context: &mut Context, framing: Framing, record: &[u8]) -> Option<Vec
     let name = name.or_else(|| Some(value.get("type")?.as_str()?.to_owned().into()));
     let unit = Unit::Json {
         value: &mut value,
-        event: name.as_deref(),
+        event: Some(name.as_deref().unwrap_or_default()),
+        text: std::str::from_utf8(&data).ok().map(Into::into),
     };
     if !context.apply(Direction::Response, unit) {
         return None;

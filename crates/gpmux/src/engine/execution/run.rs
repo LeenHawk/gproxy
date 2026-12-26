@@ -63,6 +63,7 @@ struct DispatchScope<'a> {
 
 struct HttpInput {
     call: Call,
+    caller: rewrite::CallerHeaders,
     connection: Option<(Local, Slot)>,
     verified: Verified,
     metadata: Metadata,
@@ -212,6 +213,7 @@ impl Session {
         let verified = tokio::time::timeout_at(deadline.into(), self.entrance.verify(&rt.store))
             .await
             .map_err(|_| Error::Limit)??;
+        let caller = exchange::caller_headers(&rt.config.rewrites, &request.headers);
         exchange::sanitize(&mut request);
         let kind = route.operation.kind();
         request::inspect(
@@ -244,6 +246,7 @@ impl Session {
             && (kind == OperationKind::CreateInteraction || route.operation == super::bridge::HTTP);
         let input = HttpInput {
             call: Call { route, request },
+            caller,
             metadata,
             connection,
             verified,
@@ -278,6 +281,7 @@ impl Session {
                 mut route,
                 mut request,
             },
+            caller: headers,
             connection,
             verified,
             metadata: input,
@@ -560,7 +564,8 @@ impl Session {
                 if let Some(finalize) = &mut finalizing {
                     finalize.claim().await?;
                 }
-                run.execute(request, &mut logical, &history, job).await
+                run.execute(request, headers, &mut logical, &history, job)
+                    .await
             };
             let executed = tokio::time::timeout_at(deadline.into(), execute)
                 .await
@@ -627,6 +632,7 @@ impl Session {
             route.model.as_deref(),
         )
         .map_err(|_| Error::Forbidden)?;
+        let headers = exchange::caller_headers(&self.runtime.config.rewrites, &handshake.headers);
         exchange::sanitize(&mut handshake);
         if route.operation.kind() == OperationKind::ConnectRealtime {
             // Browser clients can put a credential alongside the protocol.
@@ -653,7 +659,7 @@ impl Session {
             log.socket_dialect(route.operation.dialect());
             log.request_head("", &handshake);
         }
-        let mut connection = match run.connect(handshake).await {
+        let mut connection = match run.connect(handshake, headers).await {
             Ok(connection) => connection,
             Err(e) => {
                 if let Some(log) = run.scope.capture.take() {
@@ -1531,6 +1537,7 @@ impl Run<'_> {
     async fn execute(
         &self,
         request: Request,
+        caller: rewrite::CallerHeaders,
         logical: &mut Logical,
         history: &History,
         mut job: Option<&mut Job>,
@@ -1538,11 +1545,6 @@ impl Run<'_> {
         let mut state = self.decisions();
         let fallback = self.policy.on_failure;
         let mut ordinal = 0;
-        let caller = self
-            .runtime()
-            .config
-            .rewrites
-            .caller_headers(&request.headers);
         let mut input = Some(request);
         let safe = matches!(
             input.as_ref().unwrap().method,
@@ -1830,10 +1832,13 @@ impl Run<'_> {
         }
     }
 
-    async fn connect(&self, handshake: Handshake) -> Result<Connection, Error> {
+    async fn connect(
+        &self,
+        handshake: Handshake,
+        caller: rewrite::CallerHeaders,
+    ) -> Result<Connection, Error> {
         let mut state = self.decisions();
         let rt = self.runtime();
-        let caller = rt.config.rewrites.caller_headers(&handshake.headers);
         loop {
             let (id, supply) = self.choose(&mut state).await?;
             let choice = self.plan.get(id).ok_or(Error::NoTarget)?;

@@ -3,15 +3,19 @@
 use crate::{Direction, Edit, Target, edit::lookup, state::State};
 use gpmux_expression::{Kind, Scalar, Value};
 use http::{HeaderMap, HeaderName};
+use jmespath::{JmespathError, Rcvar, ToJmespath, Variable};
 use std::collections::BTreeMap;
 
 /// Metadata for the selected upstream operation, before request edits.
 #[derive(Clone, Copy, Default)]
 pub struct Facts<'a> {
     pub model: Option<&'a str>,
+    /// The name the caller asked for.
+    pub public_model: Option<&'a str>,
     pub operation: Option<&'a str>,
     pub dialect: Option<&'a str>,
     pub streaming: Option<bool>,
+    pub websocket: Option<bool>,
     pub user: Option<&'a str>,
     pub user_groups: &'a [&'a str],
     pub model_groups: &'a [&'a str],
@@ -32,22 +36,26 @@ pub(super) struct Read {
 
 enum Source {
     CallerHeader(HeaderName),
+    CallerLines,
     ReplyHeader(HeaderName),
     RequestBody(String),
 }
 
 /// One part of the exchange, while it is at hand.
 pub(super) enum Seen<'a> {
-    Caller(&'a HeaderMap),
+    Caller(&'a [(HeaderName, String)]),
     Request(&'a Value),
     Reply(&'a HeaderMap),
 }
 
 enum Field<'a> {
     Model,
+    PublicModel,
     Operation,
     Dialect,
     Streaming,
+    Transport,
+    RequestHeaderLines,
     RequestChanged,
     Status,
     EventType,
@@ -88,9 +96,12 @@ impl<'a> Field<'a> {
         ];
         Some(match name {
             "request.model" => Self::Model,
+            "model.id" => Self::PublicModel,
             "request.operation" => Self::Operation,
             "request.dialect" => Self::Dialect,
             "request.streaming" => Self::Streaming,
+            "request.transport" => Self::Transport,
+            "request.header_lines" => Self::RequestHeaderLines,
             "request.changed" => Self::RequestChanged,
             "response.status" => Self::Status,
             "event.type" => Self::EventType,
@@ -138,6 +149,7 @@ impl<'a> Field<'a> {
     fn source(&self, direction: Direction, record: bool) -> Option<Source> {
         match self {
             Self::RequestHeader(name) => Some(Source::CallerHeader(header_name(name)?)),
+            Self::RequestHeaderLines => Some(Source::CallerLines),
             Self::ResponseHeader(name) => Some(Source::ReplyHeader(header_name(name)?)),
             Self::RequestBody(path) if direction == Direction::Response || !record => {
                 Some(Source::RequestBody((*path).to_owned()))
@@ -149,6 +161,9 @@ impl<'a> Field<'a> {
     fn kind(&self) -> Kind {
         match self {
             Self::Model
+            | Self::PublicModel
+            | Self::Transport
+            | Self::RequestHeaderLines
             | Self::Operation
             | Self::Dialect
             | Self::EventType
@@ -178,10 +193,16 @@ impl<'a> Field<'a> {
 impl Edit {
     pub(super) fn validate_when(&self, direction: Direction) -> Result<Vec<Read>, &'static str> {
         let mut reads = Vec::new();
+        let record = matches!(
+            self.targets.first(),
+            Some(Target::Json { .. } | Target::Body)
+        );
+        if self.body.is_some() && !record {
+            return Err("a body filter needs a JSON target or the body");
+        }
         let Some(when) = &self.when else {
             return Ok(reads);
         };
-        let record = matches!(self.targets.first(), Some(Target::Json { .. }));
         when.validate(Kind::Bool, |name| {
             let field = Field::parse(name).filter(|field| field.available(direction, record))?;
             if let Some(source) = field.source(direction, record) {
@@ -200,18 +221,45 @@ impl crate::edit::Compiled {
     /// Copy what the condition reads from this part, and nothing else of it.
     pub(super) fn keep(&self, seen: &Seen<'_>, known: &mut BTreeMap<String, Value>) {
         for Read { field, source } in &self.reads {
+            if known.contains_key(field) {
+                continue;
+            }
             let value = match (source, seen) {
-                (Source::CallerHeader(name), Seen::Caller(headers))
-                | (Source::ReplyHeader(name), Seen::Reply(headers)) => header_value(headers, name),
+                (Source::CallerHeader(name), Seen::Caller(headers)) => header_values(
+                    headers
+                        .iter()
+                        .filter(|(other, _)| other == name)
+                        .map(|(_, text)| text.as_str()),
+                ),
+                (Source::CallerLines, Seen::Caller(headers)) => {
+                    let line =
+                        |(name, text): &(HeaderName, String)| format!("{name}: {text}").into();
+                    Some(Value::Array(headers.iter().map(line).collect()))
+                }
+                (Source::ReplyHeader(name), Seen::Reply(headers)) => header_values(
+                    headers
+                        .get_all(name)
+                        .iter()
+                        .filter(|value| !value.is_sensitive())
+                        .filter_map(|value| value.to_str().ok()),
+                ),
                 (Source::RequestBody(path), Seen::Request(body)) => lookup(body, path.split('.'))
-                    .filter(|value| !value.is_object() && !value.is_array())
-                    .cloned(),
+                    .map(|value| match value {
+                        Value::Array(_) | Value::Object(_) => Value::Array(Vec::new()),
+                        value => value.clone(),
+                    }),
                 _ => None,
             };
             if let Some(value) = value {
                 known.insert(field.clone(), value);
             }
         }
+    }
+
+    pub(super) fn reads_caller(&self) -> bool {
+        self.reads
+            .iter()
+            .any(|read| matches!(read.source, Source::CallerHeader(_) | Source::CallerLines))
     }
 
     /// Whether the condition needs a value of the request body kept for later.
@@ -232,6 +280,21 @@ impl crate::edit::Compiled {
         self.when.as_ref().is_none_or(|when| {
             when.test(|name| self.read(name, body, event, facts, changed, state))
         })
+    }
+
+    /// Edits of the same record share its converted form.
+    pub(super) fn filtered(&self, body: Option<&Value>, seen: &mut Option<Rcvar>) -> bool {
+        let Some(filter) = &self.filter else {
+            return true;
+        };
+        let Some(body) = body else { return false };
+        if seen.is_none() {
+            *seen = Variable::from_serializable(body).ok().map(Rcvar::new);
+        }
+        let Some(document) = seen else { return false };
+        filter
+            .search(Converted(document))
+            .is_ok_and(|result| result.as_boolean() == Some(true))
     }
 
     /// Judge from what is settled so far, before paying for a decoded body.
@@ -267,6 +330,8 @@ impl crate::edit::Compiled {
                     Scalar::Number(number) => Value::Number(number),
                     Scalar::Bool(flag) => flag.into(),
                     Scalar::Null => Value::Null,
+                    Scalar::Texts(texts) => Value::Array(texts.to_vec()),
+                    Scalar::Nested => Value::Array(Vec::new()),
                 };
                 known.insert(name.to_owned(), value);
             }
@@ -292,10 +357,20 @@ impl crate::edit::Compiled {
             return body_field(body?, path);
         }
         if let Some(value) = state.kept(name) {
-            return Scalar::from_json(value);
+            return Some(match (field, value) {
+                (
+                    Field::RequestHeader(_) | Field::RequestHeaderLines | Field::ResponseHeader(_),
+                    Value::Array(texts),
+                ) => Scalar::Texts(texts),
+                _ => Scalar::from_json(value),
+            });
         }
         match field {
             Field::Model => facts.model.map(Scalar::Text),
+            Field::PublicModel => facts.public_model.map(Scalar::Text),
+            Field::Transport => facts
+                .websocket
+                .map(|socket| Scalar::Text(if socket { "websocket" } else { "http" })),
             Field::Operation => facts.operation.map(Scalar::Text),
             Field::Dialect => facts.dialect.map(Scalar::Text),
             Field::Streaming => facts.streaming.map(Scalar::Bool),
@@ -312,23 +387,38 @@ impl crate::edit::Compiled {
             Field::Channel => facts.channel.map(Scalar::Text),
             Field::CredentialId => facts.credential_id.map(Scalar::Text),
             Field::Changed(key) => Some(Scalar::Bool(state.changed(key))),
-            Field::Original(key) => Scalar::from_json(state.original(key)?),
-            Field::Variable(key) => Scalar::from_json(state.variable(key)?),
+            Field::Original(key) => state.original(key).map(Scalar::from_json),
+            Field::Variable(key) => state.variable(key).map(|value| Scalar::from_json(value)),
             Field::ResponseBody(path) => body_field(body?, path),
-            Field::RequestBody(_) | Field::RequestHeader(_) | Field::ResponseHeader(_) => None,
+            Field::RequestBody(_)
+            | Field::RequestHeader(_)
+            | Field::RequestHeaderLines
+            | Field::ResponseHeader(_) => None,
         }
     }
 }
 
 fn body_field<'a>(body: &'a Value, path: &str) -> Option<Scalar<'a>> {
-    Scalar::from_json(lookup(body, path.split('.'))?)
+    lookup(body, path.split('.')).map(Scalar::from_json)
 }
 
 fn header_name(field: &str) -> Option<HeaderName> {
     HeaderName::from_bytes(field.replace('_', "-").as_bytes()).ok()
 }
 
-fn header_value(headers: &HeaderMap, name: &HeaderName) -> Option<Value> {
-    let value = headers.get(name).filter(|value| !value.is_sensitive())?;
-    value.to_str().ok().map(Value::from)
+fn header_values<'a>(texts: impl Iterator<Item = &'a str>) -> Option<Value> {
+    let mut texts: Vec<Value> = texts.map(Value::from).collect();
+    match texts.len() {
+        0 | 1 => texts.pop(),
+        _ => Some(Value::Array(texts)),
+    }
+}
+
+/// `search` converts anything it can serialize, also what was converted before.
+struct Converted<'a>(&'a Rcvar);
+
+impl ToJmespath for Converted<'_> {
+    fn to_jmespath(self) -> Result<Rcvar, JmespathError> {
+        Ok(self.0.clone())
+    }
 }

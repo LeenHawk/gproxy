@@ -125,8 +125,25 @@ impl Parser<'_> {
             "true" => Ok(Node::Literal(true.into())),
             "false" => Ok(Node::Literal(false.into())),
             "null" => Ok(Node::Literal(Value::Null)),
-            _ if word.split('.').any(str::is_empty) => Err("expected field or literal"),
+            "has" => {
+                let name = rest
+                    .strip_prefix('(')
+                    .and_then(|rest| rest.split_once(')'))
+                    .map(|(name, rest)| (name.trim(), rest));
+                let Some((name, rest)) = name.filter(|(name, _)| field(name)) else {
+                    return Err("expected has(field)");
+                };
+                self.rest = rest;
+                Ok(Node::Has(name.to_owned()))
+            }
+            _ if !field(word) => Err("expected field or literal"),
             _ => Ok(Node::Field(word.to_owned())),
         }
     }
+}
+
+fn field(name: &str) -> bool {
+    let key =
+        |key: &str| !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    name.split('.').all(key)
 }

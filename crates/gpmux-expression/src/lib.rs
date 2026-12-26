@@ -24,17 +24,22 @@ pub enum Scalar<'a> {
     Number(Number),
     Bool(bool),
     Null,
+    /// The values of a repeated header. One that fits is enough, and `!=` needs all
+    /// of them to differ.
+    Texts(&'a [Value]),
+    /// A list or an object. It is there, and no more is known about it.
+    Nested,
 }
 
 impl<'a> Scalar<'a> {
-    pub fn from_json(value: &'a Value) -> Option<Self> {
-        Some(match value {
+    pub fn from_json(value: &'a Value) -> Self {
+        match value {
             Value::String(s) => Self::Text(s),
             Value::Number(n) => Self::Number(n.clone()),
             Value::Bool(b) => Self::Bool(*b),
             Value::Null => Self::Null,
-            _ => return None,
-        })
+            Value::Array(_) | Value::Object(_) => Self::Nested,
+        }
     }
 }
 
@@ -56,6 +61,7 @@ impl PartialEq for Expression {
 enum Node {
     Literal(Value),
     Field(String),
+    Has(String),
     Unary(UnaryOp, Box<Node>),
     Binary(BinaryOp, Box<Node>, Box<Node>),
     Match(Box<Node>, fancy_regex::Regex),
@@ -162,6 +168,10 @@ impl Node {
             Self::Literal(Value::String(_)) => Text,
             Self::Literal(_) => Null,
             Self::Field(name) => field(name).ok_or("field unavailable in this expression")?,
+            Self::Has(name) => {
+                field(name).ok_or("field unavailable in this expression")?;
+                Bool
+            }
             Self::Unary(op, arg) => {
                 let expected = match op {
                     UnaryOp::Not => Bool,
@@ -206,7 +216,7 @@ impl Node {
     fn known(&self, known: &impl Fn(&str) -> bool) -> bool {
         match self {
             Self::Literal(_) => true,
-            Self::Field(name) => known(name),
+            Self::Field(name) | Self::Has(name) => known(name),
             Self::Unary(_, arg) | Self::Match(arg, _) => arg.known(known),
             Self::Binary(_, left, right) => left.known(known) && right.known(known),
         }
@@ -231,8 +241,9 @@ impl Node {
     fn eval<'a>(&'a self, field: &impl Fn(&str) -> Option<Scalar<'a>>) -> Option<Scalar<'a>> {
         use Scalar::*;
         match self {
-            Self::Literal(value) => Scalar::from_json(value),
+            Self::Literal(value) => Some(Scalar::from_json(value)),
             Self::Field(name) => field(name),
+            Self::Has(name) => Some(Bool(field(name).is_some())),
             Self::Unary(op, node) => match (op, node.eval(field)?) {
                 (UnaryOp::Not, Bool(b)) => Some(Bool(!b)),
                 (UnaryOp::Negate, Number(n)) => {
@@ -242,6 +253,10 @@ impl Node {
             },
             Self::Match(node, pattern) => match node.eval(field)? {
                 Text(text) => pattern.is_match(text).ok().map(Bool),
+                Texts(texts) => Some(Bool(texts.iter().any(|text| {
+                    let text = text.as_str().unwrap_or_default();
+                    pattern.is_match(text).unwrap_or(false)
+                }))),
                 _ => None,
             },
             Self::Binary(op, left, right) => match op {
@@ -281,6 +296,14 @@ impl Comparison {
                 Self::Ne => Some(a != b),
                 Self::Lt | Self::Le | Self::Gt | Self::Ge => None,
             },
+            (Texts(texts), Text(other)) | (Text(other), Texts(texts)) => {
+                let found = texts.iter().any(|text| text.as_str() == Some(other));
+                match self {
+                    Self::Eq => Some(found),
+                    Self::Ne => Some(!found),
+                    Self::Lt | Self::Le | Self::Gt | Self::Ge => None,
+                }
+            }
             _ => None,
         }
     }

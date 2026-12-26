@@ -150,7 +150,7 @@ skipped. The run fails if they do not add up.
 | Instance name, public URL, footer text and footer link | `instance.name`, `instance.public_url`, `instance.footer_text` and `instance.footer_url`. A link that is not HTTP or HTTPS is left out |
 | Tokenizer vocabularies | Uploaded vocabularies, named after the model that uses them, with their models and the default. v4 keeps the files outside the database: copy its `files` directory next to the database first |
 | Access token for vocabulary downloads | Encrypted with the v5 key, for `https://huggingface.co` |
-| Rule sets | Ordered provider bindings and the rewrites representable in v5. A rule becomes one rewrite, or several if it takes several steps. Neighbouring rules for the same places form a group |
+| Rule sets | Ordered provider bindings and rewrites. A rule becomes one rewrite, or two if it changes both requests and replies. Neighbouring rules for the same places form a group |
 | Request body, stream event and WebSocket frame limits | `execution.document_limit` and `execution.event_limit` |
 | Upload and upstream response limits | `execution.upload_limit` and `execution.response_limit`, at most 4 GiB |
 | Trusted proxies | `clients.trusted_proxies`. The client is the last address of `X-Forwarded-For` that is not a trusted proxy, where v4 took the first |
@@ -223,13 +223,21 @@ The report has a warning for each case it finds.
   native models serve the same public name.
 - A route that cannot be translated safely is disabled and reported. Check
   per-method URLs, especially templates containing model names with slashes.
-- Review the skipped rewrites. The importer handles field edits, text and regular
-  expression replacements in fields, patch steps that set, insert, move or remove
-  fields, filters on one named header and simple body filters. Regular expressions
-  over a whole body, other header filters, system-text and cache breakpoint edits
-  require manual review. The OpenCode preset gains the tool names of Responses in
-  sets bound to a Codex or OpenAI provider, where v4 never restored them. A
-  skipped rewrite can change what an upstream receives.
+- Rewrite rules of every kind are carried over. The report names each rule that is
+  left out: those that had no effect in v4, and those with a
+  regular expression over part of a credential in a header, such as the start of an
+  API key. v5 conditions see such a header as a SHA-256 digest, so a filter for one
+  complete credential is kept without storing the credential. Write the others
+  again, for example with a rule for the user or the API key.
+- Single rules that were switched off go to a rule set of their own, which is off and
+  not bound to a provider.
+- Rewrites differ from v4 in these cases. Where a rule does not fit a message, v5
+  sends the message unchanged, while v4 refused it. In replies v5 does not create an
+  object that is missing around a field, or that a rule would merge into. A regular
+  expression over the whole body is skipped if the outcome is not valid JSON, and it
+  does not reach uploads that are passed on while they arrive.
+- The OpenCode preset gains the tool names of Responses in sets bound to a Codex or
+  OpenAI provider, where v4 never restored them.
 - Host-side fallback chains are not recreated.
 - v4 ignored a proxy with a `socks://` URL and connected directly. v5 uses it as
   SOCKS5. Remove the proxy to keep connecting directly.

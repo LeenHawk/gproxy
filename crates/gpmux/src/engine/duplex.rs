@@ -170,7 +170,9 @@ impl Context {
             channel: Some(&self.channel),
             credential_id: Some(&self.target.credential_id),
             model: self.target.model.as_deref(),
+            public_model: self.product.as_deref(),
             streaming: Some(true),
+            websocket: Some(true),
             operation: Some(self.target.operation.kind().as_str()),
             dialect: Some(self.target.operation.dialect().as_str()),
             user_groups: &users,
@@ -214,7 +216,8 @@ fn edit_frame(
     if !edits.needs_json(direction, facts) {
         return None;
     }
-    let mut value: serde_json::Value = serde_json::from_slice(wire::payload(frame)?).ok()?;
+    let payload = wire::payload(frame)?;
+    let mut value: serde_json::Value = serde_json::from_slice(payload).ok()?;
     let kind = value
         .get("type")
         .and_then(|v| v.as_str())
@@ -226,7 +229,8 @@ fn edit_frame(
         direction,
         Unit::Json {
             value: &mut value,
-            event: kind.as_deref(),
+            event: Some(kind.as_deref().unwrap_or_default()),
+            text: std::str::from_utf8(payload).ok().map(Into::into),
         },
         facts,
     ) {

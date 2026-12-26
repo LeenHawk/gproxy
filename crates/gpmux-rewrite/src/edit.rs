@@ -1,5 +1,6 @@
 use crate::{
-    Action, Direction, Edit, Expression, Facts, Target, Unit, condition::Read, state::State,
+    Action, CacheBreakpoint, Direction, Edit, Expression, Facts, SystemText, Target, Unit,
+    condition::Read, prompt, state::State,
 };
 use fancy_regex::Regex;
 use http::{HeaderMap, HeaderName, HeaderValue, header::Entry};
@@ -11,6 +12,7 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub(super) struct Compiled {
     pub direction: Direction,
     pub when: Option<Expression>,
+    pub filter: Option<jmespath::Expression<'static>>,
     pub reads: Vec<Read>,
     operations: Vec<Operation>,
     pub name: Arc<str>,
@@ -19,6 +21,7 @@ pub(super) struct Compiled {
 
 enum Operation {
     Json(Path, JsonAction),
+    Body(BodyAction),
     Header(HeaderName, HeaderAction),
     Query(String, Change<String>),
 }
@@ -28,6 +31,13 @@ enum JsonAction {
     Capture,
     SetFrom(String),
     Restore(String),
+}
+
+enum BodyAction {
+    Match(Matcher),
+    Patch(json_patch::Patch),
+    SystemText(SystemText),
+    CacheBreakpoint(CacheBreakpoint),
 }
 
 enum HeaderAction {
@@ -55,6 +65,7 @@ enum Change<T> {
     Set(T),
     Replace(T, T),
     Match(Arc<Matcher>),
+    Merge(T),
     Insert(T),
     Remove,
 }
@@ -65,6 +76,11 @@ struct Matcher {
 }
 
 impl Matcher {
+    fn new(pattern: &str, with: String) -> Result<Self> {
+        let pattern = Regex::new(pattern).map_err(|_| "invalid pattern")?;
+        Ok(Self { pattern, with })
+    }
+
     /// None if the text stays the same. A pattern that gives up matches nothing.
     fn replace(&self, text: &str) -> Option<String> {
         match self.pattern.try_replacen(text, 0, self.with.as_str()) {
@@ -79,13 +95,18 @@ impl Action {
         Ok(match self {
             Self::Set(value) => Change::Set(parse(value)?),
             Self::Replace { from, to } => Change::Replace(parse(from)?, parse(to)?),
-            Self::ReplaceMatch { pattern, with } => Change::Match(Arc::new(Matcher {
-                pattern: Regex::new(&pattern).map_err(|_| "invalid pattern")?,
-                with,
-            })),
+            Self::ReplaceMatch { pattern, with } => {
+                Change::Match(Arc::new(Matcher::new(&pattern, with)?))
+            }
+            Self::Merge(value) => Change::Merge(parse(value)?),
             Self::Insert(value) => Change::Insert(parse(value)?),
             Self::Remove => Change::Remove,
-            Self::Restore(_) | Self::Capture | Self::SetFrom(_) => {
+            Self::Restore(_)
+            | Self::Capture
+            | Self::SetFrom(_)
+            | Self::JsonPatch(_)
+            | Self::SystemText(_)
+            | Self::CacheBreakpoint(_) => {
                 return Err("unsupported action for this target");
             }
         })
@@ -103,6 +124,12 @@ struct Path {
 impl Edit {
     pub(super) fn compile(self, direction: Direction, name: Arc<str>) -> Result<Compiled> {
         let reads = self.validate_when(direction)?;
+        let filter = self
+            .body
+            .as_deref()
+            .map(jmespath::compile)
+            .transpose()
+            .map_err(|_| "invalid body filter")?;
         let Some(first) = self.targets.first() else {
             return Err("expected a target");
         };
@@ -135,6 +162,7 @@ impl Edit {
             name,
             direction,
             when: self.when,
+            filter,
             reads,
             operations,
             replacement,
@@ -167,6 +195,9 @@ impl Target {
                     Action::Capture => JsonAction::Capture,
                     Action::SetFrom(key) => JsonAction::SetFrom(key),
                     Action::Restore(key) => JsonAction::Restore(key),
+                    Action::Merge(value) if !value.is_object() => {
+                        return Err("only an object can be merged");
+                    }
                     action => JsonAction::Edit(action.compile(Ok)?),
                 };
                 let path = Path {
@@ -176,6 +207,28 @@ impl Target {
                 };
                 Operation::Json(path, action)
             }
+            Target::Body => Operation::Body(match action {
+                Action::ReplaceMatch { pattern, with } => {
+                    BodyAction::Match(Matcher::new(&pattern, with)?)
+                }
+                Action::JsonPatch(steps) => BodyAction::Patch(
+                    serde_json::from_value(steps).map_err(|_| "invalid JSON Patch")?,
+                ),
+                Action::SystemText(_) | Action::CacheBreakpoint(_)
+                    if direction == Direction::Response =>
+                {
+                    return Err("only requests have a prompt");
+                }
+                Action::SystemText(edit) if edit.text.is_empty() => {
+                    return Err("expected a text");
+                }
+                Action::SystemText(edit) => BodyAction::SystemText(edit),
+                Action::CacheBreakpoint(edit) if !edit.is_valid() => {
+                    return Err("invalid index or lifetime of the cache breakpoint");
+                }
+                Action::CacheBreakpoint(edit) => BodyAction::CacheBreakpoint(edit),
+                _ => return Err("unsupported action for this target"),
+            }),
             Target::Header(name) => {
                 let name =
                     HeaderName::from_bytes(name.as_bytes()).map_err(|_| "invalid header name")?;
@@ -213,23 +266,35 @@ impl Compiled {
     }
 
     pub fn is_json(&self) -> bool {
-        matches!(self.operations.first(), Some(Operation::Json(..)))
+        matches!(
+            self.operations.first(),
+            Some(Operation::Json(..) | Operation::Body(_))
+        )
+    }
+
+    pub fn is_text(&self) -> bool {
+        matches!(
+            self.operations.first(),
+            Some(Operation::Body(BodyAction::Match(_)))
+        )
     }
 
     /// The condition is judged once. Every target then sees the edits before it.
     pub fn run(
         &self,
         unit: &mut Unit<'_>,
+        seen: &mut Option<jmespath::Rcvar>,
         facts: &Facts<'_>,
         changed: bool,
         state: &State,
     ) -> Effect {
         let (body, event) = match &*unit {
-            Unit::Json { value, event } => (Some(&**value), *event),
+            Unit::Json { value, event, .. } => (Some(&**value), *event),
             _ => (None, None),
         };
         if !self.operations.iter().any(|item| item.accepts(unit))
             || !self.matches(body, event, facts, changed, state)
+            || !self.filtered(body, seen)
         {
             return Effect::Unchanged;
         }
@@ -238,10 +303,13 @@ impl Compiled {
             if !operation.accepts(unit) {
                 continue;
             }
-            let effect = operation.run(unit, state);
+            let effect = operation.run(unit, facts, state);
             if matches!(result, Effect::Unchanged) {
                 result = effect;
             }
+        }
+        if matches!(result, Effect::Changed { .. }) {
+            *seen = None;
         }
         result
     }
@@ -251,14 +319,52 @@ impl Operation {
     fn accepts(&self, unit: &Unit<'_>) -> bool {
         match (self, unit) {
             (Self::Json(path, _), Unit::Json { event, .. }) => path.accepts(*event),
-            (Self::Header(..), Unit::Headers(_)) | (Self::Query(..), Unit::Query(_)) => true,
+            (Self::Header(..), Unit::Headers(_))
+            | (Self::Query(..), Unit::Query(_))
+            | (Self::Body(_), Unit::Json { .. })
+            | (Self::Body(BodyAction::Match(_)), Unit::Text(_)) => true,
             _ => false,
         }
     }
 
-    fn run(&self, unit: &mut Unit<'_>, state: &State) -> Effect {
+    fn run(&self, unit: &mut Unit<'_>, facts: &Facts<'_>, state: &State) -> Effect {
         match (self, unit) {
-            (Self::Json(path, action), Unit::Json { value, .. }) => action.run(value, path, state),
+            (Self::Json(path, action), Unit::Json { value, text, .. }) => {
+                let effect = action.run(value, path, state);
+                if matches!(effect, Effect::Changed { .. }) {
+                    *text = None;
+                }
+                effect
+            }
+            (Self::Body(BodyAction::Match(matcher)), Unit::Json { value, text, .. }) => {
+                let next = match text {
+                    Some(text) => matcher.replace(text),
+                    None => matcher.replace(&value.to_string()),
+                };
+                let Some((next, edited)) =
+                    next.and_then(|next| Some((serde_json::from_str(&next).ok()?, next)))
+                else {
+                    return Effect::Unchanged;
+                };
+                **value = next;
+                *text = Some(edited.into());
+                Effect::changed(true)
+            }
+            (Self::Body(BodyAction::Match(matcher)), Unit::Text(text)) => {
+                let next = matcher.replace(text);
+                let changed = next.is_some();
+                if let Some(next) = next {
+                    **text = next;
+                }
+                Effect::changed(changed)
+            }
+            (Self::Body(action), Unit::Json { value, event, text }) => {
+                let changed = action.run(value, *event, facts);
+                if changed {
+                    *text = None;
+                }
+                Effect::changed(changed)
+            }
             (Self::Header(name, action), Unit::Headers(headers)) => {
                 action.run(headers, name, state)
             }
@@ -272,6 +378,26 @@ impl Operation {
             }
             _ => Effect::Unchanged,
         }
+    }
+}
+
+impl BodyAction {
+    /// An edit that does not fit leaves the record as it was.
+    fn run(&self, value: &mut Value, event: Option<&str>, facts: &Facts<'_>) -> bool {
+        let mut next = value.clone();
+        let applied = match self {
+            Self::Match(_) => false,
+            Self::Patch(steps) => json_patch::patch_unsafe(&mut next, steps).is_ok(),
+            // The other messages of a Responses connection have no prompt.
+            _ if event.is_some_and(|event| event != "response.create") => false,
+            Self::SystemText(edit) => prompt::system_text(&mut next, facts.dialect, edit),
+            Self::CacheBreakpoint(edit) => prompt::cache_breakpoint(&mut next, facts.dialect, edit),
+        };
+        let changed = applied && next != *value;
+        if changed {
+            *value = next;
+        }
+        changed
     }
 }
 
@@ -348,6 +474,7 @@ impl<T> Change<T> {
             Self::Set(v) => Change::Set(v),
             Self::Replace(from, to) => Change::Replace(from, to),
             Self::Match(matcher) => Change::Match(matcher.clone()),
+            Self::Merge(v) => Change::Merge(v),
             Self::Insert(v) => Change::Insert(v),
             Self::Remove => Change::Remove,
         }
@@ -362,8 +489,17 @@ impl<T> Change<T> {
 }
 
 fn json(value: &mut Value, path: &[String], action: &Change<&Value>, create: bool) -> Effect {
+    if create
+        && value.is_null()
+        && (!path.is_empty() || matches!(action, Change::Merge(_)))
+        && let Some(next) = created(path, action)
+    {
+        *value = next;
+        return Effect::changed(true);
+    }
     let Some((key, tail)) = path.split_first() else {
         let next = match action {
+            Change::Merge(fields) => return Effect::changed(merge(value, fields)),
             Change::Set(next) if *next != value => (*next).clone(),
             Change::Replace(from, next) if *from == value && *next != value => (*next).clone(),
             Change::Match(matcher) => match value.as_str().and_then(|text| matcher.replace(text)) {
@@ -392,13 +528,9 @@ fn json(value: &mut Value, path: &[String], action: &Change<&Value>, create: boo
             if let Some(child) = map.get_mut(key) {
                 return json(child, tail, action, create);
             }
-            let named = |key: &String| key != "*" && key.parse::<usize>().is_err();
-            if (tail.is_empty() || create && tail.iter().all(named))
-                && let Change::Set(next) = *action
+            if (create || tail.is_empty() && matches!(action, Change::Set(_)))
+                && let Some(next) = created(tail, action)
             {
-                let next = tail.iter().rev().fold(next.clone(), |value, key| {
-                    Value::Object([(key.clone(), value)].into_iter().collect())
-                });
                 map.insert(key.clone(), next);
                 return Effect::changed(true);
             }
@@ -414,7 +546,15 @@ fn json(value: &mut Value, path: &[String], action: &Change<&Value>, create: boo
                 items.insert(index, next.clone());
                 return Effect::changed(true);
             }
-            let Some(index) = key.parse::<usize>().ok().filter(|&i| i < items.len()) else {
+            let index = key.parse::<usize>().ok();
+            if create
+                && index == Some(items.len())
+                && let Some(next) = created(tail, action)
+            {
+                items.push(next);
+                return Effect::changed(true);
+            }
+            let Some(index) = index.filter(|&i| i < items.len()) else {
                 return Effect::Unchanged;
             };
             if remove {
@@ -426,6 +566,37 @@ fn json(value: &mut Value, path: &[String], action: &Change<&Value>, create: boo
         }
         _ => Effect::Unchanged,
     }
+}
+
+/// The value to put where the path leads to nothing yet.
+fn created(path: &[String], action: &Change<&Value>) -> Option<Value> {
+    let (Change::Set(next) | Change::Merge(next)) = *action else {
+        return None;
+    };
+    let named = |key: &String| key != "*" && key.parse::<usize>().is_err();
+    path.iter().all(named).then(|| {
+        path.iter().rev().fold(next.clone(), |value, key| {
+            Value::Object([(key.clone(), value)].into_iter().collect())
+        })
+    })
+}
+
+fn merge(value: &mut Value, fields: &Value) -> bool {
+    let (Some(value), Some(fields)) = (value.as_object_mut(), fields.as_object()) else {
+        return false;
+    };
+    let mut changed = false;
+    for (key, field) in fields {
+        match value.get_mut(key) {
+            Some(old) if old == field => {}
+            Some(old) if old.is_object() && field.is_object() => changed |= merge(old, field),
+            _ => {
+                value.insert(key.clone(), field.clone());
+                changed = true;
+            }
+        }
+    }
+    changed
 }
 
 fn each(value: &mut Value, remove: bool, mut visit: impl FnMut(&mut Value) -> Effect) -> Effect {
@@ -466,6 +637,22 @@ fn header(headers: &mut HeaderMap, name: &HeaderName, action: &Change<HeaderValu
         Change::Match(matcher) => edit_header(headers, name, |value| {
             HeaderValue::from_str(&matcher.replace(value.to_str().ok()?)?).ok()
         }),
+        Change::Merge(next) => {
+            let values = || headers.get_all(name).iter().filter_map(|v| v.to_str().ok());
+            let next = next.to_str().unwrap_or_default().trim();
+            if values()
+                .flat_map(|v| v.split(','))
+                .any(|v| v.trim() == next)
+            {
+                return false;
+            }
+            let all: Vec<_> = values().chain([next]).collect();
+            let Ok(all) = HeaderValue::from_str(&all.join(",")) else {
+                return false;
+            };
+            headers.insert(name.clone(), all);
+            true
+        }
         Change::Insert(_) => false,
     }
 }

@@ -167,13 +167,21 @@ export interface Clause {
 }
 
 const TERM = /\s*(!?)([A-Za-z][\w.]*)(?:\s*(==|=~|!=|<=|>=|<|>)\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|true|false|null))?\s*(&&|$)/y
+const HAS = /\s*(!?has)\(\s*([A-Za-z][\w.]*)\s*\)\s*(&&|$)/y
 
-/** Comparisons joined by "and". Null for any expression beyond that. */
+/** Comparisons and `has` tests joined by "and". Null for any expression beyond that. */
 export function parseClauses(source: string): Clause[] | null {
   const clauses: Clause[] = []
   let at = 0
   for (;;) {
-    TERM.lastIndex = at
+    HAS.lastIndex = TERM.lastIndex = at
+    const has = HAS.exec(source)
+    if (has) {
+      clauses.push({ field: has[2]!, op: has[1]!, value: null })
+      if (!has[3]) return clauses
+      at += has[0].length
+      continue
+    }
     const match = TERM.exec(source)
     if (!match) return null
     const [text, not, field = "", op, literal = "", next] = match
@@ -189,7 +197,7 @@ export function parseClauses(source: string): Clause[] | null {
 }
 
 export const formatClauses = (clauses: Clause[]): string =>
-  clauses.map(({ field, op, value }) => `${field} ${op} ${JSON.stringify(value)}`).join(" && ")
+  clauses.map(({ field, op, value }) => (op.endsWith("has") ? `${op}(${field})` : `${field} ${op} ${JSON.stringify(value)}`)).join(" && ")
 
 export type ValueKind = "text" | "number" | "boolean" | "null" | "list" | "other"
 export function valueKind(value: JsonValue): ValueKind {

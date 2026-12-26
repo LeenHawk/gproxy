@@ -82,6 +82,9 @@ ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 
 # Patterns of conditions and rewrites, with lookaround as v4 allowed.
 fancy-regex = "0.19"
+# Body filters and patches of rewrites, the crates v4 used.
+jmespath = { version = "0.5", features = ["sync"] }
+json-patch = { version = "6", default-features = false }
 
 # HTTP types and encoding.
 bytes = "1"

@@ -8,15 +8,23 @@ use crate::{
     channel::{Failure, Refusal},
     convert::codec,
     engine::{Capture, Metering, access::Access, metering::Format, upstream},
-    rewrite::{self, Direction, Facts, Unit},
+    rewrite::{self, CallerHeaders, Direction, Facts, Unit},
     transport::{Body, Request, Response, StreamError},
 };
-use http::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION};
+use http::{
+    HeaderMap,
+    header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION},
+};
 use serde_json::Value;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
+
+/// What conditions see of the caller's headers. Take it before they are sanitized.
+pub(super) fn caller_headers(rules: &rewrite::Rules, headers: &HeaderMap) -> CallerHeaders {
+    rules.caller_headers(headers, crate::observability::is_secret_parameter)
+}
 
 pub(super) fn sanitize<B>(request: &mut Request<B>) {
     for name in [
@@ -82,6 +90,7 @@ pub(super) fn facts<'a>(
         streaming: Some(streaming),
         dialect: Some(target.operation.dialect().as_str()),
         operation: Some(target.operation.kind().as_str()),
+        websocket: Some(target.operation.transport() == crate::protocol::Transport::WebSocket),
         ..access
             .facts(selected, &target.credential_id)
             .map_err(|_| Error::Forbidden)?
@@ -120,11 +129,15 @@ pub(super) fn edit(
     let mut changed = false;
     let mut selector = "model";
     let mut parsed = None;
+    let mut text: Option<String> = None;
     if let Body::Complete(bytes) = &request.body
         && !bytes.is_empty()
         && (alias || json)
         && upstream::format(&request.headers) == Format::Json
     {
+        if context.needs_text(direction, facts) {
+            text = String::from_utf8(bytes.to_vec()).ok();
+        }
         let mut value: Value =
             serde_json::from_slice(bytes).map_err(|_| invalid("body", "invalid JSON"))?;
         if facts.operation == Some("create_interaction") && value.get("agent").is_some() {
@@ -135,11 +148,18 @@ pub(super) fn edit(
             && let Some(field) = value.get_mut(selector)
         {
             *field = Value::String(native.to_owned());
+            text = text.and_then(|text| renamed(&text, selector, native));
             changed = true;
         }
         // Conditions of query edits read it too, so it is decoded before them.
         context.observe_request(&value);
         parsed = Some(value);
+    } else if let Body::Complete(bytes) = &request.body
+        && let Ok(sent) = std::str::from_utf8(bytes)
+        && let Some(edited) = upstream::edit_text(context, direction, sent, facts)
+    {
+        request.body = Body::Complete(edited.into_bytes().into());
+        request.headers.remove(CONTENT_LENGTH);
     }
     context.apply_with(direction, Unit::Query(&mut request.query), facts);
     if let Some(mut value) = parsed {
@@ -150,6 +170,7 @@ pub(super) fn edit(
                 Unit::Json {
                     value: &mut value,
                     event: None,
+                    text: text.map(Into::into),
                 },
                 facts,
             )
@@ -174,6 +195,16 @@ pub(super) fn edit(
     }
     context.apply_with(direction, Unit::Headers(&mut request.headers), facts);
     Ok(model)
+}
+
+/// Put the model into the text as it was sent, whose spacing a pattern can depend on.
+fn renamed(text: &str, selector: &str, model: &str) -> Option<String> {
+    let fields: std::collections::BTreeMap<String, &serde_json::value::RawValue> =
+        serde_json::from_str(text).ok()?;
+    let old = fields.get(selector)?.get();
+    let start = old.as_ptr() as usize - text.as_ptr() as usize;
+    let (before, after) = (&text[..start], &text[start + old.len()..]);
+    Some(format!("{before}{}{after}", Value::from(model)))
 }
 
 pub(super) struct Exchange {
@@ -275,8 +306,10 @@ impl Prepared {
         };
         facts.status = Some(response.status.as_u16());
         self.context.observe_reply(&response.headers);
-        if upstream::format(&response.headers) == Format::Json
-            && self.context.needs_json(Direction::Response, &facts)
+        let direction = Direction::Response;
+        if (upstream::format(&response.headers) == Format::Json
+            && self.context.needs_json(direction, &facts))
+            || (upstream::is_text(&response.headers) && self.context.needs_text(direction, &facts))
         {
             collect(&mut response, limit).await?;
         }

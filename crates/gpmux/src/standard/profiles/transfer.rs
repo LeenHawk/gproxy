@@ -144,17 +144,33 @@ fn secret_edit(rule: &mut Rewrite) -> Option<(String, &mut Action)> {
     let secret = targets.iter().any(|target| match target {
         Target::Header(target) | Target::Query(target) => is_secret_parameter(target),
         Target::Json { path, .. } => is_secret_field(path),
+        Target::Body => match &*action {
+            Action::JsonPatch(steps) => steps
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|step| step["path"].as_str())
+                .any(is_secret_field),
+            _ => false,
+        },
     });
     let writes = matches!(
         action,
-        Action::Set(_) | Action::Replace { .. } | Action::ReplaceMatch { .. } | Action::Insert(_)
+        Action::Set(_)
+            | Action::Replace { .. }
+            | Action::ReplaceMatch { .. }
+            | Action::Insert(_)
+            | Action::Merge(_)
+            | Action::JsonPatch(_)
     );
     (secret && writes).then(|| (format!("rewrites.{name}"), action))
 }
 
 fn blank(action: &mut Action) {
     match action {
-        Action::Set(value) | Action::Insert(value) => *value = "".into(),
+        Action::Merge(value) if value.is_object() => *value = serde_json::json!({}),
+        Action::Set(value) | Action::Insert(value) | Action::Merge(value) => *value = "".into(),
+        Action::JsonPatch(steps) => *steps = serde_json::json!([]),
         Action::Replace { from, to } => (*from, *to) = ("".into(), "".into()),
         Action::ReplaceMatch { with, .. } => with.clear(),
         _ => {}

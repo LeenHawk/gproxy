@@ -228,7 +228,7 @@ impl<'a> Known<'a> {
         if let "changed" | "original" | "vars" = scope {
             return self.record(key, at);
         }
-        if let "request" | "response" = scope
+        if scope == "response"
             && let Some(header) = key.strip_prefix("headers.")
             && observability::is_secret_parameter(header)
         {

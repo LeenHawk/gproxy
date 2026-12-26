@@ -1717,6 +1717,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "deunicode"
+version = "1.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2705,6 +2711,7 @@ dependencies = [
  "tracing",
  "ts-rs",
  "url",
+ "zip",
 ]
 
 [[package]]
@@ -2932,8 +2939,11 @@ dependencies = [
  "form_urlencoded",
  "gpmux-expression",
  "http",
+ "jmespath",
+ "json-patch 6.0.0",
  "serde",
  "serde_json",
+ "sha2",
  "ts-rs",
 ]
 
@@ -3762,6 +3772,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "jmespath"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "094f2a852a5b9d2fa1a37e9295b3e65ce181b3abf1b16445467b101ca1c4c6e2"
+dependencies = [
+ "serde",
+ "serde_json",
+ "slug",
+]
+
+[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3860,6 +3881,18 @@ name = "json-patch"
 version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa295c8f71b9bad32d060e0e145f96dcba0cc6c6171e129646140d1c96b05617"
+dependencies = [
+ "jsonptr",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "json-patch"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dad96577e67e2a81948d409d9ac65e9a89f7f30044397c8bcff58f14fac1607d"
 dependencies = [
  "jsonptr",
  "serde",
@@ -6652,6 +6685,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "slug"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "882a80f72ee45de3cc9a5afeb2da0331d58df69e4e7d8eeb5d3c7784ae67e724"
+dependencies = [
+ "deunicode",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7247,7 +7290,7 @@ dependencies = [
  "cargo_toml",
  "dirs",
  "glob",
- "json-patch",
+ "json-patch 5.0.0",
  "semver",
  "serde_json",
  "static_vcruntime",
@@ -7266,7 +7309,7 @@ dependencies = [
  "base64 0.23.1",
  "brotli 9.1.6",
  "ico",
- "json-patch",
+ "json-patch 5.0.0",
  "plist",
  "png",
  "proc-macro2",
@@ -7433,7 +7476,7 @@ dependencies = [
  "glob",
  "http",
  "infer",
- "json-patch",
+ "json-patch 5.0.0",
  "log",
  "memchr",
  "phf 0.14.0",

@@ -1,16 +1,18 @@
 import { ChevronRight, Plus, Trash2 } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import type { ConfigDocument, JsonValue, PolicyRules, RewriteAction, RewriteEdit, RewriteRule, RewriteTarget } from "@/api/types"
+import { CacheTargetValues, TextPositionValues } from "@/api/types"
+import type { CacheTarget, ConfigDocument, JsonValue, PolicyRules, RewriteAction, RewriteEdit, RewriteRule, RewriteTarget, TextPosition } from "@/api/types"
 import type { Edit } from "@/lib/draft"
-import { Button, IconButton, SelectField, TextField, Toggle } from "@/ui/controls"
+import { JsonField } from "@/ui/advanced"
+import { Button, Field, IconButton, SelectField, TextField, Toggle } from "@/ui/controls"
 import { RadioEntries } from "@/ui/entries"
 import { SearchBox } from "@/ui/provider-parts"
 import { Status } from "@/ui/status"
 import { ConditionFields, useConditionText } from "./condition"
-import { AddButton, Form, IdField, Kept, Notice, Picks, Rows, ValueField, ValueText, type Row } from "./fields"
+import { AddButton, Form, IdField, Notice, Picks, Rows, ValueField, ValueText, type Row } from "./fields"
 import {
   anyRequest, editRules, formatClauses, freeId, idTaken, move, neverMatches, OPERATIONS, parseClauses, put, rewriteEdit, rewriteUses,
-  nativeModels, type Clause, type Scalar,
+  nativeModels, publicModels, type Clause, type Scalar,
 } from "./model"
 import { boundRewrites, rewritesOf } from "./sets"
 import { useText, type Say } from "./text"
@@ -20,19 +22,29 @@ import { useText, type Say } from "./text"
 type ApplyRule = PolicyRules["rewrites"][number]
 interface Props { document: ConfigDocument; edit: Edit }
 
-const ACTIONS = ["set", "replace", "replace_match", "insert", "remove", "capture", "set_from", "restore"] as const
+const ACTIONS = ["set", "replace", "replace_match", "merge", "insert", "remove", "capture", "set_from", "restore", "json_patch", "system_text", "cache_breakpoint"] as const
 type ActionKind = (typeof ACTIONS)[number]
-const TARGETS = ["json", "header", "query"] as const
+const TARGETS = ["json", "body", "header", "query"] as const
 type TargetKind = (typeof TARGETS)[number]
 
 const actionKind = (action: RewriteAction): ActionKind | undefined => ACTIONS.find((kind) => action === kind || (typeof action === "object" && kind in action))
-const targetKind = (target: RewriteTarget): TargetKind | undefined => TARGETS.find((kind) => kind in target)
-const targetName = (target: RewriteTarget) => ("json" in target ? target.json.path : "header" in target ? target.header : target.query)
-export const targetsOf = (rule: RewriteRule) => rewriteEdit(rule).targets.map(targetName).join(", ")
+const targetKind = (target: RewriteTarget): TargetKind | undefined => TARGETS.find((kind) => target === kind || (typeof target === "object" && kind in target))
+const targetName = (target: RewriteTarget) => (typeof target === "string" ? "" : "json" in target ? target.json.path : "header" in target ? target.header : target.query)
+export const targetsOf = (rule: RewriteRule, say: Say) => rewriteEdit(rule).targets.map((target) => targetName(target) || say("target_body")).join(", ")
 
-/** Only JSON fields can be captured, and only the request has a query. */
-const actionsFor = (target: TargetKind): readonly ActionKind[] =>
-  target === "json" ? ACTIONS : target === "header" ? ["set", "replace", "replace_match", "remove", "restore"] : ["set", "replace", "replace_match", "remove"]
+/** Only JSON fields can be captured, and only requests have a prompt. */
+const actionsFor = (target: TargetKind, side: "request" | "response"): readonly ActionKind[] => ({
+  json: ["set", "replace", "replace_match", "merge", "insert", "remove", "capture", "set_from", "restore"] as const,
+  body: side === "request" ? ["replace_match", "system_text", "cache_breakpoint", "json_patch"] as const : ["replace_match", "json_patch"] as const,
+  header: ["set", "replace", "replace_match", "merge", "remove", "restore"] as const,
+  query: ["set", "replace", "replace_match", "remove"] as const,
+})[target]
+
+const EMPTY: Record<ActionKind, RewriteAction> = {
+  set: { set: "" }, replace: { replace: { from: "", to: "" } }, replace_match: { replace_match: { pattern: "", with: "" } }, merge: { merge: {} },
+  insert: { insert: "" }, remove: "remove", capture: "capture", set_from: { set_from: "" }, restore: { restore: "" }, json_patch: { json_patch: [] },
+  system_text: { system_text: { text: "", position: "append" } }, cache_breakpoint: { cache_breakpoint: { target: "system", index: null, ttl: null } },
+}
 
 const source = (action: RewriteAction) => (typeof action === "string" ? "" : "restore" in action ? action.restore : "set_from" in action ? action.set_from : "")
 
@@ -42,6 +54,13 @@ function actionText(action: RewriteAction, say: Say) {
   if ("set" in action) return <>{say("action_text_set")} <ValueText value={action.set} /></>
   if ("replace" in action) return <>{say("action_text_replace")} <ValueText value={action.replace.from} /> → <ValueText value={action.replace.to} /></>
   if ("replace_match" in action) return <>{say("action_text_replace_match")} <ValueText value={action.replace_match.pattern} /> → <ValueText value={action.replace_match.with} /></>
+  if ("merge" in action) return <>{say("action_text_merge")} <ValueText value={action.merge} /></>
+  if ("json_patch" in action) return <>{say("action_text_json_patch")} <ValueText value={action.json_patch} /></>
+  if ("system_text" in action) return <>{say(`action_text_${action.system_text.position}`)} <ValueText value={action.system_text.text} /></>
+  if ("cache_breakpoint" in action) {
+    const { target, index, ttl } = action.cache_breakpoint
+    return <>{say("action_text_cache_breakpoint")} {say(`cache_${target}`)}{index !== null && ` ${index}`}{ttl && `, ${ttl}`}</>
+  }
   if ("insert" in action) return <>{say("action_text_insert")} <ValueText value={action.insert} /></>
   if ("set_from" in action) return say("action_text_set_from", { name: action.set_from })
   return "restore" in action ? say("action_text_restore", { name: action.restore }) : say("newer")
@@ -54,7 +73,7 @@ export function useClauseText() {
     if (!clauses) return <>{say("expression")} <code>{when}</code></>
     return clauses.map(({ field, op, value }, index) => {
       const known = splitField(field)
-      return <span key={index}>{index > 0 && ` ${say("and")} `}{word(`field_${known.base.replaceAll(".", "_")}`, known.base)}{known.rest && <> <code>{known.rest}</code></>} {say(OPERATORS[op] ?? "op_eq")} <ValueText value={value} /></span>
+      return <span key={index}>{index > 0 && ` ${say("and")} `}{word(`field_${known.base.replaceAll(".", "_")}`, known.base)}{known.rest && <> <code>{known.rest}</code></>} {say(OPERATORS[op] ?? "op_eq")}{!op.endsWith("has") && <> <ValueText value={value} /></>}</span>
     })
   }
 }
@@ -64,14 +83,14 @@ export function useRewriteText() {
   const { say } = useText()
   const clauseText = useClauseText()
   return (rule: RewriteRule) => {
-    const { targets, action, when } = rewriteEdit(rule)
+    const { targets, action, when, body } = rewriteEdit(rule)
     const on = targets[0] && targetKind(targets[0])
     const side = say("request" in rule ? "on_request" : "on_response")
     return {
       change: actionText(action, say),
-      place: on ? <>{side} · {say(`target_${on}`)} <code>{targetName(targets[0]!)}</code>{targets.length > 1 && ` +${targets.length - 1}`}</> : say("newer"),
-      targets: targets.map((target, index) => <li key={index}><code>{targetName(target)}</code>{"json" in target && target.json.event && <> {say("only_event", { event: target.json.event })}</>}</li>),
-      condition: when && <>{say("if")} {clauseText(when)}</>,
+      place: on ? <>{side} · {say(`target_${on}`)}{on !== "body" && <> <code>{targetName(targets[0]!)}</code></>}{targets.length > 1 && ` +${targets.length - 1}`}</> : say("newer"),
+      targets: targets.map((target, index) => <li key={index}>{target === "body" ? say("target_body") : <code>{targetName(target)}</code>}{typeof target === "object" && "json" in target && target.json.event && <> {say("only_event", { event: target.json.event })}</>}</li>),
+      condition: (when || body) && <>{say("if")} {when && clauseText(when)}{when && body && ` ${say("and")} `}{body && <>{say("body_filter")} <code>{body}</code></>}</>,
       editable: on !== undefined && actionKind(action) !== undefined,
     }
   }
@@ -81,7 +100,8 @@ export function useRewriteText() {
 export function RewriteLine({ rule, sets, idle, shared }: { rule: RewriteRule; sets?: string; idle?: boolean; shared?: string }) {
   const { say } = useText()
   const { change, place, targets, condition } = useRewriteText()(rule)
-  const own = condition && rewriteEdit(rule).when !== shared
+  const { when, body } = rewriteEdit(rule)
+  const own = condition && (when !== shared || body)
   return (
     <details className={sets === undefined ? "rewrite-line" : "rewrite-line placed"}>
       <summary>
@@ -119,7 +139,7 @@ export function Rewrites({ document, edit, readOnly, views }: Props & { readOnly
   const applied = new Set([...applications.filter(({ disabled }) => !disabled).flatMap(({ then }) => then), ...boundRewrites(document)])
   const needle = query.trim().toLowerCase()
   const setsOf = (name: string) => document.rule_sets.flatMap((set) => set.groups.filter(({ rewrites }) => rewrites.includes(name)).map((group) => [group.name, set.name || set.id].filter(Boolean).join(" · "))).join(", ")
-  const shown = document.rewrites.filter((rule) => !needle || `${rule.name}\n${targetsOf(rule)}\n${setsOf(rule.name)}`.toLowerCase().includes(needle))
+  const shown = document.rewrites.filter((rule) => !needle || `${rule.name}\n${targetsOf(rule, say)}\n${setsOf(rule.name)}`.toLowerCase().includes(needle))
 
   const rewrites = shown.map((rule): Row => {
     const users = rewriteUses(document, rule.name)
@@ -237,35 +257,33 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
   const [side, setSide] = useState<"request" | "response">("request" in rule ? "request" : "response")
   const [value, setValue] = useState<RewriteEdit>(rewriteEdit(rule))
   const [everywhere, setEverywhere] = useState(original === null && !include)
-  const { targets, action, when } = value
+  const { targets, action, when, body } = value
   const on = targetKind(targets[0]!)!
   const kind = actionKind(action)!
   const set = (next: Partial<RewriteEdit>) => setValue({ ...value, ...next })
-  const blank = (next: TargetKind): RewriteTarget => (next === "json" ? { json: { path: "", event: null } } : next === "header" ? { header: "" } : { query: "" })
+  const [unread, setUnread] = useState<string>()
+  const blank = (next: TargetKind): RewriteTarget => (next === "body" ? next : next === "json" ? { json: { path: "", event: null } } : next === "header" ? { header: "" } : { query: "" })
   const setTarget = (index: number, next: RewriteTarget) => set({ targets: targets.map((item, i) => (i === index ? next : item)) })
-  const setKind = (next: TargetKind) => set({
-    targets: [blank(next)],
-    // Headers and query parameters are always text.
-    action: { set: "" },
-  })
-  const setAction = (next: ActionKind) => set({
-    action: next === "remove" || next === "capture" ? next : next === "set" ? { set: "" } : next === "replace" ? { replace: { from: "", to: "" } }
-      : next === "replace_match" ? { replace_match: { pattern: "", with: "" } } : next === "insert" ? { insert: "" }
-      : next === "set_from" ? { set_from: "" } : { restore: "" },
-  })
-  const kinds = on === "json" ? undefined : ["text" as const]
+  const setAction = (next: ActionKind, others?: Partial<RewriteEdit>) => {
+    setUnread(undefined)
+    // A header is a list of texts, not an object.
+    set({ ...others, action: next === "merge" && on === "header" ? { merge: "" } : EMPTY[next] })
+  }
+  const setKind = (next: TargetKind) => setAction(next === "body" ? "replace_match" : "set", { targets: [blank(next)] })
+  const record = on === "json" || on === "body"
+  const kinds = record ? undefined : ["text" as const]
   const sources = document.rewrites.filter((item) => item.name !== name && {
     set_from: ["capture"], restore: ["replace", "set", "set_from"],
   }[kind as "set_from" | "restore"]?.includes(actionKind(rewriteEdit(item).action) ?? "")).map((item) => item.name)
   const from = source(action)
   const condition = useWhen(when)
   const wildcard = kind === "capture" && targetName(targets[0]!).split(".").includes("*")
-  const problem = condition.wrong ? say("clause_wrong") : wildcard ? say("capture_wildcard")
+  const problem = unread !== undefined ? say("json_wrong") : condition.wrong ? say("clause_wrong") : wildcard ? say("capture_wildcard")
     : kind === "capture" && targets.length > 1 ? say("capture_one")
     : kind === "insert" && targets.some((target) => !/(^|\.)\d+$/.test(targetName(target))) ? say("insert_position") : undefined
   const save = () => {
-    const { when: _, ...others } = value
-    const content = condition.result ? { ...others, when: condition.result } : others
+    const { when: _, body: filter, ...others } = value
+    const content = { ...others, ...(condition.result && { when: condition.result }), ...(record && filter?.trim() && { body: filter }) }
     const next: RewriteRule = side === "request" ? { name, request: content } : { name, response: content }
     edit((current) => {
       const changed = { ...current, rewrites: original === null ? [...current.rewrites, next] : current.rewrites.map((item) => (item.name === original ? next : item)) }
@@ -282,12 +300,13 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
           onChange={(next) => {
             setSide(next as "request" | "response")
             if (next === "response" && on === "query") setKind("json")
+            else if (!actionsFor(on, next as "request" | "response").includes(kind)) setKind(on)
           }} />
         <RadioEntries label={say("target")} value={on} onChange={(next) => setKind(next as TargetKind)}
           options={TARGETS.filter((item) => item !== "query" || side === "request").map((item) => ({ value: item, label: say(`target_${item}`) }))} />
       </div>
-      <div className="grid gap-3">
-        {targets.map((target, index) => <div key={index} className="flex items-start gap-2">
+      {on !== "body" && <div className="grid gap-3">
+        {targets.map((target, index) => typeof target === "object" && <div key={index} className="flex items-start gap-2">
           <div className="grid min-w-0 flex-1 gap-3 sm:grid-flow-col sm:auto-cols-fr">
             {"json" in target && <>
               <TextField code required label={say("path")} hint={index ? undefined : say("path_hint")} placeholder="reasoning.effort" pattern="[^.]+(\.[^.]+)*" title={say("path_hint")}
@@ -302,10 +321,10 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
           {targets.length > 1 && <IconButton className="mt-[22px]" icon={Trash2} label={say("target_remove", { name: targetName(target) || index + 1 })} onClick={() => set({ targets: targets.filter((_, i) => i !== index) })} />}
         </div>)}
         {kind !== "capture" && <Button className="policy-inline" onClick={() => set({ targets: [...targets, blank(on)] })}><Plus size={14} aria-hidden />{say("target_add")}</Button>}
-      </div>
+      </div>}
       <div className="form-grid">
         <SelectField label={say("change")} hint={say(`change_${kind}_hint`)} value={kind} onChange={(next) => setAction(next as ActionKind)}
-          options={actionsFor(on).map((item) => ({ value: item, label: say(`change_${item}`) }))} />
+          options={actionsFor(on, side).map((item) => ({ value: item, label: say(`change_${item}`) }))} />
       </div>
       {typeof action === "object" && "set" in action && <ValueField key="set" label={say("new_value")} kinds={kinds} value={action.set} onChange={(next) => set({ action: { set: next } })} />}
       {typeof action === "object" && "replace" in action && <>
@@ -316,12 +335,41 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
         <TextField code required label={say("pattern")} value={action.replace_match.pattern} onChange={(pattern) => set({ action: { replace_match: { ...action.replace_match, pattern } } })} />
         <TextField code label={say("replacement")} hint={say("replacement_hint")} value={action.replace_match.with} onChange={(next) => set({ action: { replace_match: { ...action.replace_match, with: next } } })} />
       </div>}
+      {typeof action === "object" && "merge" in action && (on === "header"
+        ? <TextField code required label={say("new_value")} value={String(action.merge)} onChange={(merge) => set({ action: { merge } })} />
+        : <JsonField object label={say("fields")} value={action.merge} unparsed={unread} onUnparsed={setUnread} onChange={(next) => {
+            setUnread(undefined)
+            set({ action: { merge: next as JsonValue } })
+          }} />)}
+      {typeof action === "object" && "json_patch" in action && <JsonField label={say("patch_steps")} hint={<code>{'[{"op": "remove", "path": "/user"}]'}</code>} value={action.json_patch} unparsed={unread} onUnparsed={setUnread}
+        onChange={(next) => {
+          setUnread(undefined)
+          set({ action: { json_patch: next as JsonValue } })
+        }} />}
+      {typeof action === "object" && "system_text" in action && <>
+        <Field label={say("system_text")}>
+          {(field) => <textarea {...field} required rows={4} value={action.system_text.text} onChange={(event) => set({ action: { system_text: { ...action.system_text, text: event.target.value } } })} />}
+        </Field>
+        <div className="form-grid">
+          <SelectField label={say("text_position")} value={action.system_text.position} options={TextPositionValues.map((item) => ({ value: item, label: say(`text_${item}`) }))}
+            onChange={(position) => set({ action: { system_text: { ...action.system_text, position: position as TextPosition } } })} />
+        </div>
+      </>}
+      {typeof action === "object" && "cache_breakpoint" in action && <div className="form-grid">
+        <SelectField label={say("cache_target")} value={action.cache_breakpoint.target} options={CacheTargetValues.map((item) => ({ value: item, label: say(`cache_${item}`) }))}
+          onChange={(target) => set({ action: { cache_breakpoint: { ...action.cache_breakpoint, target: target as CacheTarget } } })} />
+        <TextField type="number" step={1} label={say("cache_index")} hint={say("cache_index_hint")} value={action.cache_breakpoint.index?.toString() ?? ""}
+          onChange={(text) => set({ action: { cache_breakpoint: { ...action.cache_breakpoint, index: Number(text) || null } } })} />
+        <SelectField label={say("cache_ttl")} value={action.cache_breakpoint.ttl ?? ""} options={[{ value: "", label: say("cache_ttl_default") }, ...["5m", "1h", "30m", "12h"].map((item) => ({ value: item, label: item }))]}
+          onChange={(ttl) => set({ action: { cache_breakpoint: { ...action.cache_breakpoint, ttl: ttl || null } } })} />
+      </div>}
       {typeof action === "object" && "insert" in action && <ValueField key="insert" label={say("new_value")} value={action.insert} onChange={(next) => set({ action: { insert: next } })} />}
       {(kind === "set_from" || kind === "restore") && <SelectField required label={say(`source_${kind}`)} value={from}
         options={[{ value: "", label: say("choose") }, ...[...new Set([...(from ? [from] : []), ...sources])].map((item) => ({ value: item, label: item }))]}
         onChange={(next) => set({ action: kind === "restore" ? { restore: next } : { set_from: next } })} />}
       <h3>{say("rewrite_when")}</h3>
-      <When document={document} side={side} record={on === "json"} condition={condition} />
+      <When document={document} side={side} record={record} condition={condition} />
+      {record && <TextField code label={say("body_filter")} hint={say("body_filter_hint")} value={body ?? ""} onChange={(next) => set({ body: next })} />}
       {original === null && !include && <Toggle label={say("everywhere")} hint={say("everywhere_hint")} checked={everywhere} onChange={setEverywhere} />}
       <IdField value={name} isNew={original === null} pattern="[A-Za-z0-9_]+" hint={say("id_letters")} onChange={setName}
         taken={document.rewrites.some((item) => item.name === name)} />
@@ -332,22 +380,34 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
 /** The expression is written once on saving, and only if a condition was edited. */
 function useWhen(when: string | undefined) {
   const [clauses, setClauses] = useState(() => (when === undefined ? [] : parseClauses(when)))
+  const [text, setText] = useState(when ?? "")
   const [reworded, setReworded] = useState(false)
   return {
-    when, clauses,
+    text, clauses,
+    write: (next: string) => {
+      setText(next)
+      setReworded(true)
+    },
     set: (next: Clause[]) => {
       setClauses(next)
       setReworded(true)
     },
     wrong: !!clauses?.some(({ field }) => !/^[A-Za-z]\w*(\.\w+)+$/.test(field)),
-    result: !reworded ? when : clauses?.length ? formatClauses(clauses) : undefined,
+    result: !reworded ? when : !clauses ? text.trim() || undefined : clauses.length ? formatClauses(clauses) : undefined,
   }
 }
 
-function When({ condition: { when, clauses, set }, ...props }: { document: ConfigDocument; side: "request" | "response"; record: boolean; condition: ReturnType<typeof useWhen> }) {
+function When({ condition: { text, write, clauses, set }, ...props }: { document: ConfigDocument; side: "request" | "response"; record: boolean; condition: ReturnType<typeof useWhen> }) {
   const { say } = useText()
   if (clauses) return <Clauses {...props} value={clauses} onChange={set} />
-  return <><Kept items={[<code key="when">{when}</code>]} /><Button className="policy-inline" onClick={() => set([])}>{say("expression_clear")}</Button></>
+  return (
+    <>
+      <Field label={say("expression")}>
+        {(field) => <textarea {...field} className="code" rows={4} spellCheck={false} autoCapitalize="none" value={text} onChange={(event) => write(event.target.value)} />}
+      </Field>
+      <Button className="policy-inline" onClick={() => set([])}>{say("expression_clear")}</Button>
+    </>
+  )
 }
 
 /** One condition for all of these rewrites. */
@@ -364,19 +424,20 @@ export function ConditionForm({ document, rules, title, onSave, onClose }: {
     <Form title={title} onClose={onClose} problem={condition.wrong ? say("clause_wrong") : undefined} onSave={() => onSave(condition.result)}>
       <p className="hint">{say("group_when_hint", { count: rules.length })}</p>
       <When document={document} condition={condition} side={rules.every((rule) => "response" in rule) ? "response" : "request"}
-        record={rules.every((rule) => rewriteEdit(rule).targets.every((target) => "json" in target))} />
+        record={rules.every((rule) => rewriteEdit(rule).targets.every((target) => target === "body" || "json" in target))} />
     </Form>
   )
 }
 
-const OPERATORS: Record<string, "op_eq" | "op_ne" | "op_lt" | "op_le" | "op_gt" | "op_ge" | "op_match"> = {
-  "==": "op_eq", "!=": "op_ne", "<": "op_lt", "<=": "op_le", ">": "op_gt", ">=": "op_ge", "=~": "op_match",
+const OPERATORS: Record<string, "op_eq" | "op_ne" | "op_lt" | "op_le" | "op_gt" | "op_ge" | "op_match" | "op_has" | "op_missing"> = {
+  "==": "op_eq", "!=": "op_ne", "<": "op_lt", "<=": "op_le", ">": "op_gt", ">=": "op_ge", "=~": "op_match", has: "op_has", "!has": "op_missing",
 }
 
 /** `record` fields exist only while a JSON body or event is edited. */
 interface FieldRule { kind: "text" | "number" | "boolean" | "any"; response?: true; record?: true }
 const FIELDS: Record<string, FieldRule> = {
   "request.model": { kind: "text" }, "request.operation": { kind: "text" }, "request.dialect": { kind: "text" }, "request.streaming": { kind: "boolean" },
+  "request.transport": { kind: "text" }, "request.header_lines": { kind: "text" }, "model.id": { kind: "text" },
   "provider.id": { kind: "text" }, "provider.channel": { kind: "text" }, "credential.id": { kind: "text" }, "caller.user": { kind: "text" }, "caller.organization": { kind: "text" },
   "event.type": { kind: "text", response: true, record: true }, "response.status": { kind: "number", response: true }, "request.changed": { kind: "boolean", response: true },
 }
@@ -392,6 +453,7 @@ function splitField(field: string): { base: string; rest: string; rule: FieldRul
   const base = Object.keys(PREFIXES).find((prefix) => field.startsWith(`${prefix}.`))
   return base ? { base, rest: field.slice(base.length + 1), rule: PREFIXES[base]! } : { base: field, rest: "", rule: { kind: "any" } }
 }
+const comparisons = (value: Scalar) => ["==", "!=", ...(typeof value === "number" ? ["<", "<=", ">", ">="] : typeof value === "string" ? ["=~"] : [])]
 const initial = (kind: FieldRule["kind"]): Scalar => (kind === "number" ? 200 : kind === "boolean" ? true : "")
 
 function Clauses({ document, side, record, value, onChange }: { document: ConfigDocument; side: "request" | "response"; record: boolean; value: Clause[]; onChange: (value: Clause[]) => void }) {
@@ -400,7 +462,7 @@ function Clauses({ document, side, record, value, onChange }: { document: Config
   const set = (index: number, next: Partial<Clause>) => onChange(value.map((item, i) => (i === index ? { ...item, ...next } : item)))
   const names = Object.entries({ ...FIELDS, ...PREFIXES }).filter(([, rule]) => (side === "response" || !rule.response) && (record || !rule.record)).map(([name]) => name)
   const values: Record<string, string[]> = {
-    "request.model": nativeModels(document), "request.operation": OPERATIONS, "request.dialect": ["openai", "openai_chat", "openai_responses", "claude", "gemini"],
+    "request.model": nativeModels(document), "model.id": publicModels(document), "request.transport": ["http", "websocket"], "request.operation": OPERATIONS, "request.dialect": ["openai", "openai_chat", "openai_responses", "claude", "gemini"],
     "provider.id": document.providers.map(({ id }) => id), "provider.channel": [...new Set(document.providers.map(({ channel }) => channel))],
     "credential.id": document.providers.flatMap(({ credentials }) => credentials.map(({ id }) => id)),
   }
@@ -415,8 +477,8 @@ function Clauses({ document, side, record, value, onChange }: { document: Config
       {value.map((clause, index) => {
         const { base, rest, rule } = splitField(clause.field.endsWith(".") ? `${clause.field}_` : clause.field)
         const typed = clause.field.endsWith(".") ? "" : rest
-        const numeric = typeof clause.value === "number"
-        const operators = numeric ? Object.keys(OPERATORS).filter((op) => op !== "=~") : typeof clause.value === "string" ? ["==", "!=", "=~"] : ["==", "!="]
+        const present = clause.op.endsWith("has")
+        const operators = [...present ? comparisons(initial(rule.kind)) : comparisons(clause.value), "has", "!has"]
         return (
           <div key={index} role="group" aria-label={say("clause", { number: index + 1 })}>
             <SelectField label={say("field")} value={base} options={[...new Set([...names, base])].map((name) => ({ value: name, label: word(`field_${name.replaceAll(".", "_")}`, name) }))}
@@ -426,11 +488,11 @@ function Clauses({ document, side, record, value, onChange }: { document: Config
               }} />
             {base in PREFIXES && <TextField code required label={say(`rest_${/headers$/.test(base) ? "header" : /body$/.test(base) ? "path" : "name"}`)} suggestions={rests[base]} value={typed}
               pattern="\w+(\.\w+)*" title={say("clause_wrong")} onChange={(next) => set(index, { field: `${base}.${/headers$/.test(base) ? next.toLowerCase().replaceAll("-", "_") : next}` })} />}
-            <SelectField label={say("comparison")} value={clause.op} options={operators.map((op) => ({ value: op, label: say(OPERATORS[op]!) }))} onChange={(op) => set(index, { op })} />
-            {rule.kind === "text" && typeof clause.value === "string"
+            <SelectField label={say("comparison")} value={clause.op} options={operators.map((op) => ({ value: op, label: say(OPERATORS[op]!) }))} onChange={(op) => set(index, { op, ...(op.endsWith("has") ? { value: null } : present && { value: initial(rule.kind) }) })} />
+            {present ? <span /> : rule.kind === "text" && typeof clause.value === "string"
               ? <TextField code required label={say("value")} suggestions={values[base]} value={clause.value} onChange={(next) => set(index, { value: next })} />
               : <ValueField key={base} label={say("value")} value={clause.value as JsonValue} kinds={rule.kind === "any" ? ["text", "number", "boolean", "null"] : [rule.kind]}
-                  onChange={(next) => set(index, { value: next as Scalar, ...(!["==", "!=", ...(typeof next === "number" ? ["<", "<=", ">", ">="] : typeof next === "string" ? ["=~"] : [])].includes(clause.op) && { op: "==" }) })} />}
+                  onChange={(next) => set(index, { value: next as Scalar, ...(!comparisons(next as Scalar).includes(clause.op) && { op: "==" }) })} />}
             <IconButton icon={Trash2} label={say("clause_remove", { number: index + 1 })} onClick={() => onChange(value.filter((_, i) => i !== index))} />
           </div>
         )
