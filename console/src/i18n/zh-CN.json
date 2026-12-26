@@ -547,6 +547,7 @@
     "deleted": "{{id}}（已删除）"
   },
   "models": {
+    "count_other": "{{count}} 个模型",
     "context": "上下文",
     "output": "最大输出",
     "metadata": "元数据",

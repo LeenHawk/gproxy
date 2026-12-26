@@ -55,14 +55,20 @@ export function Budgets({ result, note }: { result: UseQueryResult<AccountAccess
   )
 }
 
+/** More than this would push everything below off the screen. */
+const SHOWN = 20
+
 export function CallableModels({ result }: { result: UseQueryResult<AccountAccess> }) {
   const { t } = useTranslation()
   return (
     <Section title={t("budget.models")}>
       <Loaded result={result} rows={2} permission="view_configuration">
-        {({ models }) => models.length
-          ? <ul className="flex flex-wrap gap-x-4 gap-y-1">{models.map((model) => <li key={model}><code>{model}</code></li>)}</ul>
-          : <p className="hint">{t("budget.modelsEmpty")}</p>}
+        {({ models }) => {
+          if (!models.length) return <p className="hint">{t("budget.modelsEmpty")}</p>
+          const list = <ul className="flex flex-wrap gap-x-4 gap-y-1">{models.map((model) => <li key={model}><code>{model}</code></li>)}</ul>
+          return models.length <= SHOWN ? list
+            : <details className="fold"><summary>{t("models.count", { count: models.length })}</summary>{list}</details>
+        }}
       </Loaded>
     </Section>
   )

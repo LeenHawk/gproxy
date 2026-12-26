@@ -105,7 +105,18 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
   ]
   if (!rows.size) return <Empty title={t("models.none")}><p>{t("models.noneBody")}</p></Empty>
   if (!found.length) return <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>
-  return <Table label={t("models.public")} columns={columns} rows={found} rowKey={({ name }) => name} />
+  const table = (label: string, models: PublicModel[]) => <Table label={label} columns={columns} rows={models} rowKey={({ name }) => name} />
+  if (providers.length === 1) return table(t("models.public"), found)
+  return providers.map((provider) => {
+    const own = found.filter(({ sources }) => sources.some((source) => source.provider.id === provider.id))
+    const name = provider.name || provider.id
+    return own.length > 0 && (
+      <details key={provider.id} className="fold" open={words ? true : undefined}>
+        <summary>{name} <small>{t("models.count", { count: own.length })}</small></summary>
+        {table(name, own)}
+      </details>
+    )
+  })
 }
 
 /** A vendor that keeps sending cursors must not keep the page busy. */

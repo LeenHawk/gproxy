@@ -625,6 +625,8 @@
     "deleted": "{{id}} (deleted)"
   },
   "models": {
+    "count_one": "{{count}} model",
+    "count_other": "{{count}} models",
     "context": "Context",
     "output": "Max output",
     "metadata": "Metadata",

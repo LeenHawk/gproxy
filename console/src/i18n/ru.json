@@ -604,6 +604,10 @@
     "deleted": "{{id}} (удалено)"
   },
   "models": {
+    "count_one": "{{count}} модель",
+    "count_few": "{{count}} модели",
+    "count_many": "{{count}} моделей",
+    "count_other": "{{count}} модели",
     "context": "Контекст",
     "output": "Макс. вывод",
     "metadata": "Метаданные",
