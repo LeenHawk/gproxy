@@ -169,15 +169,15 @@ function General({ provider, change }: PartProps) {
           <TextField code label={t("providers.pool")} value={provider.pool} onChange={(pool) => change({ pool })} />
           <NumberField label={t("providers.weight")} value={provider.weight} onChange={(weight) => change({ weight })} />
           {(provider.credentials.length > 1 || strategy) && (
-            <SelectField label={t("provider.credentialStrategy")} hint={t("provider.credentialStrategyHint")} value={strategy ?? ""} onChange={setStrategy}
+            <SelectField label={t("provider.credentialStrategy")} value={strategy ?? ""} onChange={setStrategy}
               options={[
                 { value: "", label: t("provider.strategy_policy") },
                 ...STRATEGIES.map((value) => ({ value, label: t(`provider.strategy_${value}`) })),
               ]} />
           )}
-          <Toggle label={t("provider.forwardThinking")} hint={t("provider.forwardThinkingHint")}
+          <Toggle label={t("provider.forwardThinking")}
             checked={provider.forward_thinking ?? true} onChange={setThinking} />
-          {provider.profile && <Toggle label={t("provider.syncModels")} hint={t("provider.syncModelsHint")}
+          {provider.profile && <Toggle label={t("provider.syncModels")}
             checked={provider.sync_models ?? false} onChange={setSync} />}
         </div>
       </div>

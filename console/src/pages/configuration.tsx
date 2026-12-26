@@ -173,7 +173,7 @@ function DocumentEditor({ document, edit, readOnly }: { document: ConfigDocument
   const [edits, setEdits] = useState<Record<string, { value: string; from: string }>>({})
   const text = JSON.stringify(readSection(document, section), null, 2)
   return (
-    <Section title={t("configuration.document")} note={t("document.note")}
+    <Section title={t("configuration.document")}
       tools={<CopyButton value={JSON.stringify(document, null, 2)} label={t("document.copyAll")} />}>
       <SelectField label={t("document.section")} value={section} onChange={setSection}
         options={SECTIONS.map((value) => ({ value, label: `${edits[value] ? "• " : ""}${t(`document.${value.replace(".", "_")}` as "document.providers")} (${value})` }))} />

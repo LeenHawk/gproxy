@@ -107,7 +107,7 @@ export function Delegations({ document, edit, within }: Props) {
     },
   }))
   return (
-    <Section title={say("delegation")} note={say("delegation_note")} tools={<AddButton onClick={() => setEditing({
+    <Section title={say("delegation")} tools={<AddButton onClick={() => setEditing({
       isNew: true, item: { id: freeId(document, `${id}-delegation`), organization: id, rules: ["caller_limit", "permission"], when: anyRequest(), management: [] },
     })}>{say("delegation_add")}</AddButton>}>
       {rows.length ? <Rows label={say("delegation")} rows={rows} /> : <p className="hint">{say("delegation_none")}</p>}

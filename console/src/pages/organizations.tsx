@@ -218,7 +218,7 @@ function AddMember({ save, onClose }: { save: (user: string, role: Role) => Prom
       <Button onClick={onClose}>{t("action.cancel")}</Button>
       <Button type="submit" variant="primary" busy={busy}>{t("organizations.add")}</Button>
     </>}>
-      <TextField code required label={t("filter.user_id")} hint={t("organizations.userHint")} suggestions={users.map(({ id }) => id)} value={user} onChange={setUser} />
+      <TextField code required label={t("filter.user_id")} suggestions={users.map(({ id }) => id)} value={user} onChange={setUser} />
       <SelectField label={t("organizations.role")} value={role} onChange={(value) => setRole(value as Role)}
         options={ROLES.map((value) => ({ value, label: t(`role.${value}`) }))} />
       <ErrorText error={error} />

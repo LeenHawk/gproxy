@@ -22,7 +22,7 @@ interface Props {
 
 /** Its rows start again when the draft changes elsewhere, such as when it is discarded. */
 function DraftList({ label, hint, value, onChange }: {
-  label: string; hint: string; value: string[]; onChange: (value: string[]) => void
+  label: string; hint?: string; value: string[]; onChange: (value: string[]) => void
 }) {
   const [state, setState] = useState({ sent: value, key: 0 })
   if (!equal(state.sent, value)) setState({ sent: value, key: state.key + 1 })
@@ -61,7 +61,7 @@ export function LogRedaction({ document, edit }: Props) {
     <Section title={t("clients.redaction")} note={t("clients.redactionNote")}>
       <div className="grid items-start gap-x-6 gap-y-4 sm:grid-cols-2">
         {(["request_headers", "response_headers", "query_parameters"] as const).map((name) => (
-          <DraftList key={name} label={t(`clients.${name}`)} hint={t("clients.redactionHint")} value={document.redaction[name]}
+          <DraftList key={name} label={t(`clients.${name}`)} value={document.redaction[name]}
             onChange={(value) => set({ [name]: value })} />
         ))}
       </div>

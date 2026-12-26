@@ -231,8 +231,7 @@ function UpstreamModels({ providers, words }: { providers: Provider[]; words: st
   return (
     <>
       {shown && <ModelFactsDialog {...shown} onClose={() => setShown(undefined)} />}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <p className="hint mr-auto">{t("models.upstreamNote")}</p>
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
         <Button disabled={readOnly || !missing.length} onClick={() => add(missing)}>
           <Plus aria-hidden data-icon="inline-start" />{t("models.addShown", { count: missing.length })}
         </Button>

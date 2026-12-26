@@ -94,7 +94,7 @@ function Apps() {
   ]
 
   return (
-    <Section title={say("title")} note={say("note")} tools={
+    <Section title={say("title")} tools={
       <Button variant="primary" disabled={!result.data?.issuer} onClick={() => setDialog({ kind: "add" })}>
         <Plus size={16} aria-hidden />{say("add")}
       </Button>

@@ -105,9 +105,9 @@ export function McpPage() {
     },
   ]
   return (
-    <Page title={t("nav.mcp")} note={t("mcp.note")} tools={servers.length > 0 && adder}>
+    <Page title={t("nav.mcp")} tools={servers.length > 0 && adder}>
       {!document ? <Loaded result={config} permission="view_configuration" rows={6}>{() => null}</Loaded>
-        : !servers.length ? <Empty title={t("mcp.none")} action={adder}>{t("mcp.noneNote")}</Empty>
+        : !servers.length ? <Empty title={t("mcp.none")} action={adder} />
           : <>
               <Section title={t("mcp.connect")} note={t("mcp.connectNote")}><Address /></Section>
               <Table opens label={t("nav.mcp")} columns={columns} rows={servers} rowKey={(server) => server.id} />
@@ -150,7 +150,7 @@ function AddServer({ document, edit, onClose }: { document: ConfigDocument; edit
     </>}>
       <TextField code label={t("mcp.url")} hint={t("mcp.urlHint")} error={urlError} placeholder="https://mcp.example.com/mcp" value={url} onChange={(next) => setUrl(next.trim())} />
       <TextField code label={t("mcp.id")} hint={t("mcp.idHint")} error={idError} value={id} onChange={(next) => setId(next.trim())} />
-      <TextField label={t("mcp.name")} hint={t("mcp.nameHint")} value={name} onChange={setName} />
+      <TextField label={t("mcp.name")} value={name} onChange={setName} />
     </Dialog>
   )
 }

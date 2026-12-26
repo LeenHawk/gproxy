@@ -123,7 +123,7 @@ export function TokenizerSettings({ document, edit }: { document: ConfigDocument
               <Section title={t("tokenizers.bindings")} note={t("tokenizers.bindingsNote")}
                 tools={!readOnly && choices.length > 0 && <Button onClick={() => setAsking({ kind: "bind", source: null })}>{t("tokenizers.bind")}</Button>}>
                 <div className="form-grid">
-                  <SelectField label={t("tokenizers.default")} hint={t("tokenizers.defaultHint")} value={String(chosen)}
+                  <SelectField label={t("tokenizers.default")} value={String(chosen)}
                     options={[{ value: "-1", label: t("tokenizers.builtin") }, ...choices.map((source, index) => ({ value: String(index), label: sourceName(source) }))]}
                     onChange={(value) => set({ default: choices[Number(value)] ?? null })} />
                 </div>
@@ -139,7 +139,7 @@ export function TokenizerSettings({ document, edit }: { document: ConfigDocument
                 )}
               </Section>
               <Section title={t("tokenizers.source")}>
-                <Toggle label={t("tokenizers.auto")} hint={t("tokenizers.autoHint")} checked={tokenizers.auto_download}
+                <Toggle label={t("tokenizers.auto")} checked={tokenizers.auto_download}
                   onChange={(auto_download) => set({ auto_download })} />
                 <div className="form-grid">
                   <TextField code type="url" label={t("tokenizers.endpoint")} hint={t("tokenizers.endpointHint")} placeholder={HUB}
@@ -249,7 +249,7 @@ function BindDialog({ document, choices, source, onBind, onClose }: {
       <Button onClick={onClose}>{t("action.cancel")}</Button>
       <Button type="submit" variant="primary" disabled={!model.trim()}>{t("tokenizers.bind")}</Button>
     </>}>
-      <TextField code required label={t("tokenizers.model")} hint={t("tokenizers.modelHint")} suggestions={models} value={model} onChange={setModel} />
+      <TextField code required label={t("tokenizers.model")} suggestions={models} value={model} onChange={setModel} />
       <SelectField label={t("tokenizers.vocabulary")} value={index} onChange={setIndex}
         options={choices.map((choice, at) => ({ value: String(at), label: sourceName(choice) }))} />
     </Dialog>

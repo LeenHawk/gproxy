@@ -185,7 +185,6 @@ export function RuleSets({ document, edit, readOnly, views }: Props & { views: R
         <SearchBox className="w-full max-w-xs" label={say("sets_find")} value={query} onChange={setQuery} />
         <fieldset disabled={readOnly} className="sm:ml-auto"><AddSet onAdd={add} /></fieldset>
       </div>
-      <p className="hint mb-3">{say("sets_note")}</p>
       {filled.length > 0 && list(filled)}
       {!shown.length && <p className="border-y border-border py-6 text-muted-foreground">{say(document.rule_sets.length ? "found_none" : "sets_none")}</p>}
       {blank.length > 0 && <details className="fold mt-6">

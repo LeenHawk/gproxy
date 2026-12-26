@@ -57,14 +57,12 @@
     "actions": "Actions",
     "addToken": "Add token",
     "auto": "Download vocabularies when needed",
-    "autoHint": "Fetches the vocabulary of known models at their first count and refreshes it daily.",
     "bind": "Bind a model",
     "bindings": "Models",
     "bindingsNote": "Used when the gateway counts tokens itself. GPT models and DeepSeek V4 Pro always use the built-in tokenizer.",
     "builtin": "Built-in tokenizer",
     "changeToken": "Change token",
     "default": "Default vocabulary",
-    "defaultHint": "For models without a vocabulary of their own.",
     "delete": "Delete",
     "deleteBody": "The file is removed from the gateway. A vocabulary that the published configuration uses cannot be deleted.",
     "deleteTitle": "Delete {{name}}?",
@@ -83,7 +81,6 @@
     "kind_download": "Downloaded",
     "kind_upload": "Uploaded",
     "model": "Upstream model",
-    "modelHint": "The name that the provider uses.",
     "name": "Name",
     "nameHint": "Letters, digits, dots, dashes and underscores.",
     "noToken": "Downloads are anonymous. Restricted repositories need an access token.",
@@ -137,7 +134,6 @@
   },
   "budget": {
     "title": "Budget use",
-    "noteUser": "Published budgets that apply to this user, including those for every user.",
     "empty": "No budget applies.",
     "models": "Available models",
     "modelsEmpty": "No model is available.",
@@ -161,8 +157,6 @@
   "billing": {
     "charged": "Charged in {{currency}}", "empty": "No billed calls in this period",
     "emptyBody": "Choose a longer period or another account.", "failed": "Failed",
-    "note": "Charges to your own account. Charges of other accounts are not included.",
-    "noteMembers": "Charges to all members of this organization.",
     "opened": "Started", "pending": "Without a final amount", "pendingEmpty": "Nothing here", "reason": "Reason",
     "state": "State",
     "state_open": "Registered, but not known to be sent.", "state_sent": "Sent or partly settled. The final result is still expected.",
@@ -264,7 +258,7 @@
     "rule_sets": "Rule sets", "provider_rule_sets": "Provider rule sets",
     "accounting_books": "Price books", "accounting_constraints": "Limits", "accounting_credentials": "Credential policies",
     "accounting_rules": "Permissions and rules", "applied": "Added to your unpublished changes", "apply": "Apply to draft", "copyAll": "Copy whole document",
-    "default_strategy": "Default scheduling", "note": "For everything without a form. The review checks it before publication.", "offers": "Organization offers",
+    "default_strategy": "Default scheduling", "offers": "Organization offers",
     "providers": "Providers", "reset": "Reset", "rewrites": "Rewrites", "section": "Section",
     "stale": "This section changed after you began to edit. Applying your text replaces that change.", "strategies": "Scheduling strategies",
     "syntax": "This is not valid JSON: {{reason}}", "tokenizers": "Tokenizers"
@@ -491,8 +485,7 @@
     "removeTitle": "Remove {{user}}?",
     "rename": "Rename",
     "role": "Role",
-    "roleOf": "Role of {{user}}",
-    "userHint": "ID of an existing user."
+    "roleOf": "Role of {{user}}"
   },
   "outcome": { "cancelled": "Cancelled", "failed": "Failed", "in_progress": "Running", "succeeded": "Succeeded" },
   "overview": { "allRequests": "All requests" },
@@ -567,11 +560,8 @@
     "strategy_earliest_reset": "Earliest quota reset",
     "strategy_sticky": "By session, fixed",
     "strategy_round_robin_affinity": "In turn, kept for the session",
-    "credentialStrategyHint": "Applies after the filters and order of the policy.",
     "syncModels": "Sync upstream models",
-    "syncModelsHint": "Asks the vendor every hour and publishes its new models under their own names. Existing models are never changed or removed. A model you delete returns with the next sync.",
     "forwardThinking": "Forward earlier thinking",
-    "forwardThinkingHint": "If disabled, thinking blocks and signatures of earlier turns are removed before sending. New answers can still think.",
     "operation_routes": "Operation routes", "route_local": "Answered by the gateway", "route_native": "Native", "route_disabled": "Disabled",
     "routing": "Routing table", "rules": "Rules",
     "network": "Network", "limits": "Upstream limits", "tokenUrl": "OAuth token endpoint",
@@ -649,8 +639,7 @@
     "taken": "This public name leads to another upstream model",
     "unlisted": "Not in the vendor list",
     "unpublished": "Not published",
-    "upstream": "Upstream models",
-    "upstreamNote": "Asked from the vendors when this page opens. To offer new models automatically, turn on the sync in the provider settings. One usable credential per provider is asked. Others may offer different models."
+    "upstream": "Upstream models"
   },
   "providers": {
     "allProviders": "All providers", "allCredentials": "All credentials",
@@ -767,15 +756,14 @@
   },
   "scheduling": {
     "capacity_stop": "Reject the request", "capacity_wait": "Wait for a free slot", "choice": "Choice of credential",
-    "choiceNote": "Applies when several providers or credentials can serve a model", "credentials": "Among credentials",
-    "credentialsHint": "Within the chosen provider.", "failure_NextCredential": "Try the next credential",
+    "credentials": "Among credentials",
+    "failure_NextCredential": "Try the next credential",
     "failure_NextCandidate": "Try the next credential, then other providers", "failure_NextProvider": "Try the next provider", "failure_SameCredential": "Try the same credential again",
     "failure_Stop": "Return the error", "on_capacity": "If all slots are taken", "on_failure": "After a failed attempt",
-    "on_failureHint": "The number of attempts is set under Settings.", "poolOrder": "Order of pools", "pools": "Pools",
+    "poolOrder": "Order of pools", "pools": "Pools",
     "poolsHint": "The next pool is used when the one before has no usable provider. Empty uses all pools together.",
-    "poolsNote": "Groups of providers, set at each provider", "prefer_session": "Keep conversations on one credential",
-    "prefer_sessionHint": "Uses the vendor's prompt cache better.", "providers": "Among providers",
-    "providersHint": "Weights are set at the providers.",
+    "prefer_session": "Keep conversations on one credential",
+    "providers": "Among providers",
     "refined": "The document also has scheduling rules or filters. They stay as they are and may take precedence.",
     "select_first": "Always the first available", "select_random": "At random", "select_round_robin": "In turn",
     "select_weighted_random": "At random by weight", "trouble": "Failures and full accounts", "wait": "Longest wait (ms)"
@@ -986,7 +974,6 @@
     "added_other": "{{count}} prices are in your changes"
   },
   "audit": {
-    "note": "Changes made through the console and the management API. Kept as long as request records.",
     "action": "Action",
     "object": "Object",
     "detail": "Details",
@@ -1056,7 +1043,6 @@
   },
   "authorizations": {
     "scopeMcp": "Use the tools of MCP servers for you",
-    "note": "Applications that act for you. Ask an administrator to add new ones.",
     "app": "Application",
     "scopes": "Allowed",
     "scopeInference": "Call models",
@@ -1143,7 +1129,6 @@
     "forward_headers_hint": "Passed from clients to upstreams besides those of each channel.",
     "redaction": "Additional redaction",
     "redactionNote": "Keys and logins are always hidden.",
-    "redactionHint": "Values are hidden in logs.",
     "request_headers": "Request headers",
     "response_headers": "Response headers",
     "query_parameters": "Query parameters",
@@ -1164,9 +1149,7 @@
   "mcp": {
     "add": "Add server",
     "server": "Server",
-    "note": "Tools of other MCP servers, offered to your users through this gateway.",
     "none": "No MCP servers",
-    "noneNote": "Add a server to offer its tools to your users.",
     "connect": "Address for clients",
     "connectNote": "MCP over streamable HTTP with a gateway key as the bearer token. It offers the tools of all servers, with the server ID in front of each name.",
     "connectOne": "Offers only the tools of this server, under their own names.",
@@ -1178,7 +1161,6 @@
     "idWrong": "Use 1 to 32 letters, digits, “_” or “-”.",
     "idTaken": "A server or provider already has this ID.",
     "name": "Name",
-    "nameHint": "Shown in this console. Optional.",
     "missing": "This server does not exist",
     "calls": "Tool calls",
     "remove": "Remove server",

@@ -48,7 +48,7 @@ export function AuthorizationsPage() {
     { id: "actions", label: t("table.actions"), aside: true, cell: (app) => <Button onClick={() => setRevoking(app)}>{t("authorizations.revoke")}</Button> },
   ]
   return (
-    <Page title={t("nav.authorizations")} note={t("authorizations.note")}>
+    <Page title={t("nav.authorizations")}>
       <Loaded result={result}>
         {(apps) => apps.length
           ? <Table label={t("nav.authorizations")} columns={columns} rows={apps} rowKey={(app) => app.id} />

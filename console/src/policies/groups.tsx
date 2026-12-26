@@ -44,7 +44,7 @@ export function UserGroupList({ document, edit }: Props) {
     },
   }))
   return (
-    <Section title={say("user_groups")} note={say("user_groups_note")}
+    <Section title={say("user_groups")}
       tools={<AddButton onClick={() => setEditing({ isNew: true, group: { id: free(), name: "", description: "", members: [] } })}>{say("group_add")}</AddButton>}>
       {rows.length ? <Rows label={say("user_groups")} rows={rows} /> : <p className="hint">{say("user_groups_none")}</p>}
       {editing && <GroupForm {...editing} taken={users} edit={edit} onClose={() => setEditing(null)} />}

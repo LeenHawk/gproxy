@@ -84,7 +84,7 @@ export function Prices({ document, edit }: Props) {
   })
   return (
     <>
-      <Section title={say("books")} note={say("books_note")} tools={<><Button onClick={() => setCatalog(true)}>{t("priceCatalog.open")}</Button><AddButton onClick={() => setBook({
+      <Section title={say("books")} tools={<><Button onClick={() => setCatalog(true)}>{t("priceCatalog.open")}</Button><AddButton onClick={() => setBook({
         isNew: true, item: { id: "", terms: { currency: currencies(document)[0] ?? "USD", subscription: false, cards: [] } },
       })}>{say("book_add")}</AddButton></>}>
         {bookRows.length ? <Rows label={say("books")} rows={bookRows} /> : <p className="hint">{say("books_none")}</p>}

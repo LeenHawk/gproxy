@@ -173,7 +173,6 @@ export function Rewrites({ document, edit, readOnly, views }: Props & { readOnly
         <SearchBox className="w-full max-w-xs" label={say("rewrites_find")} value={query} onChange={setQuery} />
         <fieldset disabled={readOnly} className="sm:ml-auto"><AddButton onClick={() => setEditing({ original: null, rule: newRewrite(document) })}>{say("rewrite_add")}</AddButton></fieldset>
       </div>
-      <p className="hint mb-3">{say("rewrites_note")}</p>
       <fieldset className="plain" disabled={readOnly}>
         {rewrites.length ? <div className="border-y border-border"><Rows label={say("rewrites")} rows={rewrites} /></div> : <p className="border-y border-border py-6 text-muted-foreground">{say(document.rewrites.length ? "found_none" : "rewrites_none")}</p>}
         {document.rewrites.length > 0 && <details className="fold mt-6" open={rules.length > 0}>

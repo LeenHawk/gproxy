@@ -22,7 +22,7 @@ function useWindowText() {
   }
 }
 
-export function Budgets({ result, note }: { result: UseQueryResult<AccountAccess>; note?: string }) {
+export function Budgets({ result }: { result: UseQueryResult<AccountAccess> }) {
   const { t } = useTranslation()
   const format = useFormat()
   const metric = useMetricLabel()
@@ -31,7 +31,7 @@ export function Budgets({ result, note }: { result: UseQueryResult<AccountAccess
     ? `${format.money(used, measure.money)} / ${format.money(maximum, measure.money)}`
     : `${format.number(used)} / ${format.number(maximum)} ${metric(measure.quantity)}`)
   return (
-    <Section title={t("budget.title")} note={note}>
+    <Section title={t("budget.title")}>
       <Loaded result={result} rows={2} permission="view_billing">
         {({ budgets }) => budgets.length ? (
           <ul className="allowances">

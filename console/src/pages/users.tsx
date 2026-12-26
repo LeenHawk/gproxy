@@ -79,7 +79,7 @@ export function UserPage({ id }: { id: string }) {
           : <Button busy={enable.isPending} onClick={() => enable.mutate(true)}>{t("users.enable")}</Button>)}
       </>}>
       <ErrorText error={enable.error} />
-      <Budgets result={access} note={t("budget.noteUser")} />
+      <Budgets result={access} />
       <Suspense fallback={<Loading rows={6} />}><Rules id={id} /></Suspense>
       <CallableModels result={access} />
       <Organizations id={id} />

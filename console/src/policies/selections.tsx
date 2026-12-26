@@ -39,7 +39,7 @@ export function Selections({ document, edit, kind, within }: Props) {
     remove: { body: say("selection_delete"), run: () => change((rules) => rules.filter(({ id }) => id !== rule.id)) },
   }))
   return (
-    <Section title={say(`own_${kind}`)} note={say(`own_${kind}_note`)} tools={offered.length > 0 && <AddButton onClick={() => setEditing({ isNew: true, rule: {
+    <Section title={say(`own_${kind}`)} tools={offered.length > 0 && <AddButton onClick={() => setEditing({ isNew: true, rule: {
       id: freeId(document, idWithin(kind, within)), disabled: false, when: { ...anyRequest(), ...startsWith(within) }, ...ownership(within),
       then: kind === "rewrites" ? [] : offered[0]!,
     } })}>{say("price_rule_add")}</AddButton>}>

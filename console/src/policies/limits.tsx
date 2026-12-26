@@ -169,7 +169,7 @@ export function AllLimits(props: Props) {
         if (!offered && !rules.length) return null
         const name = within && side === "caller" ? subjectOf(within) : side
         return (
-          <Section key={side} title={say(`limits_${name}`)} note={say(`limits_${name}_note`)}
+          <Section key={side} title={say(`limits_${name}`)}
             tools={offered && <AddButton onClick={() => setEditing(newLimit(document, side, undefined, within))}>{say("limit_add")}</AddButton>}>
             {rules.length ? <Rows label={say(`limits_${name}`)} rows={rules.map((rule) => row(rule))} /> : <p className="hint">{say(`limits_${name}_none`)}</p>}
           </Section>

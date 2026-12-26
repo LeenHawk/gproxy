@@ -278,7 +278,7 @@ function Form({ channel, document, edit, stored, taken }: {
             <MaterialForm key={material?.id} channel={material} entered={state.entered} onChange={(entered) => change({ entered })} checked={checked} />
           </FormSection>
           <ModelsEditor section provider={preview} onInvalid={setInvalidModels} models={state.models} onChange={(models) => change({ models })}
-            footer={<Toggle label={t("provider.syncModels")} hint={t("provider.syncModelsHint")} checked={state.sync} onChange={(sync) => change({ sync })} />}
+            footer={<Toggle label={t("provider.syncModels")} checked={state.sync} onChange={(sync) => change({ sync })} />}
             connect={{ label: t(flow === null ? "setup.storeForModels" : "setup.signInForModels"), busy, error: connectError, run: connect }} />
         </ConnectionForm>
         <div className="connection-save @container">

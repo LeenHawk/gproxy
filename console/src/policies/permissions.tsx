@@ -139,7 +139,7 @@ export function Management({ document, edit, within }: Props) {
     }
   })
   return (
-    <Section title={say("management")} note={say(within ? `management_note_${subjectOf(within)}` : "management_note")} tools={<>
+    <Section title={say("management")} tools={<>
       {within?.groups && !admins.some(({ when }) => namesOnly(when.users, within.id) && when.resources === "all" && ManagementActionValues.every((name) => when.actions.includes(name))) &&
         <Button onClick={() => editRules(edit, "management", (rules) => [...rules, {
           id: freeId(document, idWithin("admin", within)), disabled: false, then: { effect: "allow", priority: 0 },

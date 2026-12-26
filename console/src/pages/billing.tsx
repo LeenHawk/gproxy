@@ -38,7 +38,7 @@ export function BillingPage() {
   const trend = useBilling(account, { ...body, by: time })
 
   return (
-    <Page title={t("nav.billing")} note={t(members ? "billing.noteMembers" : "billing.note")}
+    <Page title={t("nav.billing")}
       tools={<WindowControl window={window} busy={split.isFetching} />}>
       <div className="filter-bar">
         <AccountSelect />

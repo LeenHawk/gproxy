@@ -65,7 +65,7 @@ export function AuditPage() {
     },
   ]
   return (
-    <Page title={t("nav.audit")} note={t("audit.note")} tools={
+    <Page title={t("nav.audit")} tools={
       <IconButton icon={RefreshCw} label={t("action.refresh")} disabled={result.isFetching} onClick={() => void result.refetch()} />
     }>
       <form className="filter-bar" onSubmit={(event) => {

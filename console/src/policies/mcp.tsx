@@ -56,7 +56,7 @@ export function McpAccess({ document, edit, readOnly, server, tools }: McpAccess
   const highest = Math.max(0, ...permissions.map(({ then }) => then.priority))
   return (
     <fieldset className="plain grid gap-10" disabled={readOnly}>
-      <Section title={say("mcp_who")} note={say("mcp_who_note")} tools={<>
+      <Section title={say("mcp_who")} tools={<>
         {audience && <Button onClick={() => setLifting(true)}>{say("visibility_lift")}</Button>}
         <Button onClick={() => setChoosing(true)}>{say("mcp_choose")}</Button>
       </>}>

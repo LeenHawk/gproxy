@@ -57,14 +57,12 @@
     "actions": "操作",
     "addToken": "新增權杖",
     "auto": "按需下載詞表",
-    "autoHint": "已知模型首次計數時下載詞表，之後每天重新整理。",
     "bind": "繫結模型",
     "bindings": "模型",
     "bindingsNote": "閘道自行計算 token 時使用。GPT 模型和 DeepSeek V4 Pro 一律使用內建分詞器。",
     "builtin": "內建分詞器",
     "changeToken": "更換權杖",
     "default": "預設詞表",
-    "defaultHint": "用於沒有單獨繫結詞表的模型。",
     "delete": "刪除",
     "deleteBody": "檔案會從閘道中移除。已發布設定正在使用的詞表不能刪除。",
     "deleteTitle": "刪除 {{name}}？",
@@ -83,7 +81,6 @@
     "kind_download": "下載",
     "kind_upload": "上傳",
     "model": "上游模型",
-    "modelHint": "供應商使用的模型名稱。",
     "name": "名稱",
     "nameHint": "字母、數字、點、連字號和底線。",
     "noToken": "目前匿名下載。受限的儲存庫需要存取權杖。",
@@ -132,7 +129,6 @@
   },
   "budget": {
     "title": "額度使用情況",
-    "noteUser": "對此使用者生效的已發布預算，包括對所有使用者的通用預算。",
     "empty": "沒有預算限制。",
     "models": "可用模型",
     "modelsEmpty": "沒有可用的模型。",
@@ -154,7 +150,7 @@
     "scope_account": "上游帳戶"
   },
   "billing": {
-    "charged": "費用（{{currency}}）", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗", "note": "僅統計你自己帳戶的費用，不含其他帳戶。", "noteMembers": "統計該組織全部成員的費用。",
+    "charged": "費用（{{currency}}）", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗",
     "opened": "開始時間", "pending": "金額未定", "pendingEmpty": "沒有紀錄", "reason": "原因", "state": "狀態", "state_open": "已登記，不確定是否已送出。", "state_sent": "已送出或部分結算，仍在等待最終結果。",
     "state_unknown": "閘道無法確定金額。", "succeeded": "成功", "units": "呼叫", "unknown": "未知", "unpriced": "無價格"
   },
@@ -232,7 +228,7 @@
     "instance": "名稱和頁尾",
     "rule_sets": "規則集", "provider_rule_sets": "供應商規則集",
     "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "default_strategy": "預設排程",
-    "note": "用於編輯沒有表單的部分，發布前會在檢閱時檢查。", "offers": "組織可選項", "providers": "供應商", "reset": "還原", "rewrites": "改寫", "section": "部分", "stale": "你開始編輯後，此部分已有變動。套用你的文字會覆寫該變動。", "strategies": "排程策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "詞表"
+    "offers": "組織可選項", "providers": "供應商", "reset": "還原", "rewrites": "改寫", "section": "部分", "stale": "你開始編輯後，此部分已有變動。套用你的文字會覆寫該變動。", "strategies": "排程策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "詞表"
   },
   "draft": {
     "changes_other": "{{count}} 處未發布的變更", "conflicts_other": "{{count}} 處衝突", "discard": "捨棄", "edited": "已修改", "label": "未發布的變更", "new": "新增", "readOnly": "此設定包含瀏覽器無法精確表示的數字，請透過 API 編輯。", "review": "檢閱並發布"
@@ -423,8 +419,7 @@
     "removeTitle": "移除 {{user}}？",
     "rename": "重新命名",
     "role": "角色",
-    "roleOf": "{{user}} 的角色",
-    "userHint": "現有使用者的 ID。"
+    "roleOf": "{{user}} 的角色"
   },
   "outcome": { "cancelled": "已取消", "failed": "失敗", "in_progress": "進行中", "succeeded": "成功" },
   "overview": { "allRequests": "全部請求" },
@@ -491,11 +486,8 @@
     "strategy_earliest_reset": "額度最早重設者優先",
     "strategy_sticky": "依工作階段固定",
     "strategy_round_robin_affinity": "輪流分配，工作階段內保持",
-    "credentialStrategyHint": "在排程策略的篩選與排序之後生效。",
     "syncModels": "自動同步上游模型",
-    "syncModelsHint": "每小時查詢一次，將廠商的新模型以原名開放並直接發布。不會修改或刪除已有模型；手動刪除的模型會在下次同步時恢復。",
     "forwardThinking": "轉送先前的思考",
-    "forwardThinkingHint": "關閉後，傳送前會移除先前輪次的思考區塊與簽章。新回覆仍可思考。",
     "operation_routes": "操作路由", "route_local": "由閘道回應", "route_native": "原生", "route_disabled": "已停用",
     "routing": "路由表", "rules": "規則",
     "network": "網路", "limits": "上游限制", "tokenUrl": "OAuth 權杖更新網址",
@@ -570,8 +562,7 @@
     "taken": "同名公開模型已指向其他上游模型",
     "unlisted": "廠商清單中沒有",
     "unpublished": "未發布",
-    "upstream": "上游模型",
-    "upstreamNote": "開啟此頁時向廠商查詢。需要自動開放新模型時，可在供應商設定中開啟同步。每個供應商使用一個可用憑證，不同憑證的模型可能不同。"
+    "upstream": "上游模型"
   },
   "providers": {
     "allProviders": "供應商列表", "allCredentials": "所有憑證",
@@ -664,12 +655,12 @@
     "sort_price": "價格最低", "sort_throughput": "吞吐量最高", "zdr": "僅限零資料保留"
   },
   "scheduling": {
-    "capacity_stop": "拒絕請求", "capacity_wait": "等待空閒", "choice": "憑證選擇", "choiceNote": "多個供應商或憑證可用於同一模型時適用", "credentials": "憑證之間",
-    "credentialsHint": "在選定的供應商內。", "failure_NextCredential": "嘗試下一個憑證", "failure_NextCandidate": "先嘗試下一個憑證，再嘗試其他供應商", "failure_NextProvider": "嘗試下一個供應商",
+    "capacity_stop": "拒絕請求", "capacity_wait": "等待空閒", "choice": "憑證選擇", "credentials": "憑證之間",
+    "failure_NextCredential": "嘗試下一個憑證", "failure_NextCandidate": "先嘗試下一個憑證，再嘗試其他供應商", "failure_NextProvider": "嘗試下一個供應商",
     "failure_SameCredential": "用同一憑證重試", "failure_Stop": "傳回錯誤", "on_capacity": "並行數已滿時", "on_failure": "請求失敗後",
-    "on_failureHint": "嘗試次數在「設定」中指定。", "poolOrder": "集區的順序", "pools": "集區", "poolsHint": "前一個集區沒有可用供應商時使用下一個。留空則同時使用全部集區。",
-    "poolsNote": "供應商的分組，在各供應商頁面設定", "prefer_session": "同一對話使用同一憑證", "prefer_sessionHint": "可更好地利用廠商的提示快取。", "providers": "供應商之間",
-    "providersHint": "權重在供應商頁面設定。", "refined": "文件中還有排程規則或篩選條件。它們保持不變，且可能優先生效。", "select_first": "一律用第一個可用項", "select_random": "隨機",
+    "poolOrder": "集區的順序", "pools": "集區", "poolsHint": "前一個集區沒有可用供應商時使用下一個。留空則同時使用全部集區。",
+    "prefer_session": "同一對話使用同一憑證", "providers": "供應商之間",
+    "refined": "文件中還有排程規則或篩選條件。它們保持不變，且可能優先生效。", "select_first": "一律用第一個可用項", "select_random": "隨機",
     "select_round_robin": "輪流使用", "select_weighted_random": "依權重隨機", "trouble": "故障與滿載", "wait": "最長等待（毫秒）"
   },
   "secret": { "conceal": "隱藏輸入內容", "keep": "保留已儲存的值", "remove": "移除", "removed": "將被移除", "replace": "更換", "reveal": "顯示輸入內容", "stored": "已儲存，不顯示" },
@@ -852,7 +843,6 @@
     "added_other": "已將 {{count}} 個價格加入變更"
   },
   "audit": {
-    "note": "透過主控台和管理 API 進行的變更。保留時間與請求記錄相同。",
     "action": "操作",
     "object": "物件",
     "detail": "詳細資訊",
@@ -922,7 +912,6 @@
   },
   "authorizations": {
     "scopeMcp": "以你的身分使用 MCP 伺服器的工具",
-    "note": "以你的身分呼叫的應用程式。新應用程式由管理員新增。",
     "app": "應用程式",
     "scopes": "允許的操作",
     "scopeInference": "呼叫模型",
@@ -1009,7 +998,6 @@
     "forward_headers_hint": "除各渠道自帶的之外，也從用戶端轉送給上游。",
     "redaction": "額外遮蔽",
     "redactionNote": "金鑰和登入資訊始終會被隱藏。",
-    "redactionHint": "日誌中隱藏其值。",
     "request_headers": "請求標頭",
     "response_headers": "回應標頭",
     "query_parameters": "查詢參數",
@@ -1030,9 +1018,7 @@
   "mcp": {
     "add": "新增伺服器",
     "server": "伺服器",
-    "note": "將其他 MCP 伺服器的工具透過此閘道提供給使用者。",
     "none": "沒有 MCP 伺服器",
-    "noneNote": "新增伺服器後，使用者即可使用它的工具。",
     "connect": "用戶端位址",
     "connectNote": "使用 Streamable HTTP 的 MCP，以閘道金鑰作為 Bearer 權杖。提供所有伺服器的工具，每個工具名稱前帶有伺服器 ID。",
     "connectOne": "僅提供此伺服器的工具，使用原名。",
@@ -1044,7 +1030,6 @@
     "idWrong": "請使用 1 到 32 個字母、數字、「_」或「-」。",
     "idTaken": "已有伺服器或供應商使用此 ID。",
     "name": "名稱",
-    "nameHint": "在主控台中顯示，可留空。",
     "missing": "沒有此伺服器",
     "calls": "工具呼叫紀錄",
     "remove": "移除伺服器",

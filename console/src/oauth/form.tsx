@@ -114,7 +114,7 @@ export function AppForm({ app, onIssued, onClose }: {
               { value: "mcp", label: say("scope_mcp") },
             ]} />}
         </Field>
-        <Toggle label={say("refresh")} hint={say("refresh_hint")} checked={refresh} onChange={setRefresh} />
+        <Toggle label={say("refresh")} checked={refresh} onChange={setRefresh} />
       </>}
       {auth !== "none" && <Toggle label={say("introspection")} hint={say("introspection_hint")} checked={introspection} onChange={setIntrospection} />}
       {!taken && <ErrorText error={error} />}

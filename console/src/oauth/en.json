@@ -1,6 +1,5 @@
 {
   "title": "OAuth apps",
-  "note": "Apps that can request access to this gateway.",
   "add": "Add app",
   "empty": "No OAuth apps",
   "issuer": "Issuer URL",
@@ -20,7 +19,6 @@
   "flow_device_code": "Device code",
   "flows_missing": "Choose a sign-in method.",
   "refresh": "Allow refresh tokens",
-  "refresh_hint": "The app stays signed in after its access token expires.",
   "redirects": "Redirect URIs",
   "redirects_hint": "Use HTTPS, HTTP on localhost, or the app’s own scheme.",
   "redirects_missing": "Add a redirect URI.",

@@ -57,14 +57,12 @@
     "actions": "操作",
     "addToken": "添加令牌",
     "auto": "按需下载词表",
-    "autoHint": "已知模型首次计数时下载词表，之后每天刷新。",
     "bind": "绑定模型",
     "bindings": "模型",
     "bindingsNote": "网关自行计算 token 时使用。GPT 模型和 DeepSeek V4 Pro 始终使用内置分词器。",
     "builtin": "内置分词器",
     "changeToken": "更换令牌",
     "default": "默认词表",
-    "defaultHint": "用于没有单独绑定词表的模型。",
     "delete": "删除",
     "deleteBody": "文件会从网关中移除。已发布配置正在使用的词表不能删除。",
     "deleteTitle": "删除 {{name}}？",
@@ -83,7 +81,6 @@
     "kind_download": "下载",
     "kind_upload": "上传",
     "model": "上游模型",
-    "modelHint": "供应商使用的模型名。",
     "name": "名称",
     "nameHint": "字母、数字、点、短横线和下划线。",
     "noToken": "当前匿名下载。受限的仓库需要访问令牌。",
@@ -132,7 +129,6 @@
   },
   "budget": {
     "title": "额度使用情况",
-    "noteUser": "对此用户生效的已发布预算，包括对所有用户的通用预算。",
     "empty": "没有预算限制。",
     "models": "可用模型",
     "modelsEmpty": "没有可用的模型。",
@@ -154,7 +150,7 @@
     "scope_account": "上游账户"
   },
   "billing": {
-    "charged": "费用（{{currency}}）", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败", "note": "仅统计你自己账户的费用，不含其他账户。", "noteMembers": "统计该组织全部成员的费用。",
+    "charged": "费用（{{currency}}）", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败",
     "opened": "开始时间", "pending": "金额未定", "pendingEmpty": "没有记录", "reason": "原因", "state": "状态", "state_open": "已登记，不确定是否已发送。", "state_sent": "已发送或部分结算，仍在等待最终结果。",
     "state_unknown": "网关无法确定金额。", "succeeded": "成功", "units": "调用", "unknown": "未知", "unpriced": "无价格"
   },
@@ -232,7 +228,7 @@
     "instance": "名称和页脚",
     "rule_sets": "规则集", "provider_rule_sets": "供应商规则集",
     "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_rules": "权限与规则", "applied": "已加入未发布的更改", "apply": "应用到草稿", "copyAll": "复制整个文档", "default_strategy": "默认调度",
-    "note": "用于编辑没有表单的部分，发布前会在审阅时检查。", "offers": "组织可选项", "providers": "供应商", "reset": "还原", "rewrites": "改写", "section": "部分", "stale": "你开始编辑后，此部分已有改动。应用你的文本会覆盖该改动。", "strategies": "调度策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "词表"
+    "offers": "组织可选项", "providers": "供应商", "reset": "还原", "rewrites": "改写", "section": "部分", "stale": "你开始编辑后，此部分已有改动。应用你的文本会覆盖该改动。", "strategies": "调度策略", "syntax": "不是有效的 JSON：{{reason}}", "tokenizers": "词表"
   },
   "draft": {
     "changes_other": "{{count}} 处未发布的更改", "conflicts_other": "{{count}} 处冲突", "discard": "放弃", "edited": "已修改", "label": "未发布的更改", "new": "新增", "readOnly": "此配置包含浏览器无法精确表示的数字，请通过 API 编辑。", "review": "审阅并发布"
@@ -423,8 +419,7 @@
     "removeTitle": "移除 {{user}}？",
     "rename": "重命名",
     "role": "角色",
-    "roleOf": "{{user}} 的角色",
-    "userHint": "已有用户的 ID。"
+    "roleOf": "{{user}} 的角色"
   },
   "outcome": { "cancelled": "已取消", "failed": "失败", "in_progress": "进行中", "succeeded": "成功" },
   "overview": { "allRequests": "全部请求" },
@@ -491,11 +486,8 @@
     "strategy_earliest_reset": "额度最早重置的优先",
     "strategy_sticky": "按会话固定",
     "strategy_round_robin_affinity": "轮流分配，会话内保持",
-    "credentialStrategyHint": "在调度策略的筛选和排序之后生效。",
     "syncModels": "自动同步上游模型",
-    "syncModelsHint": "每小时查询一次，将厂商的新模型以原名开放并直接发布。不会修改或删除已有模型；手动删除的模型会在下次同步时恢复。",
     "forwardThinking": "转发历史思考",
-    "forwardThinkingHint": "关闭后，发送前会移除历史轮次的思考块和签名。新回复仍可思考。",
     "operation_routes": "操作路由", "route_local": "由网关应答", "route_native": "原生", "route_disabled": "已禁用",
     "routing": "路由表", "rules": "规则",
     "network": "网络", "limits": "上游限制", "tokenUrl": "OAuth 令牌刷新地址",
@@ -570,8 +562,7 @@
     "taken": "同名公开模型已指向其他上游模型",
     "unlisted": "厂商列表中没有",
     "unpublished": "未发布",
-    "upstream": "上游模型",
-    "upstreamNote": "打开此页时向厂商查询。需要自动开放新模型时，可在供应商设置中开启同步。每个供应商使用一个可用凭证，不同凭证的模型可能不同。"
+    "upstream": "上游模型"
   },
   "providers": {
     "allProviders": "供应商列表", "allCredentials": "全部凭证",
@@ -674,12 +665,12 @@
     "sort_price": "价格最低", "sort_throughput": "吞吐量最高", "zdr": "仅限零数据保留"
   },
   "scheduling": {
-    "capacity_stop": "拒绝请求", "capacity_wait": "等待空闲", "choice": "凭证选择", "choiceNote": "多个供应商或凭证可用于同一模型时适用", "credentials": "凭证之间",
-    "credentialsHint": "在选定的供应商内。", "failure_NextCredential": "尝试下一个凭证", "failure_NextCandidate": "先尝试下一个凭证，再尝试其他供应商", "failure_NextProvider": "尝试下一个供应商",
+    "capacity_stop": "拒绝请求", "capacity_wait": "等待空闲", "choice": "凭证选择", "credentials": "凭证之间",
+    "failure_NextCredential": "尝试下一个凭证", "failure_NextCandidate": "先尝试下一个凭证，再尝试其他供应商", "failure_NextProvider": "尝试下一个供应商",
     "failure_SameCredential": "用同一凭证重试", "failure_Stop": "返回错误", "on_capacity": "并发数已满时", "on_failure": "请求失败后",
-    "on_failureHint": "尝试次数在“设置”中指定。", "poolOrder": "池的顺序", "pools": "池", "poolsHint": "前一个池没有可用供应商时使用下一个。留空则同时使用全部池。",
-    "poolsNote": "供应商的分组，在各供应商页面设置", "prefer_session": "同一对话使用同一凭证", "prefer_sessionHint": "可更好地利用厂商的提示缓存。", "providers": "供应商之间",
-    "providersHint": "权重在供应商页面设置。", "refined": "文档中还有调度规则或筛选条件。它们保持不变，且可能优先生效。", "select_first": "始终用第一个可用项", "select_random": "随机",
+    "poolOrder": "池的顺序", "pools": "池", "poolsHint": "前一个池没有可用供应商时使用下一个。留空则同时使用全部池。",
+    "prefer_session": "同一对话使用同一凭证", "providers": "供应商之间",
+    "refined": "文档中还有调度规则或筛选条件。它们保持不变，且可能优先生效。", "select_first": "始终用第一个可用项", "select_random": "随机",
     "select_round_robin": "轮流使用", "select_weighted_random": "按权重随机", "trouble": "故障与满载", "wait": "最长等待（毫秒）"
   },
   "secret": { "conceal": "隐藏输入内容", "keep": "保留已保存的值", "remove": "移除", "removed": "将被移除", "replace": "更换", "reveal": "显示输入内容", "stored": "已保存，不显示" },
@@ -862,7 +853,6 @@
     "added_other": "已将 {{count}} 个价格加入更改"
   },
   "audit": {
-    "note": "通过控制台和管理 API 进行的更改。保留时间与请求记录相同。",
     "action": "操作",
     "object": "对象",
     "detail": "详情",
@@ -932,7 +922,6 @@
   },
   "authorizations": {
     "scopeMcp": "以你的身份使用 MCP 服务器的工具",
-    "note": "以你的身份调用的应用。新应用由管理员添加。",
     "app": "应用",
     "scopes": "允许的操作",
     "scopeInference": "调用模型",
@@ -1019,7 +1008,6 @@
     "forward_headers_hint": "除各渠道自带的之外，也从客户端转发给上游。",
     "redaction": "额外脱敏",
     "redactionNote": "密钥和登录信息始终会被隐藏。",
-    "redactionHint": "日志中隐藏其值。",
     "request_headers": "请求头",
     "response_headers": "响应头",
     "query_parameters": "查询参数",
@@ -1040,9 +1028,7 @@
   "mcp": {
     "add": "添加服务器",
     "server": "服务器",
-    "note": "将其他 MCP 服务器的工具通过此网关提供给用户。",
     "none": "没有 MCP 服务器",
-    "noneNote": "添加服务器后，用户即可使用它的工具。",
     "connect": "客户端地址",
     "connectNote": "使用 Streamable HTTP 的 MCP，以网关密钥作为 Bearer 令牌。提供所有服务器的工具，每个工具名前带有服务器 ID。",
     "connectOne": "仅提供此服务器的工具，使用原名。",
@@ -1054,7 +1040,6 @@
     "idWrong": "请使用 1 到 32 个字母、数字、“_”或“-”。",
     "idTaken": "已有服务器或供应商使用此 ID。",
     "name": "名称",
-    "nameHint": "在控制台中显示，可留空。",
     "missing": "没有此服务器",
     "calls": "工具调用记录",
     "remove": "移除服务器",

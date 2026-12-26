@@ -1,6 +1,5 @@
 {
   "title": "OAuth 應用程式",
-  "note": "可以申請存取此閘道的應用程式。",
   "add": "新增應用程式",
   "empty": "尚無 OAuth 應用程式",
   "issuer": "簽發者 URL",
@@ -20,7 +19,6 @@
   "flow_device_code": "裝置碼",
   "flows_missing": "請選擇登入方式。",
   "refresh": "允許更新權杖",
-  "refresh_hint": "存取權杖到期後，應用程式仍保持登入。",
   "redirects": "重新導向 URI",
   "redirects_hint": "使用 HTTPS、本機 HTTP 或應用程式自有協定。",
   "redirects_missing": "請新增重新導向 URI。",
