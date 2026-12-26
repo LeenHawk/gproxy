@@ -17,7 +17,7 @@ import { Empty, ErrorText, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
 
-const AFFECTED = ["config", "credentials", "upstreams", "providers"]
+const AFFECTED = ["access", "users", "config", "credentials", "upstreams", "providers"]
 
 export function ReviewPage() {
   const { t } = useTranslation()

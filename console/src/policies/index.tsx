@@ -4,7 +4,8 @@ import type { ConfigDocument, Provider } from "@/api/types"
 import { useDraft, type Edit } from "@/lib/draft"
 import { Loaded, Loading } from "@/ui/states"
 import { AllLimits } from "./limits"
-import { OwnRules, PlatformRules } from "./organization"
+import { UserGroupList } from "./groups"
+import { OwnRules, PlatformRules, UserRules } from "./organization"
 import { Management, Permissions } from "./permissions"
 import { Prices } from "./prices"
 import { ProviderAccounts, ProviderRules } from "./provider"
@@ -39,6 +40,17 @@ export function PolicySections({ pricing, ...props }: { document: ConfigDocument
 /** Limits and rights of one organization, set by the platform or by its own administrators. */
 export function OrganizationRules({ id, own }: { id: string; own?: boolean }) {
   return <Texts>{own ? <OwnRules key={id} id={id} /> : <PlatformRules id={id} />}</Texts>
+}
+
+/** Limits and rights of one user. */
+export function AccountRules({ id }: { id: string }) {
+  return <Texts><UserRules id={id} /></Texts>
+}
+
+export function UserGroups() {
+  const { config, document, edit, readOnly } = useDraft()
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={3}>{() => null}</Loaded>
+  return <Texts><fieldset className="plain policies" disabled={readOnly}><UserGroupList document={document} edit={edit} /></fieldset></Texts>
 }
 
 /** Rates, budgets and concurrency for every caller and provider. */

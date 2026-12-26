@@ -30,6 +30,21 @@ export function PlatformRules({ id }: { id: string }) {
   )
 }
 
+/** What the platform sets for one user. */
+export function UserRules({ id }: { id: string }) {
+  const { config, document, edit, readOnly } = useDraft()
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
+  const groups = document.accounting.rules.groups.users.filter(({ members }) => members.includes(id)).map((group) => group.id)
+  const props = { document, edit, within: { id, groups } }
+  return (
+    <fieldset className="plain policies" disabled={readOnly}>
+      <AllLimits {...props} />
+      <Permissions {...props} />
+      <Management {...props} />
+    </fieldset>
+  )
+}
+
 /** What the administrators of an organization set themselves. */
 export function OwnRules({ id }: { id: string }) {
   const { t } = useTranslation()

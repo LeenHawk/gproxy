@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { AccountScope, Condition, ConfigDocument, Provider, Selector, UpstreamModel } from "@/api/types"
-import { useOrganizations } from "@/api/queries"
+import { useOrganizations, useUsers } from "@/api/queries"
 import { spoken } from "@/lib/label"
 import { upstreamModels } from "@/lib/model-routes"
 import { SelectField, type Option } from "@/ui/controls"
@@ -8,7 +8,7 @@ import { namesOnly } from "./applies"
 import { Kept, Picks } from "./fields"
 import {
   hasExclusions, nothingSelected, OPERATIONS, publicModels, scopeEmpty, scopeIds, scopeMode, selectAll, selectorMode,
-  isOnly, type ScopeMode, type SelectorMode, type Within,
+  scopeGiven, usersGiven, type ScopeMode, type SelectorMode, type Within,
 } from "./model"
 import { useText } from "./text"
 
@@ -54,15 +54,16 @@ export function useConditionText(document: ConfigDocument, provider?: Provider, 
 
   const scope = (value: AccountScope): string[] => {
     const mode = scopeMode(value)
-    return mode === "any" || (within && isOnly(value, within.id)) ? [] : [say(`scope_phrase_${mode}`, { list: scopeIds(value).join(", ") || say("nothing") })]
+    return mode === "any" || scopeGiven(value, within) ? [] : [say(`scope_phrase_${mode}`, { list: scopeIds(value).join(", ") || say("nothing") })]
   }
+  const users = (value: Selector) => (usersGiven(value, within) ? [] : selector("users", value, (id) => id))
   return {
     scope,
-    users: (value: Selector) => selector("users", value, (id) => id),
+    users,
     all: (when: Condition): string[] => PARTS.flatMap((part) => {
       switch (part) {
         case "scope": return scope(when.scope)
-        case "users": return selector(part, when.users, (id) => id)
+        case "users": return users(when.users)
         case "public_models": return selector(part, when.public_models, (id) => id)
         case "providers": return provider && namesOnly(when.providers, provider.id) ? [] : selector(part, when.providers, (id) => providers.get(id) ?? id)
         case "upstream_models": return selector(part, when.upstream_models, (item) => (item.provider === provider?.id ? item.model : upstreamName(item)))
@@ -145,7 +146,8 @@ const same = (id: string) => id
 
 export function UsersField({ document, value, onChange }: { document: ConfigDocument; value: Selector; onChange: (value: Selector) => void }) {
   const { say } = useText()
-  return <SelectorField part="users" value={value} onChange={onChange} options={[]} free={say("user_id")}
+  const users = useUsers().data ?? []
+  return <SelectorField part="users" value={value} onChange={onChange} options={users.map(({ id, username }) => ({ value: id, label: username }))} free={say("user_id")}
     groups={document.accounting.rules.groups.users} toKey={same} fromKey={same} />
 }
 
@@ -171,7 +173,7 @@ export function ConditionFields({ document, provider, within, value, onChange, p
   document: ConfigDocument
   /** Offers only what this provider has. The rule is already bound to it. */
   provider?: Provider
-  /** Hides the account of a rule for this organization alone. */
+  /** Hides whom a rule is for if it is for this organization or user alone. */
   within?: Within
   value: Condition
   onChange: (value: Condition) => void
@@ -182,8 +184,10 @@ export function ConditionFields({ document, provider, within, value, onChange, p
   const { say } = useText()
   const operation = useOperation()
   const describe = useConditionText(document, undefined, within)
+  // Decided once, so that the field does not go away while a choice is made.
+  const [given] = useState(() => usersGiven(value.users, within))
   // Organizations do not learn what the platform has upstream.
-  const parts = possible.filter((part) => (part === "scope" ? !within || (!within.own && !isOnly(value.scope, within.id))
+  const parts = possible.filter((part) => (part === "scope" ? !within?.own && !scopeGiven(value.scope, within) : part === "users" ? !given
     : !within?.own || (part !== "providers" && part !== "upstream_models" && part !== "credentials")))
   const { groups } = document.accounting.rules
   const set = (next: Partial<Condition>) => onChange({ ...value, ...next })

@@ -1,5 +1,11 @@
 {
   "account": {
+    "changePassword": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "passwordChanged": "Password changed",
+    "passwordHint": "Your other sessions will end.",
+    "wrongPassword": "Wrong password",
     "actAs": "Account", "ending": "Your session ends at {{time}}. Sign in again after that. Unpublished changes stay in this tab.",
     "hosted": "The app signs in for you.", "language": "Language", "personal": "Personal ({{user}})",
     "signOut": "Sign out", "signOutDiscard": "Discard changes and sign out",
@@ -20,6 +26,29 @@
     "skipped_one": "{{count}} check could not run. Your permissions may not cover it.",
     "skipped_other": "{{count}} checks could not run. Your permissions may not cover them.",
     "title": "Needs attention"
+  },
+  "budget": {
+    "title": "Budget use",
+    "noteUser": "Published budgets that apply to this user, including those for every user.",
+    "empty": "No budget applies.",
+    "models": "Available models",
+    "modelsEmpty": "No model is available.",
+    "notify": "only counted",
+    "day": "per day",
+    "week": "per week",
+    "month": "per month",
+    "total": "in total",
+    "every": "every {{span}}",
+    "last": "last {{span}}",
+    "scope_shared": "Shared by all matching callers",
+    "scope_personal": "Personal use",
+    "scope_organization": "Whole organization",
+    "scope_member": "As a member",
+    "scope_user": "User",
+    "scope_key": "Key",
+    "scope_provider": "Provider",
+    "scope_credential": "Credential",
+    "scope_account": "Upstream account"
   },
   "billing": {
     "charged": "Charged in {{currency}}", "empty": "No billed calls in this period",
@@ -261,6 +290,13 @@
     "web_fetches": "Web fetches", "web_searches": "Web searches"
   },
   "users": {
+    "missing": "No such user",
+    "endSessions": "Sign out everywhere",
+    "endSessionsTitle": "Sign out {{name}} everywhere?",
+    "endSessionsBody": "They will have to sign in to the console again. API keys keep working.",
+    "sessionsEnded": "Sessions ended",
+    "join": "Add to organization",
+    "noOrganization": "Not a member of any organization.",
     "username": "Username",
     "password": "Password",
     "first": "Set up admin",

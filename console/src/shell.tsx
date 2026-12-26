@@ -6,7 +6,7 @@ import { Button as UiButton } from "@/components/ui/button"
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { session, signOut } from "./api/client"
+import { ApiError, call, session, signOut } from "./api/client"
 import { useAccount } from "./api/queries"
 import { hosted } from "./api/transport"
 import { Appearance } from "./ui/appearance"
@@ -17,8 +17,9 @@ import { ownDraft } from "./lib/own-rules"
 import { organization } from "./lib/preferences"
 import { useRoute } from "./lib/router"
 import { useStore } from "./lib/store"
-import { Button, Link } from "./ui/controls"
-import { Dialog } from "./ui/dialog"
+import { Button, Link, TextField } from "./ui/controls"
+import { Dialog, useSubmit } from "./ui/dialog"
+import { ErrorText } from "./ui/states"
 import { Status } from "./ui/status"
 import { announce, toast } from "./ui/toast"
 
@@ -50,10 +51,10 @@ export function Shell({ children, personal = false }: { children: ReactNode; per
   const signed = useStore(session)
   const { t } = useTranslation()
   const { parts: [requested = ""] } = useRoute()
-  const page = personal && requested !== "usage" && requested !== "organization" ? "keys" : requested === "credentials" ? "providers" : requested
+  const page = personal && !["keys", "usage", "organization"].includes(requested) ? "" : requested === "credentials" ? "providers" : requested
   const [dialog, setDialog] = useState<"menu" | "account" | null>(null)
   const administers = useAccount().data?.organizations.some(({ role }) => role === "owner" || role === "admin")
-  const groups: Group[] = personal ? [{ group: "access", items: [keys, usage, ...(administers ? [own] : [])] }] : navigation
+  const groups: Group[] = personal ? [{ group: "access", items: [home, keys, usage, ...(administers ? [own] : [])] }] : navigation
   const account = (
     <button type="button" className="account" aria-haspopup="dialog" onClick={() => setDialog("account")}>
       <CircleUserRound size={18} aria-hidden /><span>{signed?.user_id ?? t("account.title")}</span>
@@ -145,6 +146,7 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
   const format = useFormat()
   const account = useAccount()
   const current = useStore(session)
+  const [changing, setChanging] = useState(false)
   const platform = useStore(draft) !== null
   const unpublished = useStore(ownDraft) !== null || platform
   const leave = async () => {
@@ -157,16 +159,44 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
       toast(t("account.signOutOffline"), "caution")
     }
   }
+  if (changing) return <ChangePassword onClose={onClose} />
   return (
     <Dialog
       title={t("account.title")}
       onClose={onClose}
-      footer={!hosted && <Button onClick={() => void leave()}>{t(unpublished ? "account.signOutDiscard" : "account.signOut")}</Button>}
+      footer={!hosted && <>
+        <Button onClick={() => setChanging(true)}>{t("account.changePassword")}</Button>
+        <Button onClick={() => void leave()}>{t(unpublished ? "account.signOutDiscard" : "account.signOut")}</Button>
+      </>}
     >
       <p>
         {account.data && t("account.signedInAs", { user: account.data.account.user_id })}{" "}
         {hosted ? t("account.hosted") : current && t("account.until", { time: format.minute(current.expires_at_ms) })}
       </p>
+    </Dialog>
+  )
+}
+
+function ChangePassword({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
+  const [current, setCurrent] = useState("")
+  const [password, setPassword] = useState("")
+  const { busy, error, submit } = useSubmit(() => call("PUT /operator/password", { body: { current, password } }), () => {
+    toast(t("account.passwordChanged"))
+    onClose()
+  })
+  const wrong = error instanceof ApiError && error.kind === "invalid" && error.field === "current"
+  return (
+    <Dialog title={t("account.changePassword")} onClose={onClose} onSubmit={() => void submit()} footer={<>
+      <Button onClick={onClose}>{t("action.cancel")}</Button>
+      <Button type="submit" variant="primary" busy={busy}>{t("action.save")}</Button>
+    </>}>
+      <TextField required type="password" autoComplete="current-password" label={t("account.currentPassword")}
+        error={wrong ? t("account.wrongPassword") : undefined} value={current} onChange={setCurrent} />
+      <TextField required type="password" autoComplete="new-password" minLength={8} maxLength={1024} placeholder={t("users.minLength")}
+        label={t("account.newPassword")} value={password} onChange={setPassword} />
+      <p className="hint">{t("account.passwordHint")}</p>
+      {!wrong && <ErrorText error={error} />}
     </Dialog>
   )
 }

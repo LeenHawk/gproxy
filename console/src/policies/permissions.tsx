@@ -3,15 +3,16 @@ import type { ConfigDocument, Effect, ManagementAction, ManagementCondition, Pol
 import { EffectValues, ManagementActionValues } from "@/api/generated"
 import { spoken } from "@/lib/label"
 import type { Edit } from "@/lib/draft"
-import { NumberField, SelectField } from "@/ui/controls"
+import { Button, NumberField, SelectField } from "@/ui/controls"
 import { FieldSet, ListEntries, RadioEntries } from "@/ui/entries"
 import { Section } from "@/ui/page"
 import { Status } from "@/ui/status"
+import { namesOnly } from "./applies"
 import { KeyRestrictions } from "./ceilings"
 import { ConditionFields, ScopeField, useConditionText, UsersField } from "./condition"
 import { AddButton, Form, IdField, Kept, Notice, Picks, Rows, type Row } from "./fields"
 import {
-  anyRequest, concerns, editRules, freeId, idTaken, idWithin, isEditable, isOnly, neverMatches, nothingSelected, ownership, put, scopeEmpty, scopeWithin, selectAll,
+  anyRequest, concerns, editRules, freeId, idTaken, idWithin, isEditable, neverMatches, nothingSelected, ownership, put, scopeEmpty, scopeGiven, selectAll, startsWith, subjectOf, usersGiven,
   type Within,
 } from "./model"
 import { useText } from "./text"
@@ -67,11 +68,11 @@ export function Permissions({ document, edit, within }: Props) {
   }))
   return (
     <>
-      <Section title={say("permissions")} note={say(within ? "permissions_note_organization" : "permissions_note")} tools={<AddButton onClick={() => setEditing({
-        isNew: true, rule: { id: freeId(document, idWithin("access", within)), disabled: false, when: { ...anyRequest(), scope: scopeWithin(within) }, ...ownership(within), then: { effect: "allow", priority: 0 } },
+      <Section title={say("permissions")} note={say(within ? `permissions_note_${subjectOf(within)}` : "permissions_note")} tools={<AddButton onClick={() => setEditing({
+        isNew: true, rule: { id: freeId(document, idWithin("access", within)), disabled: false, when: { ...anyRequest(), ...startsWith(within) }, ...ownership(within), then: { effect: "allow", priority: 0 } },
       })}>{say("permission_add")}</AddButton>}>
         {!within && !permissions.some(({ disabled, then }) => !disabled && then.effect === "allow") && <Notice tone="fault">{say("permissions_none")}</Notice>}
-        {rows.length || !within ? <Rows numbered label={say("permissions")} rows={rows} /> : <p className="hint">{say("permissions_none_organization")}</p>}
+        {rows.length || !within ? <Rows numbered label={say("permissions")} rows={rows} /> : <p className="hint">{say(`permissions_none_${subjectOf(within)}`)}</p>}
         <Kept items={!within && delegations.length ? [say("delegations", { list: delegations.map(({ organization }) => organization).join(", ") })] : []} />
         {editing && <PermissionForm {...editing} within={within} document={document} edit={edit} onClose={() => setEditing(null)} />}
       </Section>
@@ -120,8 +121,8 @@ export function Management({ document, edit, within }: Props) {
     return {
       id: rule.id,
       title: <EffectText effect={rule.then.effect} />,
-      details: [[...describe.scope(rule.when.scope), ...describe.users(rule.when.users)].join(" · ") || say("every_user"), covers(rule.when).join(" · "),
-        ...(rule.then.priority ? [say("priority_is", { priority: rule.then.priority })] : [])],
+      details: [[...describe.scope(rule.when.scope), ...describe.users(rule.when.users)].join(" · ") || (usersGiven(rule.when.users, within) ? null : say("every_user")), covers(rule.when).join(" · "),
+        ...(rule.then.priority ? [say("priority_is", { priority: rule.then.priority })] : [])].filter(Boolean),
       disabled: rule.disabled,
       managedBy: within?.own ? undefined : rule.managed_by,
       edit: !isEditable(rule, within) ? undefined : () => setEditing({ rule, isNew: false }),
@@ -138,15 +139,22 @@ export function Management({ document, edit, within }: Props) {
     }
   })
   return (
-    <Section title={say("management")} note={say(within ? "management_note_organization" : "management_note")} tools={<AddButton onClick={() => setEditing({
+    <Section title={say("management")} note={say(within ? `management_note_${subjectOf(within)}` : "management_note")} tools={<>
+      {within?.groups && !admins.some(({ when }) => namesOnly(when.users, within.id) && when.resources === "all" && ManagementActionValues.every((name) => when.actions.includes(name))) &&
+        <Button onClick={() => editRules(edit, "management", (rules) => [...rules, {
+          id: freeId(document, idWithin("admin", within)), disabled: false, then: { effect: "allow", priority: 0 },
+          when: { ...startsWith(within), actions: [...ManagementActionValues], resources: "all" },
+        }])}>{say("management_all")}</Button>}
+      <AddButton onClick={() => setEditing({
       isNew: true,
       rule: {
         id: freeId(document, idWithin("manage", within)), disabled: false, then: { effect: "allow", priority: 0 }, ...ownership(within),
-        when: within ? { scope: scopeWithin(within), users: { ...selectAll(), ids: [] }, actions: [], resources: "organization" }
+        when: within?.groups ? { ...startsWith(within), actions: [], resources: "all" }
+          : within ? { ...startsWith(within), users: { ...selectAll(), ids: [] }, actions: [], resources: "organization" }
           : { scope: "any", users: { ...selectAll(), ids: [] }, actions: ["view_configuration", "view_usage"], resources: "all" },
       },
-    })}>{say("management_add")}</AddButton>}>
-      {rows.length || !within ? <Rows numbered label={say("management")} rows={rows} /> : <p className="hint">{say("management_none_organization")}</p>}
+    })}>{say("management_add")}</AddButton></>}>
+      {rows.length || !within ? <Rows numbered label={say("management")} rows={rows} /> : <p className="hint">{say(`management_none_${subjectOf(within)}`)}</p>}
       {editing && <ManagementForm {...editing} within={within} document={document} edit={edit} onClose={() => setEditing(null)}
         onlyAdmin={admins.length === 1 && admins[0]?.id === editing.rule.id} />}
     </Section>
@@ -157,7 +165,9 @@ function ManagementForm({ document, edit, within, rule, isNew, onlyAdmin, onClos
   const { say, word } = useText()
   const [value, setValue] = useState(rule)
   const { when } = value
-  const actions = within ? [...new Set([...within.own?.management ?? ORGANIZATION_ACTIONS, ...when.actions])] : ManagementActionValues
+  const forOrganization = within && !within.groups
+  const [given] = useState(() => usersGiven(when.users, within))
+  const actions = forOrganization ? [...new Set([...within.own?.management ?? ORGANIZATION_ACTIONS, ...when.actions])] : ManagementActionValues
   const setWhen = (next: Partial<ManagementCondition>) => setValue({ ...value, when: { ...when, ...next } })
   const noOrganization = typeof when.resources !== "string" && !when.resources.organizations.length
   const losesAccess = onlyAdmin && (value.then.effect !== "allow" || !when.actions.includes("manage_configuration"))
@@ -168,11 +178,11 @@ function ManagementForm({ document, edit, within, rule, isNew, onlyAdmin, onClos
       onSave={() => editRules(edit, "management", (rules) => put(rules, value))}>
       <EffectFields value={value.then} onChange={(then) => setValue({ ...value, then })} />
       <div className="form-grid">
-        <UsersField document={document} value={when.users} onChange={(users) => setWhen({ users })} />
-        {!(within && (within.own || isOnly(when.scope, within.id))) && <ScopeField value={when.scope} onChange={(scope) => setWhen({ scope })} />}
+        {!given && <UsersField document={document} value={when.users} onChange={(users) => setWhen({ users })} />}
+        {!within?.own && !scopeGiven(when.scope, within) && <ScopeField value={when.scope} onChange={(scope) => setWhen({ scope })} />}
         <div className="policy-part">
           <SelectField label={say("resources")} value={resourceMode(when.resources)} onChange={(next) => setWhen({ resources: next === "organizations" ? { organizations: [] } : next as "own" | "organization" | "all" })}
-            options={(["all", "organization", "own", "organizations"] as const).filter((item) => !within || item === "organization" || item === "own" || item === resourceMode(when.resources)).map((item) => ({ value: item, label: say(`resources_${item}`) }))} />
+            options={(["all", "organization", "own", "organizations"] as const).filter((item) => !forOrganization || item === "organization" || item === "own" || item === resourceMode(when.resources)).map((item) => ({ value: item, label: say(`resources_${item}`) }))} />
           {typeof when.resources !== "string" && <FieldSet label={say("organizations")} error={noOrganization ? say("choose_one") : undefined}>
             <ListEntries label={say("organizations")} value={when.resources.organizations} onChange={(next) => setWhen({ resources: { organizations: next ?? [] } })} />
           </FieldSet>}

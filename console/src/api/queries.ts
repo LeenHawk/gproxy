@@ -72,6 +72,21 @@ export const useUpstreams = () =>
 export const useAccount = () =>
   useQuery({ queryKey: ["account"], queryFn: ({ signal }: Context) => call("GET /account", { signal }) })
 
+export const useUsers = () =>
+  useQuery({
+    queryKey: ["users"],
+    enabled: hosted || !!session.get()?.administrator,
+    queryFn: ({ signal }: Context) => call("GET /operator/users", { signal }),
+  })
+
+/** What the signed-in user may use as the chosen account. */
+export const useOwnAccess = (organization: string | null) =>
+  useQuery({ queryKey: ["access", "own", organization], queryFn: ({ signal }: Context) => call("GET /account/access", { organization, signal }) })
+
+/** The same for any user or organization. */
+export const useAccess = (whose: { user_id?: string; organization_id?: string }) =>
+  useQuery({ queryKey: ["access", whose], queryFn: ({ signal }: Context) => call("GET /operator/access", { query: whose, signal }) })
+
 export const useKeys = (organization: string | null, allMembers: boolean) =>
   useInfiniteQuery({
     queryKey: ["keys", organization, allMembers],

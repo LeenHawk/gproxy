@@ -7,7 +7,7 @@ import { rebase } from "./lib/draft"
 import { useRoute } from "./lib/router"
 import { useStore } from "./lib/store"
 import { BillingPage } from "./pages/billing"
-import { UsersPage } from "./pages/users"
+import { UserPage, UsersPage } from "./pages/users"
 import { ConfigurationPage } from "./pages/configuration"
 import { CredentialPage } from "./pages/credential"
 import { CredentialsPage } from "./pages/credentials"
@@ -15,6 +15,7 @@ import { KeysPage } from "./pages/keys"
 import { ModelsPage } from "./pages/models"
 import { OrganizationPage, OrganizationsPage, OwnOrganizationPage } from "./pages/organizations"
 import { OverviewPage } from "./pages/overview"
+import { PersonalPage } from "./pages/personal"
 import { ProviderPage } from "./pages/provider"
 import { ProvidersPage } from "./pages/providers"
 import { RequestPage } from "./pages/request"
@@ -44,7 +45,7 @@ export function App() {
 
 function Personal() {
   const { parts: [page] } = useRoute()
-  return <Shell personal>{page === "usage" ? <UsagePage /> : page === "organization" ? <OwnOrganizationPage /> : <KeysPage />}</Shell>
+  return <Shell personal>{page === "usage" ? <UsagePage /> : page === "organization" ? <OwnOrganizationPage /> : page === "keys" ? <KeysPage /> : <PersonalPage />}</Shell>
 }
 
 function SignedIn() {
@@ -79,7 +80,7 @@ function CurrentPage() {
     case "providers": return id ? <ProviderPage key={id} id={id} /> : <ProvidersPage />
     case "credentials": return id ? <CredentialPage key={id} id={id} /> : <CredentialsPage />
     case "models": return <ModelsPage />
-    case "users": return <UsersPage />
+    case "users": return id ? <UserPage key={id} id={id} /> : <UsersPage />
     case "keys": return <KeysPage />
     case "organizations": return id ? <OrganizationPage key={id} id={id} /> : <OrganizationsPage />
     case "configuration":

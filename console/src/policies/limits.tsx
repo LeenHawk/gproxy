@@ -12,7 +12,7 @@ import { isUpstream, namesOnly, type LimitRule } from "./applies"
 import { ConditionFields, useConditionText, type Part } from "./condition"
 import { AddButton, AmountField, DurationField, Form, IdField, MetricField, Notice, Rows, TimeField, useMetric, useSpan, type Row } from "./fields"
 import {
-  anyRequest, chargedCurrencies, concerns, currencies, editAccounting, freeId, fromNanos, idTaken, idWithin, isEditable, neverMatches, ownership, put, scopeWithin, selectAll,
+  anyRequest, chargedCurrencies, concerns, currencies, editAccounting, freeId, fromNanos, idTaken, idWithin, isEditable, neverMatches, ownership, put, selectAll, startsWith, subjectOf,
   type ScopeMode, type Within,
 } from "./model"
 import { useText } from "./text"
@@ -30,7 +30,7 @@ const PROVIDER_PARTS: Part[] = ["credentials", "upstream_models", "public_models
 const UPSTREAM_SCOPES = QuotaScopeValues.filter(isUpstream)
 const CALLER_SCOPES = QuotaScopeValues.filter((scope) => !isUpstream(scope))
 
-const ORGANIZATION_SCOPES: QuotaScope[] = ["organization", "member", "key"]
+const WITHIN_SCOPES: Record<ReturnType<typeof subjectOf>, QuotaScope[]> = { organization: ["organization", "member", "key"], user: ["user", "personal", "key"] }
 
 const perMinute = (): ConstraintKind => ({ rate: { maximum: 60, seconds: 60 } })
 
@@ -46,14 +46,14 @@ export function newLimit(document: ConfigDocument, side: LimitSide, provider?: P
     isNew: true, provider,
     rule: {
       id: freeId(document, provider ? `${provider.id}-limit` : idWithin("limit", within)), disabled: false, then: side, ...ownership(within),
-      when: { ...anyRequest(), scope: scopeWithin(within), ...(provider && { providers: { ...selectAll(), ids: [provider.id] } }) },
+      when: { ...anyRequest(), ...startsWith(within), ...(provider && { providers: { ...selectAll(), ids: [provider.id] } }) },
     },
-    constraint: { scope: side === "caller" ? (within ? "organization" : "user") : provider ? "provider" : "credential", kind: within ? newBudget(document) : perMinute() },
+    constraint: { scope: side === "caller" ? (within ? subjectOf(within) : "user") : provider ? "provider" : "credential", kind: within ? newBudget(document) : perMinute() },
   }
 }
 
 /** Budgets in money count nothing without a price. */
-const unpriced = ({ accounting: { rules } }: ConfigDocument) => rules.prices.every((rule) => rule.disabled)
+const unpriced = ({ accounting: { rules } }: ConfigDocument) => rules.prices.every((rule) => rule.disabled || rule.then === "free")
 
 /** Callers without the counted subject would be refused, so the rule must not match them. */
 function scopesFor(scope: QuotaScope): ScopeMode[] | undefined {
@@ -100,9 +100,9 @@ function useLimitText() {
 const isKnown = ({ kind }: Constraint) => "rate" in kind || "concurrent" in kind || "budget" in kind
 
 /** Rows with everything that can be done to a limit in place. */
-export function useLimitRows({ document, edit, within: organization }: Props, open: (limit: Editing) => void, provider?: Provider) {
+export function useLimitRows({ document, edit, within: subject }: Props, open: (limit: Editing) => void, provider?: Provider) {
   const { say } = useText()
-  const describe = useConditionText(document, provider, organization)
+  const describe = useConditionText(document, provider, subject)
   const limitText = useLimitText()
   const { constraints } = document.accounting
   const setRules = (change: (rules: LimitRule[]) => LimitRule[]) =>
@@ -133,18 +133,18 @@ export function useLimitRows({ document, edit, within: organization }: Props, op
         ...(neverMatches(rule.when) ? [say("never_matches")] : []),
       ],
       disabled: rule.disabled,
-      managedBy: organization?.own ? undefined : rule.managed_by,
-      edit: !isEditable(rule, organization) || (constraint && !isKnown(constraint)) ? undefined : () => open({
+      managedBy: subject?.own ? undefined : rule.managed_by,
+      edit: !isEditable(rule, subject) || (constraint && !isKnown(constraint)) ? undefined : () => open({
         // Clearing another choice must not let the limit out of the provider.
         rule: within && !namesOnly(rule.when.providers, within.id) ? { ...rule, when: { ...rule.when, providers: { ...selectAll(), ids: [within.id] } } } : rule,
         constraint: constraint ?? { scope: rule.then === "caller" ? "user" : "credential", kind: perMinute() },
         isNew: false, provider: within,
       }),
-      items: !isEditable(rule, organization) ? [] : [{
+      items: !isEditable(rule, subject) ? [] : [{
         label: say(rule.disabled ? "enable" : "disable"),
         onSelect: () => setRules((list) => put(list, { ...rule, disabled: !rule.disabled })),
       }],
-      remove: !isEditable(rule, organization) ? undefined : {
+      remove: !isEditable(rule, subject) ? undefined : {
         body: say("limit_delete"),
         run: () => editAccounting(edit, (accounting) => {
           const { [rule.id]: _, ...others } = accounting.constraints
@@ -155,7 +155,7 @@ export function useLimitRows({ document, edit, within: organization }: Props, op
   }
 }
 
-/** Every limit, on callers and on what goes upstream, or those of one organization. */
+/** Every limit, on callers and on what goes upstream, or those of one organization or user. */
 export function AllLimits(props: Props) {
   const { say } = useText()
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -167,7 +167,7 @@ export function AllLimits(props: Props) {
         const rules = document.accounting.rules.limits.filter((rule) => rule.then === side && concerns(rule, within))
         const offered = !within || (within.own ? within.own.rules.includes(`${side}_limit`) : side === "caller")
         if (!offered && !rules.length) return null
-        const name = within && side === "caller" ? "organization" : side
+        const name = within && side === "caller" ? subjectOf(within) : side
         return (
           <Section key={side} title={say(`limits_${name}`)} note={say(`limits_${name}_note`)}
             tools={offered && <AddButton onClick={() => setEditing(newLimit(document, side, undefined, within))}>{say("limit_add")}</AddButton>}>
@@ -222,7 +222,7 @@ export function LimitForm({ document, edit, within, isNew, provider, notice, onC
         ? <RadioEntries label={say("share")} value={scope} onChange={(next) => setScope(next as QuotaScope)}
             options={UPSTREAM_SCOPES.map((value) => ({ value, label: say(`share_${value}`), hint: say(`counted_${value}_hint`) }))} />
         : <SelectField label={say("share")} hint={say(within && scope === "organization" ? "counted_shared_hint" : within && scope === "member" ? "counted_member_hint_organization" : `counted_${scope}_hint`)} value={scope} onChange={(next) => setScope(next as QuotaScope)}
-            options={(side === "upstream" ? UPSTREAM_SCOPES : within ? [...new Set([...ORGANIZATION_SCOPES, scope])] : CALLER_SCOPES).map((value) => ({ value, label: say(`counted_${value}`) }))} />}
+            options={(side === "upstream" ? UPSTREAM_SCOPES : within ? [...new Set([...WITHIN_SCOPES[subjectOf(within)], scope])] : CALLER_SCOPES).map((value) => ({ value, label: say(`counted_${value}`) }))} />}
       <h3>{say("applies_to")}</h3>
       <ConditionFields document={document} provider={provider} within={within} value={rule.when} onChange={(when) => setValue({ constraint, rule: { ...rule, when } })} scopes={scopesFor(scope)}
         parts={provider ? PROVIDER_PARTS : side === "upstream" ? UPSTREAM_PARTS : scope === "personal" ? CALLER_PARTS.slice(1) : CALLER_PARTS} />

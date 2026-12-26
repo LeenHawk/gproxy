@@ -1,5 +1,11 @@
 {
   "account": {
+    "changePassword": "修改密碼",
+    "currentPassword": "目前密碼",
+    "newPassword": "新密碼",
+    "passwordChanged": "密碼已修改",
+    "passwordHint": "你的其他工作階段將失效。",
+    "wrongPassword": "密碼錯誤",
     "actAs": "帳戶", "ending": "工作階段將於 {{time}} 結束，之後請重新登入。未發布的變更會保留在此分頁中。", "hosted": "應用程式已自動登入。", "language": "語言", "personal": "個人（{{user}}）",
     "signOut": "登出", "signOutDiscard": "捨棄變更並登出", "signOutOffline": "已在此處登出，但閘道未確認。該工作階段會在到期時失效。", "signedInAs": "目前使用者：{{user}}。", "theme": "外觀", "title": "帳戶", "until": "工作階段將於 {{time}} 結束。"
   },
@@ -15,6 +21,29 @@
     "cost_other": "{{value}} 筆費用待核對",
     "skipped_other": "{{count}} 項檢查未能完成，可能是權限不足。",
     "title": "需要處理"
+  },
+  "budget": {
+    "title": "額度使用情況",
+    "noteUser": "對此使用者生效的已發布預算，包括對所有使用者的通用預算。",
+    "empty": "沒有預算限制。",
+    "models": "可用模型",
+    "modelsEmpty": "沒有可用的模型。",
+    "notify": "僅統計",
+    "day": "每天",
+    "week": "每週",
+    "month": "每月",
+    "total": "總計",
+    "every": "每 {{span}}",
+    "last": "最近 {{span}}",
+    "scope_shared": "所有符合的呼叫方共用",
+    "scope_personal": "個人使用",
+    "scope_organization": "整個組織",
+    "scope_member": "組織成員",
+    "scope_user": "使用者",
+    "scope_key": "金鑰",
+    "scope_provider": "供應商",
+    "scope_credential": "憑證",
+    "scope_account": "上游帳戶"
   },
   "billing": {
     "charged": "費用（{{currency}}）", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗", "note": "僅統計你自己帳戶的費用，不含其他帳戶。", "noteMembers": "統計該組織全部成員的費用。",
@@ -194,6 +223,13 @@
     "tokens": "全部 token", "tool_input_tokens": "工具輸入 token", "video_input_tokens": "影片輸入 token", "video_milliseconds": "影片（毫秒）", "video_output_tokens": "影片輸出 token", "videos": "影片", "web_fetches": "網頁擷取", "web_searches": "網頁搜尋"
   },
   "users": {
+    "missing": "沒有此使用者",
+    "endSessions": "登出所有工作階段",
+    "endSessionsTitle": "登出 {{name}} 的所有工作階段？",
+    "endSessionsBody": "該使用者需要重新登入主控台，API 金鑰不受影響。",
+    "sessionsEnded": "工作階段已登出",
+    "join": "加入組織",
+    "noOrganization": "未加入任何組織。",
     "username": "使用者名稱",
     "password": "密碼",
     "first": "初次設定管理員",

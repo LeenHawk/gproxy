@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { call } from "@/api/client"
 import { useAccount, useAction, useConfig, useKeys } from "@/api/queries"
@@ -17,6 +17,15 @@ import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
 
 type Action = { kind: "create" } | { kind: "edit" | "rotate" | "revoke"; key: Key } | { kind: "secret"; secret: string; rotated: boolean }
+
+export function KeyState({ item: { revoked, expires_at_ms }, now }: { item: Key; now: number }) {
+  const { t } = useTranslation()
+  const format = useFormat()
+  if (revoked) return <Status tone="idle">{t("keys.revoked")}</Status>
+  if (expires_at_ms === null) return <span>{t("keys.unlimited")}</span>
+  if (expires_at_ms <= now) return <Status tone="fault">{t("keys.expired")}</Status>
+  return <time title={format.dateTime(expires_at_ms)}>{t("keys.expires", { time: format.relative(expires_at_ms) })}</time>
+}
 
 export function KeysPage() {
   const { t } = useTranslation()
@@ -40,18 +49,12 @@ export function KeysPage() {
     call("POST /keys/{id}/rotate", { organization: selected, path: { id: key.id } }), ["keys"])
 
   const now = result.dataUpdatedAt
-  const state = (key: Key) => {
-    if (key.revoked) return <Status tone="idle">{t("keys.revoked")}</Status>
-    if (key.expires_at_ms === null) return <span>{t("keys.unlimited")}</span>
-    if (key.expires_at_ms <= now) return <Status tone="fault">{t("keys.expired")}</Status>
-    return <time title={format.dateTime(key.expires_at_ms)}>{t("keys.expires", { time: format.relative(key.expires_at_ms) })}</time>
-  }
   const columns: Column<Key>[] = [
     { id: "name", label: t("keys.name"), primary: true, cell: (key) => key.name || t("keys.unnamed"), sort: (key) => key.name },
     { id: "hint", label: t("keys.secret"), cell: (key) => <code>sk-gpmux-…{key.hint}</code> },
     ...(all ? [{ id: "user", label: t("filter.user_id"), cell: (key: Key) => key.user_id, sort: (key: Key) => key.user_id }] : []),
     { id: "policy", label: t("keys.policy"), cell: (key) => key.policy_id ?? t("keys.noPolicy"), sort: (key) => key.policy_id },
-    { id: "expires", label: t("keys.validity"), cell: state, sort: (key) => key.expires_at_ms },
+    { id: "expires", label: t("keys.validity"), cell: (key) => <KeyState item={key} now={now} />, sort: (key) => key.expires_at_ms },
     { id: "created", label: t("keys.created"), numeric: true, cell: (key) => format.minute(key.created_at_ms), sort: (key) => key.created_at_ms },
     { id: "use", label: t("nav.usage"), cell: (key) => <Link to={`/usage?key_id=${encodeURIComponent(key.id)}`}>{t("keys.showUsage")}</Link> },
     {
@@ -82,9 +85,15 @@ export function KeysPage() {
             : <Empty title={t("keys.empty")}><p>{t("keys.emptyBody")}</p></Empty>
         }}
       </Loaded>
-      {action?.kind === "create" && <KeyForm account={selected} onClose={close}
-        onIssued={(secret) => setAction({ kind: "secret", secret, rotated: false })} />}
-      {action?.kind === "edit" && <KeyForm account={selected} current={action.key} owner={action.key.user_id === me ? undefined : action.key.user_id} onClose={close} />}
+      {action?.kind === "create" && <KeyForm onClose={close} save={async (body) => {
+        const { secret } = await call("POST /keys", { body, organization: selected })
+        setAction({ kind: "secret", secret, rotated: false })
+      }} />}
+      {action?.kind === "edit" && <KeyForm current={action.key} onClose={close} save={async (body) => {
+        const { id, user_id } = action.key
+        await call("PUT /keys/{id}", { body, organization: selected, path: { id }, query: { user_id: user_id === me ? undefined : user_id } })
+        close()
+      }} />}
       {action?.kind === "rotate" && (
         <Confirm title={t("keys.rotateTitle", { name: action.key.name })} action={t("keys.rotate")} onClose={() =>
           setAction((current) => (current?.kind === "secret" ? current : null))}
@@ -114,12 +123,12 @@ export function KeysPage() {
 /** Local date and time as the input element writes it. */
 const toLocal = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 
-function KeyForm({ account, current, owner, onIssued, onClose }: {
-  account: string | null
+export function KeyForm({ current, save, onClose, children }: {
   current?: Key
-  owner?: string
-  onIssued?: (secret: string) => void
+  /** Also closes the form. */
+  save: (body: ReplaceKey) => Promise<void>
   onClose: () => void
+  children?: ReactNode
 }) {
   const { t } = useTranslation()
   const config = useConfig()
@@ -127,32 +136,23 @@ function KeyForm({ account, current, owner, onIssued, onClose }: {
   const [policy, setPolicy] = useState(current?.policy_id ?? "")
   const [expires, setExpires] = useState(current?.expires_at_ms ? toLocal(current.expires_at_ms) : "")
   const policies = [...new Set([...Object.keys(config.data?.value.accounting.rules.ceilings ?? {}), ...(current?.policy_id ? [current.policy_id] : [])])]
-  const save = useAction(async () => {
+  const store = useAction(async () => {
     const unchanged = current?.expires_at_ms && toLocal(current.expires_at_ms) === expires
     const body: ReplaceKey = {
       name: name.trim(), policy_id: policy || null,
       // The input has no seconds. Keep the exact time unless it was edited.
       expires_at_ms: unchanged ? current.expires_at_ms : expires ? new Date(expires).getTime() : null,
     }
-    if (current) {
-      await call("PUT /keys/{id}", { body, organization: account, path: { id: current.id }, query: { user_id: owner } })
-      return null
-    }
-    return call("POST /keys", { body, organization: account })
+    await save(body)
+    if (current) toast(t("keys.saved", { name }))
   }, ["keys"])
-  const { busy, error, submit } = useSubmit(async () => {
-    const issued = await save.mutateAsync()
-    if (issued) onIssued?.(issued.secret)
-    else {
-      toast(t("keys.saved", { name }))
-      onClose()
-    }
-  }, () => {})
+  const { busy, error, submit } = useSubmit(() => store.mutateAsync(), () => {})
   return (
     <Dialog title={current ? t("keys.edit") : t("keys.create")} onClose={onClose} onSubmit={submit} footer={<>
       <Button onClick={onClose}>{t("action.cancel")}</Button>
       <Button type="submit" variant="primary" busy={busy}>{current ? t("action.save") : t("keys.create")}</Button>
     </>}>
+      {children}
       <TextField required label={t("keys.name")} value={name} onChange={setName} />
       <SelectField label={t("keys.policy")} value={policy} onChange={setPolicy}
         options={[{ value: "", label: t("keys.noPolicy") }, ...policies.map((id) => ({ value: id, label: id }))]} />

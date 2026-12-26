@@ -2,11 +2,12 @@ import { Plus } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
-import { useAccount, useAction, useMembers, useOrganizations } from "@/api/queries"
+import { useAccess, useAccount, useAction, useMembers, useOrganizations, useOwnAccess, useUsers } from "@/api/queries"
 import { ROLES, type Member, type Organization, type Role } from "@/api/types"
 import { organization } from "@/lib/preferences"
 import { to } from "@/lib/router"
 import { useStore } from "@/lib/store"
+import { Budgets } from "@/ui/account-access"
 import { Button, Link, Menu, SelectField, TextField } from "@/ui/controls"
 import { Confirm, Dialog, useSubmit } from "@/ui/dialog"
 import { Page, Section } from "@/ui/page"
@@ -50,6 +51,7 @@ export function OrganizationsPage() {
 function CreateOrganization({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const me = useAccount().data?.account.user_id
+  const users = useUsers().data ?? []
   const [name, setName] = useState("")
   const [id, setId] = useState("")
   const [owner, setOwner] = useState<string | null>(null)
@@ -69,7 +71,7 @@ function CreateOrganization({ onClose }: { onClose: () => void }) {
     </>}>
       <TextField required label={t("organizations.name")} value={name} onChange={setName} />
       <TextField code required label="ID" hint={t("organizations.idHint")} value={id} onChange={setId} />
-      <TextField code required label={t("organizations.owner")} hint={t("organizations.ownerHint")} value={owner ?? me ?? ""} onChange={setOwner} />
+      <TextField code required label={t("organizations.owner")} hint={t("organizations.ownerHint")} suggestions={users.map((user) => user.id)} value={owner ?? me ?? ""} onChange={setOwner} />
       <ErrorText error={error} />
     </Dialog>
   )
@@ -77,6 +79,7 @@ function CreateOrganization({ onClose }: { onClose: () => void }) {
 
 export function OrganizationPage({ id }: { id: string }) {
   const { t } = useTranslation()
+  const access = useAccess({ organization_id: id })
   const organizations = useOrganizations()
   const [action, setAction] = useState<"rename" | "disable" | null>(null)
   const item = organizations.data?.pages.flatMap((page) => page.items).find((entry) => entry.id === id)
@@ -97,6 +100,7 @@ export function OrganizationPage({ id }: { id: string }) {
       </>}>
       <ErrorText error={enable.error} />
       <Members id={id} />
+      <Budgets result={access} />
       <Suspense fallback={<Loading rows={6} />}><Rules id={id} /></Suspense>
       {action === "rename" && item && <Rename item={item} onClose={close} />}
       {action === "disable" && (
@@ -125,11 +129,16 @@ export function OwnOrganizationPage() {
               options={administered.map(({ id, name }) => ({ value: id, label: name || id }))} />
           </div>}
           <Members key={current.id} id={current.id} own />
+          <OwnBudgets id={current.id} />
           <Suspense fallback={<Loading rows={6} />}><Rules id={current.id} own /></Suspense>
         </> : <Empty title={t("organizations.empty")} />}
       </Loaded>
     </Page>
   )
+}
+
+function OwnBudgets({ id }: { id: string }) {
+  return <Budgets result={useOwnAccess(id)} />
 }
 
 type Action = { kind: "add" } | { kind: "remove"; user: string }
@@ -200,6 +209,7 @@ function Rename({ item, onClose }: { item: Organization; onClose: () => void }) 
 
 function AddMember({ save, onClose }: { save: (user: string, role: Role) => Promise<void>; onClose: () => void }) {
   const { t } = useTranslation()
+  const users = useUsers().data ?? []
   const [user, setUser] = useState("")
   const [role, setRole] = useState<Role>("member")
   const { busy, error, submit } = useSubmit(() => save(user.trim(), role), onClose)
@@ -208,7 +218,7 @@ function AddMember({ save, onClose }: { save: (user: string, role: Role) => Prom
       <Button onClick={onClose}>{t("action.cancel")}</Button>
       <Button type="submit" variant="primary" busy={busy}>{t("organizations.add")}</Button>
     </>}>
-      <TextField code required label={t("filter.user_id")} hint={t("organizations.userHint")} value={user} onChange={setUser} />
+      <TextField code required label={t("filter.user_id")} hint={t("organizations.userHint")} suggestions={users.map(({ id }) => id)} value={user} onChange={setUser} />
       <SelectField label={t("organizations.role")} value={role} onChange={(value) => setRole(value as Role)}
         options={ROLES.map((value) => ({ value, label: t(`role.${value}`) }))} />
       <ErrorText error={error} />

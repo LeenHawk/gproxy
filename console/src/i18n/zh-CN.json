@@ -1,5 +1,11 @@
 {
   "account": {
+    "changePassword": "修改密码",
+    "currentPassword": "当前密码",
+    "newPassword": "新密码",
+    "passwordChanged": "密码已修改",
+    "passwordHint": "你的其他会话将失效。",
+    "wrongPassword": "密码错误",
     "actAs": "账户", "ending": "会话将于 {{time}} 结束，之后请重新登录。未发布的更改会保留在此标签页中。", "hosted": "应用已自动登录。", "language": "语言", "personal": "个人（{{user}}）",
     "signOut": "退出登录", "signOutDiscard": "放弃更改并退出", "signOutOffline": "已在此处退出，但网关未确认。该会话会在到期时失效。", "signedInAs": "当前用户：{{user}}。", "theme": "外观", "title": "账户", "until": "会话将于 {{time}} 结束。"
   },
@@ -15,6 +21,29 @@
     "cost_other": "{{value}} 笔费用待核对",
     "skipped_other": "{{count}} 项检查未能完成，可能是权限不足。",
     "title": "需要处理"
+  },
+  "budget": {
+    "title": "额度使用情况",
+    "noteUser": "对此用户生效的已发布预算，包括对所有用户的通用预算。",
+    "empty": "没有预算限制。",
+    "models": "可用模型",
+    "modelsEmpty": "没有可用的模型。",
+    "notify": "仅统计",
+    "day": "每天",
+    "week": "每周",
+    "month": "每月",
+    "total": "总计",
+    "every": "每 {{span}}",
+    "last": "最近 {{span}}",
+    "scope_shared": "所有匹配的调用方共用",
+    "scope_personal": "个人使用",
+    "scope_organization": "整个组织",
+    "scope_member": "组织成员",
+    "scope_user": "用户",
+    "scope_key": "密钥",
+    "scope_provider": "供应商",
+    "scope_credential": "凭证",
+    "scope_account": "上游账户"
   },
   "billing": {
     "charged": "费用（{{currency}}）", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败", "note": "仅统计你自己账户的费用，不含其他账户。", "noteMembers": "统计该组织全部成员的费用。",
@@ -194,6 +223,13 @@
     "tokens": "全部 token", "tool_input_tokens": "工具输入 token", "video_input_tokens": "视频输入 token", "video_milliseconds": "视频（毫秒）", "video_output_tokens": "视频输出 token", "videos": "视频", "web_fetches": "网页抓取", "web_searches": "网页搜索"
   },
   "users": {
+    "missing": "没有此用户",
+    "endSessions": "退出所有会话",
+    "endSessionsTitle": "退出 {{name}} 的所有会话？",
+    "endSessionsBody": "该用户需要重新登录控制台，API 密钥不受影响。",
+    "sessionsEnded": "会话已退出",
+    "join": "加入组织",
+    "noOrganization": "未加入任何组织。",
     "username": "用户名",
     "password": "密码",
     "first": "首次设置管理员",

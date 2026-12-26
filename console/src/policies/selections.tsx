@@ -5,7 +5,7 @@ import { SelectField } from "@/ui/controls"
 import { Section } from "@/ui/page"
 import { ConditionFields, useConditionText } from "./condition"
 import { AddButton, Form, IdField, Picks, Rows, type Row } from "./fields"
-import { anyRequest, freeId, idTaken, idWithin, move, neverMatches, ownership, put, scopeWithin, type Within } from "./model"
+import { anyRequest, freeId, idTaken, idWithin, move, neverMatches, ownership, put, startsWith, type Within } from "./model"
 import { useText } from "./text"
 
 // Which of the offered rewrites or strategies an organization uses, and when.
@@ -40,7 +40,7 @@ export function Selections({ document, edit, kind, within }: Props) {
   }))
   return (
     <Section title={say(`own_${kind}`)} note={say(`own_${kind}_note`)} tools={offered.length > 0 && <AddButton onClick={() => setEditing({ isNew: true, rule: {
-      id: freeId(document, idWithin(kind, within)), disabled: false, when: { ...anyRequest(), scope: scopeWithin(within) }, ...ownership(within),
+      id: freeId(document, idWithin(kind, within)), disabled: false, when: { ...anyRequest(), ...startsWith(within) }, ...ownership(within),
       then: kind === "rewrites" ? [] : offered[0]!,
     } })}>{say("price_rule_add")}</AddButton>}>
       {rows.length ? <Rows numbered label={say(`own_${kind}`)} rows={rows} /> : <p className="hint">{say(offered.length ? "own_none" : "own_no_offers")}</p>}

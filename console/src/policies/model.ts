@@ -4,6 +4,7 @@ import type {
 import { survives } from "@/lib/document"
 import type { Edit } from "@/lib/draft"
 import { upstreamModels } from "@/lib/model-routes"
+import { namesOnly } from "./applies"
 
 // Reading and changing the policy parts of a configuration document.
 
@@ -50,17 +51,33 @@ export function neverMatches(when: Condition): boolean {
     || [when.keys, when.operations, when.credentials].some((list) => list?.length === 0)
 }
 
-/** One organization's part of the rules. With `own` its administrators edit the rules they maintain. */
-export interface Within { id: string; own?: OrganizationChoices }
+/** The part of the rules for one organization or user. With `own` the administrators of an organization edit the rules they maintain. */
+export interface Within {
+  id: string
+  own?: OrganizationChoices
+  /** It is a user, who is in these groups. */
+  groups?: string[]
+}
+/** Selects the texts about it. */
+export const subjectOf = ({ groups }: Within) => (groups ? "user" : "organization")
 interface Owned { managed_by?: string }
 
 export const isEditable = (rule: Owned, within?: Within) => (rule.managed_by ?? undefined) === (within?.own ? within.id : undefined)
 export const isOnly = (scope: AccountScope, id: string) => scopeMode(scope) === "only" && scopeIds(scope).length === 1 && scopeIds(scope)[0] === id
-export const concerns = (rule: Owned & { when: { scope: AccountScope } }, within?: Within) =>
-  !within || rule.managed_by === within.id || (scopeMode(rule.when.scope) === "only" && scopeIds(rule.when.scope).includes(within.id))
+/** The rule names nobody else, so it need not repeat whom it is for. */
+export const scopeGiven = (scope: AccountScope, within?: Within) => !!within && !within.groups && isOnly(scope, within.id)
+export const usersGiven = (users: Selector, within?: Within) => !!within?.groups && namesOnly(users, within.id) && !hasExclusions(users)
+export function concerns({ managed_by, when: { scope, users } }: Owned & { when: { scope: AccountScope; users: Selector } }, within?: Within): boolean {
+  if (!within) return true
+  if (within.groups) return !!users.ids?.includes(within.id) || !!users.groups?.some((id) => within.groups?.includes(id))
+  return managed_by === within.id || (scopeMode(scope) === "only" && scopeIds(scope).includes(within.id))
+}
 /** What a new rule starts with. */
 export const ownership = (within?: Within): Owned => (within?.own ? { managed_by: within.id } : {})
-export const scopeWithin = (within?: Within): AccountScope => (within ? { only: [within.id] } : "any")
+export const startsWith = (within?: Within): Pick<Condition, "scope" | "users"> => ({
+  scope: within && !within.groups ? { only: [within.id] } : "any",
+  users: within?.groups ? { ...selectAll(), ids: [within.id] } : selectAll(),
+})
 export const idWithin = (prefix: string, within?: Within) => (within ? `${within.id}-${within.own ? "own-" : ""}${prefix}` : prefix)
 
 export type RuleList = "permissions" | "strategies" | "management" | "rewrites" | "prices" | "limits"
