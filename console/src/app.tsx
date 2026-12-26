@@ -19,7 +19,7 @@ import { ProviderPage } from "./pages/provider"
 import { ProvidersPage } from "./pages/providers"
 import { RequestPage } from "./pages/request"
 import { RequestsPage } from "./pages/requests"
-import { ReviewPage, RevisionPage } from "./pages/review"
+import { ReviewPage } from "./pages/review"
 import { SignInPage } from "./pages/sign-in"
 import { UsagePage } from "./pages/usage"
 import { Shell } from "./shell"
@@ -70,7 +70,7 @@ function useRevisions() {
 
 /** Pages are keyed by their object, so no form state leaks to the next one. */
 function CurrentPage() {
-  const { parts: [page = "", id, sub] } = useRoute()
+  const { parts: [page = "", id] } = useRoute()
   switch (page) {
     case "": return <OverviewPage />
     case "requests": return id ? <RequestPage key={id} id={id} /> : <RequestsPage />
@@ -84,7 +84,6 @@ function CurrentPage() {
     case "organizations": return id ? <OrganizationPage key={id} id={id} /> : <OrganizationsPage />
     case "configuration":
       if (id === "review") return <ReviewPage />
-      if (id === "history" && sub) return <RevisionPage key={sub} revision={Number(sub)} />
       return <ConfigurationPage tab={id ?? "settings"} />
     default: return <NotFound />
   }

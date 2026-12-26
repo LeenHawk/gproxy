@@ -295,10 +295,6 @@ async fn enable_credential(
     user.publish(Publish {
         expected_revision: snapshot.revision,
         value: document,
-        reason: format!(
-            "{} credential {id}",
-            if enabled { "enable" } else { "disable" }
-        ),
     })
     .await?;
     Ok(Json(Version { id, version }))

@@ -15,7 +15,7 @@ pub mod supply;
 mod usage;
 pub use usage::{UsageQuery, UsageRecord, UsageScope, VendorExchange};
 
-pub use config::{ConfigRevision, ConfigSnapshot};
+pub use config::ConfigSnapshot;
 pub use credential::Credential;
 pub use facts::{Facts, ModelFacts};
 pub use logs::{

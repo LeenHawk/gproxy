@@ -44,23 +44,6 @@ export const useConfig = () =>
 export const useConfigStatus = () =>
   useQuery({ queryKey: ["config", "status"], queryFn: ({ signal }: Context) => call("GET /config/status", { signal }), refetchInterval: 15_000 })
 
-export const useConfigRevision = (revision: number) =>
-  useQuery({
-    queryKey: ["revision", revision],
-    queryFn: ({ signal }: Context) => call("GET /config/history/{revision}", { path: { revision }, signal }),
-    enabled: revision > 0,
-    staleTime: Infinity,
-  })
-
-export const useConfigHistory = () =>
-  useInfiniteQuery({
-    queryKey: ["config", "history"],
-    queryFn: ({ pageParam, signal }) =>
-      call("GET /config/history", { query: { limit: 50, before: pageParam }, signal }),
-    initialPageParam: null as number | null,
-    getNextPageParam: (page) => page.next_cursor === null ? null : Number(page.next_cursor),
-  })
-
 export const useConfigPreview = (base: Versioned<ConfigDocument> | undefined, enabled: boolean) =>
   useQuery({
     queryKey: ["preview", base],

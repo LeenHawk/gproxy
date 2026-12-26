@@ -39,7 +39,7 @@
     "pricing": "價格與計費", "logs": "日誌與儲存",
     "network": "網路與用戶端", "limits": "限制與預算", "oauth": "OAuth 應用程式",
     "policies": "權限與策略",
-    "active": "修訂 {{revision}} 生效中", "behind": "已發布修訂 {{stored}}，仍在執行 {{active}}", "document": "文件", "history": "歷史", "refresh": "立即載入",
+    "behind": "已發布修訂 {{stored}}，仍在執行 {{active}}", "document": "文件", "refresh": "立即載入",
     "scheduling": "排程", "settings": "基本設定"
   },
   "connect": {
@@ -118,9 +118,6 @@
   "filter": { "active_other": "{{count}} 個篩選條件", "any": "不限", "clear": "清除篩選", "credential_id": "憑證", "key_id": "金鑰 ID", "model": "模型", "more": "篩選", "operation": "操作", "provider": "供應商", "status": "HTTP 狀態", "user_id": "使用者" },
   "flow": { "claudecode_claude_ai": "Claude 訂閱", "claudecode_setup_token": "長期權杖，有效期一年", "kiro_aws": "AWS Builder ID 或 Identity Center" },
   "group": { "connection": "連線", "identity": "用戶端身分", "quota": "額度查詢", "requests": "請求", "servers": "位址與 OAuth 用戶端", "headers": "標頭" },
-  "history": {
-    "active": "生效中", "author": "作者", "changes": "與上一修訂的差異", "first": "這是初始設定。", "number": "修訂", "restore": "還原", "restoreBody": "修訂 {{revision}} 的內容會作為新修訂發布，歷史紀錄不會減少。", "restoreTitle": "還原修訂 {{revision}}？", "revision": "修訂 {{revision}}", "same": "沒有差異。", "time": "發布時間", "title": "歷史"
-  },
   "issue": {
     "json": "請輸入有效的 JSON。",
     "apiVersion": "填寫部署名稱時需要 API 版本。", "fallbackEmpty": "請至少新增一個模型。", "header": "標頭名稱只能包含字母、數字和連字號。",
@@ -462,7 +459,6 @@
     "reason_usage_below_threshold": "用量尚未達到使用門檻。", "scope": "重置範圍：{{list}}", "title": "額度重置", "use": "使用"
   },
   "review": {
-    "base": "基於修訂 {{revision}}",
     "changes_other": "{{count}} 處變更",
     "conflicts": "雙方都有變更",
     "conflictsNote": "期間發布了新修訂，請選擇要保留的值。",
@@ -477,8 +473,7 @@
     "openProvider": "開啟 {{name}}",
     "organizations": "僅 {{list}}",
     "publish": "發布",
-    "published": "修訂 {{revision}} 已發布",
-    "reason": "原因",
+    "published": "變更已發布",
     "resolveFirst": "請先處理衝突。",
     "scope": "影響範圍",
     "sections": "涉及部分",

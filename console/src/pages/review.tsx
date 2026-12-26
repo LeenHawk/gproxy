@@ -1,20 +1,19 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { invalidRows } from "@/lib/model-rows"
 import { advanced } from "@/lib/advanced"
 import { ApiError, call } from "@/api/client"
-import { useAction, useConfig, useConfigPreview, useConfigRevision } from "@/api/queries"
+import { useAction, useConfigPreview } from "@/api/queries"
 import type { ConfigDocument, ConfigPreview, Publish } from "@/api/types"
-import { diff } from "@/lib/document"
 import { draft, resolveConflict, useDraft } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { navigate } from "@/lib/router"
 import { useStore } from "@/lib/store"
-import { Button, Link, TextField } from "@/ui/controls"
+import { Button, Link, } from "@/ui/controls"
 import { ChangeList, pathText, ValueText } from "@/ui/changes"
-import { Dialog, useSubmit } from "@/ui/dialog"
+import { useSubmit } from "@/ui/dialog"
 import { Facts, Page, Section } from "@/ui/page"
-import { Empty, ErrorText, Loaded, Loading } from "@/ui/states"
+import { Empty, ErrorText, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
 
@@ -35,14 +34,13 @@ export function ReviewPage() {
     // Loading the newer revision merges it into the draft.
     if (outdated) void refetch()
   }, [outdated, refetch])
-  const [reason, setReason] = useState("")
   const publish = useAction((body: Publish<ConfigDocument>) => call("PUT /config", { body }), AFFECTED)
   const { busy, error, submit } = useSubmit(async () => {
     if (!candidate || blocked.length || conflicts.length) return
-    const revision = await publish.mutateAsync({ expected_revision: candidate.revision, value: candidate.value, reason: reason.trim() })
+    await publish.mutateAsync({ expected_revision: candidate.revision, value: candidate.value })
     draft.set(null)
-    toast(t("review.published", { revision }))
-    navigate("/configuration/history")
+    toast(t("review.published"))
+    navigate("/configuration")
   }, () => {})
   const back = { to: "/configuration", label: t("nav.configuration") }
 
@@ -50,8 +48,7 @@ export function ReviewPage() {
     return <Page title={t("review.title")} back={back}><Empty title={t("review.empty")}><p>{t("review.emptyBody")}</p></Empty></Page>
   }
   return (
-    <Page title={t("review.title")} back={back} note={t("review.base", { revision: candidate.revision })}
-      tools={<Button onClick={discard}>{t("draft.discard")}</Button>}>
+    <Page title={t("review.title")} back={back} tools={<Button onClick={discard}>{t("draft.discard")}</Button>}>
       {conflicts.length > 0 && (
         <Section title={t("review.conflicts")} note={t("review.conflictsNote")}>
           <ul className="changes">
@@ -82,7 +79,6 @@ export function ReviewPage() {
         event.preventDefault()
         submit()
       }}>
-        <TextField required label={t("review.reason")} value={reason} onChange={setReason} />
         <Button type="submit" variant="primary" busy={busy} disabled={!preview.data || blocked.length > 0 || conflicts.length > 0}>{t("review.publish")}</Button>
         <ErrorText error={error} />
         {error instanceof ApiError && error.kind === "conflict" && (
@@ -124,56 +120,5 @@ function Effect({ preview }: { preview: ConfigPreview }) {
         ...(preview.removed.length ? [[t("changes.removed"), list(preview.removed)] as [string, string]] : []),
       ]} />
     </>
-  )
-}
-
-export function RevisionPage({ revision }: { revision: number }) {
-  const { t } = useTranslation()
-  const chosen = useConfigRevision(revision)
-  const previous = useConfigRevision(revision - 1)
-  const config = useConfig()
-  const [restoring, setRestoring] = useState(false)
-  const changes = useMemo(() => {
-    if (!chosen.data || !previous.data) return []
-    // Every publication stamps its own number into the rules.
-    return diff(previous.data.value, chosen.data.value).filter((change) => pathText(change.path) !== "accounting / rules / revision")
-  }, [chosen.data, previous.data])
-  const active = config.data?.revision === revision
-  return (
-    <Page title={t("history.revision", { revision })} back={{ to: "/configuration/history", label: t("history.title") }}
-      note={active && t("history.active")}
-      tools={chosen.data && config.data && !active && <Button variant="primary" onClick={() => setRestoring(true)}>{t("history.restore")}</Button>}>
-      <Loaded result={chosen} permission="view_configuration">
-        {() => revision === 1 ? <p>{t("history.first")}</p>
-          : <Section title={t("history.changes")}>
-              <Loaded result={previous} permission="view_configuration">
-                {() => changes.length ? <ChangeList changes={changes} /> : <p>{t("history.same")}</p>}
-              </Loaded>
-            </Section>}
-      </Loaded>
-      {restoring && config.data && <Restore revision={revision} expected={config.data.revision} onClose={() => setRestoring(false)} />}
-    </Page>
-  )
-}
-
-function Restore({ revision, expected, onClose }: { revision: number; expected: number; onClose: () => void }) {
-  const { t } = useTranslation()
-  const [reason, setReason] = useState("")
-  const restore = useAction(() => call("POST /config/rollback", {
-    body: { expected_revision: expected, source_revision: revision, reason: reason.trim() },
-  }), AFFECTED)
-  const { busy, error, submit } = useSubmit(async () => {
-    toast(t("review.published", { revision: await restore.mutateAsync() }))
-    navigate("/configuration/history")
-  }, () => {})
-  return (
-    <Dialog title={t("history.restoreTitle", { revision })} onClose={onClose} onSubmit={submit} footer={<>
-      <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary" busy={busy}>{t("history.restore")}</Button>
-    </>}>
-      <p>{t("history.restoreBody", { revision })}</p>
-      <TextField required label={t("review.reason")} value={reason} onChange={setReason} />
-      <ErrorText error={error} />
-    </Dialog>
   )
 }

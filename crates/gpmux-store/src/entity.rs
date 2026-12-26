@@ -16,27 +16,6 @@ pub mod config {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
-/// Append-only. Holds every published document, including the current one.
-pub mod config_history {
-    use sea_orm::entity::prelude::*;
-
-    #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
-    #[sea_orm(table_name = "gpmux_config_history")]
-    pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub revision: i64,
-        pub author: String,
-        pub reason: String,
-        pub created_at_ms: i64,
-        pub data: String,
-    }
-
-    #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]
-    pub enum Relation {}
-
-    impl ActiveModelBehavior for ActiveModel {}
-}
-
 pub mod credential {
     use sea_orm::entity::prelude::*;
 

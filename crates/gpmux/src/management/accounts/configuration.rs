@@ -1,16 +1,14 @@
 //! Configuration management is available only to authenticated interactive
 //! sessions. Organization editors use a separate, scoped representation.
-use super::{Action, ManagementError, Page, Resource, Result, Session, allow, invalid, next};
+use super::{Action, ManagementError, Page, Resource, Result, Session, allow, invalid};
 use crate::{
     config::{
         Document, Manager, Preview, Snapshot, Status,
         organization::{self, OrganizationRules},
     },
     management::{ListProviders, Management, Provider},
-    store::ConfigRevision,
 };
 use serde::{Deserialize, Serialize};
-use std::num::NonZeroU32;
 
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -25,24 +23,6 @@ pub struct Versioned<T> {
 pub struct Publish<T> {
     pub expected_revision: i64,
     pub value: T,
-    pub reason: String,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub struct Rollback {
-    pub expected_revision: i64,
-    pub source_revision: i64,
-    pub reason: String,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ListRevisions", optional_fields = nullable))]
-pub struct History {
-    pub before: Option<i64>,
-    pub limit: NonZeroU32,
 }
 
 impl Session {
@@ -67,34 +47,12 @@ impl Session {
         self.platform(false)?.0.status().await
     }
 
-    pub async fn configuration(&self, revision: Option<i64>) -> Result<Versioned<Document>> {
-        let (manager, snapshot) = self.platform(false)?;
-        if let Some(revision) = revision {
-            if revision > snapshot.revision {
-                return Err(ManagementError::NotFound);
-            }
-            return Ok(Versioned {
-                revision,
-                value: manager.revision(revision).await?,
-            });
-        }
+    pub fn configuration(&self) -> Result<Versioned<Document>> {
+        let (_, snapshot) = self.platform(false)?;
         Ok(Versioned {
             revision: snapshot.revision,
             value: snapshot.document.clone(),
         })
-    }
-
-    pub async fn configuration_history(&self, query: History) -> Result<Page<ConfigRevision>> {
-        let (manager, snapshot) = self.platform(false)?;
-        let n = query.limit.get().min(super::MAX_PAGE);
-        let upper = snapshot.revision.saturating_add(1);
-        let before = query.before.map_or(upper, |v| v.min(upper));
-        let items = manager
-            .store()
-            .config_history(Some(before), n.into())
-            .await?;
-        let next_cursor = next(&items, n, |row| row.revision.to_string());
-        Ok(Page { items, next_cursor })
     }
 
     fn publisher(&self, expected: i64) -> Result<&Manager> {
@@ -113,23 +71,7 @@ impl Session {
 
     pub async fn publish(&self, request: Publish<Document>) -> Result<i64> {
         self.publisher(request.expected_revision)?
-            .publish(
-                request.expected_revision,
-                request.value,
-                self.user_id(),
-                &request.reason,
-            )
-            .await
-    }
-
-    pub async fn rollback(&self, request: Rollback) -> Result<i64> {
-        self.publisher(request.expected_revision)?
-            .rollback(
-                request.expected_revision,
-                request.source_revision,
-                self.user_id(),
-                &request.reason,
-            )
+            .publish(request.expected_revision, request.value)
             .await
     }
 
@@ -194,9 +136,8 @@ impl Session {
             }
             return Ok(snapshot.revision);
         }
-        let reason = format!("organization {owner} {}", request.reason);
         manager
-            .publish(snapshot.revision, document, self.user_id(), &reason)
+            .publish(snapshot.revision, document)
             .await
             .map_err(|error| match error {
                 ManagementError::InvalidField { .. } => {

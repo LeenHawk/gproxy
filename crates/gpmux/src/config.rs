@@ -30,7 +30,7 @@ use std::{
         Arc,
         atomic::{AtomicI64, Ordering},
     },
-    time::{Duration, UNIX_EPOCH},
+    time::Duration,
 };
 use tokio::{sync::Mutex, task::JoinHandle};
 
@@ -75,10 +75,6 @@ pub(crate) fn conflict() -> ManagementError {
     }
 }
 
-fn now_ms() -> i64 {
-    UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64
-}
-
 /// Holds the shared resources, immutable active state and one writer per
 /// instance. No publication lock is taken while serving a gateway request.
 struct Instance {
@@ -115,17 +111,7 @@ impl Manager {
                     .await?;
             }
             let candidate = host.build(initial.clone(), 1, None, true).await?;
-            match host
-                .store
-                .publish_config(
-                    0,
-                    &candidate.document,
-                    "system",
-                    "initial configuration",
-                    now_ms(),
-                )
-                .await
-            {
+            match host.store.save_config(0, &candidate.document).await {
                 Ok(_) => break candidate,
                 Err(store::Error::Conflict) => continue,
                 Err(e) => return Err(e.into()),
@@ -192,14 +178,6 @@ impl Manager {
         })
     }
 
-    /// A stored revision in the form in which it would be published again.
-    pub(crate) async fn revision(&self, revision: i64) -> Result<Document> {
-        let stored = self.store().config_at::<Document>(revision).await?;
-        let mut document = stored.ok_or(ManagementError::NotFound)?.value;
-        self.instance.host.normalize(&mut document).await?;
-        Ok(document)
-    }
-
     /// A manual refresh uses exactly the same path as a remote notification.
     pub async fn refresh(&self) -> Result<i64> {
         let applied = self.instance.active.load().revision;
@@ -253,13 +231,7 @@ impl Manager {
     }
 
     /// Trusted host API. Interactive callers go through management permissions.
-    pub async fn publish(
-        &self,
-        expected: i64,
-        document: Document,
-        author: &str,
-        reason: &str,
-    ) -> Result<i64> {
+    pub async fn publish(&self, expected: i64, document: Document) -> Result<i64> {
         let state = &self.instance;
         let mut guard = state.writer.lock().await;
         let current = self.snapshot();
@@ -271,35 +243,12 @@ impl Manager {
             .host
             .build(document, revision, Some(&current), true)
             .await?;
-        self.store()
-            .publish_config(expected, &next.document, author, reason, now_ms())
-            .await?;
+        self.store().save_config(expected, &next.document).await?;
         // No await between commit confirmation and the local swap.
         state.activate(next, &mut guard);
         drop(guard);
         state.sync.notify(revision).await;
         Ok(revision)
-    }
-
-    pub async fn rollback(
-        &self,
-        expected: i64,
-        source: i64,
-        author: &str,
-        reason: &str,
-    ) -> Result<i64> {
-        let previous = self
-            .store()
-            .config_at::<Document>(source)
-            .await?
-            .ok_or(ManagementError::NotFound)?;
-        self.publish(
-            expected,
-            previous.value,
-            author,
-            &format!("restore revision {source} {reason}"),
-        )
-        .await
     }
 }
 

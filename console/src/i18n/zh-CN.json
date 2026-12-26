@@ -39,7 +39,7 @@
     "pricing": "价格与计费", "logs": "日志与存储",
     "network": "网络与客户端", "limits": "限制与预算", "oauth": "OAuth 应用",
     "policies": "权限与策略",
-    "active": "修订 {{revision}} 生效中", "behind": "已发布修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "history": "历史", "refresh": "立即加载",
+    "behind": "已发布修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "refresh": "立即加载",
     "scheduling": "调度", "settings": "基础设置"
   },
   "connect": {
@@ -118,9 +118,6 @@
   "filter": { "active_other": "{{count}} 个筛选条件", "any": "不限", "clear": "清除筛选", "credential_id": "凭证", "key_id": "密钥 ID", "model": "模型", "more": "筛选", "operation": "操作", "provider": "供应商", "status": "HTTP 状态", "user_id": "用户" },
   "flow": { "claudecode_claude_ai": "Claude 订阅", "claudecode_setup_token": "长期令牌，有效期一年", "kiro_aws": "AWS Builder ID 或 Identity Center" },
   "group": { "connection": "连接", "identity": "客户端身份", "quota": "额度查询", "requests": "请求", "servers": "地址与 OAuth 客户端", "headers": "请求头" },
-  "history": {
-    "active": "生效中", "author": "作者", "changes": "与上一修订的差异", "first": "这是初始配置。", "number": "修订", "restore": "恢复", "restoreBody": "修订 {{revision}} 的内容会作为新修订发布，历史记录不会减少。", "restoreTitle": "恢复修订 {{revision}}？", "revision": "修订 {{revision}}", "same": "没有差异。", "time": "发布时间", "title": "历史"
-  },
   "issue": {
     "json": "请输入有效的 JSON。",
     "apiVersion": "填写部署名称时需要 API 版本。", "fallbackEmpty": "请至少添加一个模型。", "header": "请求头名称只能包含字母、数字和连字符。",
@@ -472,7 +469,6 @@
     "reason_usage_below_threshold": "用量尚未达到使用门槛。", "scope": "重置范围：{{list}}", "title": "额度重置", "use": "使用"
   },
   "review": {
-    "base": "基于修订 {{revision}}",
     "changes_other": "{{count}} 处更改",
     "conflicts": "双方都有更改",
     "conflictsNote": "期间发布了新修订，请选择要保留的值。",
@@ -487,8 +483,7 @@
     "openProvider": "打开 {{name}}",
     "organizations": "仅 {{list}}",
     "publish": "发布",
-    "published": "修订 {{revision}} 已发布",
-    "reason": "原因",
+    "published": "更改已发布",
     "resolveFirst": "请先处理冲突。",
     "scope": "影响范围",
     "sections": "涉及部分",

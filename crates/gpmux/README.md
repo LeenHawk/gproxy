@@ -169,19 +169,15 @@ Organization-only rule changes retire work in that organization alone.
 | --- | --- |
 | GET config | Current document and revision |
 | POST config/preview | Validate a revision and replacement value without saving. Reports affected sections, organizations and provider changes |
-| PUT config | Publish expected_revision, value and reason |
+| PUT config | Publish expected_revision and value |
 | GET config/status | Compare the active, stored and rejected revisions |
-| GET config/history?limit=50 | Authors, reasons and timestamps. Use before for pagination |
-| GET config/history/{revision} | Historical document |
-| POST config/rollback | Publish source_revision as a new revision with expected_revision and reason. Restores the entire document including delegated rules |
 | POST config/refresh | Retry loading the stored version on this host |
 | GET account/offers | Price plans, strategies and rewrites offered by the platform |
 | GET or PUT account/rules | Read or replace delegated sections for the selected organization |
 
 Global configuration requires a personal session with `view_configuration`
 or `manage_configuration`. Only the latter can publish. A stale write
-returns 409. Fetch the latest document before merging changes. Rollback
-does not reverse ledger entries, restore secrets or recreate memberships.
+returns 409. Fetch the latest document before merging changes.
 
 An organization owner or administrator also needs the relevant management
 actions and platform delegations. Set `managed_by` to the selected organization.

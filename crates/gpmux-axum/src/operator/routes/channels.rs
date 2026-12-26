@@ -116,10 +116,6 @@ async fn paid_usage(
     user.publish(Publish {
         expected_revision: snapshot.revision,
         value: document,
-        reason: format!(
-            "{} paid usage of credential {id}",
-            if allowed { "allow" } else { "forbid" }
-        ),
     })
     .await?;
     Ok(NoContent)

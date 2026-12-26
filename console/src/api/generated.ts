@@ -12,11 +12,8 @@ export interface Api {
   "POST /billing/stats": { organization: true; body: BillingReport; status: 200; response: Array<BillingStats> }
   "GET /config": { organization: true; status: 200; response: Versioned<ConfigDocument> }
   "PUT /config": { organization: true; body: Publish<ConfigDocument>; status: 200; response: number }
-  "GET /config/history": { organization: true; query: ListRevisions; status: 200; response: Page<ConfigRevision> }
-  "GET /config/history/{revision}": { organization: true; path: { revision: number }; status: 200; response: Versioned<ConfigDocument> }
   "POST /config/preview": { organization: true; body: Versioned<ConfigDocument>; status: 200; response: ConfigPreview }
   "POST /config/refresh": { organization: true; status: 200; response: number }
-  "POST /config/rollback": { organization: true; body: Rollback; status: 200; response: number }
   "GET /config/status": { organization: true; status: 200; response: ConfigStatus }
   "GET /keys": { organization: true; query: ListKeys; status: 200; response: Page<Key> }
   "POST /keys": { organization: true; body: KeySettings; status: 200; response: IssuedKey }
@@ -1462,12 +1459,6 @@ export const ConfigKeyKindValues = ["string", "bool", "integer", "json", "header
 
 export type ConfigPreview = { base_revision: number, changed_sections: Array<string>, affected_organizations: Array<string>, global: boolean, added: Array<string>, changed: Array<string>, removed: Array<string>, enabled_providers: number, credentials: number, };
 
-/**
- * Who published a revision, when and why. Author and reason are empty if the
- * publisher gave none.
- */
-export type ConfigRevision = { revision: number, author: string, reason: string, created_at_ms: number, };
-
 export type ConfigStatus = { active_revision: number, stored_revision: number, rejected_revision: number | null, };
 
 /**
@@ -1779,8 +1770,6 @@ all_members?: boolean, cursor?: string | null, limit: number, };
 export type ListOrganizations = { cursor?: string | null, limit: number, };
 
 export type ListProviders = { search?: string | null, cursor?: string | null, limit: number, };
-
-export type ListRevisions = { before?: number | null, limit: number, };
 
 /**
  * A reconstructed body. JSON is equivalent to the redacted original, but key
@@ -2173,8 +2162,8 @@ includes: Array<string>, allocation: Allocation, multiplier: Factor,
 request_fee: number, } };
 
 /**
- * The formula fixed at first dispatch. Keep it with the request and keep the
- * versions it names loadable for as long as the request may be settled.
+ * The formula fixed at first dispatch. It is valid as long as the catalog it
+ * comes from. For a later one, quote again.
  */
 export type PriceQuote = { plan: PriceVersion, card: PriceCardRef | null, };
 
@@ -2244,7 +2233,7 @@ export type ProviderTimeouts = { deadline_secs?: number, stream_idle_secs?: numb
 
 export type ProxyRef = { revision: number, address: string, };
 
-export type Publish<T> = { expected_revision: number, value: T, reason: string, };
+export type Publish<T> = { expected_revision: number, value: T, };
 
 export type QuotaAllowance = { used: string | null, limit: string | null, remaining: string | null,
 /**
@@ -2366,8 +2355,6 @@ export type RewriteTarget = { "json": { path: string, event: string | null, } } 
 
 export type Role = "owner" | "admin" | "billing" | "member";
 export const RoleValues = ["owner", "admin", "billing", "member"] as const
-
-export type Rollback = { expected_revision: number, source_revision: number, reason: string, };
 
 export type RotateCredential = { channel?: string | null, secret?: string | null, auth_kind?: string | null, fields?: { [key in string]: string } | null, expected_version: number, };
 

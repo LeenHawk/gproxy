@@ -57,8 +57,8 @@
     "pricing": "Pricing and billing", "logs": "Logs and storage",
     "network": "Network and clients", "limits": "Limits and budgets", "oauth": "OAuth apps",
     "policies": "Access and policies",
-    "active": "Revision {{revision}} is active", "behind": "Revision {{stored}} is published, {{active}} is still running",
-    "document": "Document", "history": "History", "refresh": "Load now", "scheduling": "Scheduling", "settings": "General"
+    "behind": "Revision {{stored}} is published, {{active}} is still running",
+    "document": "Document", "refresh": "Load now", "scheduling": "Scheduling", "settings": "General"
   },
   "connect": {
     "operation_endpoints": "Operation endpoints",
@@ -172,11 +172,6 @@
   "group": {
     "connection": "Connection", "identity": "Client identity", "quota": "Quota query", "requests": "Requests", "servers": "Addresses and OAuth client",
     "headers": "Headers"
-  },
-  "history": {
-    "active": "active", "author": "Author", "changes": "Changes from the previous revision", "first": "This is the initial configuration.", "number": "Revision",
-    "restore": "Restore", "restoreBody": "The content of revision {{revision}} is published as a new revision. Nothing is removed from the history.",
-    "restoreTitle": "Restore revision {{revision}}?", "revision": "Revision {{revision}}", "same": "No difference.", "time": "Published", "title": "History"
   },
   "issue": {
     "json": "Enter valid JSON.",
@@ -559,7 +554,6 @@
     "title": "Reset credits", "use": "Use"
   },
   "review": {
-    "base": "Based on revision {{revision}}",
     "changes_one": "{{count}} change",
     "changes_other": "{{count}} changes",
     "conflicts": "Changed by both",
@@ -575,8 +569,7 @@
     "openProvider": "Open {{name}}",
     "organizations": "Only {{list}}",
     "publish": "Publish",
-    "published": "Revision {{revision}} is published",
-    "reason": "Reason",
+    "published": "Changes published",
     "resolveFirst": "Decide the conflicts first.",
     "scope": "Affects",
     "sections": "Sections",

@@ -1,5 +1,5 @@
 //! Provider connection settings are encrypted in the store. A draft references
-//! an immutable revision so rollback restores the old destination and settings.
+//! an immutable revision, so an unpublished one changes nothing.
 use super::{Bound, Channels, Profile, Services, endpoints};
 use crate::{channel::builtin, management::ManagementError as Error};
 use arc_swap::ArcSwap;

@@ -151,11 +151,7 @@ impl Channels {
             if added == 0 {
                 return;
             }
-            let reason = format!("model sync added {added} models");
-            match manager
-                .publish(snapshot.revision, document, "system", &reason)
-                .await
-            {
+            match manager.publish(snapshot.revision, document).await {
                 Ok(revision) => {
                     tracing::info!(revision, added, "model sync published new models");
                     return;

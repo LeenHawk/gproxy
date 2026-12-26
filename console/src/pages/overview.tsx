@@ -111,7 +111,7 @@ function Attention() {
   const issues: Issue[] = []
   if (status.data?.rejected_revision) {
     issues.push({
-      key: "rejected", tone: "fault", subject: t("nav.configuration"), to: "/configuration/history",
+      key: "rejected", tone: "fault", subject: t("nav.configuration"), to: "/configuration",
       text: t("attention.rejected", { revision: status.data.rejected_revision, active: status.data.active_revision }),
     })
   }

@@ -1,20 +1,17 @@
 import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { call } from "@/api/client"
-import { useAction, useConfigHistory, useConfigStatus } from "@/api/queries"
-import type { ConfigDocument, ConfigRevision, Execution, Retention, SideCapture } from "@/api/types"
+import { useAction, useConfigStatus } from "@/api/queries"
+import type { ConfigDocument, Execution, Retention, SideCapture } from "@/api/types"
 import { advanced } from "@/lib/advanced"
 import { useDraft, type Edit } from "@/lib/draft"
-import { useFormat } from "@/lib/format"
-import { to } from "@/lib/router"
 import { useStore } from "@/lib/store"
 import { AdvancedToggle } from "@/ui/advanced"
-import { Button, CopyButton, Link, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
+import { Button, CopyButton, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
 import { Page, Section, Tabs } from "@/ui/page"
 import { SchedulingForm } from "@/ui/scheduling"
-import { ErrorText, Loaded, Loading } from "@/ui/states"
+import { Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
-import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
 
 import { Quantity } from "@/ui/quantity"
@@ -24,7 +21,7 @@ const Rules = lazy(() => import("@/policies").then(({ RulesPage }) => ({ default
 const Network = lazy(() => import("@/network").then(({ NetworkSettings }) => ({ default: NetworkSettings })))
 const Limits = lazy(() => import("@/policies").then(({ LimitSettings }) => ({ default: LimitSettings })))
 const OAuth = lazy(() => import("@/oauth").then(({ OAuthApps }) => ({ default: OAuthApps })))
-const TABS = ["settings", "network", "scheduling", "limits", "rules", "policies", "pricing", "oauth", "logs", "document", "history"] as const
+const TABS = ["settings", "network", "scheduling", "limits", "rules", "policies", "pricing", "oauth", "logs", "document"] as const
 const sections = { rules: Rules, network: Network, limits: Limits, oauth: OAuth }
 
 export function ConfigurationPage({ tab: asked }: { tab: string }) {
@@ -34,7 +31,6 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const tabs = TABS.filter((name) => raw || name !== "document")
   const tab = tabs.find((name) => name === asked) ?? "settings"
   const page = () => {
-    if (tab === "history") return <History />
     if (tab === "rules" || tab === "network" || tab === "limits" || tab === "oauth") {
       const SectionPage = sections[tab]
       return <SectionPage />
@@ -68,7 +64,7 @@ function Revision() {
   const refresh = useAction(() => call("POST /config/refresh"), ["config"])
   if (!status.data) return null
   const { active_revision: active, stored_revision: stored, rejected_revision: rejected } = status.data
-  if (rejected === null && active === stored) return t("configuration.active", { revision: active })
+  if (rejected === null && active === stored) return null
   return (
     <>
       <Status tone={rejected === null ? "caution" : "fault"}>
@@ -221,31 +217,5 @@ function SectionEditor({ text, readOnly, apply, typed, setTyped }: {
         }}>{t("document.reset")}</Button>}
       </div>
     </form>
-  )
-}
-
-function History() {
-  const { t } = useTranslation()
-  const format = useFormat()
-  const result = useConfigHistory()
-  const status = useConfigStatus()
-  const columns: Column<ConfigRevision>[] = [
-    {
-      id: "revision", label: t("history.number"), primary: true,
-      cell: (item) => <><Link to={to("configuration", "history", String(item.revision))}>{item.revision}</Link>
-        {status.data?.active_revision === item.revision && <em className="edited">{t("history.active")}</em>}</>,
-    },
-    { id: "reason", label: t("review.reason"), cell: (item) => <span className="wrap">{item.reason || "–"}</span> },
-    { id: "author", label: t("history.author"), cell: (item) => item.author || "–" },
-    { id: "time", label: t("history.time"), numeric: true, aside: true, cell: (item) => <time title={format.dateTime(item.created_at_ms)}>{format.minute(item.created_at_ms)}</time> },
-  ]
-  return (
-    <Loaded result={result} permission="view_configuration" rows={6}>
-      {(data) => <>
-        <ErrorText error={status.error} />
-        <Table label={t("history.title")} columns={columns} rows={data.pages.flatMap((page) => page.items)} rowKey={(item) => String(item.revision)}
-          busy={result.isFetchingNextPage} more={result.hasNextPage ? () => void result.fetchNextPage() : undefined} />
-      </>}
-    </Loaded>
   )
 }

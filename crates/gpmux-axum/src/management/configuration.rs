@@ -1,13 +1,12 @@
 use super::{ListProviders, Page, Provider, Query, Reply, Router, Selected};
 use crate::contract::routes;
-use axum::{Json, extract::Path};
+use axum::Json;
 use gpmux::{
     config::{Document, Preview, Status, organization::OrganizationRules},
     management::{
         Management,
-        accounts::{History, Publish, Rollback, Versioned},
+        accounts::{Publish, Versioned},
     },
-    store::ConfigRevision,
 };
 
 routes! {
@@ -17,9 +16,6 @@ routes! {
     put "/admin/api/config" => publish;
     get "/admin/api/config/status" => status;
     post "/admin/api/config/preview" => preview;
-    get "/admin/api/config/history" => history;
-    get "/admin/api/config/history/{revision}" => revision;
-    post "/admin/api/config/rollback" => rollback;
     post "/admin/api/config/refresh" => refresh;
     get "/admin/api/account/offers" => offers;
     get "/admin/api/account/rules" => rules;
@@ -34,7 +30,7 @@ async fn providers(
 }
 
 async fn current(Selected(session): Selected) -> Reply<Versioned<Document>> {
-    Ok(Json(session.configuration(None).await?))
+    Ok(Json(session.configuration()?))
 }
 
 async fn publish(
@@ -51,30 +47,12 @@ async fn preview(
     Ok(Json(session.preview(request).await?))
 }
 
-async fn history(
-    Selected(session): Selected,
-    Query(query): Query<History>,
-) -> Reply<Page<ConfigRevision>> {
-    Ok(Json(session.configuration_history(query).await?))
-}
-
-async fn revision(
-    Selected(session): Selected,
-    Path(revision): Path<i64>,
-) -> Reply<Versioned<Document>> {
-    Ok(Json(session.configuration(Some(revision)).await?))
-}
-
 async fn status(Selected(session): Selected) -> Reply<Status> {
     Ok(Json(session.configuration_status().await?))
 }
 
 async fn refresh(Selected(session): Selected) -> Reply<i64> {
     Ok(Json(session.refresh().await?))
-}
-
-async fn rollback(Selected(session): Selected, Json(request): Json<Rollback>) -> Reply<i64> {
-    Ok(Json(session.rollback(request).await?))
 }
 
 async fn rules(Selected(session): Selected) -> Reply<Versioned<OrganizationRules>> {

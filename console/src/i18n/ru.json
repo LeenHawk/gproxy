@@ -49,8 +49,8 @@
     "pricing": "Цены и расчёты", "logs": "Журналы и хранение",
     "network": "Сеть и клиенты", "limits": "Лимиты и бюджеты", "oauth": "OAuth-приложения",
     "policies": "Доступ и правила",
-    "active": "Действует ревизия {{revision}}", "behind": "Опубликована ревизия {{stored}}, работает {{active}}", "document": "Документ",
-    "history": "История", "refresh": "Загрузить сейчас", "scheduling": "Распределение", "settings": "Основные"
+    "behind": "Опубликована ревизия {{stored}}, работает {{active}}", "document": "Документ",
+    "refresh": "Загрузить сейчас", "scheduling": "Распределение", "settings": "Основные"
   },
   "connect": {
     "operation_endpoints": "Адреса операций",
@@ -154,9 +154,6 @@
     "connection": "Подключение", "identity": "Идентификация клиента", "quota": "Запрос квот", "requests": "Запросы",
     "servers": "Адреса и клиент OAuth",
     "headers": "Заголовки"
-  },
-  "history": {
-    "active": "действует", "author": "Автор", "changes": "Отличия от предыдущей ревизии", "first": "Это исходная конфигурация.", "number": "Ревизия", "restore": "Восстановить", "restoreBody": "Содержимое ревизии {{revision}} будет опубликовано как новая ревизия. История сохранится.", "restoreTitle": "Восстановить ревизию {{revision}}?", "revision": "Ревизия {{revision}}", "same": "Отличий нет.", "time": "Опубликована", "title": "История"
   },
   "issue": {
     "json": "Введите корректный JSON.",
@@ -540,7 +537,6 @@
     "use": "Использовать"
   },
   "review": {
-    "base": "На основе ревизии {{revision}}",
     "changes_one": "{{count}} изменение",
     "changes_few": "{{count}} изменения",
     "changes_many": "{{count}} изменений",
@@ -558,8 +554,7 @@
     "openProvider": "Открыть {{name}}",
     "organizations": "Только {{list}}",
     "publish": "Опубликовать",
-    "published": "Ревизия {{revision}} опубликована",
-    "reason": "Причина",
+    "published": "Изменения опубликованы",
     "resolveFirst": "Сначала разрешите конфликты.",
     "scope": "Затрагивает",
     "sections": "Разделы",
