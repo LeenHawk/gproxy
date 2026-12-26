@@ -1,9 +1,9 @@
 //! Splits a usage into quantities that do not overlap and prices each once.
 use super::{
-    Adjustment, Card, Error, Evidence, Factor, MixedCache, Price, Rate, Result, When,
-    charge::{Fact, FactSource, Issue, Item, Origin, Specs, Tally},
+    Adjustment, Card, Error, Factor, MixedCache, Price, Rate, Result, When,
+    charge::{Issue, Origin, Tally},
 };
-use gpmux_metering::{Metric, Metric::*};
+use gpmux_metering::{Metric, Metric::*, Usage};
 use std::collections::BTreeMap;
 
 /// The total that a detail counter overlaps.
@@ -34,24 +34,24 @@ fn additive(metric: &Metric) -> bool {
     )
 }
 
-impl Specs {
-    pub(super) fn resolve(card: &Card, evidence: &Evidence) -> Self {
-        let usage = evidence.usage;
-        let fact = |value: &str, source| Fact {
-            value: value.to_owned(),
-            source,
-        };
-        let known = |reported: &Option<String>, requested: &Option<String>| {
-            let reported = reported.as_deref().map(|v| fact(v, FactSource::Reported));
-            reported.or_else(|| requested.as_deref().map(|v| fact(v, FactSource::Requested)))
-        };
+/// The values the conditions of a price are matched against.
+pub(super) struct Specs<'a> {
+    service_tier: Option<&'a String>,
+    size: Option<&'a String>,
+    quality: Option<&'a String>,
+    context: u64,
+}
+
+impl<'a> Specs<'a> {
+    pub fn resolve(card: &Card, usage: &'a Usage) -> Self {
+        let request = &usage.request;
         Self {
-            service_tier: match evidence.agreed_tier {
-                Some(tier) => Some(fact(tier, FactSource::Agreed)),
-                None => known(&usage.actual_service_tier, &usage.request.service_tier),
-            },
-            size: known(&usage.actual_size, &usage.request.size),
-            quality: known(&usage.actual_quality, &usage.request.quality),
+            service_tier: usage
+                .actual_service_tier
+                .as_ref()
+                .or(request.service_tier.as_ref()),
+            size: usage.actual_size.as_ref().or(request.size.as_ref()),
+            quality: usage.actual_quality.as_ref().or(request.quality.as_ref()),
             context: card
                 .context
                 .iter()
@@ -63,21 +63,21 @@ impl Specs {
 
 impl When {
     fn matches(&self, specs: &Specs) -> bool {
-        let among = |allowed: &Option<Vec<String>>, fact: &Option<Fact>| {
+        let among = |allowed: &Option<Vec<String>>, value: Option<&String>| {
             allowed
                 .as_ref()
-                .is_none_or(|list| fact.as_ref().is_some_and(|f| list.contains(&f.value)))
+                .is_none_or(|list| value.is_some_and(|value| list.contains(value)))
         };
-        among(&self.service_tiers, &specs.service_tier)
-            && among(&self.sizes, &specs.size)
-            && among(&self.qualities, &specs.quality)
+        among(&self.service_tiers, specs.service_tier)
+            && among(&self.sizes, specs.size)
+            && among(&self.qualities, specs.quality)
             && self.min_context.is_none_or(|n| specs.context >= n)
     }
 }
 
 pub(super) struct Pricer<'a> {
     pub quantities: &'a BTreeMap<Metric, u64>,
-    pub specs: &'a Specs,
+    pub specs: &'a Specs<'a>,
     pub card: &'a Card,
     pub overrides: &'a [Price],
     pub adjustments: &'a [Adjustment],
@@ -222,8 +222,7 @@ impl<'a> Pricer<'a> {
                 .collect(),
         };
         let mut add = |quantity, nanos| {
-            let metric = metric.clone();
-            let item = Item::Metric { metric, origin };
+            let item = (metric.clone(), origin);
             self.tally
                 .add(item, quantity, nanos, price.per, multipliers.clone())
         };

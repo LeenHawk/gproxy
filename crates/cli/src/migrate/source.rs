@@ -10,7 +10,7 @@ use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, FromQueryResult,
     Statement,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 use std::{env, fs, path::Path};
 
@@ -340,7 +340,6 @@ pub struct Quota {
 
 #[derive(FromQueryResult)]
 pub struct QuotaWindow {
-    pub id: String,
     pub quota_id: String,
     pub starts_at_ms: i64,
     pub ends_at_ms: Option<i64>,
@@ -405,8 +404,7 @@ pub struct PriceTier {
     pub video_per_million: Option<i64>,
 }
 
-/// Serialized whole into the ledger as evidence, including what v5 cannot count.
-#[derive(FromQueryResult, Serialize)]
+#[derive(FromQueryResult)]
 pub struct Usage {
     pub user_id: Option<String>,
     pub started_at_ms: i64,
@@ -446,7 +444,6 @@ pub struct Usage {
     pub completeness: Option<String>,
     pub actual_service_tier: Option<String>,
     pub response_model: Option<String>,
-    pub metrics: String,
     pub cost: Option<i64>,
     pub ended_at_ms: Option<i64>,
     pub duration_ms: Option<i64>,
@@ -458,7 +455,6 @@ pub struct Totals {
     pub records: i64,
     pub unknown: i64,
     pub nanos: i64,
-    pub with_user: i64,
 }
 
 #[derive(FromQueryResult)]

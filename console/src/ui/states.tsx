@@ -8,7 +8,7 @@ import { Status } from "./status"
 export type Permission =
   | "view_configuration" | "manage_configuration" | "manage_providers" | "manage_credentials" | "manage_keys"
   | "manage_users" | "manage_organizations" | "manage_members" | "view_logs" | "view_log_bodies"
-  | "view_usage" | "view_billing" | "view_costs"
+  | "view_usage" | "view_billing"
 
 function useErrorText() {
   const { t } = useTranslation()

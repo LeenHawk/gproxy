@@ -1,4 +1,4 @@
-use super::{Caller, Candidate, Denial, Dispatch, GroupRefs, Permission, Quote, Selected};
+use super::{Caller, Candidate, Denial, GroupRefs, Permission, Selected};
 use serde::Serialize;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -41,7 +41,6 @@ pub struct CandidateTrial<'a> {
     /// Matching permission rules. The first one decides.
     pub permissions: Vec<PermissionHit<'a>>,
     pub price: Ranking<'a>,
-    pub cost: Ranking<'a>,
     pub caller_limits: Vec<&'a str>,
     pub upstream_limits: Vec<&'a str>,
     pub rewrites: Vec<&'a str>,
@@ -72,11 +71,6 @@ impl<'a> Caller<'a> {
                         .then_some(Denial::Restricted)
                 });
                 let target = request.target(candidate);
-                let Quote { limits, .. } = rules.quote(&target);
-                let Dispatch {
-                    limits: upstream_limits,
-                    ..
-                } = rules.dispatch(&target, credential);
                 CandidateTrial {
                     provider: candidate.provider,
                     upstream_model: candidate.upstream_model,
@@ -91,10 +85,9 @@ impl<'a> Caller<'a> {
                             permission: entry.rule.then,
                         })
                         .collect(),
-                    price: Ranking::new(rules.prices(&target)),
-                    cost: Ranking::new(rules.costs(&target, credential)),
-                    caller_limits: limits,
-                    upstream_limits,
+                    price: Ranking::new(rules.prices(&target, credential)),
+                    caller_limits: rules.target_limits(&target),
+                    upstream_limits: rules.dispatch(&target, credential).limits,
                     rewrites: rules.rewrites(&target),
                     groups: request.group_refs(&target),
                 }

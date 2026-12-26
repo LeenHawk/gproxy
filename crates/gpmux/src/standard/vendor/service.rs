@@ -12,7 +12,6 @@ use crate::{
     },
     config::{Manager, Provider, Snapshot},
     engine::execution::Entrance,
-    metering::Metric,
     standard::{Bound, Channels, Services},
     store::{
         Store,
@@ -272,15 +271,15 @@ impl Caller for Facts<'_> {
             let Some(stats) = stats.into_iter().next() else {
                 return Ok(CallerTotals::default());
             };
-            let tokens = |metric| {
-                stats
-                    .quantities
-                    .get(&metric)
-                    .map_or(0, |count| u64::try_from(*count).unwrap_or(0))
-            };
+            let (input, output) = self
+                .store
+                .ledger_tokens(access)
+                .await
+                .map_err(|_| HostError)?;
+            let tokens = |count| u64::try_from(count).unwrap_or(0);
             Ok(CallerTotals {
-                input_tokens: tokens(Metric::InputTokens),
-                output_tokens: tokens(Metric::OutputTokens),
+                input_tokens: tokens(input),
+                output_tokens: tokens(output),
                 cost: stats.amounts.get("USD").map(|amounts| {
                     let billionths = amounts.total().max(0);
                     format!(

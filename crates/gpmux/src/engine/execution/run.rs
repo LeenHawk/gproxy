@@ -35,7 +35,6 @@ use crate::{
     },
     store::{
         Store,
-        ledger::Side,
         supply::{self, Supply},
     },
     transport::{Body, Handshake, Request, Response},
@@ -589,11 +588,7 @@ impl Session {
                         target: Some(target),
                         response,
                     }),
-                Err(Error::Cancelled) => logical
-                    .abort(crate::store::ledger::Outcome::Cancelled)
-                    .await
-                    .and(Err(Error::Cancelled)),
-                Err(e) => logical.fail().await.and(Err(e)),
+                Err(e) => logical.close().await.and(Err(e)),
             };
             match finalizing {
                 Some(finalize) => finalize.conclude(rt, result, sent).await,
@@ -1034,15 +1029,11 @@ impl convert::Context for Steps<'_, '_> {
     /// Streamed uploads stay one-shot. Intermediate replies are bounded.
     async fn exchange(
         &mut self,
-        step: convert::Step<'_>,
+        purpose: &str,
         operation: Operation,
         request: Request,
     ) -> Result<Response, Error> {
         self.run.recheck().await?;
-        let (purpose, delivered) = match step {
-            convert::Step::Part(name) => (name, true),
-            convert::Step::Lookup(name) => (name, false),
-        };
         let mut result = self.dispatch(purpose, operation, request, true).await?;
         if !result.reply.status.is_success() {
             let status = result.reply.status;
@@ -1055,11 +1046,7 @@ impl convert::Context for Steps<'_, '_> {
             }
             return Err(Error::Upstream(Failure::Rejected(status)));
         }
-        if delivered {
-            result.physical.candidate().await?;
-        } else {
-            result.physical.complete(CostEvidence::Metered).await?;
-        }
+        result.physical.complete(CostEvidence::Metered).await?;
         if let Some(context) = result.context.take() {
             let key = format!("{purpose}_{}", self.ordinal);
             self.state
@@ -1148,13 +1135,10 @@ impl Steps<'_, '_> {
             return Err(Error::NoTarget);
         }
         let id = new_id();
-        let work = self.logical.call().map_or(
-            accounting::Work::First {
-                id: &run.id,
-                admitted_at_ms: run.started,
-            },
-            Work::Continue,
-        );
+        let work = self
+            .logical
+            .call()
+            .map_or(accounting::Work::First { id: &run.id }, Work::Continue);
         let prepared = rt
             .accounting
             .prepare(
@@ -1423,17 +1407,12 @@ async fn reserve(
 /// Return all reservations of a dispatch that was never sent. Runs as a task,
 /// so that it completes even if the caller stops waiting.
 async fn withdraw(store: Store, authorized: Authorized) {
-    let (call, caller_permit) = authorized.call.unzip();
-    let attempt = (Side::Cost, authorized.attempt.id);
-    for (side, id) in [attempt]
-        .into_iter()
-        .chain(call.map(|call| (Side::Sale, call.id)))
-    {
-        if let Err(error) = store.release(side, &id, now_ms()).await {
-            tracing::warn!(%error, id, "unsent work not released");
-        }
+    let id = authorized.attempt.id;
+    if let Err(error) = store.release(&id, now_ms()).await {
+        tracing::warn!(%error, id, "unsent work not released");
     }
-    for permit in caller_permit.into_iter().chain([authorized.permit]) {
+    let caller = authorized.call.map(|(_, permit)| permit);
+    for permit in caller.into_iter().chain([authorized.permit]) {
         if let Err(error) = permit.cancel().await {
             tracing::warn!(%error, "permit of unsent work not released");
         }
@@ -1762,9 +1741,7 @@ impl Run<'_> {
                     e @ (Error::Capacity
                     | Error::CandidateQuota
                     | Error::Accounting(
-                        accounting::Error::Unavailable
-                        | accounting::Error::Unpriced
-                        | accounting::Error::Pricing(_),
+                        accounting::Error::Unavailable | accounting::Error::Pricing(_),
                     )),
                 ) if replayable && *steps.ordinal == previous => {
                     if matches!(e, Error::Capacity) {

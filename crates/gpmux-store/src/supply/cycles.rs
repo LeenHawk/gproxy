@@ -4,7 +4,7 @@
 use super::{End, Kind, Level, Models, Observation, entity::cycle};
 use crate::{
     Result, Store, database,
-    ledger::{self, LedgerAccess, LedgerQuery},
+    ledger::{Dimension, LedgerAccess, LedgerQuery},
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, Condition, ConnectionTrait, EntityTrait,
@@ -218,15 +218,13 @@ impl Store {
                 cost.insert("USD".to_owned(), row.carried_nanos);
             }
             if row.counted_from_ms < until {
-                let ids = [row.credential_id.as_str()];
                 let query = LedgerQuery {
-                    side: ledger::Side::Cost,
-                    credentials: Some(&ids),
+                    credential_id: Some(&row.credential_id),
                     from_ms: Some(row.counted_from_ms),
                     until_ms: Some(until),
-                    ..Default::default()
+                    state: None,
                 };
-                let by = (models != Models::All).then_some(ledger::Dimension::Model);
+                let by = (models != Models::All).then_some(Dimension::Model);
                 let stats = self
                     .ledger_stats(LedgerAccess::Operator, &query, by)
                     .await?;
@@ -235,8 +233,7 @@ impl Store {
                         continue;
                     }
                     for (currency, spent) in stats.amounts {
-                        *cost.entry(currency).or_default() +=
-                            spent.confirmed + spent.contract + spent.estimated + spent.adjusted;
+                        *cost.entry(currency).or_default() += spent.total();
                     }
                 }
             }

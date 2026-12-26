@@ -17,9 +17,7 @@ pub struct Billing {
     pub usage_records: i64,
     pub unknown_cost_records: i64,
     pub source_nanos: i64,
-    pub cost_nanos: i64,
-    pub source_with_user_nanos: i64,
-    pub sale_nanos: i64,
+    pub imported_nanos: i64,
     pub carried_quota_windows: u64,
     pub carried_quota_nanos: i64,
 }
@@ -85,7 +83,7 @@ impl Report {
             let _ = writeln!(
                 text,
                 "usage cost: {} nanoUSD in the source, {} in the new ledger",
-                self.billing.source_nanos, self.billing.cost_nanos
+                self.billing.source_nanos, self.billing.imported_nanos
             );
         } else {
             let _ = writeln!(text, "a {} does not contain:", self.source);

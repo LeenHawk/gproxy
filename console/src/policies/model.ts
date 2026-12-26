@@ -1,5 +1,5 @@
 import type {
-  AccountScope, Condition, ConfigDocument, Edition, JsonValue, LimitSide, PolicyRules, PriceCondition, PriceSettlement, RewriteEdit, RewriteRule, Selector,
+  AccountScope, Condition, ConfigDocument, JsonValue, PolicyRules, PriceCondition, PriceSettlement, RewriteEdit, RewriteRule, Selector,
 } from "@/api/types"
 import { survives } from "@/lib/document"
 import type { Edit } from "@/lib/draft"
@@ -50,7 +50,7 @@ export function neverMatches(when: Condition): boolean {
     || [when.keys, when.operations, when.credentials].some((list) => list?.length === 0)
 }
 
-type RuleList = "permissions" | "management" | "rewrites" | "sell" | "cost" | "limits"
+type RuleList = "permissions" | "management" | "rewrites" | "prices" | "limits"
 
 export function editRules<K extends RuleList>(edit: Edit, list: K, change: (rules: PolicyRules[K]) => PolicyRules[K]): void {
   edit((document) => {
@@ -73,7 +73,7 @@ export function move<T>(list: T[], index: number, by: -1 | 1): T[] {
 
 /** Rules of every kind and delegations share one set of IDs. */
 function ruleIds({ accounting: { rules, constraints } }: ConfigDocument): Set<string> {
-  const lists = [rules.delegations, rules.permissions, rules.management, rules.strategies, rules.rewrites, rules.sell, rules.cost, rules.limits]
+  const lists = [rules.delegations, rules.permissions, rules.management, rules.strategies, rules.rewrites, rules.prices, rules.limits]
   return new Set([...lists.flatMap((list) => list.map(({ id }) => id)), ...Object.keys(constraints)])
 }
 
@@ -116,47 +116,19 @@ export function currencies({ accounting: { books, plans } }: ConfigDocument): st
   return unique([
     ...books.map(({ terms }) => terms.currency),
     ...plans.flatMap(({ terms }) =>
-      typeof terms === "string" ? [] : "per_request" in terms ? [terms.per_request.currency] : "resale" in terms ? [terms.resale.currency] : []),
+      typeof terms === "string" ? [] : "per_request" in terms ? [terms.per_request.currency] : []),
   ])
 }
 
-/** Those that the price rules of one side select. Its money budgets must use one of them. */
-export function chargedCurrencies({ accounting: { books, plans, rules } }: ConfigDocument, side: LimitSide): string[] {
-  const selected = rules[side === "caller" ? "sell" : "cost"].filter((rule) => !rule.disabled).map((rule) => rule.then)
+/** Those that the price rules select. A money budget must use one of them. */
+export function chargedCurrencies({ accounting: { books, plans, rules } }: ConfigDocument): string[] {
+  const selected = rules.prices.filter((rule) => !rule.disabled).map((rule) => rule.then)
   return unique(plans.filter(({ id }) => selected.includes(id)).flatMap(({ terms }) => {
     if (typeof terms === "string") return []
     if ("per_request" in terms) return [terms.per_request.currency]
-    if ("resale" in terms) return [terms.resale.currency]
     return books.filter(({ id }) => id === terms.book.book).map((book) => book.terms.currency)
   }))
 }
-
-// Versions of price books and plans
-
-export interface Versions<T> {
-  id: string
-  latest: Edition<T>
-  /** In effect at `now`. */
-  current: Edition<T> | undefined
-}
-
-export function versions<T>(editions: Edition<T>[], now: number): Versions<T>[] {
-  const groups = new Map<string, Edition<T>[]>()
-  for (const edition of editions) groups.set(edition.id, [...(groups.get(edition.id) ?? []), edition])
-  return [...groups].map(([id, list]) => {
-    const sorted = [...list].sort((a, b) => a.version - b.version)
-    const started = sorted.filter(({ from_ms }) => from_ms <= now).at(-1)
-    return { id, latest: sorted.at(-1)!, current: started && (started.until_ms === null || now < started.until_ms) ? started : undefined }
-  })
-}
-
-export const hasEdition = (editions: Edition<unknown>[] | undefined, { id, version }: Edition<unknown>) =>
-  !!editions?.some((item) => item.id === id && item.version === version)
-
-export const putEdition = <T>(editions: Edition<T>[], next: Edition<T>): Edition<T>[] =>
-  hasEdition(editions, next)
-    ? editions.map((item) => (item.id === next.id && item.version === next.version ? next : item))
-    : [...editions, next]
 
 // Rewrites
 

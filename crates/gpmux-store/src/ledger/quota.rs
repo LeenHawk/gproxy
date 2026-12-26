@@ -95,26 +95,6 @@ impl Balance<'_> {
     }
 }
 
-/// A committed change of one window. Changes of a window are serialized, so a
-/// threshold between `used_before` and `used` was crossed by this change alone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Change {
-    pub window_id: i64,
-    pub rule_id: String,
-    pub subject: String,
-    pub used_before: i64,
-    pub used: i64,
-    pub held: i64,
-    pub resets_at_ms: Option<i64>,
-}
-
-/// What [`Store::reconcile_quota`] added to the stored totals.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-pub struct Drift {
-    pub used: i64,
-    pub held: i64,
-}
-
 impl Limit {
     fn covers(&self, measure: &str, row: &window::Model) -> bool {
         row.rule_id == self.rule_id
@@ -162,7 +142,6 @@ impl Limit {
             length_ms: Set(length_ms),
             starts_at_ms: Set(at_ms),
             ends_at_ms: Set(ends_at_ms),
-            closed: Set(false),
             used: Set(0),
             held: Set(0),
             pending: Set(0),
@@ -199,7 +178,6 @@ async fn running(
     use window::Column::*;
     let mut select = window::Entity::find()
         .filter(same_owner(limits))
-        .filter(Closed.eq(false))
         .filter(EndsAtMs.is_null().or(EndsAtMs.gt(at_ms)))
         .order_by_asc(RuleId)
         .order_by_asc(Subject)
@@ -275,16 +253,18 @@ async fn record(tx: &DatabaseTransaction, rows: Vec<movement::Model>) -> Result<
     Ok(())
 }
 
-/// Bind new units to their windows and reserve what is strict, all or nothing.
+/// Bind a new unit to its windows and reserve what is strict, all or nothing.
 /// Returns the limits that refused.
 pub(super) async fn reserve<'a>(
     tx: &DatabaseTransaction,
-    requests: &[(&unit::Model, &'a Limit)],
+    unit: &unit::Model,
+    limits: &'a [Limit],
 ) -> Result<Vec<Balance<'a>>> {
-    let Some(at_ms) = requests.iter().map(|(unit, _)| unit.opened_at_ms).min() else {
+    if limits.is_empty() {
         return Ok(Vec::new());
-    };
-    let limits: Vec<_> = requests.iter().map(|(_, limit)| *limit).collect();
+    }
+    let at_ms = unit.opened_at_ms;
+    let limits: Vec<_> = limits.iter().collect();
     let measures = measures(limits.iter().copied())?;
     let strict = limits
         .iter()
@@ -332,11 +312,7 @@ pub(super) async fn reserve<'a>(
         for index in missing(&rows) {
             let owner = (limits[index].rule_id.clone(), limits[index].subject.clone());
             let generation = latest.get(&owner).map_or(1, |latest| latest + 1);
-            let row = limits[index].open(
-                measures[index].clone(),
-                generation,
-                requests[index].0.opened_at_ms,
-            );
+            let row = limits[index].open(measures[index].clone(), generation, at_ms);
             created.insert(owner, row);
         }
         if created.is_empty() {
@@ -359,15 +335,11 @@ pub(super) async fn reserve<'a>(
     }
     if strict {
         rows = running(tx, &limits, at_ms, true).await?;
-        // Reset in between.
-        if !missing(&rows).is_empty() {
-            return Err(Error::Conflict);
-        }
     }
 
     let mut refused = Vec::new();
     let mut movements = Vec::with_capacity(limits.len());
-    for (index, (unit, limit)) in requests.iter().enumerate() {
+    for (index, limit) in limits.iter().enumerate() {
         let Some(row) = find(&rows, index).map(|found| &mut rows[found]) else {
             continue;
         };
@@ -381,15 +353,13 @@ pub(super) async fn reserve<'a>(
         };
         row.held = row.held.saturating_add(held);
         movements.push(movement::Model {
-            side: unit.side,
             unit_id: unit.id.clone(),
             window_id: row.id,
             revision: 0,
             pending: 0,
             used: 0,
             held,
-            used_after: row.used,
-            at_ms: unit.opened_at_ms,
+            at_ms,
         });
     }
     if refused.is_empty() {
@@ -410,22 +380,21 @@ pub(super) struct Share {
 }
 
 /// Move all windows of a locked unit. `change` returns the used amount to add
-/// and the reservation to keep. Also returns whether any reservation is left.
+/// and the reservation to keep. Returns whether any reservation is left.
 pub(super) async fn post(
     tx: &DatabaseTransaction,
     unit: &unit::Model,
     now_ms: i64,
     pending: Option<bool>,
     change: impl Fn(&Share) -> (i64, i64),
-) -> Result<(Vec<Change>, bool)> {
-    use movement::Column::{Held, Pending, Side, UnitId, WindowId};
+) -> Result<bool> {
+    use movement::Column::{Held, Pending, UnitId, WindowId};
     let shares: BTreeMap<i64, (i64, i64, i64)> = movement::Entity::find()
         .select_only()
         .column(WindowId)
         .expr(Held.max())
         .expr(bigint(Held.sum()))
         .expr(bigint(Pending.sum()))
-        .filter(Side.eq(unit.side))
         .filter(UnitId.eq(unit.id.as_str()))
         .group_by(WindowId)
         .into_tuple::<(i64, i64, i64, i64)>()
@@ -436,7 +405,7 @@ pub(super) async fn post(
         .map(|(id, bound, held, pending)| (id, (bound, held, pending)))
         .collect();
     if shares.is_empty() {
-        return Ok((Vec::new(), false));
+        return Ok(false);
     }
     let mut rows = window::Entity::find()
         .filter(window::Column::Id.is_in(shares.keys().copied()))
@@ -450,7 +419,6 @@ pub(super) async fn post(
     roll(tx, &mut rows, now_ms).await?;
 
     let mut reserved = false;
-    let mut changes = Vec::new();
     let mut movements = Vec::new();
     let mut moved = Vec::new();
     for mut row in rows {
@@ -469,29 +437,17 @@ pub(super) async fn post(
         if used == 0 && keep == held && pending == 0 {
             continue;
         }
-        let used_before = row.used;
         row.pending += pending;
         row.used = row.used.checked_add(used).ok_or(Error::Conflict)?;
         row.held = row.held.checked_add(keep - held).ok_or(Error::Conflict)?;
         movements.push(movement::Model {
-            side: unit.side,
             unit_id: unit.id.clone(),
             window_id: row.id,
             revision: unit.revision,
             used,
             held: keep - held,
             pending,
-            used_after: row.used,
             at_ms: unit.opened_at_ms,
-        });
-        changes.push(Change {
-            window_id: row.id,
-            rule_id: row.rule_id.clone(),
-            subject: row.subject.clone(),
-            used_before,
-            used: row.used,
-            held: row.held,
-            resets_at_ms: row.ends_at_ms,
         });
         moved.push(row);
     }
@@ -499,7 +455,7 @@ pub(super) async fn post(
         record(tx, movements).await?;
         save(tx, moved).await?;
     }
-    Ok((changes, reserved))
+    Ok(reserved)
 }
 
 impl Store {
@@ -530,59 +486,22 @@ impl Store {
             .collect())
     }
 
-    /// Start new windows for a subject. Units already admitted still count
-    /// towards the old ones. Returns whether there was a window to close.
-    pub async fn reset_quota(&self, rule_id: &str, subject: &str, now_ms: i64) -> Result<bool> {
-        use window::Column::*;
-        let closed = window::Entity::update_many()
-            .col_expr(Closed, Expr::value(true))
-            .filter(RuleId.eq(rule_id))
-            .filter(Subject.eq(subject))
-            .filter(Closed.eq(false))
-            .filter(EndsAtMs.is_null().or(EndsAtMs.gt(now_ms)))
-            .exec(&self.db)
-            .await
-            .map_err(database)?;
-        Ok(closed.rows_affected > 0)
-    }
-
-    /// Recompute the stored totals of a window from its movements.
-    pub async fn reconcile_quota(&self, window_id: i64) -> Result<Option<Drift>> {
-        use movement::Column::{Held, Used, WindowId};
+    /// Open the window of a limit with an amount that is already used. Returns
+    /// false if it has one.
+    pub async fn open_window(&self, limit: &Limit, used: i64, at_ms: i64) -> Result<bool> {
         let tx = self.begin().await?;
-        let Some(mut row) = window::Entity::find_by_id(window_id)
-            .lock_exclusive()
-            .one(&tx)
-            .await
-            .map_err(database)?
-        else {
-            return Ok(None);
-        };
-        let sums: Option<(Option<i64>, Option<i64>, Option<i64>)> = movement::Entity::find()
-            .select_only()
-            .expr(bigint(Used.sum()))
-            .expr(bigint(Held.sum()))
-            .expr(bigint(movement::Column::Pending.sum()))
-            .filter(WindowId.eq(window_id))
-            .into_tuple()
-            .one(&tx)
+        let measure = serde_json::to_string(&limit.measure)?;
+        let rows = running(&tx, &[limit], at_ms, true).await?;
+        if rows.iter().any(|row| limit.covers(&measure, row)) {
+            return Ok(false);
+        }
+        let mut row = limit.open(measure, 1, at_ms);
+        row.used = Set(used);
+        window::Entity::insert(row)
+            .exec_without_returning(&tx)
             .await
             .map_err(database)?;
-        let (used, held, pending) = sums.unwrap_or_default();
-        row.pending = pending.unwrap_or_default();
-        let held = held.unwrap_or(0);
-        let used = if is_rolling(&row) {
-            row.used
-        } else {
-            used.unwrap_or(0)
-        };
-        let drift = Drift {
-            used: used - row.used,
-            held: held - row.held,
-        };
-        (row.used, row.held) = (used, held);
-        save(&tx, vec![row]).await?;
         tx.commit().await.map_err(database)?;
-        Ok(Some(drift))
+        Ok(true)
     }
 }

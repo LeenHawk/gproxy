@@ -148,7 +148,6 @@ connection and cleanup would block requests that use it.
 | Read metadata, body states and links | `record` |
 | Rebuild one body | `body` |
 | Read one media item | `media` |
-| Delete a record | `delete_record` |
 | Drop old bodies, keep metadata | `prune_bodies` |
 | Delete old records | `prune_records` |
 | Delete unreferenced blobs | `collect_blobs` |
@@ -193,16 +192,13 @@ Use the awaited store method when the caller needs confirmation of persistence.
 `LogQuery` filters by time, model, provider, credential, operation, outcome,
 HTTP status, duration, owner and connection. It uses start time for its window.
 Each segmented body is read in sequence. A missing segment makes it partial.
-When adding the filter columns to existing records, call `index_records()`
-once after `sync_schema()` to backfill them.
 
-`storage_stats` reports logical wire bytes, unique data before compression,
-compressed database storage and media bytes. Manifest overhead and base64
-decoding also affect these sizes. The budget excludes indexes and files waiting
-for deletion. Unmeasured older objects are counted separately.
+The body budget counts compressed text in the database and media bytes. It
+excludes indexes and files waiting for deletion.
 
 `LogStore::maintain` runs one pass with independent limits for log age,
-payload age, physical payload bytes and usage age. All limits default to off.
+payload age, physical payload bytes and usage age. The usage age also applies
+to the ledger. All limits default to off.
 Keep the `gpmux::engine::Maintenance::spawn` guard alive for automatic periodic
 cleanup. Instances with a shared cache coordinate through a renewable lease.
 Only set `abandoned_after_secs` above the maximum lifetime the host enforces for
@@ -212,16 +208,14 @@ an exchange, including the maximum delay of its final write.
 
 See [gpmux-billing](../gpmux-billing/README.md) for the configuration and
 execution sequence. Use the identity module to bind a session, gateway key
-or OAuth grant to one account. Supply readings are per upstream credential or
-shared provider account. An account ID must be namespaced by its issuer.
+or OAuth grant to one account. Supply readings are per upstream credential.
 
-Use `Store::admit` and `Store::settle` for durable work. The latter projects
-only the accepted revision to the usage table. Do not also send this unit to
-`UsageWriter`. The ledger retains earlier observations and manual adjustments.
-Its pruning policy is independent of exchange and usage retention.
+Use `Store::admit` and `Store::settle` for durable work. The latter also writes
+the usage record, so do not send this unit to `UsageWriter`. Each upstream
+dispatch is one row with its cost. Rows that count towards a running quota
+window are not pruned.
 
-Use `LedgerAccess::from(&identity)` for the caller's sales and grant
+Use `LedgerAccess::from(&identity)` for the caller's requests and grant
 organization or operator access only after separate authorization.
-`ledger_stats` uses opening time, while `ledger_postings` uses posting time.
-A group report can contain the same unit in more than one group. Query the
-ungrouped total independently. Amounts are separate for each currency.
+`ledger_stats` uses the time of dispatch. Amounts are separate for each
+currency.

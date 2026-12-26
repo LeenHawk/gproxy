@@ -11,10 +11,7 @@ use gpmux::{
     metering::Metric,
     observability::Redactor,
     standard::{Channels, Credentials},
-    store::{
-        LogStore, Store, UsageQuery,
-        ledger::{Side, Unit},
-    },
+    store::{LogStore, Store, UsageQuery, ledger::Unit},
 };
 use gpmux_axum::{Api, Listener, oauth::OAuth, operator::Operator};
 use std::{
@@ -358,14 +355,11 @@ async fn queued_video(store: &Store, unit: &Unit) -> gpmux::store::Result<bool> 
     if unit.operation != "create_video" {
         return Ok(false);
     }
-    let mut query = UsageQuery {
+    let query = UsageQuery {
+        upstream_id: Some(&unit.id),
         limit: 100,
         ..Default::default()
     };
-    match unit.side {
-        Side::Cost => query.upstream_id = Some(&unit.id),
-        Side::Sale => query.downstream_id = Some(&unit.id),
-    }
     Ok(store.usage(query).await?.iter().any(|record| {
         record.usage.video_job_id.is_some()
             && !record.usage.quantities.contains_key(&Metric::Videos)

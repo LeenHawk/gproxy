@@ -9,7 +9,7 @@ A [Converter](src/lib.rs) turns a request of one operation into a request of ano
 For HTTP inputs, `Converter::convert` runs once per attempt after target selection. The engine supplies a `Context`.
 
 - `turn()` returns the [state](src/state.rs) of this attempt, including the upstream model, size limit, replay material and the list of applied mappings.
-- `exchange()` makes an additional upstream call under the same target, deadline and call budget. Each call incurs its own cost. A `Step::Part` also contributes usage to the caller’s single response. A `Step::Lookup` only supplies data for another call.
+- `exchange()` makes an additional upstream call under the same target, deadline and call budget. Each call incurs its own cost.
 
 The result is the upstream request and a `Reply`. `Reply::translate` converts the response, including error bodies and streams. It owns everything it needs, so a stream outlives the call that started it.
 
@@ -21,9 +21,9 @@ A field without an equivalent is mapped, merged or dropped by the code of that c
 
 Chat `n` and Gemini `generationConfig.candidateCount` remain native when the target supports them. For a single-answer target the converter prepares one request and the engine sends it once per candidate on the selected credential. The entire count must fit the remaining `max_exchanges` budget. Native passthrough never enters this logic.
 
-The engine reserves one sale, then [dispatches candidates concurrently](../gpmux/src/engine/execution/run/candidates.rs). The window uses the selected credential's available local `slots`, or four candidates when `slots` is unset. Shared concurrency permits still apply. A busy slot can wait within the original deadline. A rate or quota refusal ends the group.
+The engine [dispatches candidates concurrently](../gpmux/src/engine/execution/run/candidates.rs). The window uses the selected credential's available local `slots`, or four candidates when `slots` is unset. Shared concurrency permits still apply. A busy slot can wait within the original deadline. A rate or quota refusal ends the group.
 
-[The aggregate](src/generation/stream/fanout.rs) assigns indices before dispatch. Streamed content is forwarded as each candidate produces it. Buffered answers are returned in index order. The client sees one response ID, distinct tool IDs and one final usage report. Each dispatch incurs its own input tokens and cost, and retains its permit while the body is read. The client sale counts one request.
+[The aggregate](src/generation/stream/fanout.rs) assigns indices before dispatch. Streamed content is forwarded as each candidate produces it. Buffered answers are returned in index order. The client sees one response ID, distinct tool IDs and one final usage report. Each dispatch incurs its own input tokens and cost, and retains its permit while the body is read. The candidates count as one request of the client.
 
 Cancellation drops pending sends and active response bodies. On a failure the group stops without replaying earlier work. Already dispatched calls can incur cost even if another candidate fails.
 

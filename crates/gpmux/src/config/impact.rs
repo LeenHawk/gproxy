@@ -105,8 +105,7 @@ impl Impact {
         impact.rules("management", &left.management, &right.management);
         impact.rules("strategy_rules", &left.strategies, &right.strategies);
         impact.rules("rewrite_rules", &left.rewrites, &right.rewrites);
-        impact.rules("sell", &left.sell, &right.sell);
-        impact.rules("cost", &left.cost, &right.cost);
+        impact.rules("price_rules", &left.prices, &right.prices);
         impact.rules("limits", &left.limits, &right.limits);
         if a.constraints != b.constraints {
             impact.sections.push("constraints".into());

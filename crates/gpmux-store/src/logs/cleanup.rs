@@ -1,12 +1,12 @@
 use super::{
     LogStore,
-    entity::{blob, blob_ref, garbage, link, record},
+    entity::{blob, blob_ref, garbage},
     execute, object, placeholders, query, unsigned,
     write::insert_all,
 };
 use crate::{Result, database};
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect, sea_query::Expr,
+    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect, sea_query::Expr,
 };
 
 const BATCH: usize = 500;
@@ -39,26 +39,6 @@ struct Candidate {
 /// Removal has three steps: records or bodies, then blobs nothing refers to,
 /// then objects. Each can run from any instance and be repeated at any time.
 impl LogStore {
-    /// Delete one record with its bodies and links. Returns whether it existed.
-    pub async fn delete_record(&self, id: &str) -> Result<bool> {
-        let tx = self.store.begin().await?;
-        let deleted = record::Entity::delete_by_id(id)
-            .exec(&tx)
-            .await
-            .map_err(database)?;
-        link::Entity::delete_many()
-            .filter(
-                Condition::any()
-                    .add(link::Column::DownstreamId.eq(id))
-                    .add(link::Column::UpstreamId.eq(id)),
-            )
-            .exec(&tx)
-            .await
-            .map_err(database)?;
-        tx.commit().await.map_err(database)?;
-        Ok(deleted.rows_affected == 1)
-    }
-
     /// Drop the content of bodies whose exchange ended before `before_ms`, and
     /// keep the metadata. Open exchanges and the turns of open connections are
     /// untouched. A body saved in segments counts once for each.
@@ -79,19 +59,7 @@ impl LogStore {
     }
 
     /// Drop the content of the exchanges that ended first until the rest takes
-    /// at most `max_bytes`, see [`StorageStats`](super::StorageStats). Returns
-    /// the same count as [`LogStore::prune_bodies`] and also deletes the blobs
-    /// and objects. Open exchanges can keep the total above the limit.
-    pub async fn prune_to_bytes(&self, max_bytes: u64, now_ms: i64) -> Result<u64> {
-        if self.stored_bytes().await? <= max_bytes {
-            return Ok(0);
-        }
-        self.collect_blobs(now_ms).await?;
-        let count = self.trim_to_bytes(max_bytes, now_ms).await?;
-        self.delete_objects(now_ms).await?;
-        Ok(count)
-    }
-
+    /// at most `max_bytes`. Open exchanges can keep the total above the limit.
     pub(super) async fn trim_to_bytes(&self, max_bytes: u64, now_ms: i64) -> Result<u64> {
         let mut total = 0;
         let mut after = (i64::MIN, String::new());

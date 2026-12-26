@@ -9,7 +9,7 @@ pub use condition::{
     Selector, UpstreamModel,
 };
 pub use evaluate::{
-    Applicable, Caller, Candidate, Denial, Dispatch, Quote, Request, Resource, Selected, Target,
+    Applicable, Caller, Candidate, Denial, Dispatch, Request, Resource, Selected, Target,
 };
 pub use group::{
     Group, GroupConfig, GroupKind, GroupRefs, Groups, ModelMember, ProviderMember, UpstreamMember,
@@ -69,8 +69,7 @@ pub enum RuleKind {
     Permission,
     Strategy,
     Rewrite,
-    Sell,
-    Cost,
+    Price,
     CallerLimit,
     UpstreamLimit,
 }
@@ -83,16 +82,8 @@ impl RuleKind {
             Self::Permission => no_credentials && when.keys.is_none(),
             Self::Strategy => when.request_only(),
             Self::Rewrite => no_credentials,
-            Self::Sell | Self::CallerLimit => {
-                no_credentials && when.upstream_models == Selector::default()
-            }
-            Self::Cost => {
-                when.scope == Scope::Any
-                    && when.users == Selector::default()
-                    && when.keys.is_none()
-                    && when.public_models == Selector::default()
-            }
-            Self::UpstreamLimit => true,
+            Self::CallerLimit => no_credentials && when.upstream_models == Selector::default(),
+            Self::Price | Self::UpstreamLimit => true,
         }
     }
 }
@@ -147,8 +138,7 @@ pub struct Config {
     /// Rewrite rule IDs, every match applies in order.
     pub rewrites: Vec<Rule<Vec<String>>>,
     /// Price plan IDs, first match wins.
-    pub sell: Vec<Rule<String>>,
-    pub cost: Vec<Rule<String>>,
+    pub prices: Vec<Rule<String>>,
     pub limits: Vec<Rule<Side>>,
 }
 
@@ -198,8 +188,7 @@ impl Config {
             .chain(uses(&self.permissions))
             .chain(uses(&self.strategies))
             .chain(uses(&self.rewrites))
-            .chain(uses(&self.sell))
-            .chain(uses(&self.cost))
+            .chain(uses(&self.prices))
             .chain(uses(&self.limits))
     }
 
@@ -342,8 +331,7 @@ pub struct Policy {
     management: Vec<Entry<Permission, ManagementCondition>>,
     strategies: Vec<Entry<String>>,
     rewrites: Vec<Entry<Vec<String>>>,
-    sell: Vec<Entry<String>>,
-    cost: Vec<Entry<String>>,
+    prices: Vec<Entry<String>>,
     limits: Vec<Entry<Side>>,
 }
 
@@ -358,13 +346,12 @@ impl Policy {
             if !ids.insert(item.id.clone()) {
                 return Err(Error::Duplicate(item.id.clone()));
             }
-            // Costs follow the supply contract and never depend on the calling organization.
             let supported = item.when.scope.matches(Some(&item.organization))
                 && item.when.credentials.is_none()
                 && item
                     .rules
                     .iter()
-                    .all(|kind| *kind != RuleKind::Cost && kind.supports(&item.when));
+                    .all(|kind| *kind != RuleKind::Price && kind.supports(&item.when));
             if !supported {
                 return Err(Error::Condition(item.id.clone()));
             }
@@ -382,8 +369,7 @@ impl Policy {
             management: by_priority(compiler.management(config.management)?),
             strategies: compiler.rules(config.strategies, |_| RuleKind::Strategy)?,
             rewrites: compiler.rules(config.rewrites, |_| RuleKind::Rewrite)?,
-            sell: compiler.rules(config.sell, |_| RuleKind::Sell)?,
-            cost: compiler.rules(config.cost, |_| RuleKind::Cost)?,
+            prices: compiler.rules(config.prices, |_| RuleKind::Price)?,
             limits: compiler.rules(config.limits, |side| match side {
                 Side::Caller => RuleKind::CallerLimit,
                 Side::Upstream => RuleKind::UpstreamLimit,
@@ -397,18 +383,6 @@ impl Policy {
 
     pub fn groups(&self) -> &Groups {
         &self.groups
-    }
-
-    /// Change one user's groups without recompiling the rules.
-    pub fn set_user_groups(
-        &mut self,
-        revision: u64,
-        user: String,
-        groups: Vec<String>,
-    ) -> Result<(), Error> {
-        self.groups.set_user(user, groups)?;
-        self.revision = revision;
-        Ok(())
     }
 
     /// Pass every ceiling on the entry: the key's, and also the grant's when it is backed by a key.

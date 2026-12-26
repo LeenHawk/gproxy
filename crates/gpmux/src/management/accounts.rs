@@ -92,8 +92,8 @@ pub struct TrialRequest {
     pub operation: String,
     pub public_model: Option<String>,
     pub candidates: Vec<TrialTarget>,
-    /// Optional simulated usage in the public model's units.
-    pub delivered: Option<Usage>,
+    /// Optional simulated usage.
+    pub usage: Option<Usage>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -102,7 +102,7 @@ pub struct TrialTarget {
     pub provider: String,
     pub channel: String,
     pub upstream_model: Option<String>,
-    /// Takes `manage_credentials`. Costs and upstream limits depend on it.
+    /// Takes `manage_credentials`. Prices and upstream limits can depend on it.
     pub credential: Option<String>,
 }
 
@@ -119,7 +119,7 @@ pub struct TrialReport {
     pub candidates: Vec<TrialOutcome>,
 }
 
-/// The first entry of `permissions`, `prices` and `costs` decides. The others
+/// The first entry of `permissions` and `prices` decides. The others
 /// match but are covered by it.
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
@@ -133,9 +133,7 @@ pub struct TrialOutcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prices: Option<Vec<RulePlan>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub simulated_sale: Option<Result<pricing::Charge, String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub costs: Option<Vec<RulePlan>>,
+    pub simulated_cost: Option<Result<pricing::Charge, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caller_limits: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -289,11 +287,17 @@ impl Session {
         Ok(Some(self.user_id()))
     }
 
-    /// Receivables only. The authenticated account defines the scope even
-    /// when an operator has access to several organizations.
+    /// The authenticated account defines the scope even when an operator has
+    /// access to several organizations.
     pub async fn billing(&self, report: BillingReport) -> Result<Vec<ledger::Stats>> {
         let caller = self.policy_caller()?;
         let org = self.organization_id();
+        if matches!(
+            report.by,
+            Some(ledger::Dimension::Credential | ledger::Dimension::Model)
+        ) {
+            allow(&caller, Action::ViewBilling, Resource::default())?;
+        }
         let access = if report.all_members {
             let id = org.ok_or_else(|| invalid("all_members", "select an organization"))?;
             if !self
@@ -552,7 +556,6 @@ impl Session {
         let sees = |action| caller.manage(action, &resource).is_ok();
         let permissions = sees(Action::ManagePermissions);
         let prices = sees(Action::ManagePrices);
-        let costs = sees(Action::ViewCosts);
         let limits = sees(Action::ManageLimits);
         let rewrites = sees(Action::ManageRewrites);
         // Upstream limits belong to the platform, not to the account.
@@ -602,7 +605,6 @@ impl Session {
             request.public_model.as_deref(),
             &candidates,
         );
-        let at = now_ms()?;
         let outcomes = trial.candidates.into_iter().zip(&request.candidates);
         Ok(TrialReport {
             revision: trial.revision,
@@ -624,20 +626,19 @@ impl Session {
                             })
                             .collect()
                         }),
-                        simulated_sale: if prices && outcome.denial.is_none() {
-                            request.delivered.as_ref().map(|usage| {
+                        simulated_cost: if prices && outcome.denial.is_none() {
+                            request.usage.as_ref().map(|usage| {
                                 let choice = outcome
                                     .price
                                     .selected
                                     .ok_or_else(|| "unpriced".to_owned())?;
                                 self.accounting
                                     .prices
-                                    .trial(
+                                    .charge(
                                         choice.plan,
-                                        request.public_model.as_deref(),
+                                        target.upstream_model.as_deref(),
                                         &request.operation,
-                                        at,
-                                        &pricing::Evidence::new(usage),
+                                        usage,
                                     )
                                     .map_err(|e| e.to_string())
                             })
@@ -645,7 +646,6 @@ impl Session {
                             None
                         },
                         prices: prices.then(|| ranked(outcome.price)),
-                        costs: (costs && supply).then(|| ranked(outcome.cost)),
                         caller_limits: limits.then(|| owned(outcome.caller_limits)),
                         upstream_limits: (upstream_limits && supply)
                             .then(|| owned(outcome.upstream_limits)),

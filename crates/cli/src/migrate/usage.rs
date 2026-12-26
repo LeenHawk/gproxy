@@ -1,7 +1,4 @@
-//! Usage history, its charges and the running budget windows.
-//!
-//! v4 had one amount per request. It was both what the caller was charged and
-//! what the call cost, so it is posted on both sides of the new ledger.
+//! Usage history, its costs and the running budget windows.
 use super::{
     accounts::Accounts,
     document::{self, Data},
@@ -9,7 +6,7 @@ use super::{
     report::Report,
     source::{ATOMS, CredentialCycle, QuotaWindow, Source, Totals, Usage},
 };
-use crate::{Result, bootstrap::ADMIN, context};
+use crate::{Result, context};
 use gpmux::{
     billing::{Access, Identity, quota::Subject},
     metering::{Completeness, Metric, RequestFacts, Usage as Metered},
@@ -17,14 +14,14 @@ use gpmux::{
     store::{
         Store, UsageRecord,
         ledger::{
-            Adjustment, Admission, Attempt, Basis, Call, Charge, Enforcement, Limit, Measure,
-            Outcome, Period, Settlement, Side,
+            Admission, Attempt, Basis, Charge, Enforcement, Limit, Measure, Outcome, Period,
+            Settlement,
         },
         supply::{ImportedCycle, Models},
     },
 };
 use sea_orm::{DatabaseConnection, DbBackend, FromQueryResult, Statement};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
 const UNKNOWN: &str = "v4:unknown";
@@ -37,8 +34,7 @@ fn charge(nanos: Option<i64>) -> Option<Charge> {
     })
 }
 
-/// None for what v4 did not report. Fixed-point counts are rounded down, the
-/// original stays in the evidence.
+/// None for what v4 did not report. Fixed-point counts are rounded down.
 fn quantities(row: &Usage) -> BTreeMap<Metric, u64> {
     let mut found = BTreeMap::new();
     let tokens = [
@@ -130,46 +126,30 @@ async fn import_one(store: &Store, row: Usage, organization: Option<&String>) ->
     let model = Some(row.model.clone()).filter(|model| !model.is_empty());
     let quantities = quantities(&row);
 
-    let call = identity.clone().map(|identity| Call {
-        id: id.clone(),
-        identity,
-        product: model.clone(),
-        operation: operation.clone(),
-        provider: Some(provider.clone()),
-        groups: Default::default(),
-        quote: None,
-        admitted_at_ms: started,
-        claim: None,
-        limits: Vec::new(),
-        details: json!({"source": "gproxy-v4"}),
-    });
     let attempt = Attempt {
         id: id.clone(),
-        call_id: call.is_some().then(|| id.clone()),
+        call_id: Some(id.clone()),
         identity: identity.clone(),
         parent_id: None,
         purpose: "primary".into(),
         provider: provider.clone(),
         credential_id: credential_id.clone(),
         account_id: None,
+        product: model.clone(),
         model: model.clone(),
         operation: operation.clone(),
-        groups: Default::default(),
         quote: None,
         dispatched_at_ms: started,
         claim: None,
         limits: Vec::new(),
-        details: json!({"source": "gproxy-v4", "record": row}),
     };
     let settlement = Settlement {
-        observation_id: "v4-import".into(),
         version: 0,
         complete: true,
         outcome: outcome(row.state.as_deref()),
         finished_at_ms: ended,
         charge: charge(row.cost),
         quantities: quantities.clone(),
-        components: json!({"source": "gproxy-v4"}),
     };
     let record = UsageRecord {
         exchanges: Vec::new(),
@@ -223,24 +203,13 @@ async fn import_one(store: &Store, row: Usage, organization: Option<&String>) ->
     };
 
     let failed = context("import usage");
-    if store
-        .admit(call.as_ref(), Some(&attempt))
-        .await
-        .map_err(failed)?
-        != Admission::Opened
-    {
+    if store.admit(&attempt).await.map_err(failed)? != Admission::Opened {
         return Err(format!("usage record {id} was imported twice").into());
     }
-    for side in [Side::Cost, Side::Sale] {
-        if side == Side::Sale && call.is_none() {
-            continue;
-        }
-        let usage = (side == Side::Cost).then_some(&record);
-        store
-            .settle(side, &id, &settlement, usage, ended)
-            .await
-            .map_err(context("settle imported usage"))?;
-    }
+    store
+        .settle(&settlement, &record, ended)
+        .await
+        .map_err(context("settle imported usage"))?;
     Ok(())
 }
 
@@ -280,10 +249,6 @@ pub async fn import(
     Ok(())
 }
 
-/// Carry what is already spent in the present window of every budget.
-///
-/// The amount is settled to fill the window and taken back without touching it.
-/// The ledger total stays that of the usage records.
 /// The history of upstream allowances. What v4 spent in a period still open is
 /// a fixed amount, and the ledger counts on from the import.
 pub async fn cycles(
@@ -341,6 +306,7 @@ pub async fn cycles(
         .map_err(context("import allowance history"))
 }
 
+/// Carry what is already spent in the present window of every budget.
 pub async fn windows(
     source: &Source,
     store: &Store,
@@ -396,7 +362,6 @@ pub async fn windows(
             continue;
         }
 
-        let id = format!("v4-quota:{}", window.id);
         let limit = Limit {
             rule_id: document::quota_rule(&quota.id),
             subject: serde_json::to_string(&subject)?,
@@ -409,47 +374,10 @@ pub async fn windows(
             enforcement: Enforcement::Notify,
             amount: 0,
         };
-        let call = Call {
-            id: id.clone(),
-            identity: Identity {
-                user_id: ADMIN.into(),
-                organization_id: None,
-                access: Access::Session,
-            },
-            product: None,
-            operation: "v4_quota_balance".into(),
-            provider: None,
-            groups: Default::default(),
-            quote: None,
-            admitted_at_ms: now,
-            claim: None,
-            limits: vec![limit],
-            details: json!({"source": "gproxy-v4", "quota": quota.id, "window": window.id}),
-        };
-        let settlement = Settlement {
-            observation_id: "v4-import".into(),
-            version: 0,
-            complete: true,
-            outcome: Outcome::Succeeded,
-            finished_at_ms: now,
-            charge: charge(Some(window.used)),
-            quantities: BTreeMap::new(),
-            components: json!({"source": "gproxy-v4"}),
-        };
-        let correction = Adjustment {
-            id: "v4-import-offset".into(),
-            currency: "USD".into(),
-            nanos: -window.used,
-            affects_quota: false,
-            author: "gpmux migrate".into(),
-            reason: "already charged with the imported usage records".into(),
-        };
-        let failed = || context("import quota window");
-        store.admit(Some(&call), None).await.map_err(failed())?;
-        let settled = store.settle(Side::Sale, &id, &settlement, None, now).await;
-        settled.map_err(failed())?;
-        let adjusted = store.adjust(Side::Sale, &id, &correction, now).await;
-        adjusted.map_err(failed())?;
+        store
+            .open_window(&limit, window.used, now)
+            .await
+            .map_err(context("import quota window"))?;
         report.billing.carried_quota_windows += 1;
         report.billing.carried_quota_nanos += window.used;
     }
@@ -471,43 +399,25 @@ pub async fn reconcile(
     let expected: Totals = source
         .one(
             "SELECT COUNT(*) AS records, COUNT(*) - COUNT(cost) AS unknown, \
-             COALESCE(SUM(cost), 0) AS nanos, \
-             COALESCE(SUM(CASE WHEN user_id IS NOT NULL THEN cost END), 0) AS with_user \
+             COALESCE(SUM(cost), 0) AS nanos \
              FROM usage_records",
         )
         .await?;
-    let mut sides = Vec::new();
-    for side in ["cost", "sale"] {
-        let sql = "SELECT COUNT(*) AS units, \
-                   COALESCE(SUM(settled_nanos + adjusted_nanos), 0) AS nanos \
-                   FROM gpmux_ledger_units WHERE side = ?";
-        let statement = Statement::from_sql_and_values(DbBackend::Sqlite, sql, [side.into()]);
-        let row = Imported::find_by_statement(statement).one(db).await;
-        sides.push(
-            row.map_err(context("read the new ledger"))?
-                .ok_or("empty ledger")?,
-        );
-    }
+    let sql = "SELECT COUNT(*) AS units, COALESCE(SUM(nanos), 0) AS nanos FROM gpmux_ledger_units";
+    let imported = Imported::find_by_statement(Statement::from_string(DbBackend::Sqlite, sql))
+        .one(db)
+        .await
+        .map_err(context("read the new ledger"))?
+        .ok_or("empty ledger")?;
     let billing = &mut report.billing;
     billing.usage_records = expected.records;
     billing.unknown_cost_records = expected.unknown;
     billing.source_nanos = expected.nanos;
-    billing.source_with_user_nanos = expected.with_user;
-    billing.cost_nanos = sides[0].nanos;
-    billing.sale_nanos = sides[1].nanos;
-    if sides[0].units != expected.records
-        || sides[0].nanos != expected.nanos
-        || sides[1].nanos != expected.with_user
-    {
+    billing.imported_nanos = imported.nanos;
+    if imported.units != expected.records || imported.nanos != expected.nanos {
         return Err(format!(
-            "the ledger does not match the source: {} records and {} nanos read, {} and {} \
-             written, sales {} of {}",
-            expected.records,
-            expected.nanos,
-            sides[0].units,
-            sides[0].nanos,
-            sides[1].nanos,
-            expected.with_user
+            "the ledger does not match the source: {} records and {} nanos read, {} and {} written",
+            expected.records, expected.nanos, imported.units, imported.nanos
         )
         .into());
     }

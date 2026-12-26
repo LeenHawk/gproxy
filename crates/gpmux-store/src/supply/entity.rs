@@ -6,7 +6,6 @@ pub mod status {
     pub struct Model {
         #[sea_orm(primary_key, auto_increment = false)]
         pub credential_id: String,
-        pub account: Option<String>,
         pub invalid_version: Option<i64>,
         pub invalid_reason: Option<String>,
     }
@@ -58,30 +57,6 @@ pub mod reading {
         #[sea_orm(indexed)]
         pub check_at_ms: Option<i64>,
         pub check_delay_ms: i64,
-    }
-
-    #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]
-    pub enum Relation {}
-
-    impl ActiveModelBehavior for ActiveModel {}
-}
-
-pub mod history {
-    use sea_orm::entity::prelude::*;
-
-    #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
-    #[sea_orm(table_name = "gpmux_supply_history")]
-    pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub subject: String,
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub kind: String,
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub dimension: String,
-        #[sea_orm(primary_key, auto_increment = false)]
-        #[sea_orm(indexed)]
-        pub received_at_ms: i64,
-        pub data: String,
     }
 
     #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]

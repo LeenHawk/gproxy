@@ -51,7 +51,7 @@ export function Cycles({ credential }: { credential?: string }) {
   ]
   return (
     <Section title={t("cycles.title")} note={t("cycles.note")}>
-      <Loaded result={result} permission="view_costs" rows={3}>
+      <Loaded result={result} permission="view_billing" rows={3}>
         {({ pages }) => {
           const rows = pages.flat()
           return rows.length ? <>

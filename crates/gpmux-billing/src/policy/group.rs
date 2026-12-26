@@ -222,14 +222,6 @@ impl Groups {
         })
     }
 
-    pub(super) fn set_user(&mut self, user: String, groups: Vec<String>) -> Result<(), Error> {
-        for group in &groups {
-            self.check(&user, GroupKind::User, group)?;
-        }
-        self.users.0.insert(user, groups);
-        Ok(())
-    }
-
     pub fn user(&self, id: &str) -> Vec<&str> {
         unique(self.users.get(id))
     }

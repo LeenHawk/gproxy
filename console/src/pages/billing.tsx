@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { useAccount, useBilling, usePending } from "@/api/queries"
-import type { Amounts, BillingStats, Dimension, LedgerSide, LedgerUnit, PendingState } from "@/api/types"
+import type { Amounts, BillingStats, Dimension, LedgerUnit, PendingState } from "@/api/types"
 import { bucketing, Columns, type Bucket } from "@/charts/columns"
 import { useNames } from "@/lib/credentials"
 import { useFormat } from "@/lib/format"
@@ -10,17 +10,17 @@ import { to, useParams } from "@/lib/router"
 import { useStore } from "@/lib/store"
 import { useWindow } from "@/lib/window"
 import { AccountSelect } from "@/ui/account-select"
-import { Link, Segments, SelectField } from "@/ui/controls"
+import { Link, SelectField } from "@/ui/controls"
 import { Page, Section } from "@/ui/page"
 import { Empty, Loaded } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
 import { WindowControl } from "@/ui/window-control"
 
-const DIMENSIONS = ["model", "provider", "user", "key", "operation", "price_rule", "outcome"] as const
+const DIMENSIONS = ["product", "provider", "user", "key", "operation", "price_rule", "outcome"] as const
 type Group = (typeof DIMENSIONS)[number]
 const STATES: PendingState[] = ["unknown", "sent", "open"]
 
-const totalOf = (amounts: Amounts) => amounts.confirmed + amounts.contract + amounts.estimated + amounts.adjusted
+const totalOf = (amounts: Amounts) => amounts.contract + amounts.estimated
 
 export function BillingPage() {
   const { t } = useTranslation()
@@ -30,7 +30,7 @@ export function BillingPage() {
   const role = useAccount().data?.organizations.find((item) => item.organization.id === account)?.role
   const members = role !== undefined && role !== "member"
   const chosen = params.get("group") as Group | null
-  const group = chosen && DIMENSIONS.includes(chosen) ? chosen : "model"
+  const group = chosen && DIMENSIONS.includes(chosen) ? chosen : "product"
   const { size, offset, start } = bucketing(window.from, window.until)
   const body = { from_ms: window.from, until_ms: window.until, all_members: members }
   const split = useBilling(account, { ...body, by: group })
@@ -116,30 +116,27 @@ function Pending() {
   const format = useFormat()
   const names = useNames()
   const [params, update] = useParams()
-  const side: LedgerSide = params.get("side") === "cost" ? "cost" : "sale"
   const state = STATES.find((value) => value === params.get("state")) ?? "unknown"
-  const result = usePending({ side, state })
+  const result = usePending({ state })
   const units = result.data?.pages.flat() ?? []
   const columns: Column<LedgerUnit>[] = [
     {
-      id: "model", label: t("filter.model"), primary: true, sort: (unit) => unit.model,
-      cell: (unit) => <Link to={to("requests", unit.id)}>{unit.model ?? unit.operation}</Link>,
+      id: "model", label: t("filter.model"), primary: true, sort: (unit) => unit.product ?? unit.model,
+      cell: (unit) => <Link to={to("requests", unit.call_id ?? unit.id)}>{unit.product ?? unit.model ?? unit.operation}</Link>,
     },
     { id: "opened", label: t("billing.opened"), numeric: true, aside: true, cell: (unit) => format.minute(unit.opened_at_ms), sort: (unit) => unit.opened_at_ms },
     { id: "user", label: t("filter.user_id"), cell: (unit) => unit.identity?.user_id ?? "–", sort: (unit) => unit.identity?.user_id ?? null },
-    { id: "provider", label: t("filter.provider"), cell: (unit) => unit.provider ? names.provider(unit.provider) : "–", sort: (unit) => unit.provider },
+    { id: "provider", label: t("filter.provider"), cell: (unit) => names.provider(unit.provider), sort: (unit) => unit.provider },
     { id: "rule", label: t("dimension.price_rule"), cell: (unit) => unit.quote?.rule_id ?? "–" },
     { id: "note", label: t("billing.reason"), cell: (unit) => unit.note ?? "–" },
   ]
   return (
     <Section title={t("billing.pending")} note={t(`billing.state_${state}`)}
-      tools={<>
+      tools={
         <SelectField label={t("billing.state")} value={state} onChange={(value) => update({ state: value })}
           options={STATES.map((value) => ({ value, label: t(`pendingState.${value}`) }))} />
-        <Segments<LedgerSide> label={t("billing.side")} value={side} onChange={(value) => update({ side: value })}
-          options={[{ value: "sale", label: t("billing.sale") }, { value: "cost", label: t("billing.cost") }]} />
-      </>}>
-      <Loaded result={result} permission={side === "sale" ? "view_billing" : "view_costs"}>
+      }>
+      <Loaded result={result} permission="view_billing">
         {() => units.length
           ? <Table label={t("billing.pending")} columns={columns} rows={units} rowKey={(unit) => unit.id} busy={result.isFetchingNextPage}
               more={result.hasNextPage ? () => void result.fetchNextPage() : undefined} />

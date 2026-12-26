@@ -11,15 +11,14 @@
     "title": "額度"
   },
   "attention": {
-    "cost_other": "{{value}} 筆上游成本待核對",
     "rejected": "修訂 {{revision}} 無法套用，仍在執行修訂 {{active}}。",
-    "sale_other": "{{value}} 筆費用待核對",
+    "cost_other": "{{value}} 筆費用待核對",
     "skipped_other": "{{count}} 項檢查未能完成，可能是權限不足。",
     "title": "需要處理"
   },
   "billing": {
-    "charged": "費用（{{currency}}）", "cost": "上游成本", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗", "note": "僅統計你自己帳戶的費用，不含其他帳戶。", "noteMembers": "統計該組織全部成員的費用。",
-    "opened": "開始時間", "pending": "金額未定", "pendingEmpty": "沒有紀錄", "reason": "原因", "sale": "費用", "side": "類別", "state": "狀態", "state_open": "已登記，不確定是否已送出。", "state_sent": "已送出或部分結算，仍在等待最終結果。",
+    "charged": "費用（{{currency}}）", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗", "note": "僅統計你自己帳戶的費用，不含其他帳戶。", "noteMembers": "統計該組織全部成員的費用。",
+    "opened": "開始時間", "pending": "金額未定", "pendingEmpty": "沒有紀錄", "reason": "原因", "state": "狀態", "state_open": "已登記，不確定是否已送出。", "state_sent": "已送出或部分結算，仍在等待最終結果。",
     "state_unknown": "閘道無法確定金額，預留額度維持不變。", "succeeded": "成功", "units": "呼叫", "unknown": "未知", "unpriced": "無價格"
   },
   "body": {
@@ -90,7 +89,7 @@
     "taken": "此 ID 已存在。", "unbound": "未指派", "version": "版本",
     "settingsFirst": "請先填寫必要的渠道設定。"
   },
-  "dimension": { "key": "金鑰", "model": "模型", "operation": "操作", "outcome": "結果", "price_rule": "價格規則", "provider": "供應商", "user": "使用者" },
+  "dimension": { "key": "金鑰", "product": "模型", "operation": "操作", "outcome": "結果", "price_rule": "價格規則", "provider": "供應商", "user": "使用者" },
   "document": {
     "rule_sets": "規則集", "provider_rule_sets": "供應商規則集",
     "accounting_books": "價目表", "accounting_constraints": "限額", "accounting_credentials": "憑證政策", "accounting_plans": "價格方案", "accounting_rules": "權限與規則", "applied": "已加入未發布的變更", "apply": "套用到草稿", "copyAll": "複製整份文件", "default_strategy": "預設排程",
@@ -158,7 +157,7 @@
     "unnamed": "未命名",
     "validity": "有效期"
   },
-  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "類別", "name": "限制", "outdated": "已結束", "reported": "回報值", "reset": "重設", "seen": "取得時間", "shared": "帳號共用", "used": "已用" },
+  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "類別", "name": "限制", "outdated": "已結束", "reported": "回報值", "reset": "重設", "seen": "取得時間", "used": "已用" },
   "limitKind": { "allowance": "額度", "rate": "速率限制" },
   "login": {
     "approve": "登入並授權。隨後廠商會開啟以此開頭的網址：",

@@ -25,11 +25,10 @@ interface Props { document: ConfigDocument; edit: Edit; readOnly: boolean; provi
 export function ProviderRules({ document, edit, readOnly, provider }: Props) {
   const { t } = useTranslation()
   const { say } = useText()
-  const upstreams = useUpstreams()
   const [editing, setEditing] = useState<Editing | null>(null)
   const row = useLimitRows({ document, edit }, setEditing, provider)
   const { own, broader } = limitsOf(document, provider)
-  const unknown = withoutAccount(document, provider, upstreams.data)
+  const unknown = withoutAccount(document, provider)
   const isBroader = editing !== null && broader.some(({ id }) => id === editing.rule.id)
   return (
     <Panel title={say("limits_provider")} count={own.length} tools={
@@ -57,7 +56,7 @@ export function ProviderAccounts({ document, edit, readOnly, provider }: Props) 
   const upstreams = useUpstreams()
   const [opened, setOpened] = useState<string | null>(null)
   const { credentials } = provider
-  const unknown = withoutAccount(document, provider, upstreams.data)
+  const unknown = withoutAccount(document, provider)
   const set = (id: string, next: Partial<CredentialRef>) => editProvider(edit, provider.id, (current) => ({
     ...current, credentials: current.credentials.map((item) => (item.id === id ? { ...item, ...next } : item)),
   }))

@@ -1,28 +1,25 @@
 //! Settlement of one HTTP call and the upstream dispatches made for it.
 //!
-//! A [`Logical`] holds the caller's lease and the sale, a [`Physical`] one
-//! upstream lease and its cost. Each is settled by its own task, which starts
-//! with the lease and outlives the handle. Dropping a handle settles it as
-//! cancelled, and a caller that stops waiting does not stop the settlement.
-//! The sale is posted after the cost of every dispatch.
+//! A [`Logical`] holds the caller's lease, a [`Physical`] one upstream lease and
+//! its cost. Each has its own task, which starts with the lease and outlives the
+//! handle. Dropping a handle settles it as cancelled, and a caller that stops
+//! waiting does not stop the settlement. The caller's lease ends after the last
+//! dispatch.
 mod delivery;
 mod recovery;
-pub use recovery::{Resolution, reconcile};
 mod unit;
+pub use recovery::{Resolution, reconcile};
 pub(super) mod video;
 
 use super::{
     Metering,
-    accounting::{Accounting, Authorized, CostEvidence},
+    accounting::{Accounting, Authorized, Call, CostEvidence},
     capture::now_ms,
 };
 use crate::{
     Error,
     metering::Usage,
-    store::{
-        Store,
-        ledger::{self, Outcome},
-    },
+    store::{Store, ledger::Outcome},
     transport::Response,
 };
 use std::{
@@ -36,7 +33,7 @@ use tokio::{
     sync::{mpsc, oneshot, watch},
     task::{AbortHandle, JoinHandle},
 };
-use unit::{Attempt, End, Sale, Settled};
+use unit::{Attempt, Caller, End};
 
 tokio::task_local! {
     /// Lets a caller that drops a response wait until its leases are back.
@@ -83,15 +80,11 @@ pub struct Logical {
 }
 
 struct Open {
-    call: Arc<ledger::Call>,
+    call: Arc<Call>,
     lost: Arc<AtomicBool>,
-    settled: mpsc::UnboundedSender<Settled>,
-    finish: Option<Finish>,
-}
-
-struct Finish {
-    report: oneshot::Sender<Outcome>,
-    task: JoinHandle<Result<(), Error>>,
+    /// The caller's lease is kept until every copy is dropped.
+    running: mpsc::Sender<()>,
+    task: Option<JoinHandle<Result<(), Error>>>,
 }
 
 impl Logical {
@@ -105,7 +98,7 @@ impl Logical {
     }
 
     /// Pass to `Work::Continue` for every dispatch after the first.
-    pub fn call(&self) -> Option<&ledger::Call> {
+    pub fn call(&self) -> Option<&Call> {
         self.open.as_ref().map(|open| &*open.call)
     }
 
@@ -130,23 +123,17 @@ impl Logical {
         if let Some((call, permit)) = authorized.call {
             let call = Arc::new(call);
             let lost = Arc::new(AtomicBool::new(false));
-            let (settled, costs) = mpsc::unbounded_channel();
-            let (report, outcome) = oneshot::channel();
-            let sale = Sale {
-                store: self.store.clone(),
-                accounting: self.accounting.clone(),
-                call: call.clone(),
+            let (running, done) = mpsc::channel(1);
+            let caller = Caller {
+                id: call.id.clone(),
                 permit,
                 lost: lost.clone(),
             };
             self.open = Some(Open {
                 call,
                 lost,
-                settled,
-                finish: Some(Finish {
-                    report,
-                    task: settle(sale.run(outcome, costs)),
-                }),
+                running,
+                task: Some(settle(caller.run(done))),
             });
         }
         self.attempts += 1;
@@ -160,12 +147,7 @@ impl Logical {
             permit: authorized.permit,
             ordinal: self.attempts,
             sent_at_ms: now_ms(),
-            // Only a plan without a price book can resell costs.
-            resale: self
-                .call()
-                .and_then(|call| call.quote.as_ref())
-                .is_some_and(|quote| quote.book.is_none()),
-            settled: self.open.as_ref().map(|open| open.settled.clone()),
+            _running: self.open.as_ref().map(|open| open.running.clone()),
         };
         Physical {
             refused: false,
@@ -176,8 +158,8 @@ impl Logical {
         }
     }
 
-    /// Later candidates can dispatch against the open sale, but only delivery
-    /// of the aggregate response can close it. The stream owns this handle.
+    /// Later candidates can dispatch for the open call, but only delivery of the
+    /// aggregate response can close it. The stream owns this handle.
     pub(crate) fn child(&self, ordinal: u32) -> Self {
         Self {
             store: self.store.clone(),
@@ -186,8 +168,8 @@ impl Logical {
             open: self.open.as_ref().map(|open| Open {
                 call: open.call.clone(),
                 lost: open.lost.clone(),
-                settled: open.settled.clone(),
-                finish: None,
+                running: open.running.clone(),
+                task: None,
             }),
         }
     }
@@ -202,39 +184,15 @@ impl Logical {
 
     /// End a call that delivered nothing. Waits for its dispatches, so settle
     /// or drop every [`Physical`] first.
-    pub async fn fail(self) -> Result<(), Error> {
-        self.abort(Outcome::Failed).await
-    }
-
-    pub(super) async fn abort(self, outcome: Outcome) -> Result<(), Error> {
-        match self.end(outcome) {
+    pub async fn close(self) -> Result<(), Error> {
+        match self.end() {
             Some(task) => join(task).await,
             None => Ok(()),
         }
     }
 
-    /// Deliver a response assembled from several completed dispatches. The
-    /// usage is what the caller receives, not the sum of the upstream work.
-    pub async fn respond(
-        self,
-        usage: Usage,
-        response: Response,
-        idle: Duration,
-    ) -> Result<Response, Error> {
-        if let Some(open) = &self.open {
-            let _ = open.settled.send(Settled {
-                cost: None,
-                usage: Some(usage),
-            });
-        }
-        delivery::deliver(None, self, response, idle).await
-    }
-
-    fn end(self, outcome: Outcome) -> Option<JoinHandle<Result<(), Error>>> {
-        let open = self.open?;
-        let finish = open.finish?;
-        let _ = finish.report.send(outcome);
-        Some(finish.task)
+    fn end(self) -> Option<JoinHandle<Result<(), Error>>> {
+        self.open?.task
     }
 }
 
@@ -245,7 +203,7 @@ pub struct Physical {
     pub broken: Arc<AtomicBool>,
     usage: Option<oneshot::Sender<Usage>>,
     report: oneshot::Sender<End>,
-    task: JoinHandle<Result<Usage, Error>>,
+    task: JoinHandle<Result<(), Error>>,
 }
 
 impl Physical {
@@ -262,20 +220,11 @@ impl Physical {
     /// Settle a failed dispatch and release its lease before a retry.
     pub async fn fail(self, evidence: CostEvidence) -> Result<(), Error> {
         let end = End::new(Outcome::Failed, evidence);
-        join(self.end(end)).await.map(drop)
+        join(self.end(end)).await
     }
 
-    /// A candidate was consumed by the shared response. Account for its
-    /// native cost now and include its observed usage in the one caller sale.
-    pub(crate) async fn candidate(self) -> Result<(), Error> {
-        let mut end = End::new(Outcome::Succeeded, CostEvidence::Metered);
-        end.deliver = true;
-        join(self.end(end)).await.map(drop)
-    }
-
-    /// Settle a conversion step whose result is not delivered itself. Read or
-    /// drop its body first. The usage is returned for [`Logical::respond`].
-    pub async fn complete(self, evidence: CostEvidence) -> Result<Usage, Error> {
+    /// Settle a dispatch whose result was used. Read or drop its body first.
+    pub async fn complete(self, evidence: CostEvidence) -> Result<(), Error> {
         join(self.end(End::new(Outcome::Succeeded, evidence))).await
     }
 
@@ -290,7 +239,7 @@ impl Physical {
         delivery::deliver(Some(self), logical, response, idle).await
     }
 
-    fn end(self, mut end: End) -> JoinHandle<Result<Usage, Error>> {
+    fn end(self, mut end: End) -> JoinHandle<Result<(), Error>> {
         end.metered = self.usage.is_none();
         let _ = self.report.send(end);
         self.task

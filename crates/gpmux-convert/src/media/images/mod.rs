@@ -38,9 +38,7 @@ pub(super) async fn prepare<C: Context>(
     let mut images = Images::default();
     for _ in 1..count {
         let request = json_request(path.as_str(), &body)?;
-        let response = cx
-            .exchange(crate::Step::Part("image"), target, request)
-            .await?;
+        let response = cx.exchange("image", target, request).await?;
         if !response.status.is_success() {
             return Err(error("n", "the upstream refused one of the images").into());
         }

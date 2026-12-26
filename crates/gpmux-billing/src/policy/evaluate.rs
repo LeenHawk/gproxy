@@ -276,8 +276,7 @@ impl<'a> Request<'a> {
         Applicable {
             request: self,
             rewrites: self.filter(&policy.rewrites),
-            sell: self.filter(&policy.sell),
-            cost: self.filter(&policy.cost),
+            prices: self.filter(&policy.prices),
             limits: self.filter(&policy.limits),
         }
     }
@@ -321,17 +320,10 @@ impl<'a> Target<'a> {
     }
 }
 
-/// Lock the price at the first dispatch. An exhausted limit excludes this candidate only.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Quote<'a> {
-    pub price: Option<Selected<'a>>,
-    pub limits: Vec<&'a str>,
-}
-
 /// Select again for every upstream attempt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Dispatch<'a> {
-    pub cost: Option<Selected<'a>>,
+    pub price: Option<Selected<'a>>,
     pub limits: Vec<&'a str>,
 }
 
@@ -339,8 +331,7 @@ pub struct Dispatch<'a> {
 pub struct Applicable<'r, 'a> {
     request: &'r Request<'a>,
     rewrites: Vec<&'a Entry<Vec<String>>>,
-    sell: Vec<&'a Entry<String>>,
-    cost: Vec<&'a Entry<String>>,
+    prices: Vec<&'a Entry<String>>,
     limits: Vec<&'a Entry<Side>>,
 }
 
@@ -358,20 +349,18 @@ impl<'a> Applicable<'_, 'a> {
             .collect()
     }
 
-    pub fn quote(&self, target: &Target<'_>) -> Quote<'a> {
-        Quote {
-            price: self.prices(target).next(),
-            limits: self
-                .matching(&self.limits, target)
-                .filter(|entry| entry.rule.then == Side::Caller && !entry.request_only())
-                .map(|entry| entry.rule.id.as_str())
-                .collect(),
-        }
+    /// Caller limits that depend on the candidate. An exhausted one excludes
+    /// this candidate only.
+    pub fn target_limits(&self, target: &Target<'_>) -> Vec<&'a str> {
+        self.matching(&self.limits, target)
+            .filter(|entry| entry.rule.then == Side::Caller && !entry.request_only())
+            .map(|entry| entry.rule.id.as_str())
+            .collect()
     }
 
     pub fn dispatch(&self, target: &Target<'_>, credential: &str) -> Dispatch<'a> {
         Dispatch {
-            cost: self.costs(target, credential).next(),
+            price: self.prices(target, credential).next(),
             limits: self
                 .matching(&self.limits, target)
                 .filter(|entry| {
@@ -397,16 +386,12 @@ impl<'a> Applicable<'_, 'a> {
         ids
     }
 
-    pub(super) fn prices(&self, target: &Target<'_>) -> impl Iterator<Item = Selected<'a>> {
-        self.matching(&self.sell, target).map(Selected::from)
-    }
-
-    pub(super) fn costs(
+    pub(super) fn prices(
         &self,
         target: &Target<'_>,
         credential: &str,
     ) -> impl Iterator<Item = Selected<'a>> {
-        self.matching(&self.cost, target)
+        self.matching(&self.prices, target)
             .filter(move |entry| entry.rule.when.matches_credential(credential))
             .map(Selected::from)
     }

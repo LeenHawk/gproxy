@@ -153,7 +153,7 @@ export function Limits({ limits, now }: { limits: UpstreamLimit[]; now: number }
     },
     { id: "level", label: t("limit.reported"), numeric: true, cell: (limit) => levelText(limit, format) },
     { id: "scope", label: t("providers.models"), cell: scope },
-    { id: "kind", label: t("limit.kind"), cell: ({ reading, shared }) => t(`limitKind.${reading.kind}`) + (shared ? `, ${t("limit.shared")}` : "") },
+    { id: "kind", label: t("limit.kind"), cell: ({ reading }) => t(`limitKind.${reading.kind}`) },
     {
       id: "reset", label: t("limit.reset"),
       cell: ({ reading }) => {
@@ -168,7 +168,7 @@ export function Limits({ limits, now }: { limits: UpstreamLimit[]; now: number }
       cell: ({ reading }) => <time title={format.dateTime(reading.received_at_ms)}>{format.relative(reading.received_at_ms)}</time>,
     },
   ]
-  return <Table label={t("credential.limits")} columns={columns} rows={limits} rowKey={({ reading, shared }) => `${reading.kind} ${reading.dimension} ${shared}`} />
+  return <Table label={t("credential.limits")} columns={columns} rows={limits} rowKey={({ reading }) => `${reading.kind} ${reading.dimension}`} />
 }
 
 function Failures({ failures }: { failures: UpstreamFailure[] }) {
@@ -229,22 +229,19 @@ function Quota({ id, profile }: { id: string; profile: string }) {
 const NO_POLICY: CredentialPolicy = { disabled: false, allow_paid_usage: false, max_used: {} }
 
 /** Credentials that a limit per upstream account would refuse, because theirs is not known. */
-export function withoutAccount(document: ConfigDocument, provider: Provider, upstreams: Upstream[] = []): string[] {
+export function withoutAccount(document: ConfigDocument, provider: Provider): string[] {
   const { constraints, credentials } = document.accounting
   const { own, broader } = limitsOf(document, provider)
   const rules = [...own, ...broader].filter((rule) => !rule.disabled && constraints[rule.id]?.scope === "account")
   return provider.credentials.map(({ id }) => id).filter((id) =>
     !credentials[id]?.account && !credentials[id]?.disabled
-    && rules.some(({ when }) => !when.credentials || when.credentials.includes(id))
-    // The channel reported the account itself.
-    && !upstreams.find((item) => item.credential_id === id)?.limits.some(({ shared }) => shared))
+    && rules.some(({ when }) => !when.credentials || when.credentials.includes(id)))
 }
 
 export function Policy({ id, dimensions, paid }: { id: string; dimensions: string[]; paid: boolean }) {
   const { t } = useTranslation()
   const { document, edit, readOnly } = useDraft()
   const [asking, setAsking] = useState(false)
-  const upstreams = useUpstreams()
   // A policy may only name credentials of a configured provider.
   const provider = document?.providers.find((entry) => entry.credentials.some((item) => item.id === id))
   if (!document || !provider) return null
@@ -278,7 +275,7 @@ export function Policy({ id, dimensions, paid }: { id: string; dimensions: strin
         </div>
         <div className="mb-4">
           <TextField code maxLength={128} label={t("policy.account")} hint={t("policy.accountHint")} suggestions={[...new Set(accounts)]}
-            error={withoutAccount(document, provider, upstreams.data).includes(id) ? t("policy.accountNeeded") : undefined}
+            error={withoutAccount(document, provider).includes(id) ? t("policy.accountNeeded") : undefined}
             value={policy.account ?? ""} onChange={(account) => change({ account })}
             onBlur={() => {
               const account = policy.account?.trim()

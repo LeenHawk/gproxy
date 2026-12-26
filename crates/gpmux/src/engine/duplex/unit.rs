@@ -4,13 +4,11 @@
 use super::{Context, Signal, reconnect, wire::close};
 use crate::{
     Error,
-    billing::pricing,
     engine::{
         Target,
         access::attribution,
         accounting::{
-            self, Authorized, CostEvidence, Dispatch, Observation, Prepared, Refusal,
-            UpstreamObservation, Work,
+            self, Authorized, CostEvidence, Dispatch, Observation, Prepared, Refusal, Work,
         },
         capture::now_ms,
         execution::new_id,
@@ -21,11 +19,10 @@ use crate::{
     store::{
         self, UsageRecord,
         identity::Caller,
-        ledger::{self, Attempt, Call, LedgerAccess, Outcome, Side},
+        ledger::{self, Attempt, Outcome},
         supply::Supply,
     },
 };
-use serde::Deserialize;
 use std::{
     sync::{Arc, MutexGuard, PoisonError, atomic::Ordering},
     time::Duration,
@@ -106,8 +103,6 @@ impl Unit {
 }
 
 struct Active {
-    /// None if the caller was not allowed to incur this cost.
-    call: Option<Call>,
     attempt: Attempt,
     permits: Vec<Admission>,
     /// Opened by another connection that reported this work first.
@@ -220,14 +215,7 @@ impl Context {
     async fn keep(&self, active: &Active) -> bool {
         let now = now_ms();
         let attempt = &active.attempt.id;
-        let touched = async {
-            self.store.touch(Side::Cost, &[attempt], now).await?;
-            match &active.call {
-                Some(call) => self.store.touch(Side::Sale, &[&call.id], now).await,
-                None => Ok(()),
-            }
-        };
-        if let Err(error) = touched.await {
+        if let Err(error) = self.store.touch(attempt, now).await {
             tracing::warn!(%attempt, %error, "cannot mark unit as alive");
         }
         for permit in &active.permits {
@@ -268,9 +256,10 @@ impl Context {
         attempt.claim = open
             .native
             .map(|native| self.claim(account(&attempt), &native));
-        attempt.details["refused"] = refusal.to_string().into();
-        match self.store.admit(None, Some(&attempt)).await {
-            Ok(ledger::Admission::Opened) => {}
+        match self.store.admit(&attempt).await {
+            Ok(ledger::Admission::Opened) => {
+                tracing::warn!(attempt = %attempt.id, %refusal, "refused work had already begun");
+            }
             Ok(ledger::Admission::Claimed(owner)) => {
                 // Its owner was admitted, so only the caller can be at fault.
                 let refusal = matches!(refusal, Error::Forbidden).then_some(refusal);
@@ -289,7 +278,6 @@ impl Context {
             }
         }
         let active = Active {
-            call: None,
             attempt,
             permits: Vec::new(),
             resumed: false,
@@ -302,7 +290,7 @@ impl Context {
         &self,
         open: &Open,
         now: i64,
-        mut record: Option<&mut Attempt>,
+        record: Option<&mut Attempt>,
     ) -> Result<Option<Active>, Error> {
         let credential = [self.target.credential_id.as_str()];
         let (caller, supply) = tokio::join!(self.verify(), self.store.supply(&credential));
@@ -311,13 +299,12 @@ impl Context {
             caller => caller,
         };
         let mut supply = supply.map_err(stored)?;
-        if let Some(record) = record.as_deref_mut() {
+        if record.is_some() {
             // Limits and cooldowns keep new work away. This is already running.
             supply.limits.clear();
             for state in supply.credentials.values_mut() {
                 state.failures.clear();
                 state.invalid = None;
-                record.account_id = state.account.as_ref().map(|a| a.as_str().to_owned());
             }
         }
         let known = caller.as_ref().unwrap_or(&self.caller);
@@ -345,19 +332,16 @@ impl Context {
                 attempt,
                 permit,
                 ..
-            }) => {
-                let (call, caller_permit) = call.unzip();
-                Ok(Some(Active {
-                    call,
-                    attempt,
-                    permits: caller_permit
-                        .into_iter()
-                        .chain([permit])
-                        .chain(reserved)
-                        .collect(),
-                    resumed: false,
-                }))
-            }
+            }) => Ok(Some(Active {
+                attempt,
+                permits: call
+                    .map(|(_, permit)| permit)
+                    .into_iter()
+                    .chain([permit])
+                    .chain(reserved)
+                    .collect(),
+                resumed: false,
+            })),
             Err(Refusal::Claimed(owner)) => self.resume(&owner).await,
             Err(refusal) => Err(refused(refusal)),
         }
@@ -366,8 +350,7 @@ impl Context {
     /// Go on with the unit that another connection opened for the same work.
     async fn resume(&self, owner: &str) -> Result<Option<Active>, Error> {
         let unit = self.load(owner).await.map_err(stored)?;
-        Ok(unit.map(|(call, attempt)| Active {
-            call,
+        Ok(unit.map(|attempt| Active {
             attempt,
             permits: Vec::new(),
             resumed: true,
@@ -385,14 +368,13 @@ impl Context {
             provider: self.target.provider.clone(),
             credential_id: self.target.credential_id.clone(),
             account_id: None,
+            product: open.model.clone().or_else(|| self.product.clone()),
             model: open.model.clone().or_else(|| self.target.model.clone()),
             operation: self.target.operation.kind().as_str().into(),
-            groups: Default::default(),
             quote: None,
             dispatched_at_ms: now,
             claim: None,
             limits: Vec::new(),
-            details: serde_json::json!({}),
         }
     }
 
@@ -417,10 +399,7 @@ impl Context {
         let request = caller
             .request(self.source.kind().as_str(), product)
             .map_err(|_| Error::Forbidden)?;
-        let work = Work::First {
-            id: &call,
-            admitted_at_ms: now,
-        };
+        let work = Work::First { id: &call };
         let dispatch = Dispatch {
             id: &attempt,
             purpose: open.purpose,
@@ -448,7 +427,7 @@ impl Context {
     /// connection that reported it first, unless that is this one.
     pub async fn identify(&self, unit: &Unit, native: Native) -> Option<String> {
         let key = self.claim(&unit.account, &native);
-        match self.store.claim(Side::Cost, &unit.id, &key).await {
+        match self.store.claim(&unit.id, &key).await {
             Ok(owner) => (owner != unit.id).then_some(owner),
             Err(error) => {
                 tracing::warn!(attempt = %unit.id, %error, "native ID not bound");
@@ -458,9 +437,8 @@ impl Context {
     }
 
     async fn settle(&self, active: Active, evidence: Evidence, done: Option<oneshot::Sender<()>>) {
-        let (id, at) = (new_id(), now_ms());
+        let at = now_ms();
         let Active {
-            call,
             attempt,
             permits,
             resumed,
@@ -469,9 +447,7 @@ impl Context {
         if resumed && evidence.usage.quantities.is_empty() {
             return;
         }
-        let mut result = self
-            .record(call.as_ref(), &attempt, resumed, &evidence, &id, at)
-            .await;
+        let mut result = self.record(&attempt, resumed, &evidence, at).await;
         if evidence.reserve && !self.signals.is_closed() {
             // Without a renewal they expire if no response follows.
             self.reserved().extend(permits);
@@ -495,32 +471,31 @@ impl Context {
             }
             sleep(delay).await;
             delay *= 4;
-            result = self
-                .record(call.as_ref(), &attempt, resumed, &evidence, &id, at)
-                .await;
+            result = self.record(&attempt, resumed, &evidence, at).await;
         }
     }
 
     async fn record(
         &self,
-        call: Option<&Call>,
         attempt: &Attempt,
         resumed: bool,
         evidence: &Evidence,
-        id: &str,
         at: i64,
     ) -> Result<(), accounting::Error> {
         let own = evidence.owner.is_none();
         let resumed = resumed.then_some(&attempt.id);
         let Some(owner) = evidence.owner.as_ref().or(resumed) else {
-            return self.post(call, attempt, evidence, id, at).await;
+            return self.post(attempt, evidence, at).await;
         };
         // Quantities are totals of the native object. The latest one counts,
         // from whichever connection it comes.
         let posted = if evidence.usage.quantities.is_empty() {
             Ok(())
         } else {
-            self.resettle(owner, evidence, id, at).await
+            match self.load(owner).await? {
+                Some(attempt) => self.post(&attempt, evidence, at).await,
+                None => Ok(()),
+            }
         };
         if own {
             return posted;
@@ -534,35 +509,13 @@ impl Context {
             reserve: false,
             owner: None,
         };
-        self.post(call, attempt, &unused, id, at).await.and(posted)
-    }
-
-    /// Work that another connection opened, at the price in force now.
-    async fn resettle(
-        &self,
-        owner: &str,
-        evidence: &Evidence,
-        id: &str,
-        at: i64,
-    ) -> Result<(), accounting::Error> {
-        let Some((mut call, mut attempt)) = self.load(owner).await? else {
-            return Ok(());
-        };
-        let (accounting, store) = (&self.accounting, &self.store);
-        let cost = accounting.requote_attempt(store, &mut attempt, at).await;
-        if let Some(call) = &mut call {
-            accounting.requote_call(store, call, at).await?;
-        }
-        cost?;
-        self.post(call.as_ref(), &attempt, evidence, id, at).await
+        self.post(attempt, &unused, at).await.and(posted)
     }
 
     async fn post(
         &self,
-        call: Option<&Call>,
         attempt: &Attempt,
         evidence: &Evidence,
-        id: &str,
         at: i64,
     ) -> Result<(), accounting::Error> {
         let record = UsageRecord {
@@ -582,73 +535,33 @@ impl Context {
             unit: evidence.unit.clone(),
             usage: evidence.usage.clone(),
         };
-        let cost = UpstreamObservation {
+        let observation = Observation {
             record: &record,
             version: at,
             outcome: evidence.outcome,
-            observation_id: id,
             cost: if evidence.consumed {
                 CostEvidence::Metered
             } else {
                 CostEvidence::Unconsumed
             },
         };
-        let accounting = &self.accounting;
-        let cost = accounting
-            .settle_attempt(&self.store, attempt, cost, at)
-            .await;
-        if let Some(call) = call {
-            // Only a plan without a price book resells costs.
-            let resale = call
-                .quote
-                .as_ref()
-                .is_some_and(|quote| quote.book.is_none());
-            let charge = attempt.quote.as_ref().filter(|_| resale).and_then(|quote| {
-                let terms = pricing::Quote::deserialize(&quote.terms).ok()?;
-                let measured = pricing::Evidence::new(&record.usage);
-                accounting.prices.charge(&terms, &measured).ok()
-            });
-            let costs = charge.as_ref().map(|charge| pricing::Cost {
-                unit: &attempt.id,
-                kind: &attempt.purpose,
-                charge,
-                share: pricing::Share::WHOLE,
-            });
-            let sale = Observation {
-                id,
-                version: at,
-                outcome: evidence.outcome,
-                finished_at_ms: at,
-                evidence: pricing::Evidence {
-                    costs: costs.as_slice(),
-                    ..pricing::Evidence::new(&record.usage)
-                },
-            };
-            accounting.settle_call(&self.store, call, sale, at).await?;
-        }
-        cost.map(|_| ())
+        self.accounting
+            .settle(&self.store, attempt, observation, at)
+            .await
     }
 
     /// A unit of the same caller. Never add to the bill of another one.
-    async fn load(&self, id: &str) -> Result<Option<(Option<Call>, Attempt)>, store::Error> {
-        let access = LedgerAccess::Operator;
-        let Some(cost) = self.store.ledger_unit(access, Side::Cost, id).await? else {
+    async fn load(&self, id: &str) -> Result<Option<Attempt>, store::Error> {
+        let Some(unit) = self.store.ledger_unit(id).await? else {
             return Ok(None);
         };
-        let cost = cost.unit;
-        if cost.identity.as_ref() != Some(&self.caller.identity) {
+        if unit.identity.as_ref() != Some(&self.caller.identity) {
             tracing::warn!(
                 connection = %self.connection_id, attempt = %id, "work belongs to another caller"
             );
             return Ok(None);
         }
-        let call = match &cost.call_id {
-            Some(id) => self.store.ledger_unit(access, Side::Sale, id).await?,
-            None => None,
-        };
-        let call = call.map(|sale| sale.unit.into_call()).transpose()?;
-        let attempt = cost.into_attempt()?;
-        Ok(Some((call, attempt)))
+        Ok(Some(unit.into_attempt()))
     }
 }
 

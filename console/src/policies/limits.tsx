@@ -40,8 +40,8 @@ export function newLimit(document: ConfigDocument, side: LimitSide, provider?: P
   }
 }
 
-/** Budgets in money cannot be checked without a price. */
-const unpriced = ({ accounting: { rules } }: ConfigDocument, side: LimitSide) => side === "upstream" && rules.cost.every((rule) => rule.disabled)
+/** Budgets in money count nothing without a price. */
+const unpriced = ({ accounting: { rules } }: ConfigDocument) => rules.prices.every((rule) => rule.disabled)
 
 /** Callers without the counted subject would be refused, so the rule must not match them. */
 function scopesFor(scope: QuotaScope): ScopeMode[] | undefined {
@@ -100,7 +100,7 @@ export function useLimitRows({ document, edit }: Props, open: (limit: Editing) =
     const constraint = constraints[rule.id]
     const budget = constraint && "budget" in constraint.kind ? constraint.kind.budget : null
     const currency = budget && "money" in budget.measure && budget.enforcement !== "notify" ? budget.measure.money : null
-    const used = chargedCurrencies(document, rule.then)
+    const used = chargedCurrencies(document)
     return {
       id: rule.id,
       title: constraint ? limitText(constraint.kind) : say("limit_missing"),
@@ -116,7 +116,7 @@ export function useLimitRows({ document, edit }: Props, open: (limit: Editing) =
       ].filter(Boolean),
       notes: [
         ...(!constraint ? [say("limit_missing_body")] : []),
-        ...(currency && unpriced(document, rule.then) ? [say("budget_unpriced")]
+        ...(currency && unpriced(document) ? [say("budget_unpriced")]
           : currency && !used.includes(currency) ? [say("currency_unused", { list: used.join(", ") || "–" })] : []),
         ...(budget?.enforcement === "strict" && !("quantity" in budget.measure && budget.measure.quantity === "requests") ? [say("strict_note")] : []),
         ...(neverMatches(rule.when) ? [say("never_matches")] : []),
@@ -172,7 +172,7 @@ export function LimitForm({ document, edit, isNew, provider, notice, onClose, ..
   const { scope, kind } = constraint
   // A limit that lost its value or was mixed up by hand takes the side of what it counts.
   const side: LimitSide = isUpstream(scope) ? "upstream" : "caller"
-  const known = chargedCurrencies(document, side)
+  const known = chargedCurrencies(document)
   const setKind = (next: ConstraintKind) => setValue({ rule, constraint: { ...constraint, kind: next } })
   const setScope = (next: QuotaScope) => {
     const { when } = rule
@@ -183,7 +183,7 @@ export function LimitForm({ document, edit, isNew, provider, notice, onClose, ..
     setValue({ constraint: { ...constraint, scope: next }, rule: { ...rule, when: { ...when, scope: account } } })
   }
   const newBudget = (): ConstraintKind => ({ budget: {
-    ...(unpriced(document, side)
+    ...(unpriced(document)
       ? { measure: { quantity: "output_tokens" }, maximum: 1_000_000 }
       : { measure: { money: known[0] ?? currencies(document)[0] ?? "USD" }, maximum: 10_000_000_000 }),
     enforcement: "soft", window: { calendar: { month: Intl.DateTimeFormat().resolvedOptions().timeZone } },
@@ -208,7 +208,7 @@ export function LimitForm({ document, edit, isNew, provider, notice, onClose, ..
           onChange={(maximum) => setKind({ concurrent: { ...kind.concurrent, maximum: maximum ?? 0 } })} />
         <DurationField label={say("lease")} hint={say("lease_hint")} value={kind.concurrent.ttl_secs} onChange={(ttl_secs) => setKind({ concurrent: { ...kind.concurrent, ttl_secs } })} />
       </div>}
-      {"budget" in kind && <BudgetFields value={kind.budget} currencies={known} unpriced={unpriced(document, side)} onChange={(budget) => setKind({ budget })} />}
+      {"budget" in kind && <BudgetFields value={kind.budget} currencies={known} unpriced={unpriced(document)} onChange={(budget) => setKind({ budget })} />}
       {provider
         ? <RadioEntries label={say("share")} value={scope} onChange={(next) => setScope(next as QuotaScope)}
             options={UPSTREAM_SCOPES.map((value) => ({ value, label: say(`share_${value}`), hint: say(`counted_${value}_hint`) }))} />

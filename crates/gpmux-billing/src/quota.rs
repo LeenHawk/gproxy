@@ -38,6 +38,11 @@ pub enum Subject<'a> {
 }
 
 impl Scope {
+    /// Whether it counts what an upstream serves instead of what a caller uses.
+    pub fn supply(self) -> bool {
+        matches!(self, Self::Provider | Self::Credential | Self::Account)
+    }
+
     /// The upstream account is a trusted, namespaced ID shared across credentials.
     pub fn subject<'a>(
         self,

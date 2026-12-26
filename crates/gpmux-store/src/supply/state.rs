@@ -1,8 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    ptr,
-};
+use std::collections::{BTreeMap, HashMap};
 
 /// A whole allowance, in millionths.
 pub const FULL: u32 = 1_000_000;
@@ -439,8 +436,7 @@ pub struct CredentialPolicy {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cooldown: Option<FailureCooldown>,
     /// The upstream account behind this credential. Credentials of the same
-    /// channel with the same ID share the limits counted per account. None
-    /// falls back to the account that the channel reported, if any.
+    /// channel with the same ID share the limits counted per account.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub account: Option<String>,
@@ -478,13 +474,12 @@ pub struct Block<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CredentialState {
     pub subject: Subject,
-    pub account: Option<Subject>,
     /// Why the current secret stopped working for good.
     pub invalid: Option<String>,
     pub failures: Vec<Failure>,
 }
 
-/// A snapshot for scheduling. Shared accounts are stored once.
+/// A snapshot for scheduling.
 #[derive(Debug, Clone, Default)]
 pub struct Supply {
     pub credentials: HashMap<String, CredentialState>,
@@ -495,12 +490,13 @@ impl Supply {
     /// None if the credential does not exist.
     pub fn target<'a>(&'a self, target: Target<'a>) -> Option<TargetSupply<'a>> {
         let credential = self.credentials.get(target.credential_id)?;
-        let limits = |subject| self.limits.get(subject).map_or(&[][..], Vec::as_slice);
         Some(TargetSupply {
             target,
             credential,
-            own: limits(&credential.subject),
-            shared: credential.account.as_ref().map_or(&[], limits),
+            limits: self
+                .limits
+                .get(&credential.subject)
+                .map_or(&[], Vec::as_slice),
         })
     }
 }
@@ -510,8 +506,7 @@ impl Supply {
 pub struct TargetSupply<'a> {
     target: Target<'a>,
     credential: &'a CredentialState,
-    own: &'a [State],
-    shared: &'a [State],
+    limits: &'a [State],
 }
 
 impl<'a> TargetSupply<'a> {
@@ -520,9 +515,8 @@ impl<'a> TargetSupply<'a> {
     }
 
     pub fn limits(self) -> impl Iterator<Item = &'a State> {
-        self.own
+        self.limits
             .iter()
-            .chain(self.shared)
             .filter(move |state| state.reading.scope.covers(&self.target))
     }
 
@@ -578,24 +572,4 @@ impl<'a> TargetSupply<'a> {
             .map(|state| &state.reading)
             .filter(move |reading| reading.kind == Kind::Allowance && !reading.outdated(now_ms))
     }
-}
-
-/// The total of one allowance over several targets, counting a shared account
-/// once. None unless every target reports it in `unit`.
-pub fn pooled_remaining<'a>(
-    targets: impl IntoIterator<Item = TargetSupply<'a>>,
-    dimension: &str,
-    unit: &str,
-    now_ms: i64,
-) -> Option<u64> {
-    let mut seen = HashSet::new();
-    let mut total = 0_u64;
-    for target in targets {
-        let reading = target.allowance(dimension, now_ms)?;
-        let remaining = reading.remaining(unit)?;
-        if seen.insert(ptr::from_ref(reading)) {
-            total = total.saturating_add(remaining);
-        }
-    }
-    (!seen.is_empty()).then_some(total)
 }

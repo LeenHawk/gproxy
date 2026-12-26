@@ -11,15 +11,14 @@
     "title": "额度"
   },
   "attention": {
-    "cost_other": "{{value}} 笔上游成本待核对",
     "rejected": "修订 {{revision}} 无法生效，仍在运行修订 {{active}}。",
-    "sale_other": "{{value}} 笔费用待核对",
+    "cost_other": "{{value}} 笔费用待核对",
     "skipped_other": "{{count}} 项检查未能完成，可能是权限不足。",
     "title": "需要处理"
   },
   "billing": {
-    "charged": "费用（{{currency}}）", "cost": "上游成本", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败", "note": "仅统计你自己账户的费用，不含其他账户。", "noteMembers": "统计该组织全部成员的费用。",
-    "opened": "开始时间", "pending": "金额未定", "pendingEmpty": "没有记录", "reason": "原因", "sale": "费用", "side": "类别", "state": "状态", "state_open": "已登记，不确定是否已发送。", "state_sent": "已发送或部分结算，仍在等待最终结果。",
+    "charged": "费用（{{currency}}）", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败", "note": "仅统计你自己账户的费用，不含其他账户。", "noteMembers": "统计该组织全部成员的费用。",
+    "opened": "开始时间", "pending": "金额未定", "pendingEmpty": "没有记录", "reason": "原因", "state": "状态", "state_open": "已登记，不确定是否已发送。", "state_sent": "已发送或部分结算，仍在等待最终结果。",
     "state_unknown": "网关无法确定金额，预留额度保持不变。", "succeeded": "成功", "units": "调用", "unknown": "未知", "unpriced": "无价格"
   },
   "body": {
@@ -90,7 +89,7 @@
     "taken": "此 ID 已存在。", "unbound": "未分配", "version": "版本",
     "settingsFirst": "请先填写必需的渠道设置。"
   },
-  "dimension": { "key": "密钥", "model": "模型", "operation": "操作", "outcome": "结果", "price_rule": "价格规则", "provider": "供应商", "user": "用户" },
+  "dimension": { "key": "密钥", "product": "模型", "operation": "操作", "outcome": "结果", "price_rule": "价格规则", "provider": "供应商", "user": "用户" },
   "document": {
     "rule_sets": "规则集", "provider_rule_sets": "供应商规则集",
     "accounting_books": "价目表", "accounting_constraints": "限额", "accounting_credentials": "凭证策略", "accounting_plans": "价格方案", "accounting_rules": "权限与规则", "applied": "已加入未发布的更改", "apply": "应用到草稿", "copyAll": "复制整个文档", "default_strategy": "默认调度",
@@ -158,7 +157,7 @@
     "unnamed": "未命名",
     "validity": "有效期"
   },
-  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "类别", "name": "限制", "outdated": "已结束", "reported": "返回值", "reset": "重置", "seen": "获取时间", "shared": "账号共享", "used": "已用" },
+  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "类别", "name": "限制", "outdated": "已结束", "reported": "返回值", "reset": "重置", "seen": "获取时间", "used": "已用" },
   "limitKind": { "allowance": "额度", "rate": "速率限制" },
   "login": {
     "approve": "登录并授权。随后厂商会打开以此开头的地址：",

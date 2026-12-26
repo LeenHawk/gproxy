@@ -210,7 +210,7 @@ pub mod channel_profile {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
-/// Immutable encrypted proxy URLs referenced by published and historical network settings.
+/// Immutable encrypted proxy URLs referenced by network settings.
 pub mod proxy_revision {
     use sea_orm::entity::prelude::*;
 

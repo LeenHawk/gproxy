@@ -126,9 +126,7 @@ async fn exchange<C: Context>(
     target: Operation,
     request: Request,
 ) -> Result<Response, C::Error> {
-    let response = cx
-        .exchange(crate::Step::Part(step), target, request)
-        .await?;
+    let response = cx.exchange(step, target, request).await?;
     if !response.status.is_success() {
         let reason = format!("the upstream answered with {}", response.status);
         return Err(error(step, reason).into());

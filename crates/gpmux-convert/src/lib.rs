@@ -49,14 +49,6 @@ const RESPONSES: Operation = openai::Responses::OPERATION;
 const CLAUDE: Operation = Messages::OPERATION;
 const GEMINI: Operation = gemini::GenerateContent::OPERATION;
 
-/// Only parts of the delivered result contribute usage to the caller's sale.
-/// Prerequisites such as looking up a video are settled as upstream cost only.
-#[derive(Debug, Clone, Copy)]
-pub enum Step<'a> {
-    Lookup(&'a str),
-    Part(&'a str),
-}
-
 /// What the executor provides for one attempt on the selected target.
 pub trait Context: Send {
     type Error: From<ConversionError>;
@@ -67,7 +59,7 @@ pub trait Context: Send {
     /// call budget. The complete reply is returned once it has been settled.
     fn exchange(
         &mut self,
-        step: Step<'_>,
+        step: &str,
         operation: Operation,
         request: Request,
     ) -> impl Future<Output = Result<Response, Self::Error>> + Send;

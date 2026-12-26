@@ -1,22 +1,16 @@
-//! Versioned price books, sell and cost plans, and exact charges.
+//! Price books, plans and exact costs.
 //!
-//! The policy layer picks a plan ID. [`Catalog::quote`] locks its versions
-//! before dispatch and [`Catalog::charge`] prices the usage afterwards. Both
-//! are pure. A unit is always priced from its cumulative usage, and
-//! [`Charge::difference`] gives what a later revision adds to the ledger.
+//! The policy layer picks a plan ID and [`Catalog::charge`] prices the usage of
+//! an upstream request, always from its cumulative usage.
 mod catalog;
 mod charge;
 mod exact;
 mod meter;
 
-pub use catalog::{CardRef, Catalog, Currency, Edition, Quote, Version};
-pub use charge::{
-    Charge, Cost, Estimate, Evidence, Fact, FactSource, Issue, Item, Line, Origin, Share, Source,
-    Specs, Status,
-};
+pub use catalog::Catalog;
+pub use charge::{Charge, Issue, Line, Origin, Source, Status};
 pub use exact::Factor;
 
-use exact::Exact;
 use gpmux_metering::Metric;
 use serde::{Deserialize, Serialize};
 use std::num::{NonZeroU32, NonZeroU64};
@@ -25,9 +19,9 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    #[error("no plan {0} in effect")]
+    #[error("no price plan {0}")]
     NoPlan(String),
-    #[error("no price book {0} in effect")]
+    #[error("no price book {0}")]
     NoBook(String),
     #[error("price book {book} does not cover {operation} on {model:?}")]
     NoCard {
@@ -35,18 +29,18 @@ pub enum Error {
         model: Option<String>,
         operation: String,
     },
-    #[error("quoted version {1} of {0} is not loaded")]
-    NoVersion(String, u64),
-    #[error("invalid {id} version {version}: {reason}")]
-    Invalid {
-        id: String,
-        version: u64,
-        reason: &'static str,
-    },
-    #[error("expected {expected}, got {actual}")]
-    Currency { expected: String, actual: String },
+    #[error("invalid {id}: {reason}")]
+    Invalid { id: String, reason: &'static str },
     #[error("the amount does not fit")]
     Overflow,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "Priced"))]
+pub struct Named<T> {
+    pub id: String,
+    pub terms: T,
 }
 
 /// `nanos` are billionths of the currency's main unit.
@@ -90,8 +84,7 @@ pub struct Book {
     pub cards: Vec<Card>,
 }
 
-/// Models are public product IDs in a sell book and native IDs in a cost book.
-/// An absent list covers everything, an empty one nothing.
+/// Models are native IDs. An absent list covers everything, an empty one nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceCard"))]
@@ -215,56 +208,4 @@ pub enum Plan {
         #[serde(default)]
         minimum: Option<i64>,
     },
-    Resale {
-        currency: String,
-        settlement: Settlement,
-        /// The kinds of upstream work passed on. Others are not billed.
-        includes: Vec<String>,
-        allocation: Allocation,
-        multiplier: Factor,
-        /// Added once per request, in nanos.
-        #[serde(default)]
-        request_fee: i64,
-    },
-}
-
-/// How work shared by several requests is resold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub enum Allocation {
-    /// Each request pays the full cost.
-    Full,
-    /// Each request pays its [`Cost::share`].
-    Shared,
-}
-
-/// A fixed rate version for budgets that span currencies.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ExchangeRate {
-    pub id: String,
-    pub version: u64,
-    pub from: String,
-    pub to: String,
-    /// Nanos of `to` for one main unit of `from`.
-    pub nanos: i64,
-}
-
-impl ExchangeRate {
-    pub fn convert(&self, money: &Money, settlement: Settlement) -> Result<Money> {
-        if money.currency != self.from {
-            return Err(Error::Currency {
-                expected: self.from.clone(),
-                actual: money.currency.clone(),
-            });
-        }
-        let nanos = Exact::ratio(money.nanos.unsigned_abs().into(), 1_000_000_000)
-            .times(self.nanos.into(), 1)?
-            .round(settlement)?;
-        Ok(Money {
-            currency: self.to.clone(),
-            nanos: nanos * money.nanos.signum(),
-        })
-    }
 }

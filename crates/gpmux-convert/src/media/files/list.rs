@@ -62,9 +62,7 @@ pub(crate) async fn list<C: Context>(
         let mut token = None;
         for _ in 0..PAGES {
             let request = encode(dialect, Some(max), token.as_deref(), None);
-            let response = cx
-                .exchange(crate::Step::Lookup("find_file"), target, request)
-                .await?;
+            let response = cx.exchange("find_file", target, request).await?;
             if !response.status.is_success() {
                 return Err(error("after", "the upstream did not list its files").into());
             }

@@ -21,19 +21,15 @@ use std::{
 
 type Result<T, E = ManagementError> = std::result::Result<T, E>;
 
-/// Plan, strategy and rewrite IDs the platform expressly offers to one
-/// organization. A price that applied to one member must not become a
-/// discount that the organization can give to everyone.
+/// Strategy and rewrite IDs the platform expressly offers to one organization.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Offers {
     /// Insert new organization rules before these platform rules.
     /// An absent anchor puts new rules after all platform rules.
-    pub before_sell: Option<String>,
     pub before_strategy: Option<String>,
     pub before_rewrite: Option<String>,
-    pub sell: Vec<String>,
     pub strategies: Vec<String>,
     pub rewrites: Vec<String>,
 }
@@ -52,8 +48,6 @@ pub struct OrganizationRules {
     pub strategies: Option<Vec<Rule<String>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rewrites: Option<Vec<Rule<Vec<String>>>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sell: Option<Vec<Rule<String>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limits: Option<Vec<Rule<Side>>>,
     /// By the ID of an entry in `limits`.
@@ -92,7 +86,6 @@ pub fn read(
             &rules.strategies,
         ),
         rewrites: access.read(Action::ManageRewrites, RuleKind::Rewrite, &rules.rewrites),
-        sell: access.read(Action::ManagePrices, RuleKind::Sell, &rules.sell),
         limits,
         constraints,
     })
@@ -114,7 +107,6 @@ pub fn replace(
         management,
         strategies,
         rewrites,
-        sell,
         limits,
         ..
     } = &mut accounting.rules;
@@ -145,15 +137,6 @@ pub fn replace(
             offered.map(|o| o.rewrites.as_slice()),
         )?;
     }
-    if let Some(new) = &rules.sell {
-        access.open(Action::ManagePrices, RuleKind::Sell)?;
-        access.check_choices(
-            sell,
-            new,
-            slice::from_ref,
-            offered.map(|o| o.sell.as_slice()),
-        )?;
-    }
     let editable: HashSet<String> = limits
         .iter()
         .filter(|rule| access.limit(rule, constraints))
@@ -182,14 +165,6 @@ pub fn replace(
             new,
             |rule| owned(&rule.managed_by),
             offered.and_then(|o| o.before_rewrite.as_deref()),
-        );
-    }
-    if let Some(new) = rules.sell {
-        merge(
-            sell,
-            new,
-            |rule| owned(&rule.managed_by),
-            offered.and_then(|o| o.before_sell.as_deref()),
         );
     }
     if let Some(new) = rules.limits {
@@ -273,7 +248,7 @@ impl<'a> Access<'a> {
             })
     }
 
-    /// A budget over upstream money reveals the cost.
+    /// A budget over upstream money reveals what the platform spends.
     fn limit(&self, rule: &Rule<Side>, constraints: &BTreeMap<String, Constraint>) -> bool {
         self.owns(rule)
             && match rule.then {
@@ -286,7 +261,7 @@ impl<'a> Access<'a> {
                     };
                     self.delegates(RuleKind::UpstreamLimit)
                         && (!matches!(measure, Some(Measure::Money(_)))
-                            || self.manages(Action::ViewCosts))
+                            || self.manages(Action::ViewBilling))
                 }
             }
     }

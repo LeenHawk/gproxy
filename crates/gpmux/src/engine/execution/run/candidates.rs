@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     convert::generation::{CandidateJob, CandidateResponse},
-    engine::routing::Flight,
+    engine::{accounting::CostEvidence, routing::Flight},
     transport::StreamError,
 };
 use std::sync::Arc;
@@ -139,7 +139,12 @@ pub(super) fn jobs(
                     settle: Box::pin(async { Ok(()) }),
                 });
             }
-            let settle = Box::pin(async move { physical.candidate().await.map_err(processing) });
+            let settle = Box::pin(async move {
+                physical
+                    .complete(CostEvidence::Metered)
+                    .await
+                    .map_err(processing)
+            });
             Ok(CandidateResponse { response, settle })
         })
     })

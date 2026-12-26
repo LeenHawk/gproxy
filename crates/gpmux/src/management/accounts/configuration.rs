@@ -90,12 +90,8 @@ impl Session {
             .get(owner)
             .cloned()
             .unwrap_or_default();
-        choices.before_sell = None;
         choices.before_strategy = None;
         choices.before_rewrite = None;
-        if rules.sell.is_none() {
-            choices.sell.clear();
-        }
         if rules.strategies.is_none() {
             choices.strategies.clear();
         }

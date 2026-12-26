@@ -1,15 +1,14 @@
 import { Plus, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { RoundingValues } from "@/api/generated"
-import type { ConfigDocument, Edition, Price, PriceAdjustment, PriceBook, PriceCard, PriceCondition, Rounding } from "@/api/types"
+import type { ConfigDocument, Price, PriceAdjustment, PriceBook, PriceCard, PriceCondition, Priced, Rounding } from "@/api/types"
 import type { Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { Button, IconButton, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
 import { useOperation } from "./condition"
-import { AmountField, CurrencyField, Form, IdField, Kept, MetricField, Notice, Picks, useMetric } from "./fields"
-import { always, currencies, editAccounting, fromNanos, isAlways, move, nativeModels, OPERATIONS, publicModels, putEdition } from "./model"
+import { AmountField, CurrencyField, Form, IdField, Kept, MetricField, Picks, useMetric } from "./fields"
+import { always, currencies, editAccounting, fromNanos, isAlways, move, nativeModels, OPERATIONS, put } from "./model"
 import { useText } from "./text"
-import { useNextVersion } from "./version"
 
 const MILLION = 1_000_000
 /** The usual amounts a price is quoted for. */
@@ -55,19 +54,17 @@ export function useBookText() {
 
 const STEPS = [1, 1_000, 1_000_000, 10_000_000]
 
-export function BookForm({ document, edit, edition, published, onClose }: {
+export function BookForm({ document, edit, item, isNew, onClose }: {
   document: ConfigDocument
   edit: Edit
-  edition: Edition<PriceBook>
-  published: boolean
+  item: Priced<PriceBook>
+  isNew: boolean
   onClose: () => void
 }) {
   const { say } = useText()
   const { books } = document.accounting
-  const [id, setId] = useState(edition.id)
-  const [terms, setTerms] = useState(edition.terms)
-  const isNew = edition.version === 0
-  const version = useNextVersion(books, edition, published)
+  const [id, setId] = useState(item.id)
+  const [terms, setTerms] = useState(item.terms)
   const { settlement } = terms
   const set = (next: Partial<PriceBook>) => setTerms({ ...terms, ...next })
   const [cardKeys, setCardKeys] = useState(() => terms.cards.map((_, index) => index))
@@ -81,9 +78,9 @@ export function BookForm({ document, edit, edition, published, onClose }: {
   }], [...cardKeys, Math.max(-1, ...cardKeys) + 1])
   const incomplete = !terms.cards.length || terms.cards.some(({ models, operations }) => models?.length === 0 || operations?.length === 0)
   return (
-    <Form title={isNew ? say("book_add") : say("book_edit", { id: edition.id })} onClose={onClose}
-      problem={version.problem ?? (incomplete ? say(terms.cards.length ? "choose_missing" : "cards_missing") : undefined)}
-      onSave={() => version.unchanged(terms) || editAccounting(edit, (accounting) => ({ books: putEdition(accounting.books, version.finish(id, terms)) }))}>
+    <Form title={isNew ? say("book_add") : say("book_edit", { id: item.id })} onClose={onClose}
+      problem={incomplete ? say(terms.cards.length ? "choose_missing" : "cards_missing") : undefined}
+      onSave={() => editAccounting(edit, (accounting) => ({ books: put(accounting.books, { id, terms }) }))}>
       <div className="form-grid">
         <IdField value={id} isNew={isNew} taken={books.some((item) => item.id === id)} hint={say("book_id_hint")} onChange={setId} />
         <CurrencyField value={terms.currency} known={currencies(document)} onChange={(currency) => set({ currency })} />
@@ -103,8 +100,6 @@ export function BookForm({ document, edit, edition, published, onClose }: {
           onRemove={() => setCards(terms.cards.filter((_, i) => i !== index), cardKeys.filter((_, i) => i !== index))} />
       ))}
       <Button className="policy-inline" onClick={add}><Plus size={14} aria-hidden />{say("card_add")}</Button>
-      {version.fields}
-      {version.problem && <Notice>{version.problem}</Notice>}
     </Form>
   )
 }
@@ -123,7 +118,7 @@ function CardFields({ document, currency, number, value, onChange, onUp, onRemov
   const operation = useOperation()
   const [keys, setKeys] = useState(() => value.prices.map((_, index) => index))
   const set = (next: Partial<PriceCard>) => onChange({ ...value, ...next })
-  const names = [...new Set([...publicModels(document), ...nativeModels(document)])].sort()
+  const names = nativeModels(document)
   const setPrices = (prices: Price[], nextKeys = keys) => {
     set({ prices })
     setKeys(nextKeys)

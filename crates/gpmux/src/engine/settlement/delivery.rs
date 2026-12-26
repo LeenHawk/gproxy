@@ -118,25 +118,19 @@ impl Delivery {
     }
 
     async fn settle(&mut self, outcome: Outcome) -> Result<(), Error> {
-        let (cost, sale) = self.end(outcome);
-        let cost = match cost {
-            Some(task) => join(task).await.map(drop),
-            None => Ok(()),
-        };
-        let sale = match sale {
-            Some(task) => join(task).await,
-            None => Ok(()),
-        };
-        // A failed posting must not turn a delivered response into a
-        // replayable request. Both units have durable recovery identities.
-        if let Err(error) = cost.and(sale) {
-            tracing::error!(%error,"delivery needs reconciliation");
+        let (cost, call) = self.end(outcome);
+        for task in cost.into_iter().chain(call) {
+            // A failed posting must not turn a delivered response into a
+            // replayable request. The unit has a durable recovery identity.
+            if let Err(error) = join(task).await {
+                tracing::error!(%error,"delivery needs reconciliation");
+            }
         }
         Ok(())
     }
 
     /// Both tasks learn the result before anything is awaited.
-    fn end(&mut self, outcome: Outcome) -> (Option<Cost>, Option<Sale>) {
+    fn end(&mut self, outcome: Outcome) -> (Option<Task>, Option<Task>) {
         // Dropping the body publishes what was measured so far.
         self.body = None;
         let Some((physical, logical)) = self.units.take() else {
@@ -161,16 +155,14 @@ impl Delivery {
             };
             physical.end(End {
                 headers_at_ms: Some(self.headers_at_ms),
-                deliver: true,
                 ..End::new(outcome, evidence)
             })
         });
-        (cost, logical.end(outcome))
+        (cost, logical.end())
     }
 }
 
-type Cost = tokio::task::JoinHandle<Result<crate::metering::Usage, Error>>;
-type Sale = tokio::task::JoinHandle<Result<(), Error>>;
+type Task = tokio::task::JoinHandle<Result<(), Error>>;
 
 impl Drop for Delivery {
     fn drop(&mut self) {

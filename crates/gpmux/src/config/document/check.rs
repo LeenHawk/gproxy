@@ -3,7 +3,7 @@
 use super::{Document, invalid};
 use crate::{
     billing::{
-        policy::{Condition, Group, ModelMember, ProviderMember, Rule, Scope, Selector, Side},
+        policy::{Condition, Group, ModelMember, ProviderMember, Rule, Scope, Selector},
         pricing::Plan,
         quota,
     },
@@ -318,8 +318,7 @@ impl<'a> Known<'a> {
         self.conditions("permissions", &rules.permissions)?;
         self.conditions("strategies", &rules.strategies)?;
         self.conditions("rewrites", &rules.rewrites)?;
-        self.conditions("sell", &rules.sell)?;
-        self.conditions("cost", &rules.cost)?;
+        self.conditions("prices", &rules.prices)?;
         self.conditions("limits", &rules.limits)
     }
 
@@ -361,8 +360,7 @@ impl<'a> Known<'a> {
             fn anchor<T>(rules: &[Rule<T>], before: Option<&str>) -> bool {
                 before.is_none_or(|id| rules.iter().any(|r| r.id == id && r.managed_by.is_none()))
             }
-            if !anchor(&rules.sell, offer.before_sell.as_deref())
-                || !anchor(&rules.strategies, offer.before_strategy.as_deref())
+            if !anchor(&rules.strategies, offer.before_strategy.as_deref())
                 || !anchor(&rules.rewrites, offer.before_rewrite.as_deref())
             {
                 return Err(invalid(
@@ -371,7 +369,6 @@ impl<'a> Known<'a> {
                 ));
             }
             for (kind, values, index) in [
-                ("sell", &offer.sell, &plans),
                 ("strategies", &offer.strategies, &strategies),
                 ("rewrites", &offer.rewrites, &self.rewrites),
             ] {
@@ -382,8 +379,7 @@ impl<'a> Known<'a> {
         }
         for (list, rules, ids) in [
             ("strategies", &rules.strategies, &strategies),
-            ("sell", &rules.sell, &plans),
-            ("cost", &rules.cost, &plans),
+            ("prices", &rules.prices, &plans),
         ] {
             for (i, rule) in active(rules) {
                 ids.check(&rule.then, format_args!("accounting.rules.{list}.{i}.then"))?;
@@ -435,13 +431,7 @@ fn limits(config: &accounting::Config) -> Result {
             ..
         } = kind
         {
-            let used = currencies(
-                config,
-                match rule.then {
-                    Side::Caller => &rules.sell,
-                    Side::Upstream => &rules.cost,
-                },
-            );
+            let used = currencies(config);
             if !used.is_empty() && !used.contains(currency.as_str()) {
                 return Err(invalid(
                     format_args!("accounting.constraints.{}.kind.budget.measure", rule.id),
@@ -453,21 +443,18 @@ fn limits(config: &accounting::Config) -> Result {
     Ok(())
 }
 
-fn currencies<'a>(config: &'a accounting::Config, rules: &[Rule<String>]) -> HashSet<&'a str> {
+fn currencies(config: &accounting::Config) -> HashSet<&str> {
     let mut found = HashSet::new();
-    for (_, rule) in active(rules) {
+    for (_, rule) in active(&config.rules.prices) {
         for plan in config.plans.iter().filter(|plan| plan.id == rule.then) {
             match &plan.terms {
                 Plan::Free | Plan::StatisticsOnly => {}
                 Plan::PerRequest(money) => {
                     found.insert(money.currency.as_str());
                 }
-                Plan::Resale { currency, .. } => {
-                    found.insert(currency);
-                }
                 Plan::Book { book, .. } => {
-                    let books = config.books.iter().filter(|edition| edition.id == *book);
-                    found.extend(books.map(|edition| edition.terms.currency.as_str()));
+                    let books = config.books.iter().filter(|item| item.id == *book);
+                    found.extend(books.map(|item| item.terms.currency.as_str()));
                 }
             }
         }

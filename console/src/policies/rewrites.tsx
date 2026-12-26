@@ -139,7 +139,7 @@ export function Rewrites({ document, edit }: Props) {
     ],
     remove: rule.managed_by ? undefined : {
       body: say("apply_delete"),
-      blocked: anchors(document, "before_rewrite", rule.id, say),
+      blocked: anchors(document, rule.id, say),
       run: () => editRules(edit, "rewrites", (list) => list.filter(({ id }) => id !== rule.id)),
     },
   }))
@@ -164,8 +164,8 @@ export function Rewrites({ document, edit }: Props) {
 }
 
 /** Organizations place their own rules before a platform rule, which then has to stay. */
-export function anchors(document: ConfigDocument, anchor: "before_sell" | "before_rewrite", id: string, say: Say): string | undefined {
-  const organizations = Object.entries(document.offers).filter(([, offer]) => offer[anchor] === id).map(([organization]) => organization)
+function anchors(document: ConfigDocument, id: string, say: Say): string | undefined {
+  const organizations = Object.entries(document.offers).filter(([, offer]) => offer.before_rewrite === id).map(([organization]) => organization)
   return organizations.length ? say("anchor_used", { list: organizations.join(", ") }) : undefined
 }
 

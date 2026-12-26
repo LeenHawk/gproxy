@@ -1,10 +1,9 @@
-//! The tasks that keep a lease alive and post its ledger unit.
+//! The tasks that keep a lease alive and post the cost of a dispatch.
 use crate::{
     Error,
-    billing::pricing::{self, Charge, Evidence, Money, Share, Status},
     engine::{
         access::attribution,
-        accounting::{Accounting, CostEvidence, Observation, UpstreamObservation},
+        accounting::{Accounting, CostEvidence, Observation},
         capture::now_ms,
         limits::Admission,
     },
@@ -12,10 +11,9 @@ use crate::{
     observability::{self, Timing},
     store::{
         Store, UsageRecord,
-        ledger::{self, Outcome, Side},
+        ledger::{self, Outcome},
     },
 };
-use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     pin::pin,
@@ -41,8 +39,6 @@ pub(super) struct End {
     pub cost: CostEvidence,
     pub headers_at_ms: Option<i64>,
     pub metered: bool,
-    /// The caller received this usage.
-    pub deliver: bool,
 }
 
 impl End {
@@ -52,21 +48,8 @@ impl End {
             cost,
             headers_at_ms: None,
             metered: false,
-            deliver: false,
         }
     }
-}
-
-/// What a finished dispatch contributes to the sale.
-pub(super) struct Settled {
-    pub cost: Option<Resold>,
-    pub usage: Option<Usage>,
-}
-
-pub(super) struct Resold {
-    unit: String,
-    kind: String,
-    charge: Charge,
 }
 
 pub(super) struct Attempt {
@@ -77,8 +60,7 @@ pub(super) struct Attempt {
     pub permit: Admission,
     pub ordinal: u32,
     pub sent_at_ms: i64,
-    pub resale: bool,
-    pub settled: Option<mpsc::UnboundedSender<Settled>>,
+    pub _running: Option<mpsc::Sender<()>>,
 }
 
 impl Attempt {
@@ -86,7 +68,7 @@ impl Attempt {
         self,
         end: oneshot::Receiver<End>,
         mut usage: oneshot::Receiver<Usage>,
-    ) -> Result<Usage, Error> {
+    ) -> Result<(), Error> {
         let Self {
             store,
             accounting,
@@ -111,7 +93,7 @@ impl Attempt {
                 ),
             }
         };
-        let (end, usage) = keep(&store, Side::Cost, &attempt.id, &permit, &lost, wait).await;
+        let (end, usage) = keep(Some(&store), &attempt.id, &permit, &lost, wait).await;
         let usage = usage.unwrap_or_else(|error| {
             // The observer was discarded unused: nothing to measure here.
             let unmetered = end.metered
@@ -158,14 +140,6 @@ impl Attempt {
         {
             tracing::error!(%error, attempt=attempt.id,"video completion needs reconciliation");
         }
-        let cost = self.resale.then(|| {
-            charge(
-                &accounting,
-                attempt.quote.as_ref(),
-                &record.usage,
-                &end.cost,
-            )
-        });
         let queued = end.outcome == Outcome::Succeeded
             && super::video::queued(&attempt.operation, &record.usage);
         let result = if queued {
@@ -176,147 +150,46 @@ impl Attempt {
                 .map_err(Into::into)
         } else {
             accounting
-                .settle_attempt(
+                .settle(
                     &store,
                     &attempt,
-                    UpstreamObservation {
+                    Observation {
                         record: &record,
                         version: 1,
                         outcome: observed(end.outcome, &record.usage),
-                        observation_id: &attempt.id,
                         cost: end.cost,
                     },
                     now,
                 )
                 .await
-                .map(drop)
         };
         if let Err(error) = &result {
             tracing::error!(?error, attempt = attempt.id, "cost settlement failed");
         }
         release(permit, &attempt.id).await;
-        if let Some(settled) = self.settled {
-            let _ = settled.send(Settled {
-                cost: cost.map(|charge| Resold {
-                    unit: attempt.id,
-                    kind: attempt.purpose,
-                    charge,
-                }),
-                usage: end.deliver.then(|| record.usage.clone()),
-            });
-        }
-        result.map(|_| record.usage).map_err(Error::Accounting)
+        result.map_err(Error::Accounting)
     }
 }
 
-/// Costs are settled independently. A client buys one response containing
-/// all candidates. Missing observations must never become measured zeros.
-fn add_candidate(sum: &mut Usage, next: Usage) {
-    if next.actual_service_tier != sum.actual_service_tier {
-        sum.actual_service_tier = None;
-    }
-    if next.response_model != sum.response_model {
-        sum.response_model = None;
-    }
-    if next.completeness != Completeness::Complete || sum.completeness != Completeness::Complete {
-        sum.completeness = Completeness::Partial;
-    }
-    sum.quantities.retain(|metric, n| {
-        if matches!(metric, crate::metering::Metric::Requests) {
-            return true;
-        }
-        let Some(m) = next.quantities.get(metric) else {
-            return false;
-        };
-        match n.checked_add(*m) {
-            Some(total) => {
-                *n = total;
-                true
-            }
-            None => {
-                sum.completeness = Completeness::Partial;
-                false
-            }
-        }
-    });
-}
-
-pub(super) struct Sale {
-    pub store: Store,
-    pub accounting: Arc<Accounting>,
-    pub call: Arc<ledger::Call>,
+/// Keeps the caller's lease while any dispatch of the call is running.
+pub(super) struct Caller {
+    pub id: String,
     pub permit: Admission,
     pub lost: Arc<AtomicBool>,
 }
 
-impl Sale {
-    pub async fn run(
-        self,
-        outcome: oneshot::Receiver<Outcome>,
-        mut settled: mpsc::UnboundedReceiver<Settled>,
-    ) -> Result<(), Error> {
-        let Self {
-            store,
-            accounting,
-            call,
-            permit,
-            lost,
-        } = self;
-        let mut costs = Vec::new();
-        let mut usage = None;
-        // Ends once the handle and every dispatch are done.
-        let wait = async {
-            while let Some(part) = settled.recv().await {
-                costs.extend(part.cost);
-                if let Some(measured) = part.usage {
-                    match &mut usage {
-                        None => usage = Some(measured),
-                        Some(total) => add_candidate(total, measured),
-                    }
-                }
-            }
-            outcome.await.unwrap_or(Outcome::Cancelled)
-        };
-        let outcome = keep(&store, Side::Sale, &call.id, &permit, &lost, wait).await;
-        let usage = usage.unwrap_or_else(|| unmeasured(Completeness::Missing));
-        if outcome == Outcome::Succeeded && super::video::queued(&call.operation, &usage) {
-            release(permit, &call.id).await;
-            return Ok(());
-        }
-        let costs: Vec<_> = costs
-            .iter()
-            .map(|cost| pricing::Cost {
-                unit: &cost.unit,
-                kind: &cost.kind,
-                charge: &cost.charge,
-                share: Share::WHOLE,
-            })
-            .collect();
-        let now = now_ms();
-        let report = Observation {
-            id: &call.id,
-            version: 1,
-            outcome: observed(outcome, &usage),
-            finished_at_ms: now,
-            evidence: Evidence {
-                costs: &costs,
-                ..Evidence::new(&usage)
-            },
-        };
-        let result = accounting.settle_call(&store, &call, report, now).await;
-        if let Err(error) = &result {
-            tracing::error!(?error, call = call.id, "sale settlement failed");
-        }
-        release(permit, &call.id).await;
-        result.map(drop).map_err(Error::Accounting)
+impl Caller {
+    pub async fn run(self, mut done: mpsc::Receiver<()>) -> Result<(), Error> {
+        keep(None, &self.id, &self.permit, &self.lost, done.recv()).await;
+        release(self.permit, &self.id).await;
+        Ok(())
     }
 }
 
-/// Renew the permits and mark the unit alive until `work` is done. A failed
+/// Renew the permits and mark the unit in the store alive until `work` is done. A failed
 /// renewal is tried again, an expired permit cannot be recovered.
 async fn keep<T>(
-    store: &Store,
-    side: Side,
+    store: Option<&Store>,
     id: &str,
     permit: &Admission,
     lost: &AtomicBool,
@@ -342,8 +215,10 @@ async fn keep<T>(
                 Err(error) => tracing::warn!(%error, id, "cannot renew concurrency permit"),
             }
         }
-        if touched.elapsed() >= TOUCH {
-            if let Err(error) = store.touch(side, &[id], now_ms()).await {
+        if let Some(store) = store
+            && touched.elapsed() >= TOUCH
+        {
+            if let Err(error) = store.touch(id, now_ms()).await {
                 tracing::warn!(?error, id, "cannot mark ledger unit as alive");
             }
             touched = Instant::now();
@@ -377,36 +252,5 @@ pub(super) fn unmeasured(completeness: Completeness) -> Usage {
         quantities: BTreeMap::new(),
         reported: BTreeMap::new(),
         completeness,
-    }
-}
-
-pub(super) fn bare(status: Status) -> Charge {
-    Charge {
-        status,
-        amount: None,
-        ..Charge::confirmed(
-            Money {
-                currency: String::new(),
-                nanos: 0,
-            },
-            None,
-        )
-    }
-}
-
-/// The cost as a resale plan reads it. Anything unpriced stays unknown.
-pub(super) fn charge(
-    accounting: &Accounting,
-    quote: Option<&ledger::Quote>,
-    usage: &Usage,
-    evidence: &CostEvidence,
-) -> Charge {
-    match evidence {
-        CostEvidence::Unconsumed => bare(Status::Free),
-        CostEvidence::Confirmed(money) => Charge::confirmed(money.clone(), None),
-        CostEvidence::Metered => quote
-            .and_then(|quote| pricing::Quote::deserialize(&quote.terms).ok())
-            .and_then(|terms| accounting.prices.charge(&terms, &Evidence::new(usage)).ok())
-            .unwrap_or_else(|| bare(Status::Unknown)),
     }
 }

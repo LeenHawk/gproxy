@@ -438,8 +438,6 @@ struct FailureView {
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "UpstreamLimit"))]
 struct LimitView {
-    /// The limit belongs to an account that credentials may share.
-    shared: bool,
     reading: Reading,
     /// Set while the limit stops requests in its scope under the active policy.
     block: Option<LimitBlock>,
@@ -460,22 +458,13 @@ async fn upstreams(State(operator): State<Operator>, user: User) -> Reply<Vec<Up
     let views = ids.into_iter().filter_map(|id| {
         let state = supply.credentials.get(id)?;
         let policy = snapshot.accounting.credential_policy(id);
-        let subjects = [
-            (Some(&state.subject), false),
-            (state.account.as_ref(), true),
-        ];
-        let limits = subjects
-            .into_iter()
-            .filter_map(|(subject, shared)| Some((supply.limits.get(subject?)?, shared)))
-            .flat_map(|(limits, shared)| {
-                limits.iter().map(move |limit| LimitView {
-                    shared,
-                    reading: limit.reading.clone(),
-                    block: limit.reading.block(policy, now_ms),
-                    conflict: limit.conflict,
-                    check_at_ms: limit.check_at_ms,
-                })
-            });
+        let limits = supply.limits.get(&state.subject).into_iter().flatten();
+        let limits = limits.map(|limit| LimitView {
+            reading: limit.reading.clone(),
+            block: limit.reading.block(policy, now_ms),
+            conflict: limit.conflict,
+            check_at_ms: limit.check_at_ms,
+        });
         Some(Upstream {
             credential_id: id.into(),
             enabled: !policy.disabled,
@@ -515,7 +504,7 @@ async fn cycles(
 ) -> Reply<Vec<Cycle>> {
     let id = page.credential_id.as_deref();
     user.authorize(Action::ManageCredentials, id)?;
-    user.authorize(Action::ViewCosts, None)?;
+    user.authorize(Action::ViewBilling, None)?;
     let now_ms = UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64;
     let before = before(page.before_ms, &page.before_id)?;
     let store = operator.manager.store();
@@ -694,7 +683,7 @@ async fn usage(
         ..Default::default()
     };
     let mut records = operator.manager.store().usage(query).await?;
-    if user.authorize(Action::ViewCosts, None).is_err() {
+    if user.authorize(Action::ViewBilling, None).is_err() {
         for record in &mut records {
             record.usage.reported.clear();
         }
@@ -706,7 +695,6 @@ async fn usage(
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PendingFilter", optional_fields = nullable))]
 struct Pending {
-    side: Option<ledger::Side>,
     state: Option<ledger::State>,
     before_ms: Option<i64>,
     before_id: Option<String>,
@@ -719,12 +707,7 @@ async fn pending(
     user: User,
     Query(filter): Query<Pending>,
 ) -> Reply<Vec<Unit>> {
-    let side = filter.side.unwrap_or_default();
-    let action = match side {
-        ledger::Side::Sale => Action::ViewBilling,
-        ledger::Side::Cost => Action::ViewCosts,
-    };
-    user.authorize(action, None)?;
+    user.authorize(Action::ViewBilling, None)?;
     let state = filter.state.unwrap_or(ledger::State::Unknown);
     if !matches!(
         state,
@@ -733,7 +716,6 @@ async fn pending(
         return Err(invalid("state", "expected open, sent or unknown"));
     }
     let query = LedgerQuery {
-        side,
         state: Some(state),
         ..Default::default()
     };

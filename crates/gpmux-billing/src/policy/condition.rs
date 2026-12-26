@@ -192,7 +192,6 @@ pub enum ManagementAction {
     ManageCredentials,
     ViewUsage,
     ViewBilling,
-    ViewCosts,
     ViewLogs,
     ViewLogBodies,
 }

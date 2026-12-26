@@ -37,6 +37,7 @@ impl LogStore {
         }
         if let Some(ttl) = policy.usage_secs {
             result.usage = self.store.prune_usage(cutoff(ttl)).await?;
+            self.store.prune_ledger(cutoff(ttl)).await?;
         }
         if let Some(ttl) = policy.records_secs {
             result.records += self.prune_records(cutoff(ttl)).await?;

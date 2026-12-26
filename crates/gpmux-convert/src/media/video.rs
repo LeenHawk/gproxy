@@ -262,9 +262,7 @@ pub(super) async fn download<C: Context>(
     }
     let job = Job::parse(&path_id(&request.path, "videos")?)?;
     let fetch = FetchVideoOperation::OPERATION;
-    let response = cx
-        .exchange(crate::Step::Lookup("video"), fetch, job.fetch())
-        .await?;
+    let response = cx.exchange("video", fetch, job.fetch()).await?;
     if !response.status.is_success() {
         return Err(error("video_id", "the upstream did not return the job").into());
     }

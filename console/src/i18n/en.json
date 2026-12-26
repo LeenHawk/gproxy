@@ -14,22 +14,20 @@
     "title": "Allowances"
   },
   "attention": {
-    "cost_one": "{{value}} upstream cost needs review",
-    "cost_other": "{{value}} upstream costs need review",
     "rejected": "Revision {{revision}} could not be applied. Revision {{active}} is still running.",
-    "sale_one": "{{value}} charge needs review",
-    "sale_other": "{{value}} charges need review",
+    "cost_one": "{{value}} charge needs review",
+    "cost_other": "{{value}} charges need review",
     "skipped_one": "{{count}} check could not run. Your permissions may not cover it.",
     "skipped_other": "{{count}} checks could not run. Your permissions may not cover them.",
     "title": "Needs attention"
   },
   "billing": {
-    "charged": "Charged in {{currency}}", "cost": "Upstream costs", "empty": "No billed calls in this period",
+    "charged": "Charged in {{currency}}", "empty": "No billed calls in this period",
     "emptyBody": "Choose a longer period or another account.", "failed": "Failed",
     "note": "Charges to your own account. Charges of other accounts are not included.",
     "noteMembers": "Charges to all members of this organization.",
     "opened": "Started", "pending": "Without a final amount", "pendingEmpty": "Nothing here", "reason": "Reason",
-    "sale": "Charges", "side": "Side", "state": "State",
+    "state": "State",
     "state_open": "Registered, but not known to be sent.", "state_sent": "Sent or partly settled. The final result is still expected.",
     "state_unknown": "The gateway could not determine the amount. Reservations stay in place.",
     "succeeded": "Succeeded", "units": "Calls", "unknown": "Unknown", "unpriced": "Without price"
@@ -121,7 +119,7 @@
     "settingsFirst": "Complete the channel settings first."
   },
   "dimension": {
-    "key": "Key", "model": "Model", "operation": "Operation", "outcome": "Result", "price_rule": "Price rule", "provider": "Provider", "user": "User"
+    "key": "Key", "product": "Model", "operation": "Operation", "outcome": "Result", "price_rule": "Price rule", "provider": "Provider", "user": "User"
   },
   "document": {
     "rule_sets": "Rule sets", "provider_rule_sets": "Provider rule sets",
@@ -218,8 +216,7 @@
     "validity": "Validity"
   },
   "limit": {
-    "allModels": "All", "except": "All except {{models}}", "kind": "Kind", "name": "Limit", "outdated": "over", "reported": "Reported", "reset": "Resets", "seen": "Seen",
-    "shared": "shared by account", "used": "Used"
+    "allModels": "All", "except": "All except {{models}}", "kind": "Kind", "name": "Limit", "outdated": "over", "reported": "Reported", "reset": "Resets", "seen": "Seen", "used": "Used"
   },
   "limitKind": { "allowance": "Allowance", "rate": "Rate limit" },
   "login": {

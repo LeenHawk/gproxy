@@ -6,8 +6,8 @@ use super::{
 use crate::{Error, Result, database, insert_new};
 use gpmux_observability::{Blob, BlobData, BlobId, EncodedBody, Encoding, Exchange, Record, Side};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, IntoActiveModel, QueryFilter,
-    QuerySelect, sea_query::OnConflict,
+    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, QueryFilter, QuerySelect,
+    sea_query::OnConflict,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -223,36 +223,6 @@ impl LogStore {
         insert_all::<link::Entity>(&tx, links).await?;
         tx.commit().await.map_err(database)?;
         Ok(true)
-    }
-
-    /// Fill the filter columns of records that were written before the columns
-    /// existed. Call it once after such a database was synchronized. Until then
-    /// the filters of [`LogQuery`](super::LogQuery) miss these records.
-    pub async fn index_records(&self) -> Result<u64> {
-        let tx = self.begin(true).await?;
-        let postgres = tx.get_database_backend() == DbBackend::Postgres;
-        let field = |path: &str| {
-            if postgres {
-                format!("CAST(data AS json) #>> '{{{}}}'", path.replace('.', ","))
-            } else {
-                format!("json_extract(data, '$.{path}')")
-            }
-        };
-        let sql = format!(
-            "UPDATE gpmux_log_records SET operation = {}, model = {}, provider = {},
-                credential_id = {}, outcome = {}, status = CAST(COALESCE({}, {}) AS INTEGER)
-            WHERE outcome IS NULL",
-            field("operation"),
-            field("model"),
-            field("provider"),
-            field("credential_id"),
-            field("outcome"),
-            field("exchange.status"),
-            field("exchange.handshake.status"),
-        );
-        let updated = execute(&tx, &sql, Vec::new()).await?;
-        tx.commit().await.map_err(database)?;
-        Ok(updated)
     }
 }
 

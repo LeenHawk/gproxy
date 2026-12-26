@@ -105,8 +105,7 @@ function Attention() {
   const format = useFormat()
   const status = useConfigStatus()
   const upstreams = useUpstreams()
-  const sales = usePending({ side: "sale", state: "unknown" })
-  const costs = usePending({ side: "cost", state: "unknown" })
+  const pending = usePending({ state: "unknown" })
 
   const issues: Issue[] = []
   if (status.data?.rejected_revision) {
@@ -122,15 +121,14 @@ function Attention() {
       subject: item.credential_id, text: <ProblemText problem={problem} />, to: to("credentials", item.credential_id),
     }))
   }
-  for (const [side, result] of [["sale", sales], ["cost", costs]] as const) {
-    const count = result.data?.pages.flat().length ?? 0
-    if (!count) continue
+  const count = pending.data?.pages.flat().length ?? 0
+  if (count) {
     issues.push({
-      key: side, tone: "caution", subject: t("nav.billing"), to: `/billing?side=${side}`,
-      text: t(`attention.${side}`, { count, value: format.number(count) + (result.hasNextPage ? "+" : "") }),
+      key: "costs", tone: "caution", subject: t("nav.billing"), to: "/billing",
+      text: t("attention.cost", { count, value: format.number(count) + (pending.hasNextPage ? "+" : "") }),
     })
   }
-  const checks = [status, upstreams, sales, costs]
+  const checks = [status, upstreams, pending]
   const loading = checks.some((check) => check.isPending)
   // A check without permission is not a passed check.
   const skipped = checks.filter((check) => check.error).length

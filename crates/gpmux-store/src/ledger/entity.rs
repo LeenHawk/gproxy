@@ -1,21 +1,6 @@
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Which account a unit belongs to.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize,
-)]
-#[sea_orm(rs_type = "String", db_type = "Text", rename_all = "snake_case")]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LedgerSide"))]
-pub enum Side {
-    /// Owed by the caller.
-    #[default]
-    Sale,
-    /// Consumed upstream.
-    Cost,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize)]
 #[sea_orm(rs_type = "String", db_type = "Text", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
@@ -30,8 +15,6 @@ pub enum State {
     Unknown,
     /// Known to have never been sent.
     Released,
-    /// Refused before any dispatch.
-    Rejected,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize)]
@@ -51,26 +34,12 @@ pub enum Outcome {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "AmountBasis"))]
 pub enum Basis {
-    /// Reported by the supplier.
-    Confirmed,
-    /// Calculated from measured quantities and a price version.
+    /// Calculated from measured quantities and a price.
     Contract,
+    /// Values the use of a subscription.
     Estimated,
     /// Explicitly free, as opposed to unpriced.
     Free,
-}
-
-/// What an entry did to its unit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize)]
-#[sea_orm(rs_type = "String", db_type = "Text", rename_all = "snake_case")]
-#[serde(rename_all = "snake_case")]
-pub enum Effect {
-    Applied,
-    /// Older than, or equal to, the evidence already applied.
-    Ignored,
-    /// Contradicts evidence of the same version. The unit needs review.
-    Disputed,
-    Adjusted,
 }
 
 macro_rules! no_relations {
@@ -88,8 +57,8 @@ macro_rules! belongs_to_unit {
         pub enum Relation {
             #[sea_orm(
                 belongs_to = "super::unit::Entity",
-                from = "(Column::Side, Column::UnitId)",
-                to = "(super::unit::Column::Side, super::unit::Column::Id)",
+                from = "Column::UnitId",
+                to = "super::unit::Column::Id",
                 on_delete = "Cascade"
             )]
             Unit,
@@ -100,14 +69,12 @@ macro_rules! belongs_to_unit {
 }
 
 pub mod unit {
-    use super::{Basis, Outcome, Side, State};
+    use super::{Basis, Outcome, State};
     use sea_orm::entity::prelude::*;
 
     #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
     #[sea_orm(table_name = "gpmux_ledger_units")]
     pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub side: Side,
         #[sea_orm(primary_key, auto_increment = false)]
         pub id: String,
         pub call_id: Option<String>,
@@ -116,17 +83,14 @@ pub mod unit {
         pub grant_id: Option<String>,
         pub client_id: Option<String>,
         pub key_id: Option<String>,
-        /// Quoted for a sale, actual for a cost. The same goes for `model`.
-        pub provider: Option<String>,
-        pub credential_id: Option<String>,
+        pub provider: String,
+        pub credential_id: String,
         pub account_id: Option<String>,
+        pub product: Option<String>,
         pub model: Option<String>,
         pub operation: String,
-        pub purpose: Option<String>,
+        pub purpose: String,
         pub price_rule: Option<String>,
-        pub user_groups: Option<String>,
-        pub provider_groups: Option<String>,
-        pub model_groups: Option<String>,
         pub opened_at_ms: i64,
         pub data: String,
 
@@ -136,10 +100,10 @@ pub mod unit {
         pub finished_at_ms: Option<i64>,
         pub touched_at_ms: i64,
         pub currency: Option<String>,
-        pub settled_nanos: i64,
-        pub adjusted_nanos: i64,
+        pub nanos: i64,
         pub basis: Option<Basis>,
-        pub measured: bool,
+        /// JSON by metric.
+        pub quantities: String,
         pub evidence_complete: bool,
         pub evidence_version: Option<i64>,
         pub revision: i64,
@@ -148,65 +112,16 @@ pub mod unit {
     no_relations!();
 }
 
-/// An external identity, such as a video job or an idempotency key.
+/// An external identity, such as a video job.
 pub mod claim {
-    use super::Side;
     use sea_orm::entity::prelude::*;
 
     #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
     #[sea_orm(table_name = "gpmux_ledger_claims")]
     pub struct Model {
         #[sea_orm(primary_key, auto_increment = false)]
-        pub side: Side,
-        #[sea_orm(primary_key, auto_increment = false)]
         pub key: String,
         pub unit_id: String,
-    }
-
-    belongs_to_unit!();
-}
-
-pub mod entry {
-    use super::{Basis, Effect, Side};
-    use sea_orm::entity::prelude::*;
-
-    #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
-    #[sea_orm(table_name = "gpmux_ledger_entries")]
-    pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false, unique_key = "observation")]
-        pub side: Side,
-        #[sea_orm(primary_key, auto_increment = false, unique_key = "observation")]
-        pub unit_id: String,
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub revision: i64,
-        #[sea_orm(unique_key = "observation")]
-        pub observation_id: String,
-        pub effect: Effect,
-        pub currency: Option<String>,
-        pub nanos: i64,
-        pub basis: Option<Basis>,
-        pub posted_at_ms: i64,
-        pub data: String,
-    }
-
-    belongs_to_unit!();
-}
-
-/// The current reading of a unit.
-pub mod quantity {
-    use super::Side;
-    use sea_orm::entity::prelude::*;
-
-    #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
-    #[sea_orm(table_name = "gpmux_ledger_quantities")]
-    pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub side: Side,
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub unit_id: String,
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub metric: String,
-        pub quantity: i64,
     }
 
     belongs_to_unit!();
@@ -231,7 +146,6 @@ pub mod window {
         pub length_ms: Option<i64>,
         pub starts_at_ms: i64,
         pub ends_at_ms: Option<i64>,
-        pub closed: bool,
         /// A snapshot for rolling windows, which are summed from movements.
         pub used: i64,
         pub held: i64,
@@ -243,14 +157,11 @@ pub mod window {
 
 /// Revision 0 binds a unit to a window and holds its reservation.
 pub mod movement {
-    use super::Side;
     use sea_orm::entity::prelude::*;
 
     #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
     #[sea_orm(table_name = "gpmux_ledger_movements")]
     pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub side: Side,
         #[sea_orm(primary_key, auto_increment = false)]
         pub unit_id: String,
         #[sea_orm(primary_key, auto_increment = false)]
@@ -260,27 +171,9 @@ pub mod movement {
         pub used: i64,
         pub held: i64,
         pub pending: i64,
-        pub used_after: i64,
         /// When the unit was opened, also for later corrections.
         pub at_ms: i64,
     }
 
     belongs_to_unit!();
-}
-
-/// Immutable sets of group IDs, addressed by their content.
-pub mod group_set {
-    use sea_orm::entity::prelude::*;
-
-    #[derive(Debug, Clone, PartialEq, Eq, DeriveEntityModel)]
-    #[sea_orm(table_name = "gpmux_ledger_group_sets")]
-    pub struct Model {
-        #[sea_orm(primary_key, auto_increment = false)]
-        pub set_id: String,
-        #[sea_orm(primary_key, auto_increment = false)]
-        #[sea_orm(indexed)]
-        pub group_id: String,
-    }
-
-    no_relations!();
 }

@@ -16,7 +16,7 @@ use gpmux::{
             Audience, Ceiling, Condition, Effect, Group, ModelMember, Permission as Access, Rule,
             Scope, Selector, Side, UpstreamModel,
         },
-        pricing::{Book, Card, Edition, MixedCache, Plan, Price, Rounding, Settlement},
+        pricing::{Book, Card, MixedCache, Named, Plan, Price, Rounding, Settlement},
         quota,
     },
     config::{self, Document, ProviderTimeouts},
@@ -1157,7 +1157,7 @@ impl<'a> Builder<'a> {
             converted.push(reason.is_none().then(|| prices::convert(&rates, &tiers)));
         }
 
-        let (mut sell, mut cost) = (Vec::new(), Vec::new());
+        let mut rules = Vec::new();
         for (row, prices) in data.price_rules.iter().zip(&converted) {
             let Some(prices) = prices else { continue };
             let owner = format!("price rule {}", row.id);
@@ -1189,8 +1189,8 @@ impl<'a> Builder<'a> {
                 }
                 Err(reason) => {
                     report.warn(format!(
-                        "{owner} ({}): has {reason}. Its calls are counted but not billed, and \
-                         refused where a budget applies, until it has a price",
+                        "{owner} ({}): has {reason}. Its calls are counted but not billed \
+                         until it has a price",
                         row.model_pattern
                     ));
                     UNPRICED.to_owned()
@@ -1215,41 +1215,24 @@ impl<'a> Builder<'a> {
                     continue;
                 }
                 matched = true;
-                let id = |side| format!("v4-{side}-{}-{}", row.id, index + 1);
+                let id = format!("v4-price-{}-{}", row.id, index + 1);
                 let mut when = Condition {
                     providers: only([provider.id.clone()]),
                     operations: operations.clone(),
                     ..Default::default()
                 };
-                let mut native = when.clone();
                 if !everything {
-                    // Clients pay by public model, whichever native one answers.
-                    let (first, others): (Vec<_>, Vec<_>) = served
-                        .iter()
-                        .partition(|(name, native)| provider.models.get(*name) == Some(*native));
-                    for (name, native) in others {
-                        let first = &provider.models[name];
-                        if !glob(&row.model_pattern, first) {
-                            report.warn(format!(
-                                "{owner}: is only the cost of {native} behind {name}. Clients pay \
-                                 the price of {first}, the first model of provider {}",
-                                provider.name
-                            ));
-                        }
-                    }
-                    when.public_models = only(first.into_iter().map(|(name, _)| (*name).clone()));
                     let models: BTreeSet<_> = served.iter().map(|(_, native)| *native).collect();
                     let models = models.into_iter().map(|model| UpstreamModel {
                         provider: provider.id.clone(),
                         model: model.clone(),
                     });
-                    native.upstream_models = Selector {
+                    when.upstream_models = Selector {
                         ids: Some(models.collect()),
                         ..Default::default()
                     };
                 }
-                sell.push(rule(id("sell"), when, plan.clone()));
-                cost.push(rule(id("cost"), native, plan.clone()));
+                rules.push(rule(id, when, plan.clone()));
             }
             if !matched {
                 report.warn(format!(
@@ -1260,17 +1243,15 @@ impl<'a> Builder<'a> {
         }
         // v4 served unpriced models without charging and budgets let them pass.
         let accounting = &mut self.document.accounting;
-        sell.append(&mut accounting.rules.sell);
-        accounting.rules.sell = sell;
-        cost.push(rule(
+        rules.push(rule(
             "v4-unpriced".into(),
             Condition::default(),
             UNPRICED.to_owned(),
         ));
-        accounting.rules.cost = cost;
+        accounting.rules.prices = rules;
         accounting
             .plans
-            .push(edition(UNPRICED.to_owned(), Plan::StatisticsOnly));
+            .push(named(UNPRICED.to_owned(), Plan::StatisticsOnly));
         Ok(())
     }
 
@@ -1303,14 +1284,8 @@ impl<'a> Builder<'a> {
             overrides: Vec::new(),
             minimum: None,
         };
-        self.document
-            .accounting
-            .books
-            .push(edition(id.clone(), book));
-        self.document
-            .accounting
-            .plans
-            .push(edition(id.clone(), plan));
+        self.document.accounting.books.push(named(id.clone(), book));
+        self.document.accounting.plans.push(named(id.clone(), plan));
         id
     }
 }
@@ -1319,14 +1294,8 @@ fn team_group(index: usize) -> String {
     format!("v4_team_{}", index + 1)
 }
 
-fn edition<T>(id: String, terms: T) -> Edition<T> {
-    Edition {
-        id,
-        version: 1,
-        from_ms: 0,
-        until_ms: None,
-        terms,
-    }
+fn named<T>(id: String, terms: T) -> Named<T> {
+    Named { id, terms }
 }
 
 pub fn quota_rule(id: &str) -> String {

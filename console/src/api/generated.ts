@@ -1178,13 +1178,7 @@ export type AccountView = { account: Account, role: Role | null,
  */
 organizations: Array<Membership>, };
 
-export type Accounting = { rules: PolicyRules, constraints: { [key in string]: Constraint }, credentials: { [key in string]: CredentialPolicy }, books: Array<Edition<PriceBook>>, plans: Array<Edition<PricePlan>>, };
-
-/**
- * How work shared by several requests is resold.
- */
-export type Allocation = "full" | "shared";
-export const AllocationValues = ["full", "shared"] as const
+export type Accounting = { rules: PolicyRules, constraints: { [key in string]: Constraint }, credentials: { [key in string]: CredentialPolicy }, books: Array<Priced<PriceBook>>, plans: Array<Priced<PricePlan>>, };
 
 export type AllowanceCycle = { id: string,
 /**
@@ -1219,13 +1213,13 @@ cost: { [key in string]: number }, };
 /**
  * Where an amount comes from.
  */
-export type AmountBasis = "confirmed" | "contract" | "estimated" | "free";
-export const AmountBasisValues = ["confirmed", "contract", "estimated", "free"] as const
+export type AmountBasis = "contract" | "estimated" | "free";
+export const AmountBasisValues = ["contract", "estimated", "free"] as const
 
 /**
  * In billionths of the currency unit.
  */
-export type Amounts = { confirmed: number, contract: number, estimated: number, adjusted: number, };
+export type Amounts = { contract: number, estimated: number, };
 
 /**
  * Which try of a request an upstream exchange belongs to. One attempt may
@@ -1243,29 +1237,21 @@ export type BillingIdentity = { user_id: string, organization_id: string | null,
 export type BillingReport = { from_ms: number, until_ms: number, by?: Dimension | null, all_members?: boolean, };
 
 /**
- * Counts of units, and their totals. The time of a unit is when it was opened.
+ * Counts of requests and what they cost. Each belongs to the time it was sent.
  */
 export type BillingStats = { key: string | null,
 /**
- * Without those rejected or released.
+ * Requests of callers, however often they were retried.
  */
 units: number,
 /**
  * Neither settled nor unknown yet.
  */
-pending: number, succeeded: number, partial: number, failed: number, cancelled: number, rejected: number, unknown: number,
+pending: number, succeeded: number, partial: number, failed: number, cancelled: number, unknown: number,
 /**
  * Settled without an amount.
  */
-unpriced: number,
-/**
- * Settled without any quantity.
- */
-unmeasured: number, amounts: { [key in string]: Amounts },
-/**
- * Details overlap their parent, see [`Metric`].
- */
-quantities: { [key in Metric]?: number }, };
+unpriced: number, amounts: { [key in string]: Amounts }, };
 
 /**
  * A keyed BLAKE3 digest. The key is derived from the [`Scope`](crate::Scope).
@@ -1364,32 +1350,18 @@ loginVariants: Array<LoginVariant>,
 credentialKinds: Array<string>, capabilities: ChannelCapabilities, configKeys: Array<ConfigKey>, };
 
 /**
- * A priced unit with all that is needed to compute it again: the exact line
- * amounts are summed, rounded by `settlement` and raised to the minimum.
+ * What an upstream request costs. The exact line amounts are summed, rounded
+ * once and raised to the minimum.
  */
-export type Charge = { quote: PriceQuote | null, status: ChargeStatus, source: ChargeSource,
+export type Charge = { status: ChargeStatus, source: ChargeSource,
 /**
- * How the amount, or a cost it resells, was estimated.
+ * Absent, never zero, when nothing is known or nothing is to be billed.
  */
-estimate: ChargeEstimate | null,
-/**
- * The sum of the lines, `rounding` and `minimum_top_up`. Absent, never
- * zero, when nothing is known or nothing is to be billed.
- */
-amount: Money | null, lines: Array<ChargeLine>, settlement: PriceSettlement | null, rounding: number, minimum_top_up: number, specs: PriceSpecs, issues: Array<ChargeIssue>,
-/**
- * The computed amount that a provider's figure replaced. The lines and
- * issues explain this one.
- */
-calculated: Money | null, };
+amount: Money | null, lines: Array<ChargeLine>, issues: Array<ChargeIssue>, };
 
-export type ChargeEstimate = { method: string, version: number, };
+export type ChargeIssue = { "unpriced": Metric } | { "unmeasured": Metric } | { "conflict": Metric } | { "mixed_cache": Metric };
 
-export type ChargeIssue = { "unpriced": Metric } | { "unmeasured": Metric } | { "conflict": Metric } | { "mixed_cache": Metric } | { "cost_pending": string } | { "cost_currency": string } | "cost_missing";
-
-export type ChargeItem = { "metric": { metric: Metric, origin: PriceOrigin, } } | { "cost": { unit: string, kind: string, } };
-
-export type ChargeLine = { item: ChargeItem,
+export type ChargeLine = { metric: Metric, origin: PriceOrigin,
 /**
  * After rounding up to the price's increment.
  */
@@ -1400,8 +1372,8 @@ quantity: number, unit_nanos: number, per: number, multipliers: Array<Factor>,
  */
 nanos: number, };
 
-export type ChargeSource = "contract" | "subscription" | "resale" | "provider";
-export const ChargeSourceValues = ["contract", "subscription", "resale", "provider"] as const
+export type ChargeSource = "contract" | "subscription";
+export const ChargeSourceValues = ["contract", "subscription"] as const
 
 export type ChargeStatus = "free" | "statistics_only" | "final" | "partial" | "unknown";
 export const ChargeStatusValues = ["free", "statistics_only", "final", "partial", "unknown"] as const
@@ -1497,8 +1469,7 @@ export type CredentialForm = { id: string, parts: Array<CredentialField>, file?:
 export type CredentialPolicy = { cooldown?: FailureCooldown,
 /**
  * The upstream account behind this credential. Credentials of the same
- * channel with the same ID share the limits counted per account. None
- * falls back to the account that the channel reported, if any.
+ * channel with the same ID share the limits counted per account.
  */
 account?: string, disabled: boolean,
 /**
@@ -1558,19 +1529,12 @@ export type DecodedPart = { name: string, file_name: string | null, data: Decode
 export type Delegation = { id: string, organization: string, rules: Array<RuleKind>, when: Condition, management: Array<ManagementAction>, };
 
 /**
- * How to split a report. With groups, a unit appears once in each of its
- * groups, so those rows must not be added up.
+ * How to split a report.
  */
-export type Dimension = "user" | "organization" | "key" | "grant" | "client" | "provider" | "credential" | "account" | "model" | "operation" | "purpose" | "price_rule" | "outcome" | "user_group" | "provider_group" | "model_group" | { "time": { width_ms: number, offset_ms: number, } };
+export type Dimension = "user" | "organization" | "key" | "provider" | "credential" | "product" | "model" | "operation" | "price_rule" | "outcome" | { "time": { width_ms: number, offset_ms: number, } };
 
 export type Direction = "request" | "response";
 export const DirectionValues = ["request", "response"] as const
-
-/**
- * An immutable version, in effect from `from_ms` until the next version or
- * `until_ms`, exclusive. Later versions take effect later.
- */
-export type Edition<T> = { id: string, version: number, from_ms: number, until_ms: number | null, terms: T, };
 
 export type Effect = "allow" | "deny";
 export const EffectValues = ["allow", "deny"] as const
@@ -1683,11 +1647,6 @@ export type KeySettings = { name: string,
 policy_id?: string | null, expires_at_ms?: number | null, };
 
 /**
- * The groups each participant belonged to when the unit was opened.
- */
-export type LedgerGroups = { users: Array<string>, providers: Array<string>, models: Array<string>, };
-
-/**
  * One matched rule, applied to one unit of work.
  */
 export type LedgerLimit = { rule_id: string,
@@ -1703,35 +1662,17 @@ export const LedgerOutcomeValues = ["succeeded", "partial", "failed", "cancelled
 export type LedgerPeriod = { "cycle": { cycle: number, ends_at_ms: number | null, } } | { "first_use": { length_ms: number, } } | { "rolling": { length_ms: number, } };
 
 /**
- * The price fixed before dispatch.
+ * The price selected before dispatch.
  */
-export type LedgerQuote = { rule_id: string,
-/**
- * The book and version, unless the rule names a price itself.
- */
-book: [string, number] | null,
-/**
- * Whatever else is needed to calculate the amount again.
- */
-terms: JsonValue, };
+export type LedgerQuote = { rule_id: string, plan: string, };
+
+export type LedgerState = "open" | "sent" | "settled" | "unknown" | "released";
+export const LedgerStateValues = ["open", "sent", "settled", "unknown", "released"] as const
 
 /**
- * Which account a unit belongs to.
+ * The current state of an attempt.
  */
-export type LedgerSide = "sale" | "cost";
-export const LedgerSideValues = ["sale", "cost"] as const
-
-export type LedgerState = "open" | "sent" | "settled" | "unknown" | "released" | "rejected";
-export const LedgerStateValues = ["open", "sent", "settled", "unknown", "released", "rejected"] as const
-
-/**
- * The current state of a call or an attempt.
- */
-export type LedgerUnit = { side: LedgerSide, id: string, call_id: string | null, parent_id: string | null, purpose: string | null, identity: BillingIdentity | null, provider: string | null, credential_id: string | null, account_id: string | null,
-/**
- * The product of a call, the upstream model of an attempt.
- */
-model: string | null, operation: string, groups: LedgerGroups, quote: LedgerQuote | null, limits: Array<LedgerLimit>, details: JsonValue, opened_at_ms: number, finished_at_ms: number | null, state: LedgerState, outcome: LedgerOutcome | null, note: string | null, currency: string | null, settled_nanos: number, adjusted_nanos: number, basis: AmountBasis | null, revision: number, };
+export type LedgerUnit = { id: string, call_id: string | null, parent_id: string | null, purpose: string, identity: BillingIdentity | null, provider: string, credential_id: string, account_id: string | null, product: string | null, model: string | null, operation: string, quote: LedgerQuote | null, limits: Array<LedgerLimit>, opened_at_ms: number, finished_at_ms: number | null, state: LedgerState, outcome: LedgerOutcome | null, note: string | null, currency: string | null, nanos: number, basis: AmountBasis | null, };
 
 /**
  * Quantities are in millionths of `unit`.
@@ -1837,8 +1778,8 @@ label: string,
  */
 mode: LoginMode, };
 
-export type ManagementAction = "view_configuration" | "manage_configuration" | "manage_keys" | "manage_members" | "manage_users" | "manage_organizations" | "manage_groups" | "manage_group_members" | "manage_permissions" | "manage_prices" | "manage_limits" | "manage_strategies" | "manage_rewrites" | "manage_providers" | "manage_credentials" | "view_usage" | "view_billing" | "view_costs" | "view_logs" | "view_log_bodies";
-export const ManagementActionValues = ["view_configuration", "manage_configuration", "manage_keys", "manage_members", "manage_users", "manage_organizations", "manage_groups", "manage_group_members", "manage_permissions", "manage_prices", "manage_limits", "manage_strategies", "manage_rewrites", "manage_providers", "manage_credentials", "view_usage", "view_billing", "view_costs", "view_logs", "view_log_bodies"] as const
+export type ManagementAction = "view_configuration" | "manage_configuration" | "manage_keys" | "manage_members" | "manage_users" | "manage_organizations" | "manage_groups" | "manage_group_members" | "manage_permissions" | "manage_prices" | "manage_limits" | "manage_strategies" | "manage_rewrites" | "manage_providers" | "manage_credentials" | "view_usage" | "view_billing" | "view_logs" | "view_log_bodies";
+export const ManagementActionValues = ["view_configuration", "manage_configuration", "manage_keys", "manage_members", "manage_users", "manage_organizations", "manage_groups", "manage_group_members", "manage_permissions", "manage_prices", "manage_limits", "manage_strategies", "manage_rewrites", "manage_providers", "manage_credentials", "view_usage", "view_billing", "view_logs", "view_log_bodies"] as const
 
 export type ManagementCondition = { scope: AccountScope, users: Selector<string>, actions: Array<ManagementAction>, resources: Resources, ids?: Array<string>, };
 
@@ -1968,16 +1909,14 @@ export type OAuthScope = "inference" | "models.read";
 export const OAuthScopeValues = ["inference", "models.read"] as const
 
 /**
- * Plan, strategy and rewrite IDs the platform expressly offers to one
- * organization. A price that applied to one member must not become a
- * discount that the organization can give to everyone.
+ * Strategy and rewrite IDs the platform expressly offers to one organization.
  */
 export type Offers = {
 /**
  * Insert new organization rules before these platform rules.
  * An absent anchor puts new rules after all platform rules.
  */
-before_sell: string | null, before_strategy: string | null, before_rewrite: string | null, sell: Array<string>, strategies: Array<string>, rewrites: Array<string>, };
+before_strategy: string | null, before_rewrite: string | null, strategies: Array<string>, rewrites: Array<string>, };
 
 /**
  * Applies to the operation the client calls. Without one the provider uses
@@ -2029,7 +1968,7 @@ export type Organization = { id: string, name: string, enabled: boolean, };
  * Reading omits the sections closed to the caller. Replacing keeps omitted
  * sections, and replaces the others as a whole.
  */
-export type OrganizationRules = { permissions?: Array<PolicyRule<Permission, Condition>>, management?: Array<PolicyRule<Permission, ManagementCondition>>, strategies?: Array<PolicyRule<string, Condition>>, rewrites?: Array<PolicyRule<Array<string>, Condition>>, sell?: Array<PolicyRule<string, Condition>>, limits?: Array<PolicyRule<LimitSide, Condition>>,
+export type OrganizationRules = { permissions?: Array<PolicyRule<Permission, Condition>>, management?: Array<PolicyRule<Permission, ManagementCondition>>, strategies?: Array<PolicyRule<string, Condition>>, rewrites?: Array<PolicyRule<Array<string>, Condition>>, limits?: Array<PolicyRule<LimitSide, Condition>>,
 /**
  * By the ID of an entry in `limits`.
  */
@@ -2042,7 +1981,7 @@ export type Page<T> = { items: Array<T>, next_cursor: string | null, };
 
 export type PathStep = number | string;
 
-export type PendingFilter = { side?: LedgerSide | null, state?: LedgerState | null, before_ms?: number | null, before_id?: string | null, limit?: number | null, };
+export type PendingFilter = { state?: LedgerState | null, before_ms?: number | null, before_id?: string | null, limit?: number | null, };
 
 export type Permission = { effect: Effect, priority: number, };
 
@@ -2066,7 +2005,7 @@ rewrites: Array<PolicyRule<Array<string>, Condition>>,
 /**
  * Price plan IDs, first match wins.
  */
-sell: Array<PolicyRule<string, Condition>>, cost: Array<PolicyRule<string, Condition>>, limits: Array<PolicyRule<LimitSide, Condition>>, };
+prices: Array<PolicyRule<string, Condition>>, limits: Array<PolicyRule<LimitSide, Condition>>, };
 
 /**
  * A detail such as reasoning is taken out of its total only if it has a price
@@ -2101,8 +2040,7 @@ subscription: boolean,
 cards: Array<PriceCard>, };
 
 /**
- * Models are public product IDs in a sell book and native IDs in a cost book.
- * An absent list covers everything, an empty one nothing.
+ * Models are native IDs. An absent list covers everything, an empty one nothing.
  */
 export type PriceCard = { models: Array<string> | null, operations: Array<string> | null,
 /**
@@ -2122,20 +2060,13 @@ minimum: number,
  */
 context: Array<Metric>, mixed_cache: MixedCache, };
 
-export type PriceCardRef = { book: PriceVersion, index: number, };
-
 /**
  * All given conditions must hold. An unknown value matches none.
  */
 export type PriceCondition = { service_tiers: Array<string> | null, sizes: Array<string> | null, qualities: Array<string> | null, min_context: number | null, };
 
-export type PriceFact = { value: string, source: PriceFactSource, };
-
-export type PriceFactSource = "agreed" | "reported" | "requested";
-export const PriceFactSourceValues = ["agreed", "reported", "requested"] as const
-
 /**
- * The position of the price in the quoted card or in the plan's overrides.
+ * The position of the price in the card or in the plan's overrides.
  */
 export type PriceOrigin = { "card": number } | { "plan": number };
 
@@ -2151,21 +2082,7 @@ overrides: Array<Price>,
 /**
  * Replaces the card's minimum.
  */
-minimum: number | null, } } | { "resale": { currency: string, settlement: PriceSettlement,
-/**
- * The kinds of upstream work passed on. Others are not billed.
- */
-includes: Array<string>, allocation: Allocation, multiplier: Factor,
-/**
- * Added once per request, in nanos.
- */
-request_fee: number, } };
-
-/**
- * The formula fixed at first dispatch. It is valid as long as the catalog it
- * comes from. For a later one, quote again.
- */
-export type PriceQuote = { plan: PriceVersion, card: PriceCardRef | null, };
+minimum: number | null, } };
 
 /**
  * Prices in nanos. Bands ascend from zero.
@@ -2177,12 +2094,7 @@ export type PriceRate = { "flat": number } | { "whole": Array<PriceBand> } | { "
  */
 export type PriceSettlement = { quantum: number, rounding: Rounding, };
 
-/**
- * The values the conditions were matched against.
- */
-export type PriceSpecs = { service_tier: PriceFact | null, size: PriceFact | null, quality: PriceFact | null, context: number, };
-
-export type PriceVersion = { id: string, version: number, };
+export type Priced<T> = { id: string, terms: T, };
 
 export type ProfileView = { provider_id: string, name: string, channel: string, credential_ids: Array<string>, base_url: string | null, endpoints: { [key in string]: string }, token_url: string | null,
 /**
@@ -2363,8 +2275,8 @@ export type RotatedKey = { secret: string, };
 export type Rounding = "down" | "up" | "half_up" | "half_even";
 export const RoundingValues = ["down", "up", "half_up", "half_even"] as const
 
-export type RuleKind = "permission" | "strategy" | "rewrite" | "sell" | "cost" | "caller_limit" | "upstream_limit";
-export const RuleKindValues = ["permission", "strategy", "rewrite", "sell", "cost", "caller_limit", "upstream_limit"] as const
+export type RuleKind = "permission" | "strategy" | "rewrite" | "price" | "caller_limit" | "upstream_limit";
+export const RuleKindValues = ["permission", "strategy", "rewrite", "price", "caller_limit", "upstream_limit"] as const
 
 export type RulePlan = { rule: string, plan: string, };
 
@@ -2464,14 +2376,14 @@ export type TraceEvent = { at_ms: number, stage: Stage, action: TraceAction, };
 export type Traffic = { request_bytes: number, response_bytes: number, };
 
 /**
- * The first entry of `permissions`, `prices` and `costs` decides. The others
+ * The first entry of `permissions` and `prices` decides. The others
  * match but are covered by it.
  */
 export type TrialOutcome = { allowed: boolean,
 /**
  * Denied by the visibility of an object, whatever the permissions say.
  */
-restricted?: boolean, permissions?: Array<PermissionMatch>, prices?: Array<RulePlan>, simulated_sale?: { Ok : Charge } | { Err : string }, costs?: Array<RulePlan>, caller_limits?: Array<string>, upstream_limits?: Array<string>, rewrites?: Array<string>, };
+restricted?: boolean, permissions?: Array<PermissionMatch>, prices?: Array<RulePlan>, simulated_cost?: { Ok : Charge } | { Err : string }, caller_limits?: Array<string>, upstream_limits?: Array<string>, rewrites?: Array<string>, };
 
 /**
  * Fields the user may not see are absent.
@@ -2488,13 +2400,13 @@ export type TrialRequest = {
  */
 account?: Account | null, key_id?: string | null, operation: string, public_model?: string | null, candidates: Array<TrialTarget>,
 /**
- * Optional simulated usage in the public model's units.
+ * Optional simulated usage.
  */
-delivered?: Usage | null, };
+usage?: Usage | null, };
 
 export type TrialTarget = { provider: string, channel: string, upstream_model?: string | null,
 /**
- * Takes `manage_credentials`. Costs and upstream limits depend on it.
+ * Takes `manage_credentials`. Prices and upstream limits can depend on it.
  */
 credential?: string | null, };
 
@@ -2506,11 +2418,7 @@ invalid: string | null, failures: Array<UpstreamFailure>, limits: Array<Upstream
 
 export type UpstreamFailure = { retry_at_ms: number | null, operation: string, model: string | null, streak: number, failed_at_ms: number, };
 
-export type UpstreamLimit = {
-/**
- * The limit belongs to an account that credentials may share.
- */
-shared: boolean, reading: Reading,
+export type UpstreamLimit = { reading: Reading,
 /**
  * Set while the limit stops requests in its scope under the active policy.
  */

@@ -90,9 +90,8 @@ credential IDs. Select a different channel by adding another provider.
 Open **System → Network and clients** to create a client profile and choose
 the default client. Set the proxy inside the profile. Proxy URLs can use HTTP, HTTPS,
 SOCKS5 or SOCKS5 with remote DNS. The database encrypts each URL under the
-master key. Configuration history contains the public address and a revision
-number. Replacing the URL creates a new revision and requires re-entering its
-login. Never put credentials in the fingerprint editor.
+master key. The configuration contains the public address and a revision
+number. Replacing the URL requires re-entering its login. Never put credentials in the fingerprint editor.
 
 Under **Providers → Network**, choose one client profile. A credential can
 override its provider, which can override the gateway default. The whole
@@ -325,13 +324,12 @@ overwrite any of these, including credentials deleted through management.
 Routing, models, permissions, prices, logging and retention are changed through
 management and picked up without a restart.
 
-After initialization the database owns provider settings, including the encrypted
-connection history. The original provider entries and seed environment variables
+After initialization the database owns provider settings. The original provider entries and seed environment variables
 can be removed. Edit the provider in the console and publish its draft.
 
 Initially only `admin` can administer the gateway. New users can issue personal
-API keys and read their own usage. Under the initial rules, calls have no cost and no
-charge, only exchange metadata is logged, records are kept 30 days and bodies
+API keys and read their own usage. Under the initial rules, calls are
+free, only exchange metadata is logged, records are kept 30 days and bodies
 (if enabled) 7 days.
 
 ## Settings

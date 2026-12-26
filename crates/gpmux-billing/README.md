@@ -20,8 +20,8 @@ any, an explicit empty selection matches nothing. All selectors in a rule
 must hold for the same candidate.
 
 This example policy allows members of Acme to use generation on a particular
-provider group. It selects an Acme price plan for the public product and
-charges against a shared organization limit.
+provider group. It selects a price plan for one upstream model and counts the
+cost against a shared organization limit.
 
 ```json
 {
@@ -36,9 +36,9 @@ charges against a shared organization limit.
       "operations":["generate_content"],"providers":{"groups":["standard"]}},
       "then":{"effect":"allow","priority":20}}
   ],
-  "sell": [
-    {"id":"acme_contract","when":{"scope":{"only":["acme"]},
-      "public_models":{"ids":["fast"]}},"then":"contract_2026"}
+  "prices": [
+    {"id":"p1_fast","when":{"providers":{"ids":["p1"]},
+      "upstream_models":{"ids":[{"provider":"p1","model":"fast-1"}]}},"then":"p1_list"}
   ],
   "limits": [
     {"id":"acme_month","when":{"scope":{"only":["acme"]}},"then":"caller"}
@@ -65,12 +65,13 @@ the constraint entry can be written as follows.
   visibility bound the result. A delegated rule also needs a matching platform
   delegation for that organization. Only a trusted publisher may set
   delegations, ownership or rule order.
-- The first matching sell, cost and scheduling rules win independently.
+- The first matching price and scheduling rules win independently.
   Rewrites run in declaration order. All applicable limits count once.
-  A price rule never grants access.
+  A price rule never grants access. Without one the cost is unknown and money
+  budgets do not count the request.
 - Use integers in billionths of the currency unit, and decimal strings for
-  multipliers. Preserve old editions until every quote can be reconciled.
-  Empty, free, unpriced and incomplete measurements have distinct meanings.
+  multipliers. Usage is priced when it is settled, at the price in force then.
+  Posted amounts do not change. Empty, free, unpriced and incomplete measurements have distinct meanings.
 
 ## Host integration
 
@@ -94,13 +95,14 @@ the constraint entry can be written as follows.
    reselecting, use `Work::Continue` with the original call, then finish the
    caller lease once. Cancel leases only if no work was sent. A transport
    timeout alone cannot prove that a provider consumed nothing.
-5. Use stable unit IDs for attempts, socket responses and video jobs. Scope
+5. An attempt is one upstream dispatch with one cost. A retry has its own, and
+   the budgets of the caller count both. A failure without reported usage costs
+   nothing. Use stable IDs for attempts, socket responses and video jobs. Scope
    external claims to the provider, account and stable session or job.
    Record the dispatch with `mark_sent`. Hand off metering reports to a task
-   that awaits settlement, including on stream drop. Use `settle_attempt`
-   for each upstream unit and `settle_call` for the delivered quantities.
-   Keep the raw record ID equal to the attempt ID and use a fresh observation
-   ID and increasing version for a correction. A replay reuses its ID.
+   that awaits `Accounting::settle`, including on stream drop. Keep the raw
+   record ID equal to the attempt ID and use a higher version for a correction.
+   A replay reuses its version.
 6. Resolve interrupted units through `unfinished` and upstream evidence.
    Release only work known to be unsent. Mark irrecoverable gaps unknown.
    Evidence lost before durable handoff cannot be reconstructed from logs.

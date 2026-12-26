@@ -9,17 +9,13 @@ pub use cycles::*;
 pub use state::*;
 
 use crate::{Result, Store, database, entity::credential};
-use entity::{failure, history, reading, status};
+use entity::{failure, reading, status};
 use sea_orm::{
-    ActiveValue::Set,
     ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, JoinType, QueryFilter, QueryOrder,
     QuerySelect, Statement, TryInsertResult,
     sea_query::{Expr, OnConflict},
 };
-use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
-    ops::Range,
-};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 const BATCH: usize = 1000;
 
@@ -38,15 +34,8 @@ UPDATE gpmux_supply_readings SET
 WHERE check_at_ms <= $1
 RETURNING subject";
 
-const PRUNE: &str = "
-DELETE FROM gpmux_supply_history WHERE (subject, kind, dimension, received_at_ms) IN (
-    SELECT subject, kind, dimension, received_at_ms FROM gpmux_supply_history
-    WHERE received_at_ms < $1
-    LIMIT $2)";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observation {
-    /// As resolved when the request was sent, even if the binding changed since.
     pub subject: Subject,
     pub reading: Reading,
 }
@@ -65,18 +54,6 @@ fn reading_row(subject: &str, state: &State) -> Result<reading::ActiveModel> {
     .into_active_model())
 }
 
-fn history_row(observation: &Observation) -> Result<history::ActiveModel> {
-    let reading = &observation.reading;
-    Ok(history::Model {
-        subject: observation.subject.0.clone(),
-        kind: reading.kind.as_str().into(),
-        dimension: reading.dimension.clone(),
-        received_at_ms: reading.received_at_ms,
-        data: serde_json::to_string(reading)?,
-    }
-    .into_active_model())
-}
-
 fn from_row(row: &reading::Model) -> Result<State> {
     Ok(State {
         reading: serde_json::from_str(&row.data)?,
@@ -88,25 +65,6 @@ fn from_row(row: &reading::Model) -> Result<State> {
 }
 
 impl Store {
-    /// Attribute a credential to the account its limits belong to. The binding
-    /// survives refreshed secrets; None removes it.
-    pub async fn bind_account(&self, credential_id: &str, account: Option<&Subject>) -> Result<()> {
-        status::Entity::insert(status::ActiveModel {
-            credential_id: Set(credential_id.into()),
-            account: Set(account.map(|account| account.0.clone())),
-            ..Default::default()
-        })
-        .on_conflict(
-            OnConflict::column(status::Column::CredentialId)
-                .update_column(status::Column::Account)
-                .to_owned(),
-        )
-        .exec_without_returning(&self.db)
-        .await
-        .map_err(database)?;
-        Ok(())
-    }
-
     /// Record that a secret was rejected for good. Returns false if `version`
     /// is no longer current. A new version is valid again.
     pub async fn invalidate_credential(
@@ -221,14 +179,6 @@ impl Store {
                 .await
                 .map_err(database)?;
         }
-        if !notable.is_empty() {
-            let rows = notable.iter().map(|x| history_row(x));
-            history::Entity::insert_many(rows.collect::<Result<Vec<_>>>()?)
-                .on_conflict_do_nothing()
-                .exec_without_returning(&tx)
-                .await
-                .map_err(database)?;
-        }
         cycles::track(&tx, &notable).await?;
         tx.commit().await.map_err(database)?;
         Ok(Some(notable.iter().map(|x| x.subject.clone()).collect()))
@@ -298,9 +248,7 @@ impl Store {
         let subjects: HashSet<_> = supply
             .credentials
             .values()
-            .flat_map(|x| [Some(&x.subject), x.account.as_ref()])
-            .flatten()
-            .map(Subject::as_str)
+            .map(|x| x.subject.as_str())
             .collect();
         for subjects in Vec::from_iter(subjects).chunks(BATCH) {
             let rows = reading::Entity::find()
@@ -321,7 +269,7 @@ impl Store {
     }
 
     async fn load_credentials(&self, ids: &[&str], supply: &mut Supply) -> Result<()> {
-        type Row = (String, i64, Option<String>, Option<i64>, Option<String>);
+        type Row = (String, i64, Option<i64>, Option<String>);
         let status = credential::Entity::belongs_to(status::Entity)
             .from(credential::Column::Id)
             .to(status::Column::CredentialId)
@@ -330,7 +278,6 @@ impl Store {
             .select_only()
             .columns([credential::Column::Id, credential::Column::Version])
             .columns([
-                status::Column::Account,
                 status::Column::InvalidVersion,
                 status::Column::InvalidReason,
             ])
@@ -341,10 +288,9 @@ impl Store {
             .all(&self.db)
             .await
             .map_err(database)?;
-        for (id, version, account, invalid_version, reason) in rows {
+        for (id, version, invalid_version, reason) in rows {
             let state = CredentialState {
                 subject: Subject::credential(&id),
-                account: account.map(Subject),
                 invalid: reason.filter(|_| invalid_version == Some(version)),
                 failures: Vec::new(),
             };
@@ -382,52 +328,5 @@ impl Store {
             .iter()
             .map(|row| row.try_get("", "subject").map(Subject).map_err(database))
             .collect()
-    }
-
-    /// Readings received within `range_ms`, latest first. For the next page,
-    /// end the range at the last `received_at_ms`.
-    pub async fn supply_history(
-        &self,
-        subject: &Subject,
-        kind: Kind,
-        dimension: &str,
-        range_ms: Range<i64>,
-        limit: u64,
-    ) -> Result<Vec<Reading>> {
-        history::Entity::find()
-            .filter(history::Column::Subject.eq(subject.as_str()))
-            .filter(history::Column::Kind.eq(kind.as_str()))
-            .filter(history::Column::Dimension.eq(dimension))
-            .filter(history::Column::ReceivedAtMs.gte(range_ms.start))
-            .filter(history::Column::ReceivedAtMs.lt(range_ms.end))
-            .order_by_desc(history::Column::ReceivedAtMs)
-            .limit(limit)
-            .all(&self.db)
-            .await
-            .map_err(database)?
-            .iter()
-            .map(|row| Ok(serde_json::from_str(&row.data)?))
-            .collect()
-    }
-
-    /// Delete old history in short transactions. Current readings stay.
-    pub async fn prune_supply_history(&self, before_ms: i64) -> Result<u64> {
-        let mut total = 0;
-        loop {
-            let deleted = self
-                .db
-                .execute_raw(Statement::from_sql_and_values(
-                    self.db.get_database_backend(),
-                    PRUNE,
-                    [before_ms.into(), (BATCH as i64).into()],
-                ))
-                .await
-                .map_err(database)?
-                .rows_affected();
-            total += deleted;
-            if deleted < BATCH as u64 {
-                return Ok(total);
-            }
-        }
     }
 }

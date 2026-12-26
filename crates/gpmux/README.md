@@ -43,8 +43,8 @@ target for the model and must never trust credentials supplied by the caller.
 HTTP and WebSocket handshakes share candidate selection. Permission,
 ownership and availability precede scheduling. A selected HTTP exchange
 runs request rewrites, authorizes the effective target and obtains permits
-and durable reservations before network I/O. Calls keep their original
-quote on fallback. Every dispatch settles its own cost. The gateway never
+and durable reservations before network I/O. Every dispatch settles its own
+cost, and a request costs what all its dispatches cost. The gateway never
 retries after returning a response. Conversion errors terminate execution.
 
 Chat Completions, Responses, Claude Messages and Gemini GenerateContent are
@@ -58,7 +58,7 @@ upstream answered still settles the upstream cost.
 
 `Reply.target` is `Some(target)` for an upstream dispatch and `None` for work
 served entirely by the gateway. A local response does not select a provider,
-reserve an upstream slot or incur a sale. The authenticated identity scopes
+reserve an upstream slot or cost anything. The authenticated identity scopes
 the record lookup, including its organization and key or OAuth grant.
 
 A request-only allow rule can authorize local work without configured
@@ -182,13 +182,13 @@ returns 409. Fetch the latest document before merging changes.
 An organization owner or administrator also needs the relevant management
 actions and platform delegations. Set `managed_by` to the selected organization.
 Omitted sections are preserved. An empty list clears that editable section.
-List available IDs in `offers` by organization. Use `before_sell`,
+List available IDs in `offers` by organization. Use
 `before_strategy` and `before_rewrite` to place new selections before a
 specific platform rule. Without an anchor new selections append. Priority
 still decides permission conflicts. Use visibility and delegation conditions
 for mandatory boundaries.
 
-The database stores the current revision and its history atomically. Cache
+The database stores the document and its revision atomically. Cache
 notifications accelerate convergence. Each host polls as a fallback and
 keeps its last usable configuration on a failed reload. Check status on
 each replica. A deleted credential is unavailable until restored or replaced.

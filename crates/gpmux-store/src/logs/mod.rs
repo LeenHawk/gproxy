@@ -7,7 +7,6 @@ mod stats;
 mod write;
 
 pub use read::{LogAccess, LogDetail, LogEntry, LogQuery};
-pub use stats::StorageStats;
 pub use write::LogWrite;
 
 use crate::{Error, Result, Store, database};

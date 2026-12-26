@@ -7,7 +7,7 @@ use gpmux::{
             Condition, Effect, ManagementAction as Action, ManagementCondition, Permission,
             Resources, Rule, Selector,
         },
-        pricing::{Edition, Plan},
+        pricing::{Named, Plan},
     },
     config::{Document, Provider},
     engine::routing::Credential,
@@ -25,7 +25,7 @@ pub fn now_ms() -> i64 {
     UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64
 }
 
-pub const ACTIONS: [Action; 20] = [
+pub const ACTIONS: [Action; 19] = [
     Action::ViewConfiguration,
     Action::ManageConfiguration,
     Action::ManageKeys,
@@ -43,7 +43,6 @@ pub const ACTIONS: [Action; 20] = [
     Action::ManageCredentials,
     Action::ViewUsage,
     Action::ViewBilling,
-    Action::ViewCosts,
     Action::ViewLogs,
     Action::ViewLogBodies,
 ];
@@ -125,13 +124,9 @@ pub fn document(config: &Config) -> Document {
         },
         allow,
     ));
-    rules.sell = vec![rule("free-sell", Condition::default(), "free".to_owned())];
-    rules.cost = vec![rule("free-cost", Condition::default(), "free".to_owned())];
-    document.accounting.plans = vec![Edition {
+    rules.prices = vec![rule("free", Condition::default(), "free".to_owned())];
+    document.accounting.plans = vec![Named {
         id: "free".into(),
-        version: 1,
-        from_ms: 0,
-        until_ms: None,
         terms: Plan::Free,
     }];
     // Metadata only. Bodies are opt-in through management.

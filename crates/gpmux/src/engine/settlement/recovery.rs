@@ -13,7 +13,7 @@ pub enum Resolution {
     Unknown(String),
     Observed {
         settlement: Box<Settlement>,
-        usage: Option<Box<UsageRecord>>,
+        usage: Box<UsageRecord>,
     },
 }
 
@@ -34,21 +34,17 @@ pub async fn reconcile(
         match result {
             Resolution::Pending => continue,
             Resolution::Unknown(reason) => {
-                store
-                    .mark_unknown(unit.side, &unit.id, &reason, now)
-                    .await?;
+                store.mark_unknown(&unit.id, &reason, now).await?;
             }
             Resolution::Unsent => {
-                if !store.release(unit.side, &unit.id, now).await? {
+                if !store.release(&unit.id, now).await? {
                     store
-                        .mark_unknown(unit.side, &unit.id, "dispatch status disputed", now)
+                        .mark_unknown(&unit.id, "dispatch status disputed", now)
                         .await?;
                 }
             }
             Resolution::Observed { settlement, usage } => {
-                store
-                    .settle(unit.side, &unit.id, &settlement, usage.as_deref(), now)
-                    .await?;
+                store.settle(&settlement, &usage, now).await?;
             }
         }
     }
