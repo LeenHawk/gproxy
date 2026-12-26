@@ -492,18 +492,29 @@ impl<'a> Builder<'a> {
                 }
             }
 
+            let shown = provider
+                .display_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|shown| !shown.is_empty())
+                .unwrap_or(name);
+            let mut labels = BTreeSet::new();
             let credentials: Vec<_> = data
                 .credentials
                 .iter()
                 .filter(|credential| credential.provider_id == provider.id)
                 .map(|credential| routing::Credential {
                     id: credential.id.clone(),
-                    label: credential
-                        .label
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|label| !label.is_empty())
-                        .map(str::to_owned),
+                    label: {
+                        let own = credential.label.as_deref().map(str::trim);
+                        let own = own.filter(|label| !label.is_empty());
+                        let label = own.map_or_else(
+                            || free(shown, |label| labels.contains(label)),
+                            str::to_owned,
+                        );
+                        labels.insert(label.clone());
+                        Some(label)
+                    },
                     weight: None,
                     slots: None,
                     network: None,
@@ -525,13 +536,7 @@ impl<'a> Builder<'a> {
             report.migrated("providers");
             self.document.providers.push(config::Provider {
                 id: provider.id.clone(),
-                name: provider
-                    .display_name
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|shown| !shown.is_empty())
-                    .unwrap_or(name)
-                    .to_owned(),
+                name: shown.to_owned(),
                 enabled,
                 channel: provider.channel.clone(),
                 pool: POOL.into(),
@@ -856,7 +861,11 @@ impl<'a> Builder<'a> {
                 effect,
                 priority: (rows.len() - index) as i32,
             };
-            access.push(rule(format!("v4-permission-{}", row.id), when, access_rule));
+            access.push(rule(
+                format!("v4-permission-{}", index + 1),
+                when,
+                access_rule,
+            ));
             report.migrated("permissions");
         }
         self.document.accounting.rules.permissions = access;
@@ -1183,7 +1192,7 @@ impl<'a> Builder<'a> {
             };
             let mut tariff = None;
             let operations = operations(row.operation.as_deref());
-            for (index, provider) in self.document.providers.iter().enumerate() {
+            for provider in &self.document.providers {
                 if row
                     .provider_id
                     .as_ref()
@@ -1200,10 +1209,13 @@ impl<'a> Builder<'a> {
                     continue;
                 }
                 let tariff = tariff.get_or_insert_with(|| match prices {
-                    Some(prices) => Tariff::Book(book(books, &row.id, prices)),
+                    Some(prices) => Tariff::Book(book(books, &label(&row.model_pattern), prices)),
                     None => Tariff::Free,
                 });
-                let id = format!("v4-price-{}-{}", row.id, index + 1);
+                let owner = data.providers.iter().find(|p| p.id == provider.id);
+                let owner = owner.map_or(&provider.name, |p| &p.name);
+                let id = format!("{owner}/{}", label(&row.model_pattern));
+                let id = free(&id, |id| rules.iter().any(|r: &Rule<Tariff>| r.id == id));
                 let mut when = Condition {
                     providers: only([provider.id.clone()]),
                     operations: operations.clone(),
@@ -1321,8 +1333,22 @@ fn remove_nulls(value: &mut Value) {
     }
 }
 
+/// v4 had random IDs where v5 shows a name.
+fn label(pattern: &str) -> String {
+    match pattern.replace('*', "").trim_matches([' ', '-', '/', '.']) {
+        "" => "all-models".into(),
+        name => name.into(),
+    }
+}
+
+fn free(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let numbered = (2..).map(|n| format!("{name}-{n}"));
+    let mut names = std::iter::once(name.to_owned()).chain(numbered);
+    names.find(|name| !taken(name)).unwrap_or_default()
+}
+
 /// The ID of a book with these prices. Equal ones share it.
-fn book(books: &mut Vec<Named<Book>>, id: &str, prices: &[Price]) -> String {
+fn book(books: &mut Vec<Named<Book>>, name: &str, prices: &[Price]) -> String {
     let terms = Book {
         currency: "USD".into(),
         subscription: false,
@@ -1342,7 +1368,7 @@ fn book(books: &mut Vec<Named<Book>>, id: &str, prices: &[Price]) -> String {
     if let Some(same) = books.iter().find(|book| book.terms == terms) {
         return same.id.clone();
     }
-    let id = format!("v4-{id}");
+    let id = free(name, |id| books.iter().any(|book| book.id == id));
     books.push(Named {
         id: id.clone(),
         terms,

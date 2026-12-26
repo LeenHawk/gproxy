@@ -91,7 +91,7 @@ skipped. The run fails if they do not add up.
 | v4 | v5 |
 | --- | --- |
 | Providers | Providers and their encrypted channel settings. The display name becomes the name |
-| Credentials | Same ID, label and content, encrypted with the v5 key. Dead and disabled ones stay disabled |
+| Credentials | Same ID, label and content, encrypted with the v5 key. One without a label is named after its provider. Dead and disabled ones stay disabled |
 | Proxies of the instance, providers and credentials | Each effective proxy and transport pair becomes a client profile. The URL is encrypted |
 | Connection profiles | Client profiles with the same name, selected in the same places |
 | Timeouts of providers | Timeouts of the provider, in whole seconds |
@@ -126,7 +126,7 @@ skipped. The run fails if they do not add up.
 | Permissions | Matching grants and denials in priority order, with no default grant |
 | Rate limits, budgets | Limits, with the amount already spent in the present window |
 | Limits of credentials and providers | Limits on each credential, for cost or requests. They start at zero |
-| Price rules | One price book per set of prices, and the rules that select it |
+| Price rules | One price book per set of prices, named after the first model that uses it, and the rules that select it, named after their provider and model |
 | Allowance history of credentials | Periods with their cost and last reported share, also of deleted credentials |
 | Usage records | Usage with its settled cost |
 
