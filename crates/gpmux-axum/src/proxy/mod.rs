@@ -48,13 +48,10 @@ impl Api {
 }
 
 // Keep query credentials confined to the proxy, never management.
-async fn key_session(
-    State(manager): State<Manager>,
-    mut request: Request,
-    next: Next,
-) -> Result<Response, StatusCode> {
-    let key =
-        credential(request.headers(), request.uri().query()).ok_or(StatusCode::UNAUTHORIZED)?;
+async fn key_session(State(manager): State<Manager>, mut request: Request, next: Next) -> Response {
+    let Some(key) = credential(request.headers(), request.uri().query()) else {
+        return Failure::unauthenticated().response(routes::dialect(&request));
+    };
     let bearer = request.headers().contains_key(header::AUTHORIZATION);
     let entrance = match request.extensions().get::<OAuth>().cloned() {
         Some(oauth) if bearer => oauth.entrance(key),
@@ -62,7 +59,7 @@ async fn key_session(
     };
     let session = manager.session(entrance);
     request.extensions_mut().insert(Arc::new(session));
-    Ok(next.run(request).await)
+    next.run(request).await
 }
 
 fn credential(headers: &HeaderMap, query: Option<&str>) -> Option<String> {

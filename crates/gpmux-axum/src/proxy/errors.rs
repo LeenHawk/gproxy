@@ -2,7 +2,7 @@
 //! their own status, headers and body.
 use axum::{
     Json,
-    http::StatusCode as Status,
+    http::{HeaderValue, StatusCode as Status, header},
     response::{IntoResponse, Response},
 };
 use gpmux::{Error, StateError, channel, engine::accounting, protocol::Dialect, resource};
@@ -26,6 +26,14 @@ impl Failure {
 
     pub fn bad(message: &'static str) -> Self {
         Self::new(Status::BAD_REQUEST, "invalid_request", message)
+    }
+
+    pub fn unauthenticated() -> Self {
+        Self::new(
+            Status::UNAUTHORIZED,
+            "invalid_api_key",
+            "missing or invalid gateway credential",
+        )
     }
 
     pub fn large() -> Self {
@@ -59,6 +67,7 @@ impl Failure {
             Status::CONFLICT => ("invalid_request_error", "ABORTED"),
             Status::SERVICE_UNAVAILABLE => ("overloaded_error", "UNAVAILABLE"),
             status if status.is_server_error() => ("api_error", "INTERNAL"),
+            Status::UNAUTHORIZED => ("authentication_error", "UNAUTHENTICATED"),
             _ => ("invalid_request_error", "INVALID_ARGUMENT"),
         };
         let body = match dialect {
@@ -68,7 +77,12 @@ impl Failure {
             }
             _ => json!({"error":{"type":kind,"code":code,"message":message}}),
         };
-        (status, Json(body)).into_response()
+        let mut response = (status, Json(body)).into_response();
+        if status == Status::UNAUTHORIZED {
+            let headers = response.headers_mut();
+            headers.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        response
     }
 }
 
@@ -103,6 +117,7 @@ impl From<Error> for Failure {
             }
             Error::Limit
             | Error::Upstream(channel::Failure::Rejected(Status::TOO_MANY_REQUESTS)) => {
+            Error::Unauthenticated => return Self::unauthenticated(),
                 (Status::TOO_MANY_REQUESTS, "rate_limit_exceeded")
             }
             Error::Reply(_) | Error::Upstream(_) => (Status::BAD_GATEWAY, "upstream_error"),

@@ -724,6 +724,7 @@ fn record_failure(log: Capture, e: &Error) {
         Error::Resource(_) | Error::State(_) => (Stage::Admission, ErrorKind::Client),
         Error::Upstream(Failure::InvalidResponse(_)) => (Stage::ResponseHead, ErrorKind::Protocol),
         Error::Conversion(_) | Error::Reply(_) => (Stage::Conversion, ErrorKind::Conversion),
+        Error::Unauthenticated => (Stage::Admission, ErrorKind::Authentication),
         Error::Forbidden => (Stage::Admission, ErrorKind::Forbidden),
         Error::Limit => (Stage::Admission, ErrorKind::RateLimited),
         Error::Accounting(_) => (Stage::Settlement, ErrorKind::Internal),

@@ -67,7 +67,7 @@ impl Entrance {
             }
         }
         .map_err(|_| Error::Unavailable)?
-        .ok_or(Error::Forbidden)?;
+        .ok_or(Error::Unauthenticated)?;
         Ok(Verified { caller, grant })
     }
 }

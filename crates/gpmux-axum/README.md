@@ -41,9 +41,9 @@ server.serve(shutdown).await?;
 Send one gateway credential. Use `Authorization: Bearer <key>`, `x-api-key`,
 `x-goog-api-key` or `api-key`. The configured proxy also accepts the Gemini
 `key` query parameter. Prefer headers because URLs can appear in access logs.
-A missing, empty, malformed or repeated credential returns 401. A key refused
-by the execution engine returns 403. Gateway credentials do not grant access
-to the management API.
+A missing, malformed or repeated credential, and one that is unknown, expired,
+revoked or disabled, returns 401. A valid key without permission for the request
+returns 403. Gateway credentials do not grant access to the management API.
 
 The model is a configured public product. For a path model, encode the product
 as one URL segment, including any slash as `%2F`. The optional
@@ -61,8 +61,8 @@ Use the same caller identity to retrieve or continue stored resources.
 | Gemini Interactions | `POST /v1beta/interactions` | JSON `model` or `agent`, or continue a previous interaction. Supports `stream` |
 
 Gemini model methods and Interactions also accept the `/v1` prefix. On shared
-`/v1/models` and `/v1/files` routes, `anthropic-version` or `x-api-key`
-selects Claude. For the model directory, `x-goog-api-key` or `?key=` selects
+`/v1/models` and `/v1/files` routes, the `anthropic-version` header selects
+Claude. For the model directory, `x-goog-api-key` or `?key=` selects
 Gemini. Otherwise the shared paths use OpenAI.
 
 ### Request examples

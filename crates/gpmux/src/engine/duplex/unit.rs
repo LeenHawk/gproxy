@@ -262,7 +262,8 @@ impl Context {
             }
             Ok(ledger::Admission::Claimed(owner)) => {
                 // Its owner was admitted, so only the caller can be at fault.
-                let refusal = matches!(refusal, Error::Forbidden).then_some(refusal);
+                let refusal =
+                    matches!(refusal, Error::Forbidden | Error::Unauthenticated).then_some(refusal);
                 let active = self.resume(&owner).await?;
                 return match (active, refusal) {
                     (None, Some(refusal)) => Err(refusal),

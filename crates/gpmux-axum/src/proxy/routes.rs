@@ -2,13 +2,13 @@
 use super::{Limits, dispatch};
 use axum::{
     Extension, Router,
-    extract::{Request, State},
+    extract::{MatchedPath, Request, State},
     routing::{MethodFilter, on},
 };
 use gpmux::{
     Gateway,
     protocol::{
-        DuplexOperation, HttpOperation, Operation,
+        Dialect, DuplexOperation, HttpOperation, Operation,
         operation::{claude as c, gemini as g, openai as o},
     },
 };
@@ -129,7 +129,7 @@ impl Binding {
             Native(operation) => operation,
             Shared(openai, claude) => {
                 let headers = request.headers();
-                if headers.contains_key("anthropic-version") || headers.contains_key("x-api-key") {
+                if headers.contains_key("anthropic-version") {
                     claude
                 } else if headers.contains_key("x-goog-api-key")
                     || request.uri().query().is_some_and(|query| {
@@ -160,6 +160,16 @@ impl Binding {
             },
         })
     }
+}
+
+/// The protocol to answer in before the operation is known.
+pub(super) fn dialect(request: &Request) -> Dialect {
+    let path = request.extensions().get::<MatchedPath>();
+    ROUTES
+        .iter()
+        .filter(|(_, route, _)| path.is_some_and(|path| path.as_str() == *route))
+        .find_map(|(_, _, binding)| binding.resolve(request))
+        .map_or(Dialect::OpenAi, |operation| operation.dialect())
 }
 
 pub(super) fn router<G: Gateway + Send + Sync + 'static>(limits: Limits) -> Router {

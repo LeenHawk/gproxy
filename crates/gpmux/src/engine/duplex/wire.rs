@@ -225,6 +225,12 @@ pub(in crate::engine) fn payload(frame: &Frame) -> Option<&[u8]> {
 /// HTTP status, type, code and message of an error event.
 pub(in crate::engine) fn describe(error: &Error) -> (u16, &'static str, &'static str, String) {
     match error {
+        Error::Unauthenticated => (
+            401,
+            "authentication_error",
+            "invalid_api_key",
+            "the gateway key is no longer valid".into(),
+        ),
         Error::Forbidden => (
             403,
             "permission_error",

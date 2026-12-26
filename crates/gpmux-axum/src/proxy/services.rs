@@ -71,7 +71,7 @@ impl Services {
             return StatusCode::METHOD_NOT_ALLOWED.into_response();
         }
         let Some(key) = credential(request.headers(), request.uri().query()) else {
-            return StatusCode::UNAUTHORIZED.into_response();
+            return Failure::unauthenticated().response(Dialect::OpenAi);
         };
         let bearer = request.headers().contains_key(header::AUTHORIZATION);
         let entrance = match oauth {

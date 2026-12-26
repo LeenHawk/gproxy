@@ -117,6 +117,8 @@ pub enum Error {
     CandidateQuota,
     #[cfg(not(target_arch = "wasm32"))]
     Accounting(crate::engine::accounting::Error),
+    /// The key, token or session is unknown, expired, revoked or disabled.
+    Unauthenticated,
     Forbidden,
     NoTarget,
     /// The request cannot be expressed for the selected target.
@@ -146,6 +148,7 @@ impl std::fmt::Display for Error {
             Self::Resource(_) => "resource access failed",
             Self::State(error) => return error.fmt(f),
             Self::Limit => "execution limit reached",
+            Self::Unauthenticated => "invalid credentials",
             Self::Forbidden => "access denied",
             Self::NoTarget => "no eligible target",
             Self::Conversion(_) => "protocol conversion failed",
