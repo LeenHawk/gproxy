@@ -1,6 +1,7 @@
 mod audit;
 pub(super) mod channels;
 mod cleanup;
+mod console;
 mod facts;
 mod maintenance;
 mod mcp;
@@ -22,11 +23,13 @@ use axum::{
 };
 use gpmux::{
     billing::policy::ManagementAction as Action,
+    channel::builtin::Issuer,
     management::{
         ManagementError,
         accounts::{Publish, Session},
     },
     observability::{Body as LogBody, BodyInfo, Direction, Outcome, Record, Side},
+    standard::CredentialError,
     store::{
         LogAccess, LogQuery, UsageQuery, UsageRecord,
         ledger::{self, LedgerAccess, LedgerQuery, Unit},
@@ -57,6 +60,7 @@ pub(super) fn routes(operator: Operator) -> Router {
         .merge(transfer::routes().layer(DefaultBodyLimit::max(MAX_IMPORT)))
         .merge(users::routes())
         .merge(maintenance::routes())
+        .merge(console::routes().layer(DefaultBodyLimit::max(console::MAX_UPLOAD)))
         .merge(tokenizers::routes().layer(DefaultBodyLimit::max(tokenizers::MAX_UPLOAD)))
         .merge(operations())
         .with_state(operator)
@@ -78,6 +82,7 @@ pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
     transfer::describe(contract);
     users::describe(contract);
     maintenance::describe(contract);
+    console::describe(contract);
     tokenizers::describe(contract);
 }
 
@@ -89,6 +94,10 @@ routes! {
     put "/admin/api/operator/credentials/{id}" => rotate;
     delete "/admin/api/operator/credentials/{id}" => remove;
     put "/admin/api/operator/credentials/{id}/enabled" => enable_credential;
+    post "/admin/api/operator/credentials/{id}/secret" => credential_secret;
+    post "/admin/api/operator/credentials/{id}/unblock" => unblock;
+    get "/admin/api/operator/credentials/{id}/issuer" => credential_issuer;
+    post "/admin/api/operator/credentials/{id}/issuer/key" => renew_issuer_key;
     get "/admin/api/operator/upstreams" => upstreams;
     get "/admin/api/operator/cycles" => cycles;
     get "/admin/api/operator/logs" => logs;
@@ -256,6 +265,8 @@ async fn create(
     user.authorize(Action::ManageCredentials, Some(&request.id))?;
     crate::audit::object(&request.id);
     let secret = channels::import(
+        operator.public_url().as_deref(),
+        None,
         request.channel,
         request.secret,
         request.auth_kind,
@@ -274,7 +285,10 @@ async fn rotate(
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let request = body(request)?;
     let expected = Some(request.expected_version);
+    let current = operator.credentials.material(&id).await.ok().flatten();
     let secret = channels::import(
+        operator.public_url().as_deref(),
+        current.as_ref(),
         request.channel,
         request.secret,
         request.auth_kind,
@@ -325,6 +339,81 @@ async fn enable_credential(
     })
     .await?;
     Ok(Json(Version { id, version }))
+}
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+struct CredentialSecret {
+    /// What replacing the credential accepts again.
+    secret: String,
+}
+
+/// Whoever changes the configuration can send the secret anywhere already.
+async fn credential_secret(
+    State(operator): State<Operator>,
+    user: User,
+    Path(id): Path<String>,
+) -> Reply<CredentialSecret> {
+    user.authorize(Action::ManageCredentials, Some(&id))?;
+    user.authorize(Action::ManageConfiguration, None)?;
+    let secret = operator.credentials.secret(&id).await;
+    let secret = secret.map_err(|error| match error {
+        CredentialError::NotFound => ManagementError::NotFound,
+        _ => ManagementError::Unavailable,
+    })?;
+    Ok(Json(CredentialSecret { secret }))
+}
+
+/// None unless the gateway signs for this credential itself.
+async fn credential_issuer(
+    State(operator): State<Operator>,
+    user: User,
+    Path(id): Path<String>,
+) -> Reply<Option<Issuer>> {
+    user.authorize(Action::ManageCredentials, Some(&id))?;
+    let material = operator.credentials.material(&id).await;
+    let material = material.map_err(|_| ManagementError::Unavailable)?;
+    Ok(Json(material.and_then(|material| material.issuer())))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+struct RenewIssuerKey {
+    channel: String,
+    expected_version: i64,
+}
+
+async fn renew_issuer_key(
+    State(operator): State<Operator>,
+    user: User,
+    Path(id): Path<String>,
+    request: Body<RenewIssuerKey>,
+) -> Reply<Version> {
+    user.authorize(Action::ManageCredentials, Some(&id))?;
+    let request = body(request)?;
+    let material = operator.credentials.material(&id).await;
+    let material = material
+        .map_err(|_| ManagementError::Unavailable)?
+        .ok_or(ManagementError::NotFound)?;
+    let next = material
+        .renew_issuer_key(&request.channel, operator.public_url().as_deref())
+        .map_err(|reason| invalid("channel", reason))?;
+    let secret = serde_json::to_string(&next).map_err(|_| ManagementError::Unavailable)?;
+    put_secret(&operator, id, &secret, Some(request.expected_version)).await
+}
+
+/// Send requests to the credential again. New errors stop it as before.
+async fn unblock(State(operator): State<Operator>, user: User, Path(id): Path<String>) -> Done {
+    user.authorize(Action::ManageCredentials, Some(&id))?;
+    let snapshot = operator.manager.snapshot();
+    let policy = snapshot.accounting.credential_policy(&id);
+    let now_ms = UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64;
+    let store = operator.manager.store();
+    if !store.unblock_credential(&id, policy, now_ms).await? {
+        return Err(Failure(ManagementError::NotFound));
+    }
+    Ok(NoContent)
 }
 
 #[derive(Serialize)]

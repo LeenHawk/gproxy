@@ -13,6 +13,9 @@ pub trait Maintenance: Send + Sync {
     /// Exchange the executable for the one before the last replacement.
     fn rollback(&self) -> BoxFuture<'_, Result<(), String>>;
     fn restart(&self) -> Result<(), String>;
+    /// Generate another master key. It takes effect with the next start, which
+    /// this requests if the host can restart.
+    fn rotate_master_key(&self) -> Result<(), String>;
     fn announcements(&self) -> BoxFuture<'_, Vec<Announcement>>;
 }
 
@@ -61,6 +64,14 @@ pub struct UpdateProgress {
     pub total: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum MasterKeySource {
+    File,
+    Environment,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MaintenanceState {
@@ -71,6 +82,8 @@ pub struct MaintenanceState {
     pub rollback: bool,
     /// The executable was replaced and runs after the next restart.
     pub replaced: bool,
+    /// None if the host keeps it elsewhere.
+    pub master_key: Option<MasterKeySource>,
     pub progress: Option<UpdateProgress>,
     /// Why the last installation failed.
     pub error: Option<String>,
@@ -122,6 +135,7 @@ pub(super) fn unmanaged() -> MaintenanceState {
         restart: false,
         rollback: false,
         replaced: false,
+        master_key: None,
         progress: None,
         error: None,
     }

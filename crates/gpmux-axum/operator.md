@@ -56,7 +56,11 @@ let management = operator.management();
 - Users read their own request records with `GET /admin/api/account/requests`
   (`view_usage` on their own account) and manage the applications they
   authorized with `/admin/api/account/authorizations`.
-- No response contains an upstream secret, its ciphertext or the sealing key.
+- Only the routes that end in `/secret` return a stored secret, and the export if
+  asked. They are `POST` requests, so the audit log has them. Users read their own
+  gateway keys. Reading a key of another user takes the rights to issue one for
+  them. Reading an upstream credential takes `manage_configuration` as well. No
+  response contains the master key.
 - The gateway does not terminate TLS. Listen on loopback or put TLS in front.
 
 ## Requests
@@ -80,6 +84,11 @@ curl -X PUT "$BASE/credentials/openai-main" -H "$AUTH" -H "Content-Type: applica
 curl -X PUT "$BASE/credentials/openai-main/enabled" -H "$AUTH" \
   -H "Content-Type: application/json" -d '{"enabled":false}'
 curl -X DELETE "$BASE/credentials/openai-main" -H "$AUTH"
+
+# Read the stored secret.
+curl -X POST "$BASE/credentials/openai-main/secret" -H "$AUTH"
+# Forget a rejection, failures and the limits that stop requests.
+curl -X POST "$BASE/credentials/openai-main/unblock" -H "$AUTH"
 
 # Enable or disable a registered user. The operator cannot disable itself.
 curl -X PUT "$BASE/users/alice/enabled" -H "$AUTH" \

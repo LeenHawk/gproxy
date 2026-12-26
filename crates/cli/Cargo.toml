@@ -46,4 +46,4 @@ tar = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 self-replace = "1.5"
-zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip.workspace = true

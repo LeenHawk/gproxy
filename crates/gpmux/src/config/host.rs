@@ -116,8 +116,8 @@ pub struct Host {
     pub logs: Option<Logs>,
     pub file_storage: Option<Operator>,
     pub tokenizer_storage: Option<Operator>,
-    /// Protects the access token for vocabulary downloads.
-    pub tokenizer_seal: Option<Arc<dyn Seal>>,
+    /// Encrypts issued keys and the access token for vocabulary downloads.
+    pub seal: Option<Arc<dyn Seal>>,
     pub poll_interval_secs: NonZeroU64,
 }
 
@@ -137,7 +137,7 @@ impl Host {
             logs: None,
             file_storage: None,
             tokenizer_storage: None,
-            tokenizer_seal: None,
+            seal: None,
             poll_interval_secs: NonZeroU64::new(30).unwrap(),
         }
     }
@@ -260,7 +260,7 @@ impl Host {
             _ => TokenizerManager::sealed(
                 document.tokenizers.clone(),
                 self.tokenizer_storage.clone(),
-                self.tokenizer_seal.clone(),
+                self.seal.clone(),
             )
             .map_err(|_| invalid("tokenizers", "tokenizer storage unavailable"))?,
         };

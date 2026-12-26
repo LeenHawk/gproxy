@@ -29,7 +29,12 @@ pub struct Key {
     pub created_at_ms: i64,
     pub expires_at_ms: Option<i64>,
     pub revoked: bool,
+    /// Whether the secret was kept, encrypted.
+    pub kept: bool,
 }
+
+/// Encrypts the secret of the key with this ID. None keeps no copy.
+pub type SealKey<'a> = &'a (dyn Fn(&str, &str) -> Option<Vec<u8>> + Sync);
 
 /// What can be changed after a key is issued.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,16 +71,19 @@ impl Default for KeyQuery<'_> {
 /// Users manage their own keys and the platform manages all. Any other key,
 /// and one that was revoked, is reported as [`Error::NotFound`].
 impl Store {
-    /// Returns the secret, which is not kept.
+    /// Returns the secret, which is only kept sealed.
     pub async fn create_key(
         &self,
         account: &Account,
         settings: KeySettings,
         now_ms: i64,
+        seal: SealKey<'_>,
     ) -> Result<(Key, String)> {
         let secret = new_secret()?;
+        let id = format!("key_{}", random::<16>()?);
+        let sealed = seal(&id, &secret);
         let key = Key {
-            id: format!("key_{}", random::<16>()?),
+            id,
             user_id: account.user_id.clone(),
             organization_id: account.organization_id.clone(),
             name: settings.name,
@@ -84,6 +92,7 @@ impl Store {
             created_at_ms: now_ms,
             expires_at_ms: settings.expires_at_ms,
             revoked: false,
+            kept: sealed.is_some(),
         };
         let row = Model {
             id: key.id.clone(),
@@ -96,6 +105,7 @@ impl Store {
             created_at_ms: key.created_at_ms,
             expires_at_ms: key.expires_at_ms,
             revoked: false,
+            sealed,
         };
         let tx = self.begin().await?;
         hold(&tx, account, None).await?;
@@ -109,11 +119,17 @@ impl Store {
 
     /// Replace the secret and return it. The old one stops working at once,
     /// the ID, settings and grants stay.
-    pub async fn rotate_key(&self, operator: Operator<'_>, id: &str) -> Result<String> {
+    pub async fn rotate_key(
+        &self,
+        operator: Operator<'_>,
+        id: &str,
+        seal: SealKey<'_>,
+    ) -> Result<String> {
         let secret = new_secret()?;
         let change = ActiveModel {
             digest: Set(digest(&secret).to_vec()),
             hint: Set(hint(&secret)),
+            sealed: Set(seal(id, &secret)),
             ..Default::default()
         };
         change_key(&self.db, operator, id, change).await?;
@@ -139,6 +155,7 @@ impl Store {
     pub async fn revoke_key(&self, operator: Operator<'_>, id: &str) -> Result<()> {
         let change = ActiveModel {
             revoked: Set(true),
+            sealed: Set(None),
             ..Default::default()
         };
         let tx = self.begin().await?;
@@ -156,10 +173,24 @@ impl Store {
     /// Only public metadata is returned, never the digest.
     pub async fn key_info(&self, id: &str) -> crate::Result<Option<Key>> {
         Entity::find_by_id(id)
+            .expr_as(Column::Sealed.is_not_null(), "kept")
             .into_model()
             .one(&self.db)
             .await
             .map_err(database)
+    }
+
+    /// The sealed secret of a key that still works.
+    pub async fn sealed_key(&self, id: &str) -> crate::Result<Option<Vec<u8>>> {
+        let sealed: Option<Option<Vec<u8>>> = Entity::find_by_id(id)
+            .select_only()
+            .column(Column::Sealed)
+            .filter(Column::Revoked.eq(false))
+            .into_tuple()
+            .one(&self.db)
+            .await
+            .map_err(database)?;
+        Ok(sealed.flatten())
     }
 
     /// Restrict the query to what the caller may see. An organization role
@@ -184,6 +215,7 @@ impl Store {
             );
         }
         Entity::find()
+            .expr_as(Column::Sealed.is_not_null(), "kept")
             .filter(condition)
             .order_by_desc(Column::CreatedAtMs)
             .order_by_desc(Column::Id)

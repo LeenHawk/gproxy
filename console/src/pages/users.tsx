@@ -171,7 +171,7 @@ function Join({ taken, save, onClose }: { taken: string[]; save: (organization: 
   )
 }
 
-type KeyAction = { kind: "create" } | { kind: "edit" | "revoke"; key: Key } | { kind: "secret"; secret: string }
+type KeyAction = { kind: "create" } | { kind: "edit" | "revoke"; key: Key } | { kind: "secret"; secret: string; title: string }
 
 function Keys({ id }: { id: string }) {
   const { t } = useTranslation()
@@ -186,6 +186,7 @@ function Keys({ id }: { id: string }) {
     getNextPageParam: (page) => page.next_cursor,
   })
   const revoke = useAction((key: Key) => call("DELETE /operator/users/{id}/keys/{key}", { path: { id, key: key.id } }), ["keys"])
+  const reveal = useAction((key: Key) => call("POST /operator/users/{id}/keys/{key}/secret", { path: { id, key: key.id } }), [])
   const close = () => setAction(null)
   const columns: Column<Key>[] = [
     { id: "name", label: t("keys.name"), primary: true, cell: (key) => key.name || t("keys.unnamed"), sort: (key) => key.name },
@@ -197,6 +198,10 @@ function Keys({ id }: { id: string }) {
     {
       id: "actions", label: t("table.actions"), aside: true,
       cell: (key) => !key.revoked && <Menu label={t("keys.actions", { name: key.name })} items={[
+        ...(key.kept ? [{ label: t("keys.reveal"), onSelect: () => reveal.mutate(key, {
+          onSuccess: ({ secret }) => setAction({ kind: "secret", secret, title: key.name || t("keys.unnamed") }),
+          onError: (error) => toast(error.message, "fault"),
+        }) }] : []),
         { label: t("keys.edit"), onSelect: () => setAction({ kind: "edit", key }) },
         { label: t("keys.revoke"), danger: true, onSelect: () => setAction({ kind: "revoke", key }) },
       ]} />,
@@ -219,7 +224,7 @@ function Keys({ id }: { id: string }) {
       {action?.kind === "create" && (
         <KeyForm onClose={close} save={async (body) => {
           const { secret } = await call("POST /operator/users/{id}/keys", { path: { id }, body: { ...body, organization_id: account || null } })
-          setAction({ kind: "secret", secret })
+          setAction({ kind: "secret", secret, title: t("keys.issued") })
         }}>
           {!!memberships.data?.length && <SelectField label={t("account.actAs")} value={account} onChange={setAccount}
             options={[{ value: "", label: t("account.personal", { user: id }) }, ...memberships.data.map(({ organization }) => ({ value: organization.id, label: organization.name || organization.id }))]} />}
@@ -234,7 +239,7 @@ function Keys({ id }: { id: string }) {
           <p>{t("keys.revokeBody")}</p>
         </Confirm>
       )}
-      {action?.kind === "secret" && <SecretDialog title={t("keys.issued")} note={t("keys.secretNote")} secret={action.secret} onClose={close} />}
+      {action?.kind === "secret" && <SecretDialog title={action.title} secret={action.secret} onClose={close} />}
     </Section>
   )
 }

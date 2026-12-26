@@ -1,5 +1,6 @@
 //! Interactive password sessions and the local bootstrap administrator.
 //! See `operator.md` for the routes and the security boundary.
+mod issuers;
 pub mod maintenance;
 mod passwords;
 mod routes;
@@ -51,6 +52,8 @@ pub struct Operator {
     logs: Option<LogStore>,
     issuer: Option<Arc<str>>,
     maintenance: Option<Arc<dyn maintenance::Maintenance>>,
+    console: Option<Arc<crate::CustomConsole>>,
+    public_url: Option<Arc<str>>,
     user_id: Arc<str>,
     bootstrap: Option<TokenDigest>,
     /// Expiry by token digest. Sessions end with the process.
@@ -101,6 +104,8 @@ impl Operator {
             logs: None,
             issuer: None,
             maintenance: None,
+            console: None,
+            public_url: None,
             user_id: user_id.into(),
             bootstrap,
             sessions: Default::default(),
@@ -129,6 +134,31 @@ impl Operator {
     pub fn with_maintenance(mut self, hook: Arc<dyn maintenance::Maintenance>) -> Self {
         self.maintenance = Some(hook);
         self
+    }
+
+    /// Without it no console can be uploaded.
+    pub fn with_console(mut self, console: Arc<crate::CustomConsole>) -> Self {
+        self.console = Some(console);
+        self
+    }
+
+    /// Wins over the one in the configuration.
+    pub fn with_public_url(mut self, url: Option<String>) -> Self {
+        self.public_url = url.map(Into::into);
+        self
+    }
+
+    /// The origin under which vendors reach this gateway. They only use HTTPS.
+    pub(crate) fn public_url(&self) -> Option<String> {
+        let stored = || self.manager.snapshot().document.instance.public_url.clone();
+        let url = self
+            .public_url
+            .as_deref()
+            .map(str::to_owned)
+            .or_else(stored)?;
+        let url = url.trim().trim_end_matches('/');
+        let url = url.strip_suffix("/v1").unwrap_or(url);
+        url.starts_with("https://").then(|| url.to_owned())
     }
 
     pub fn user_id(&self) -> &str {

@@ -220,6 +220,9 @@
     "partial_other": "The newest {{value}} records, since {{since}}. Older ones are not included."
   },
   "credential": {
+    "show": "Show secret",
+    "unblock": "Clear faults",
+    "unblocked": "{{id}} is in use again",
     "label": "Name",
     "add": "Add secret", "addTitle": "Add the secret of {{id}}", "disable": "Disable",
     "disableBody": "New requests use other credentials. Models without another credential stop working. This publishes a configuration revision at once.",
@@ -287,12 +290,42 @@
     "rate_limited": "Rate limited", "timeout": "Timed out", "transport": "Connection failed", "upstream": "Upstream error"
   },
   "federation": {
-    "copyIssuer": "Copy issuer", "copyKey": "Copy public key", "create": "Create key",
-    "ids": "Create a federation rule there and enter its IDs below.",
-    "insecure": "The browser only creates keys over HTTPS. Enter an existing key below.",
-    "key": "Create a key for the gateway, or enter one below.",
-    "register": "In the Claude Console, add an issuer with a pasted (inline) public key.",
-    "registerHint": "The private key leaves this page only when you store the credential."
+    "help": "Store the credential without filling in anything. The gateway generates the key and shows what to register at Anthropic.",
+    "title": "Workload identity",
+    "issuer": "Issuer",
+    "discovery": "Keys are fetched from this gateway",
+    "keys": "Public keys (JWKS)",
+    "inline": "Anthropic cannot fetch the keys, because the gateway has no public HTTPS address. Paste them there as inline keys.",
+    "subject": "Subject",
+    "audience": "Audience",
+    "renew": "Generate new key",
+    "renewTitle": "Generate a new signing key?",
+    "renewBody": "Anthropic fetches the new key from this gateway. It begins to sign after 15 minutes.",
+    "renewInline": "The new key signs at once. Requests fail until you paste it at Anthropic.",
+    "next": "The new key signs from {{time}}.",
+    "ids": "IDs from Anthropic",
+    "unfinished": "Register the issuer in the Claude Console, create a federation rule, and enter its IDs here.",
+    "save": "Save IDs",
+    "copy": "Copy"
+  },
+  "host": {
+    "console": "Custom console",
+    "builtin": "The built-in console is in use.",
+    "installed": "Uploaded {{time}}, {{files}} files, {{size}}.",
+    "upload": "Upload ZIP",
+    "remove": "Remove",
+    "removed": "The built-in console is in use again",
+    "uploaded": "Console installed",
+    "recover": "If it does not open, this address returns to the built-in console:",
+    "key": "Master key",
+    "keyBody": "Encrypts credentials, keys and connection settings.",
+    "rotate": "Rotate",
+    "rotateTitle": "Rotate the master key?",
+    "rotateRestart": "The gateway generates a key and restarts to encrypt everything again. The old key stays in master.key.old for older backups.",
+    "rotateLater": "The gateway generates a key and encrypts everything again when it starts next. The old key stays in master.key.old for older backups.",
+    "several": "Stop other gateways on the same database first. They still use the old key.",
+    "env": "GPMUX_MASTER_KEY sets it. To rotate, put the new key there and the old one in GPMUX_MASTER_KEY_PREVIOUS, then restart.",
+    "rotated": "The new key is used from the next start"
   },
   "filter": {
     "active_one": "{{count}} filter", "active_other": "{{count}} filters", "any": "Any", "clear": "Clear filters", "credential_id": "Credential", "key_id": "Key ID",
@@ -343,7 +376,7 @@
     "rotated": "Secret replaced",
     "saved": "{{name}} is saved",
     "secret": "Secret",
-    "secretNote": "Copy the key now. It cannot be shown again.",
+    "reveal": "Show key",
     "showRevoked": "Show revoked",
     "showUsage": "Show usage",
     "unlimited": "No end",
@@ -388,7 +421,7 @@
     "rawHint": "Stored encrypted. It cannot be shown again.", "vendor": "Channel"
   },
   "metric": {
-    "audio_characters": "Audio characters", "audio_input_tokens": "Audio input tokens", "cached_audio_input_tokens": "Cached audio input tokens", "audio_milliseconds": "Audio (ms)", "audio_output_tokens": "Audio output tokens",
+    "audio_characters": "Audio characters", "audio_input_tokens": "Audio input tokens", "cached_audio_input_tokens": "Cached audio input tokens", "cached_image_input_tokens": "Cached image input tokens", "audio_milliseconds": "Audio (ms)", "audio_output_tokens": "Audio output tokens",
     "cache_read_tokens": "Cache reads", "cache_write12h_tokens": "Cache writes, 12 h", "cache_write1h_tokens": "Cache writes, 1 h", "cache_write30m_tokens": "Cache writes, 30 min",
     "cache_write5m_tokens": "Cache writes, 5 min", "cache_write_untimed_tokens": "Cache writes, lifetime not reported", "cache_write_tokens": "Cache writes", "calls": "Calls", "image_input_tokens": "Image input tokens", "image_output_tokens": "Image output tokens",
     "images": "Images", "input_tokens": "Input tokens", "live_milliseconds": "Live (ms)", "output_tokens": "Output tokens", "reasoning_tokens": "Reasoning tokens", "requests": "Requests",
@@ -980,6 +1013,14 @@
     "added_other": "{{count}} prices are in your changes"
   },
   "audit": {
+    "op_keySecret": "Show key",
+    "op_userKeySecret": "Show key of a user",
+    "op_credentialSecret": "Show credential secret",
+    "op_credentialUnblock": "Clear credential faults",
+    "op_issuerKey": "Generate issuer key",
+    "op_consoleInstall": "Install custom console",
+    "op_consoleRemove": "Remove custom console",
+    "op_masterKey": "Rotate master key",
     "action": "Action",
     "object": "Object",
     "detail": "Details",

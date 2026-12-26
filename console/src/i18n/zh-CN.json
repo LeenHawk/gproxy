@@ -200,6 +200,9 @@
     "partial_other": "最近 {{value}} 条记录，始于 {{since}}，不含更早的记录。"
   },
   "credential": {
+    "show": "查看密钥",
+    "unblock": "清除故障",
+    "unblocked": "{{id}} 已恢复使用",
     "label": "名称",
     "add": "添加密钥", "addTitle": "添加 {{id}} 的密钥", "disable": "停用", "disableBody": "新请求将使用其他凭证，没有其他凭证的模型会停止服务。此操作会立即发布一个配置修订。",
     "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "启用", "enabled": "{{id}} 已启用", "failedAt": "最近失败", "failures": "近期失败",
@@ -247,9 +250,42 @@
     "abnormal_close": "连接中断", "authentication": "凭证被拒绝", "cancelled": "已取消", "capacity": "容量不足", "client": "请求无效", "conversion": "转换失败", "forbidden": "不允许", "internal": "内部错误", "protocol": "响应格式异常", "rate_limited": "触发限流", "timeout": "超时", "transport": "连接失败", "upstream": "上游错误"
   },
   "federation": {
-    "copyIssuer": "复制颁发者", "copyKey": "复制公钥", "create": "创建密钥", "ids": "在其中创建联合规则，并在下方填写相应 ID。",
-    "insecure": "浏览器仅在 HTTPS 下可创建密钥，请在下方填写已有密钥。", "key": "为网关创建密钥，或在下方填写已有密钥。", "register": "在 Claude Console 中添加颁发者，并以粘贴（inline）方式登记公钥。",
-    "registerHint": "只有保存凭证时，私钥才会离开此页面。"
+    "help": "不用填写，直接保存。网关会生成密钥，并列出要在 Anthropic 登记的内容。",
+    "title": "工作负载身份",
+    "issuer": "颁发者",
+    "discovery": "公钥由 Anthropic 从本网关获取",
+    "keys": "公钥（JWKS）",
+    "inline": "网关没有公开的 HTTPS 地址，Anthropic 无法获取公钥，请以 inline 方式粘贴。",
+    "subject": "Subject",
+    "audience": "Audience",
+    "renew": "更换签名密钥",
+    "renewTitle": "更换签名密钥？",
+    "renewBody": "Anthropic 会从本网关获取新公钥，15 分钟后开始用新密钥签名。",
+    "renewInline": "新密钥立即用于签名。在 Anthropic 粘贴新公钥之前，请求会失败。",
+    "next": "新密钥从 {{time}} 起用于签名。",
+    "ids": "Anthropic 分配的 ID",
+    "unfinished": "在 Claude Console 登记颁发者并创建联合规则，再把 ID 填到这里。",
+    "save": "保存 ID",
+    "copy": "复制"
+  },
+  "host": {
+    "console": "自定义控制台",
+    "builtin": "正在使用内置控制台。",
+    "installed": "{{time}}上传，{{files}} 个文件，{{size}}。",
+    "upload": "上传 ZIP",
+    "remove": "移除",
+    "removed": "已换回内置控制台",
+    "uploaded": "控制台已安装",
+    "recover": "打不开时，用这个地址回到内置控制台：",
+    "key": "主密钥",
+    "keyBody": "用来加密凭证、密钥和连接设置。",
+    "rotate": "轮换",
+    "rotateTitle": "轮换主密钥？",
+    "rotateRestart": "网关会生成新密钥并重启，把所有内容重新加密。旧密钥保存为 master.key.old，恢复旧备份时要用。",
+    "rotateLater": "网关会生成新密钥，下次启动时把所有内容重新加密。旧密钥保存为 master.key.old，恢复旧备份时要用。",
+    "several": "如果有其他网关共用此数据库，请先停止它们，它们仍在使用旧密钥。",
+    "env": "由 GPMUX_MASTER_KEY 设置。轮换时把它改成新密钥，把旧密钥放到 GPMUX_MASTER_KEY_PREVIOUS，然后重启。",
+    "rotated": "新密钥在下次启动时生效"
   },
   "filter": { "active_other": "{{count}} 个筛选条件", "any": "不限", "clear": "清除筛选", "credential_id": "凭证", "key_id": "密钥 ID", "model": "模型", "more": "筛选", "operation": "操作", "provider": "供应商", "status": "HTTP 状态", "user_id": "用户" },
   "flow": { "claudecode_claude_ai": "Claude 订阅", "claudecode_setup_token": "长期令牌，有效期一年", "kiro_aws": "AWS Builder ID 或 Identity Center" },
@@ -287,7 +323,7 @@
     "rotated": "密钥已更换",
     "saved": "{{name}} 已保存",
     "secret": "密钥",
-    "secretNote": "请立即复制，之后无法再次查看。",
+    "reveal": "查看密钥",
     "showRevoked": "显示已吊销",
     "showUsage": "查看用量",
     "unlimited": "不过期",
@@ -326,7 +362,7 @@
     "raw": "JSON 或文本", "rawHint": "加密保存，之后无法再次查看。", "vendor": "渠道"
   },
   "metric": {
-    "audio_characters": "音频字符", "audio_input_tokens": "音频输入 token", "cached_audio_input_tokens": "缓存音频输入 token", "audio_milliseconds": "音频（毫秒）", "audio_output_tokens": "音频输出 token", "cache_read_tokens": "缓存读取", "cache_write12h_tokens": "缓存写入 12 小时", "cache_write1h_tokens": "缓存写入 1 小时", "cache_write30m_tokens": "缓存写入 30 分钟",
+    "audio_characters": "音频字符", "audio_input_tokens": "音频输入 token", "cached_audio_input_tokens": "缓存音频输入 token", "cached_image_input_tokens": "缓存图像输入 token", "audio_milliseconds": "音频（毫秒）", "audio_output_tokens": "音频输出 token", "cache_read_tokens": "缓存读取", "cache_write12h_tokens": "缓存写入 12 小时", "cache_write1h_tokens": "缓存写入 1 小时", "cache_write30m_tokens": "缓存写入 30 分钟",
     "cache_write5m_tokens": "缓存写入 5 分钟", "cache_write_untimed_tokens": "缓存写入 时长未返回", "cache_write_tokens": "缓存写入", "calls": "调用", "image_input_tokens": "图像输入 token", "image_output_tokens": "图像输出 token", "images": "图像", "input_tokens": "输入 token", "live_milliseconds": "实时会话（毫秒）", "output_tokens": "输出 token", "reasoning_tokens": "推理 token", "requests": "请求",
     "tokens": "全部 token", "tool_input_tokens": "工具输入 token", "video_input_tokens": "视频输入 token", "video_milliseconds": "视频（毫秒）", "video_output_tokens": "视频输出 token", "videos": "视频", "web_fetches": "网页抓取", "web_searches": "网页搜索",
     "code_interpreter_sessions": "代码解释器会话", "file_searches": "文件搜索", "search_units": "搜索单元", "tool_calls": "工具调用（全部）"
@@ -863,6 +899,14 @@
     "added_other": "已将 {{count}} 个价格加入更改"
   },
   "audit": {
+    "op_keySecret": "查看密钥",
+    "op_userKeySecret": "查看用户的密钥",
+    "op_credentialSecret": "查看凭证密钥",
+    "op_credentialUnblock": "清除凭证故障",
+    "op_issuerKey": "更换颁发者密钥",
+    "op_consoleInstall": "安装自定义控制台",
+    "op_consoleRemove": "移除自定义控制台",
+    "op_masterKey": "轮换主密钥",
     "action": "操作",
     "object": "对象",
     "detail": "详情",

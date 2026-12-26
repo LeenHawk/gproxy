@@ -1,6 +1,7 @@
 //! What an account may use, and the accounts of other users.
 use super::{
-    Action, IssuedKey, ManagementError, Membership, Resource, Result, Session, allow, next, now_ms,
+    Action, IssuedKey, KeySecret, ManagementError, Membership, Resource, Result, Session, allow,
+    next, now_ms,
 };
 use crate::{
     billing::{Access, Identity, policy, quota::Scope},
@@ -138,7 +139,11 @@ impl Session {
         self.authorize(Action::ManageKeys, None)?;
         self.authorize_over(&account.user_id, Action::ManageUsers)?;
         self.check_settings(&settings)?;
-        let (key, secret) = self.store.create_key(account, settings, now_ms()?).await?;
+        let seal = |id: &str, secret: &str| self.seal_key(id, secret);
+        let (key, secret) = self
+            .store
+            .create_key(account, settings, now_ms()?, &seal)
+            .await?;
         Ok(IssuedKey { key, secret })
     }
 
@@ -154,13 +159,20 @@ impl Session {
         Ok(self.store.revoke_key(Operator::Platform, id).await?)
     }
 
-    async fn user_key(&self, user: &str, id: &str) -> Result<()> {
+    /// Takes the same rights as issuing a key for the user.
+    pub async fn user_key_secret(&self, user: &str, id: &str) -> Result<KeySecret> {
+        let key = self.user_key(user, id).await?;
+        self.authorize_over(user, Action::ManageUsers)?;
+        self.check_escalation(key.policy_id.as_deref())?;
+        self.open_key(id).await
+    }
+
+    async fn user_key(&self, user: &str, id: &str) -> Result<Key> {
         self.authorize(Action::ManageKeys, None)?;
         self.store
             .key_info(id)
             .await?
             .filter(|key| key.user_id == user)
-            .map(drop)
             .ok_or(ManagementError::NotFound)
     }
 }

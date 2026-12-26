@@ -4,11 +4,12 @@ use gpmux_file::{ErrorKind, Operator};
 use serde::{Deserialize, Serialize};
 
 const KEY: &str = "access-token";
+const SCOPE: &str = "tokenizers/access-token";
 
-/// Encrypts with the key of the host.
+/// Encrypts with the key of the host. A value only opens under its own scope.
 pub trait Seal: Send + Sync {
-    fn seal(&self, plain: &[u8]) -> Option<Vec<u8>>;
-    fn open(&self, sealed: &[u8]) -> Option<Vec<u8>>;
+    fn seal(&self, scope: &str, plain: &[u8]) -> Option<Vec<u8>>;
+    fn open(&self, scope: &str, sealed: &[u8]) -> Option<Vec<u8>>;
 }
 
 /// Sent to the endpoint it was stored for and to no other.
@@ -24,7 +25,7 @@ pub(super) async fn read(storage: &Operator, seal: &dyn Seal) -> Result<Option<T
         result => result?.to_vec(),
     };
     let plain = seal
-        .open(&sealed)
+        .open(SCOPE, &sealed)
         .ok_or("the stored access token cannot be decrypted")?;
     serde_json::from_slice(&plain)
         .map(Some)
@@ -40,8 +41,29 @@ pub(super) async fn write(
         return Ok(storage.delete(KEY).await?);
     };
     let sealed = seal
-        .seal(&serde_json::to_vec(&token)?)
+        .seal(SCOPE, &serde_json::to_vec(&token)?)
         .ok_or("the access token cannot be encrypted")?;
+    storage.write(KEY, sealed).await?;
+    Ok(())
+}
+
+/// Encrypt the stored token again, unless `current` opens it already.
+pub async fn reseal_token(
+    storage: &Operator,
+    current: &dyn Seal,
+    previous: &dyn Seal,
+) -> Result<(), Error> {
+    let sealed = match storage.read(KEY).await {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        result => result?.to_vec(),
+    };
+    if current.open(SCOPE, &sealed).is_some() {
+        return Ok(());
+    }
+    let sealed = previous
+        .open(SCOPE, &sealed)
+        .and_then(|plain| current.seal(SCOPE, &plain))
+        .ok_or("the stored access token cannot be decrypted")?;
     storage.write(KEY, sealed).await?;
     Ok(())
 }

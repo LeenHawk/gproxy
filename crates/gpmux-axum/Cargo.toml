@@ -20,7 +20,8 @@ percent-encoding.workspace = true
 multer.workspace = true
 tracing.workspace = true
 
-tokio = { workspace = true, features = ["net", "rt", "time"] }
+tokio = { workspace = true, features = ["fs", "net", "rt", "sync", "time"] }
+zip.workspace = true
 futures-util.workspace = true
 axum = { workspace = true, features = ["form", "matched-path"] }
 base64.workspace = true

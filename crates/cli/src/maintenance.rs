@@ -2,12 +2,13 @@
 use crate::{
     Result,
     announcements::Announcements,
+    secrets,
     update::{self, Channel, Update},
 };
 use futures_util::{FutureExt, future::BoxFuture};
 use gpmux_axum::operator::maintenance::{
-    Announcement, Build, Maintenance, MaintenanceState, UpdateChannel, UpdateOffer, UpdatePhase,
-    UpdateProgress, UpdateRefusal,
+    Announcement, Build, Maintenance, MaintenanceState, MasterKeySource, UpdateChannel,
+    UpdateOffer, UpdatePhase, UpdateProgress, UpdateRefusal,
 };
 use std::{
     env,
@@ -25,6 +26,7 @@ struct Inner {
     path: PathBuf,
     refusal: Option<UpdateRefusal>,
     restartable: bool,
+    data_dir: PathBuf,
     announcements: Announcements,
     work: Mutex<Work>,
     restart: Notify,
@@ -88,26 +90,42 @@ fn refusal(path: &Path) -> Option<UpdateRefusal> {
 
 impl Executable {
     /// The path is resolved now, because it is gone once the file was replaced.
-    pub fn gateway() -> Self {
+    pub fn gateway(data_dir: &Path) -> Self {
         match env::current_exe().and_then(|path| path.canonicalize()) {
-            Ok(path) => Self::new(refusal(&path), true, path),
+            Ok(path) => Self::new(refusal(&path), true, path, data_dir),
             Err(error) => {
                 tracing::warn!(%error, "cannot find the running executable");
-                Self::new(Some(UpdateRefusal::ReadOnly), false, PathBuf::new())
+                Self::new(
+                    Some(UpdateRefusal::ReadOnly),
+                    false,
+                    PathBuf::new(),
+                    data_dir,
+                )
             }
         }
     }
 
     /// The desktop app installs from its native menu.
-    pub fn desktop() -> Self {
-        Self::new(Some(UpdateRefusal::Desktop), false, PathBuf::new())
+    pub fn desktop(data_dir: &Path) -> Self {
+        Self::new(
+            Some(UpdateRefusal::Desktop),
+            false,
+            PathBuf::new(),
+            data_dir,
+        )
     }
 
-    fn new(refusal: Option<UpdateRefusal>, restartable: bool, path: PathBuf) -> Self {
+    fn new(
+        refusal: Option<UpdateRefusal>,
+        restartable: bool,
+        path: PathBuf,
+        data_dir: &Path,
+    ) -> Self {
         Self(Arc::new(Inner {
             path,
             refusal,
             restartable,
+            data_dir: data_dir.into(),
             announcements: Announcements::default(),
             work: Mutex::default(),
             restart: Notify::new(),
@@ -198,6 +216,10 @@ impl Maintenance for Executable {
             restart: self.0.restartable,
             rollback: self.0.refusal.is_none() && update::previous(&self.0.path).is_file(),
             replaced: work.replaced,
+            master_key: Some(match secrets::external() {
+                true => MasterKeySource::Environment,
+                false => MasterKeySource::File,
+            }),
             progress: work.progress.clone(),
             error: work.error.clone(),
         }
@@ -285,6 +307,19 @@ impl Maintenance for Executable {
         self.0.idle()?.restarting = true;
         self.0.restart.notify_one();
         Ok(())
+    }
+
+    fn rotate_master_key(&self) -> std::result::Result<(), String> {
+        if secrets::external() {
+            return Err("GPMUX_MASTER_KEY sets the master key".into());
+        }
+        drop(self.0.idle()?);
+        secrets::next_master_key(&self.0.data_dir)
+            .map_err(|error| format!("cannot write the new master key: {error}"))?;
+        match self.0.restartable {
+            true => self.restart(),
+            false => Ok(()),
+        }
     }
 
     fn announcements(&self) -> BoxFuture<'_, Vec<Announcement>> {

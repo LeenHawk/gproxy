@@ -200,6 +200,9 @@
     "partial_other": "最近 {{value}} 筆紀錄，始於 {{since}}，不含更早的紀錄。"
   },
   "credential": {
+    "show": "檢視金鑰",
+    "unblock": "清除故障",
+    "unblocked": "{{id}} 已恢復使用",
     "label": "名稱",
     "add": "新增金鑰", "addTitle": "新增 {{id}} 的金鑰", "disable": "停用", "disableBody": "新請求將使用其他憑證，沒有其他憑證的模型會停止服務。此操作會立即發布一個設定修訂。",
     "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "啟用", "enabled": "{{id}} 已啟用", "failedAt": "最近失敗", "failures": "近期失敗",
@@ -247,9 +250,42 @@
     "abnormal_close": "連線中斷", "authentication": "憑證遭拒", "cancelled": "已取消", "capacity": "容量不足", "client": "請求無效", "conversion": "轉換失敗", "forbidden": "不允許", "internal": "內部錯誤", "protocol": "回應格式異常", "rate_limited": "觸發速率限制", "timeout": "逾時", "transport": "連線失敗", "upstream": "上游錯誤"
   },
   "federation": {
-    "copyIssuer": "複製簽發者", "copyKey": "複製公鑰", "create": "建立金鑰", "ids": "在其中建立聯合規則，並在下方填寫相應 ID。",
-    "insecure": "瀏覽器僅在 HTTPS 下可建立金鑰，請在下方填寫既有金鑰。", "key": "為閘道建立金鑰，或在下方填寫既有金鑰。", "register": "在 Claude Console 中新增簽發者，並以貼上（inline）方式登記公鑰。",
-    "registerHint": "只有儲存憑證時，私密金鑰才會離開此頁面。"
+    "help": "不用填寫，直接儲存。閘道會產生金鑰，並列出要在 Anthropic 登記的內容。",
+    "title": "工作負載身分",
+    "issuer": "簽發者",
+    "discovery": "公鑰由 Anthropic 從本閘道取得",
+    "keys": "公鑰（JWKS）",
+    "inline": "閘道沒有公開的 HTTPS 位址，Anthropic 無法取得公鑰，請以 inline 方式貼上。",
+    "subject": "Subject",
+    "audience": "Audience",
+    "renew": "更換簽章金鑰",
+    "renewTitle": "更換簽章金鑰？",
+    "renewBody": "Anthropic 會從本閘道取得新公鑰，15 分鐘後開始用新金鑰簽章。",
+    "renewInline": "新金鑰立即用於簽章。在 Anthropic 貼上新公鑰之前，請求會失敗。",
+    "next": "新金鑰從 {{time}} 起用於簽章。",
+    "ids": "Anthropic 指派的 ID",
+    "unfinished": "在 Claude Console 登記簽發者並建立聯合規則，再把 ID 填到這裡。",
+    "save": "儲存 ID",
+    "copy": "複製"
+  },
+  "host": {
+    "console": "自訂控制台",
+    "builtin": "正在使用內建控制台。",
+    "installed": "{{time}}上傳，{{files}} 個檔案，{{size}}。",
+    "upload": "上傳 ZIP",
+    "remove": "移除",
+    "removed": "已換回內建控制台",
+    "uploaded": "控制台已安裝",
+    "recover": "打不開時，用這個位址回到內建控制台：",
+    "key": "主金鑰",
+    "keyBody": "用來加密憑證、金鑰和連線設定。",
+    "rotate": "輪替",
+    "rotateTitle": "輪替主金鑰？",
+    "rotateRestart": "閘道會產生新金鑰並重新啟動，把所有內容重新加密。舊金鑰儲存為 master.key.old，還原舊備份時要用。",
+    "rotateLater": "閘道會產生新金鑰，下次啟動時把所有內容重新加密。舊金鑰儲存為 master.key.old，還原舊備份時要用。",
+    "several": "如果有其他閘道共用此資料庫，請先停止它們，它們仍在使用舊金鑰。",
+    "env": "由 GPMUX_MASTER_KEY 設定。輪替時把它改成新金鑰，把舊金鑰放到 GPMUX_MASTER_KEY_PREVIOUS，然後重新啟動。",
+    "rotated": "新金鑰在下次啟動時生效"
   },
   "filter": { "active_other": "{{count}} 個篩選條件", "any": "不限", "clear": "清除篩選", "credential_id": "憑證", "key_id": "金鑰 ID", "model": "模型", "more": "篩選", "operation": "操作", "provider": "供應商", "status": "HTTP 狀態", "user_id": "使用者" },
   "flow": { "claudecode_claude_ai": "Claude 訂閱", "claudecode_setup_token": "長期權杖，有效期一年", "kiro_aws": "AWS Builder ID 或 Identity Center" },
@@ -287,7 +323,7 @@
     "rotated": "金鑰已更換",
     "saved": "{{name}} 已儲存",
     "secret": "金鑰",
-    "secretNote": "請立即複製，之後無法再次檢視。",
+    "reveal": "檢視金鑰",
     "showRevoked": "顯示已撤銷",
     "showUsage": "檢視用量",
     "unlimited": "不過期",
@@ -326,7 +362,7 @@
     "raw": "JSON 或文字", "rawHint": "加密儲存，之後無法再次檢視。", "vendor": "渠道"
   },
   "metric": {
-    "audio_characters": "音訊字元", "audio_input_tokens": "音訊輸入 token", "cached_audio_input_tokens": "快取音訊輸入 token", "audio_milliseconds": "音訊（毫秒）", "audio_output_tokens": "音訊輸出 token", "cache_read_tokens": "快取讀取", "cache_write12h_tokens": "快取寫入 12 小時", "cache_write1h_tokens": "快取寫入 1 小時", "cache_write30m_tokens": "快取寫入 30 分鐘",
+    "audio_characters": "音訊字元", "audio_input_tokens": "音訊輸入 token", "cached_audio_input_tokens": "快取音訊輸入 token", "cached_image_input_tokens": "快取圖像輸入 token", "audio_milliseconds": "音訊（毫秒）", "audio_output_tokens": "音訊輸出 token", "cache_read_tokens": "快取讀取", "cache_write12h_tokens": "快取寫入 12 小時", "cache_write1h_tokens": "快取寫入 1 小時", "cache_write30m_tokens": "快取寫入 30 分鐘",
     "cache_write5m_tokens": "快取寫入 5 分鐘", "cache_write_untimed_tokens": "快取寫入 時長未回報", "cache_write_tokens": "快取寫入", "calls": "呼叫", "image_input_tokens": "圖像輸入 token", "image_output_tokens": "圖像輸出 token", "images": "圖像", "input_tokens": "輸入 token", "live_milliseconds": "即時對話（毫秒）", "output_tokens": "輸出 token", "reasoning_tokens": "推理 token", "requests": "請求",
     "tokens": "全部 token", "tool_input_tokens": "工具輸入 token", "video_input_tokens": "影片輸入 token", "video_milliseconds": "影片（毫秒）", "video_output_tokens": "影片輸出 token", "videos": "影片", "web_fetches": "網頁擷取", "web_searches": "網頁搜尋",
     "code_interpreter_sessions": "程式碼解譯器工作階段", "file_searches": "檔案搜尋", "search_units": "搜尋單元", "tool_calls": "工具呼叫（全部）"
@@ -854,6 +890,14 @@
     "added_other": "已將 {{count}} 個價格加入變更"
   },
   "audit": {
+    "op_keySecret": "檢視金鑰",
+    "op_userKeySecret": "檢視使用者的金鑰",
+    "op_credentialSecret": "檢視憑證金鑰",
+    "op_credentialUnblock": "清除憑證故障",
+    "op_issuerKey": "更換簽發者金鑰",
+    "op_consoleInstall": "安裝自訂控制台",
+    "op_consoleRemove": "移除自訂控制台",
+    "op_masterKey": "輪替主金鑰",
     "action": "操作",
     "object": "物件",
     "detail": "詳細資訊",

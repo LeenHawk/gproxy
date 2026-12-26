@@ -26,6 +26,8 @@ async fn catalog(user: User) -> Reply<Vec<builtin::ChannelInfo>> {
 }
 
 pub(super) fn import(
+    base: Option<&str>,
+    current: Option<&Material>,
     channel: Option<String>,
     secret: Option<String>,
     kind: Option<String>,
@@ -33,9 +35,9 @@ pub(super) fn import(
 ) -> Result<String, Failure> {
     let material = match (channel, secret, kind, fields) {
         (None, Some(text), None, None) => return Ok(text),
-        (Some(channel), Some(text), None, None) => Material::import(&channel, &text, None),
+        (Some(channel), Some(text), None, None) => Material::import(&channel, &text, base, current),
         (Some(channel), None, Some(kind), Some(fields)) => {
-            Material::from_fields(&channel, &kind, fields)
+            Material::from_fields(&channel, &kind, fields, base, current)
         }
         _ => {
             return Err(invalid(

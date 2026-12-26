@@ -18,7 +18,7 @@ use gpmux::{
     store::{LogStore, Store, UsageQuery, ledger::Unit},
 };
 use gpmux_axum::{
-    Api, Listener,
+    Api, CustomConsole, Listener,
     oauth::OAuth,
     operator::{Operator, maintenance::Maintenance},
 };
@@ -146,7 +146,16 @@ async fn open(config: &Config) -> Result<Opened> {
         return Err(NO_PUBLIC_URL.into());
     }
     let key = secrets::master_key(&data_dir, fresh)?;
-    let credentials = Credentials::new(store.clone(), key);
+    let credentials = Credentials::new(store.clone(), key.current);
+    let previous = key
+        .previous
+        .map(|previous| Credentials::new(store.clone(), previous));
+    if let Some(previous) = &previous {
+        let changed = credentials.take_over(previous).await?;
+        if changed > 0 {
+            tracing::info!(changed, "stored secrets encrypted with the new master key");
+        }
+    }
     let channels = Channels::new(credentials.clone(), BTreeMap::new())
         .map_err(context("configure channels"))?;
     if fresh {
@@ -164,7 +173,7 @@ async fn open(config: &Config) -> Result<Opened> {
     let admin_token = secrets::admin_token(&data_dir, fresh)?;
     if fresh {
         bootstrap::credentials(config, &store, &credentials).await?;
-        bootstrap::administrator(&store, &data_dir).await?;
+        bootstrap::administrator(&store, &credentials, &data_dir).await?;
     }
 
     let (cache, memory): (Arc<dyn Cache>, _) = match &config.redis_url {
@@ -190,6 +199,13 @@ async fn open(config: &Config) -> Result<Opened> {
             [open("logs")?, open("files")?, open("tokenizers")?]
         }
     };
+    if let Some(previous) = &previous {
+        gpmux::reseal_token(&tokenizers, &credentials, previous)
+            .await
+            .map_err(context("encrypt the access token for vocabularies"))?;
+    }
+    key.settle(&data_dir)
+        .map_err(context("replace master.key"))?;
     let logs = LogStore::new(store.clone(), log_files);
     let (writer, log_writer) = LogWriter::spawn(
         logs.clone(),
@@ -207,7 +223,7 @@ async fn open(config: &Config) -> Result<Opened> {
     });
     host.file_storage = Some(files);
     host.tokenizer_storage = Some(tokenizers);
-    host.tokenizer_seal = Some(Arc::new(credentials.clone()));
+    host.seal = Some(Arc::new(credentials.clone()));
     let manager = Manager::open(host, bootstrap::document(config))
         .await
         .map_err(context("load configuration"))?;
@@ -556,7 +572,7 @@ async fn sync_models(manager: &Manager, channels: &Channels) {
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub async fn serve(config: Config) -> Result<()> {
-    let executable = crate::maintenance::Executable::gateway();
+    let executable = crate::maintenance::Executable::gateway(&config.data_dir);
     let instance = start(config, Some(executable.hook())).await?;
     let signal = stop_signal().map_err(context("listen for stop signals"))?;
     let stopped = async {
@@ -609,6 +625,7 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
     let stored = manager.snapshot().document.instance.public_url.clone();
     let base = base_url(&config, stored.as_deref(), address)?;
 
+    let console = CustomConsole::open(config.data_dir.join("console"));
     let authorization = format!("Bearer {admin_token}");
     let mut operator = Operator::new(
         manager.clone(),
@@ -618,6 +635,9 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
     )
     .with_channels(channels.clone())
     .with_logs(logs);
+    operator = operator
+        .with_public_url(config.public_url.clone())
+        .with_console(console.clone());
     if let Some(hook) = maintenance {
         operator = operator.with_maintenance(hook);
     }
@@ -628,10 +648,10 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         operator = operator.with_issuer(oauth.issuer());
         api = oauth.install(api);
     }
-    let api = api.with_cors(manager.clone());
+    let api = api.with_issuers(&operator).with_cors(manager.clone());
     let store = manager.store().clone();
     let management = operator.management();
-    let server = crate::server(listener, api, management.clone()).with_health(move || {
+    let server = crate::server(listener, api, management.clone(), console).with_health(move || {
         let store = store.clone();
         async move {
             matches!(

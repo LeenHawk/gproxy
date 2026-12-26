@@ -8,6 +8,7 @@ use super::{
 use crate::{Result, bootstrap::ADMIN, context};
 use gpmux::{
     oauth::Client,
+    standard::{Credentials, seal_key},
     store::{
         Store,
         identity::{Operator, Role},
@@ -126,6 +127,7 @@ impl Accounts {
         store: &Store,
         db: &DatabaseConnection,
         master: &MasterKey,
+        vault: &Credentials,
         report: &mut Report,
     ) -> Result<()> {
         for user in &self.users {
@@ -161,7 +163,7 @@ impl Accounts {
         }
         self.organizations(store, report).await?;
         self.oauth_clients(store, report).await?;
-        self.keys(db, master, report).await
+        self.keys(db, master, vault, report).await
     }
 
     async fn organizations(&self, store: &Store, report: &mut Report) -> Result<()> {
@@ -276,6 +278,7 @@ impl Accounts {
         &self,
         db: &DatabaseConnection,
         master: &MasterKey,
+        vault: &Credentials,
         report: &mut Report,
     ) -> Result<()> {
         let now = crate::bootstrap::now_ms();
@@ -321,14 +324,18 @@ impl Accounts {
                 now.into(),
                 expires.into(),
                 key.management.then_some(MANAGEMENT).into(),
+                secret
+                    .as_deref()
+                    .and_then(|secret| seal_key(vault, &key.id, secret))
+                    .into(),
             ];
             execute(
                 db,
                 Statement::from_sql_and_values(
                     db.get_database_backend(),
                     "INSERT INTO gpmux_api_keys (id, digest, user_id, organization_id, name, \
-                     hint, created_at_ms, expires_at_ms, policy_id, revoked) \
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE)",
+                     hint, created_at_ms, expires_at_ms, policy_id, sealed, revoked) \
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE)",
                     values,
                 ),
             )

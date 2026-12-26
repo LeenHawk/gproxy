@@ -4,7 +4,7 @@ use crate::management::Replacement;
 use gpmux::{
     management::{
         Page,
-        accounts::{AccountAccess, IssuedKey, Membership},
+        accounts::{AccountAccess, IssuedKey, KeySecret, Membership},
     },
     store::identity::{Account, Key, KeySettings},
 };
@@ -21,6 +21,7 @@ routes! {
     get "/admin/api/operator/users/{id}/organizations" => organizations;
     get "/admin/api/operator/users/{id}/keys" => keys;
     post "/admin/api/operator/users/{id}/keys" => create_key;
+    post "/admin/api/operator/users/{id}/keys/{key}/secret" => key_secret;
     put "/admin/api/operator/users/{id}/keys/{key}" => update_key;
     delete "/admin/api/operator/users/{id}/keys/{key}" => revoke_key;
 }
@@ -253,6 +254,10 @@ async fn update_key(
     let settings = body(request)?.into();
     user.update_user_key(&id, &key, settings).await?;
     Ok(NoContent)
+}
+
+async fn key_secret(user: User, Path((id, key)): Path<(String, String)>) -> Reply<KeySecret> {
+    Ok(Json(user.user_key_secret(&id, &key).await?))
 }
 
 async fn revoke_key(user: User, Path((id, key)): Path<(String, String)>) -> Done {

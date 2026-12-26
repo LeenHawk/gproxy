@@ -132,15 +132,17 @@ fn form(channel: &str, kind: &'static str) -> Option<CredentialForm> {
             field("token_uri").hint("https://oauth2.googleapis.com/token"),
         ],
         (_, "federation") => vec![
-            field("federation_rule_id").required().prefix("fdrl_"),
-            field("organization_id").required(),
+            // The rule can only be made once the gateway issued the key, and
+            // the gateway fills in the rest.
+            field("federation_rule_id").prefix("fdrl_"),
+            field("organization_id"),
             field("service_account_id").prefix("svac_"),
             field("workspace_id").prefix("wrkspc_"),
-            field("issuer").required().hint("https://"),
-            field("subject").hint("gproxy"),
-            field("audience").hint("https://api.anthropic.com"),
-            field("key_id").required(),
-            private(),
+            field("issuer").hint("https://").extra(),
+            field("subject").hint("gproxy").extra(),
+            field("audience").hint("https://api.anthropic.com").extra(),
+            field("key_id").extra(),
+            field("private_key").secret().long().extra(),
             quota_key(),
         ],
         ("claudeweb", "cookie") => vec![
@@ -261,6 +263,8 @@ impl Material {
         channel: &str,
         kind: &str,
         mut fields: BTreeMap<String, String>,
+        public_base_url: Option<&str>,
+        current: Option<&Self>,
     ) -> Result<Self, &'static str> {
         let form = channel_info()
             .find(|info| info.descriptor.id == channel)
@@ -270,7 +274,9 @@ impl Material {
                     .find(|form| form.id == kind)
             })
             .ok_or("unsupported channel credential kind")?;
-        fields.retain(|_, v| !v.trim().is_empty());
+        // An empty field removes what the current credential has.
+        let merged = current.is_some_and(|current| current.issuer().is_some());
+        fields.retain(|_, v| merged || !v.trim().is_empty());
         if form
             .parts
             .iter()
@@ -300,7 +306,7 @@ impl Material {
             }
         }
         let raw = json!({"auth_kind":kind,"secret":fields,"metadata":metadata});
-        let mut material = Self::import_value(channel, raw, None)?;
+        let mut material = Self::import_value(channel, raw, public_base_url, current)?;
         if kind == "oauth"
             && material.secret.get("access_token").is_none()
             && material.secret.get("refresh_token").is_some()

@@ -11,7 +11,7 @@ use gpmux_file::Operator;
 use gpmux_tokenizer::{CountError, Source, Tokenizer};
 pub use library::{Vocabularies, Vocabulary, VocabularyDownload, VocabularyKind};
 use std::{collections::HashMap, io, sync::Arc};
-pub use token::Seal;
+pub use token::{Seal, reseal_token};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TokenCount {

@@ -37,7 +37,7 @@ pub use gpmux_resource as resource;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tokenizers::{
     HubVocabulary, Seal, TokenCount, TokenizerConfig, TokenizerManager, UploadedVocabulary,
-    Vocabularies, Vocabulary, VocabularyDownload, VocabularyKind, VocabularySource,
+    Vocabularies, Vocabulary, VocabularyDownload, VocabularyKind, VocabularySource, reseal_token,
 };
 
 pub use api::{Call, Connect, Connection, Error, Gateway, Reply, Resource, Route, StateError};

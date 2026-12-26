@@ -62,13 +62,12 @@ pub struct ListKeys {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct IssuedKey {
     pub key: Key,
-    /// Shown only once.
     pub secret: String,
 }
 
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub struct RotatedKey {
+pub struct KeySecret {
     pub secret: String,
 }
 
@@ -334,7 +333,11 @@ impl Session {
         };
         let now_ms = now_ms()?;
         self.check_settings(&settings)?;
-        let (key, secret) = self.store.create_key(&account, settings, now_ms).await?;
+        let seal = |id: &str, secret: &str| self.seal_key(id, secret);
+        let (key, secret) = self
+            .store
+            .create_key(&account, settings, now_ms, &seal)
+            .await?;
         Ok(IssuedKey { key, secret })
     }
 
@@ -356,12 +359,37 @@ impl Session {
     }
 
     /// Only for the user's own keys. The secret would let anyone else act as the owner.
-    pub async fn rotate_key(&self, id: &str) -> Result<RotatedKey> {
+    pub async fn rotate_key(&self, id: &str) -> Result<KeySecret> {
         let operator = self.key_operator(id, None).await?;
         let key = self.store.key_info(id).await?;
         self.check_escalation(key.and_then(|key| key.policy_id).as_deref())?;
-        let secret = self.store.rotate_key(operator, id).await?;
-        Ok(RotatedKey { secret })
+        let seal = |id: &str, secret: &str| self.seal_key(id, secret);
+        let secret = self.store.rotate_key(operator, id, &seal).await?;
+        Ok(KeySecret { secret })
+    }
+
+    /// Only for the user's own keys, like a rotation.
+    pub async fn key_secret(&self, id: &str) -> Result<KeySecret> {
+        self.key_operator(id, None).await?;
+        let key = self.store.key_info(id).await?;
+        self.check_escalation(key.and_then(|key| key.policy_id).as_deref())?;
+        self.open_key(id).await
+    }
+
+    fn seal_key(&self, id: &str, secret: &str) -> Option<Vec<u8>> {
+        let (manager, _) = self.managed.as_ref()?;
+        crate::standard::seal_key(manager.seal()?, id, secret)
+    }
+
+    async fn open_key(&self, id: &str) -> Result<KeySecret> {
+        let sealed = self.store.sealed_key(id).await?;
+        let sealed = sealed.ok_or(ManagementError::NotFound)?;
+        let (manager, _) = self.managed()?;
+        manager
+            .seal()
+            .and_then(|seal| crate::standard::open_key(seal, id, &sealed))
+            .map(|secret| KeySecret { secret })
+            .ok_or(ManagementError::Unavailable)
     }
 
     /// All organizations of the platform.

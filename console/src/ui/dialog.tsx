@@ -132,7 +132,7 @@ export function useSubmit(run: () => Promise<unknown>, done: () => void) {
 
 export function SecretDialog({ title, note, secret, onClose }: {
   title: string
-  note: string
+  note?: string
   secret: string
   onClose: () => void
 }) {
@@ -140,9 +140,9 @@ export function SecretDialog({ title, note, secret, onClose }: {
   return (
     <Dialog title={title} sticky onClose={onClose} footer={<>
       <CopyButton value={secret} label={t("copy.action")} />
-      <Button variant="primary" onClick={onClose}>{t("action.stored")}</Button>
+      <Button variant="primary" onClick={onClose}>{t(note ? "action.stored" : "action.close")}</Button>
     </>}>
-      <p>{note}</p>
+      {note && <p>{note}</p>}
       <output className="secret">{secret}</output>
     </Dialog>
   )

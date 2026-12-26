@@ -3,7 +3,7 @@ use crate::Result;
 use std::{
     env, fs,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 /// Creates a new owner-only file and fails if it exists.
@@ -51,8 +51,23 @@ fn load(name: &str, path: &Path, generate: bool) -> Result<String> {
     Ok(value)
 }
 
-pub fn master_key(data_dir: &Path, generate: bool) -> Result<[u8; 32]> {
-    let text = load("GPMUX_MASTER_KEY", &data_dir.join("master.key"), generate)?;
+const MASTER: &str = "GPMUX_MASTER_KEY";
+const PREVIOUS: &str = "GPMUX_MASTER_KEY_PREVIOUS";
+
+const NEXT: &str = "master.key.next";
+const OLD: &str = "master.key.old";
+
+type Key = [u8; 32];
+
+/// The key in use, and the one that may still encrypt what is stored.
+pub struct MasterKey {
+    pub current: Key,
+    pub previous: Option<Key>,
+    /// The file that becomes `master.key` once nothing needs the old one.
+    next: Option<PathBuf>,
+}
+
+fn parse(text: &str) -> Result<Key> {
     let invalid = "the master key must be 64 hexadecimal characters";
     if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(invalid.into());
@@ -62,6 +77,84 @@ pub fn master_key(data_dir: &Path, generate: bool) -> Result<[u8; 32]> {
         *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).map_err(|_| invalid)?;
     }
     Ok(key)
+}
+
+/// None if the file does not exist.
+fn key_file(path: &Path) -> Result<Option<Key>> {
+    match fs::read_to_string(path) {
+        Ok(text) => parse(text.trim()).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display()).into()),
+    }
+}
+
+/// Whether the environment and not a file sets the master key.
+pub fn external() -> bool {
+    env::var_os(MASTER).is_some_and(|value| !value.is_empty())
+}
+
+pub fn master_key(data_dir: &Path, generate: bool) -> Result<MasterKey> {
+    let file = data_dir.join("master.key");
+    if external() {
+        let current = parse(&load(MASTER, &file, false)?)?;
+        let previous = match env::var(PREVIOUS) {
+            Ok(text) if !text.is_empty() => Some(parse(text.trim())?),
+            _ => key_file(&file)?,
+        };
+        return Ok(MasterKey {
+            current,
+            previous: previous.filter(|key| *key != current),
+            next: None,
+        });
+    }
+    let next = data_dir.join(NEXT);
+    if let Some(current) = key_file(&next)? {
+        return Ok(MasterKey {
+            current,
+            // The last start may have stopped while it renamed the files.
+            previous: match key_file(&file)? {
+                None => key_file(&data_dir.join(OLD))?,
+                key => key,
+            },
+            next: Some(next),
+        });
+    }
+    Ok(MasterKey {
+        current: parse(&load(MASTER, &file, generate)?)?,
+        // Another process may have stored something after the change.
+        previous: key_file(&data_dir.join(OLD))?,
+        next: None,
+    })
+}
+
+/// Generate the key that the next start changes to.
+pub fn next_master_key(data_dir: &Path) -> io::Result<()> {
+    let value = random_hex().map_err(io::Error::other)?;
+    let draft = data_dir.join("master.key.draft");
+    match fs::remove_file(&draft) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut file = create(&draft)?;
+    writeln!(file, "{value}")?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(draft, data_dir.join(NEXT))
+}
+
+impl MasterKey {
+    /// Call when everything opens with the current key. The old one is kept
+    /// for backups of the database.
+    pub fn settle(&self, data_dir: &Path) -> io::Result<()> {
+        let Some(next) = &self.next else {
+            return Ok(());
+        };
+        let file = data_dir.join("master.key");
+        match fs::rename(&file, data_dir.join(OLD)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => fs::rename(next, file),
+        }
+    }
 }
 
 pub fn admin_token(data_dir: &Path, generate: bool) -> Result<String> {

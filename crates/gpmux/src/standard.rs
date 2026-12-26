@@ -12,8 +12,10 @@ pub use profiles::{
 mod vendor;
 mod wire;
 
-pub use credentials::Credentials;
 pub(crate) use credentials::now_ms;
+pub use credentials::{CredentialError, Credentials};
+pub(crate) use seal::open_key;
+pub use seal::{ResealError, seal_key};
 pub use vendor::models::{VendorModel, VendorModels};
 pub use wire::operation_key;
 pub(crate) use wire::{all as known_operations, streams, transport_name};
@@ -28,7 +30,6 @@ use crate::{
     protocol::Operation,
     transport::{Handshake, Request, Response},
 };
-use credentials::CredentialError;
 use futures_util::future::BoxFuture;
 use http::header::SEC_WEBSOCKET_PROTOCOL;
 use serde::{Deserialize, Serialize};

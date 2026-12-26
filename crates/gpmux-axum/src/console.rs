@@ -1,11 +1,16 @@
 //! Read-only web UI. Management and proxy routes keep their own authentication.
+mod custom;
+pub use custom::{ConsoleBundle, CustomConsole};
+
 use crate::Server;
 use axum::{
-    extract::Path,
-    http::{StatusCode, header},
-    response::{IntoResponse, Redirect, Response},
+    body::Bytes,
+    extract::{Path, RawQuery},
+    http::{HeaderMap, StatusCode, header},
+    response::{AppendHeaders, IntoResponse, Redirect, Response},
     routing::get,
 };
+use std::sync::Arc;
 
 /// Desktop IPC uses the same path, JSON and authorization as HTTP.
 #[derive(serde::Deserialize)]
@@ -27,27 +32,68 @@ pub struct ConsoleResponse {
 
 type Assets = fn(&str) -> Option<(&'static str, &'static [u8])>;
 
+/// A browser with this cookie gets the built-in console, so that an uploaded
+/// one that does not work can be removed.
+const COOKIE: &str = "gpmux_console=builtin";
+
 impl Server {
     /// A separate asset namespace avoids shadowing unknown API routes.
-    pub fn with_console(mut self, asset: Assets) -> Self {
+    pub fn with_console(mut self, asset: Assets, custom: Arc<CustomConsole>) -> Self {
         let home = || async { Redirect::temporary("/console/") };
+        let index = {
+            let custom = custom.clone();
+            move |RawQuery(query): RawQuery, headers: HeaderMap| async move {
+                match query.as_deref() {
+                    Some("console=builtin") => {
+                        choose(&format!("{COOKIE}; Path=/console/; SameSite=Lax"))
+                    }
+                    Some("console=custom") => {
+                        choose(&format!("{COOKIE}; Path=/console/; Max-Age=0"))
+                    }
+                    _ => serve(asset, &custom, &headers, "index.html").await,
+                }
+            }
+        };
+        let file = move |Path(path): Path<String>, headers: HeaderMap| async move {
+            serve(asset, &custom, &headers, &path).await
+        };
         self.router = self
             .router
             .route("/", get(home))
             .route("/console", get(home))
-            .route(
-                "/console/",
-                get(move || async move { serve(asset, "index.html") }),
-            )
-            .route(
-                "/console/{*path}",
-                get(move |Path(path): Path<String>| async move { serve(asset, &path) }),
-            );
+            .route("/console/", get(index))
+            .route("/console/{*path}", get(file));
         self
     }
 }
 
-fn serve(asset: Assets, path: &str) -> Response {
+fn choose(cookie: &str) -> Response {
+    let cookie = AppendHeaders([(header::SET_COOKIE, cookie)]);
+    (cookie, Redirect::to("/console/")).into_response()
+}
+
+fn builtin(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .any(|cookie| cookie.trim() == COOKIE)
+}
+
+async fn serve(asset: Assets, custom: &CustomConsole, headers: &HeaderMap, path: &str) -> Response {
+    if custom.installed() && !builtin(headers) {
+        // Its own router may use any path without an extension.
+        let page = path
+            .rsplit('/')
+            .next()
+            .is_some_and(|name| !name.contains('.'));
+        let path = if page { "index.html" } else { path };
+        return match custom.read(path).await {
+            Some(bytes) => respond("no-cache", custom::mime(path), bytes.into()),
+            None => StatusCode::NOT_FOUND.into_response(),
+        };
+    }
     let Some((mime, bytes)) = asset(path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -56,6 +102,10 @@ fn serve(asset: Assets, path: &str) -> Response {
     } else {
         "no-cache"
     };
+    respond(policy, mime, Bytes::from_static(bytes))
+}
+
+fn respond(policy: &'static str, mime: &'static str, bytes: Bytes) -> Response {
     const CSP: &str = concat!(
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; ",
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",

@@ -4,6 +4,7 @@
 mod transfer;
 pub use transfer::{ImportChanges, ImportConfiguration, ImportPreview, ImportResult};
 
+use super::seal::profile_scope;
 use super::{
     Bound, Channels, CredentialError, Profile, Services,
     credentials::{abandoned_before, now_ms},
@@ -134,10 +135,6 @@ fn invalid(field: &str, reason: &str) -> Error {
 }
 
 // This prefix cannot coincide with make_scope() for a credential.
-fn scope(revision: i64) -> String {
-    format!("gpmux:channel-profile:v1:{revision}")
-}
-
 impl Snapshot {
     fn insert(&mut self, revision: i64, saved: Saved) -> Result<String> {
         let name = saved.name;
@@ -183,7 +180,7 @@ impl Channels {
         for (revision, sealed) in rows {
             let plain = self
                 .credentials
-                .open_bytes(scope(revision).as_bytes(), &sealed)
+                .open_bytes(profile_scope(revision).as_bytes(), &sealed)
                 .map_err(|_| Error::Unavailable)?;
             let saved = serde_json::from_slice(&plain).map_err(|_| Error::Unavailable)?;
             next.insert(revision, saved)?;
@@ -321,7 +318,7 @@ impl Channels {
         }
         let sealed = self
             .credentials
-            .seal(scope(revision).as_bytes(), &plain)
+            .seal(profile_scope(revision).as_bytes(), &plain)
             .map_err(|_| Error::Unavailable)?;
         self.credentials
             .store()

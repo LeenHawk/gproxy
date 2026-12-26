@@ -103,7 +103,8 @@ async fn serve(app: &AppHandle, stopped: oneshot::Receiver<()>) -> cli::Result<(
     if config.public_url.is_none() {
         config.listen = free_address(config.listen).await;
     }
-    let instance = host::start(config, Some(Executable::desktop().hook())).await?;
+    let executable = Executable::desktop(&config.data_dir);
+    let instance = host::start(config, Some(executable.hook())).await?;
     let mut authorization = HeaderValue::from_str(instance.authorization())?;
     authorization.set_sensitive(true);
     app.manage(ipc::Console::new(ipc::Access {

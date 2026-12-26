@@ -15,17 +15,24 @@ pub mod transfer;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub mod update;
 
-use gpmux_axum::{Api, Listener, Management, Server};
-use std::{error::Error, fmt::Display};
+use gpmux_axum::{Api, CustomConsole, Listener, Management, Server};
+use std::{error::Error, fmt::Display, sync::Arc};
 
 #[cfg(feature = "console")]
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
-pub fn server(listener: Listener, api: Api, management: Management) -> Server {
-    let server = Server::new(listener, api, management);
-    #[cfg(feature = "console")]
-    let server = server.with_console(asset);
-    server
+#[cfg(not(feature = "console"))]
+fn asset(_: &str) -> Option<(&'static str, &'static [u8])> {
+    None
+}
+
+pub fn server(
+    listener: Listener,
+    api: Api,
+    management: Management,
+    console: Arc<CustomConsole>,
+) -> Server {
+    Server::new(listener, api, management).with_console(asset, console)
 }
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;

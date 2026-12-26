@@ -16,8 +16,8 @@ use gpmux::{
     management::{
         ListProviders, Management as Session, ManagementError, Page, Provider,
         accounts::{
-            self, AccountView, CreateOrganization, IssuedKey, ListKeys, ListOrganizations,
-            RotatedKey, SignIn,
+            self, AccountView, CreateOrganization, IssuedKey, KeySecret, ListKeys,
+            ListOrganizations, SignIn,
         },
     },
     store::identity::{Key, KeySettings, Member, Organization, Role},
@@ -72,6 +72,7 @@ routes! {
     put "/admin/api/keys/{id}" => update_key;
     delete "/admin/api/keys/{id}" => revoke_key;
     post "/admin/api/keys/{id}/rotate" => rotate_key;
+    post "/admin/api/keys/{id}/secret" => key_secret;
     get "/admin/api/organizations" => organizations;
     post "/admin/api/organizations" => create_organization;
     put "/admin/api/organizations/{id}/name" => rename;
@@ -215,8 +216,12 @@ async fn revoke_key(
     Ok(NoContent)
 }
 
-async fn rotate_key(Selected(session): Selected, Path(id): Path<String>) -> Reply<RotatedKey> {
+async fn rotate_key(Selected(session): Selected, Path(id): Path<String>) -> Reply<KeySecret> {
     Ok(Json(session.rotate_key(&id).await?))
+}
+
+async fn key_secret(Selected(session): Selected, Path(id): Path<String>) -> Reply<KeySecret> {
+    Ok(Json(session.key_secret(&id).await?))
 }
 
 async fn organizations(

@@ -3,11 +3,13 @@
 mod account;
 mod endpoints;
 mod fields;
+mod issuer;
 pub use account::{Callback, Challenge, Login, LoginRequest, Progress};
 pub use endpoints::Endpoints;
 pub use fields::{
     ChannelInfo, CredentialField, CredentialFile, CredentialForm, channel_info, options,
 };
+pub use issuer::Issuer;
 mod operations;
 mod quota;
 mod rejection;
@@ -132,10 +134,12 @@ pub struct Material {
 
 impl Material {
     /// Import the complete credential, including fields unknown to the gateway.
+    /// `current` completes one that the gateway issues itself.
     pub fn import(
         channel: &str,
         text: &str,
         public_base_url: Option<&str>,
+        current: Option<&Self>,
     ) -> Result<Self, &'static str> {
         if text.trim().is_empty() {
             return Err("empty channel credential");
@@ -146,13 +150,14 @@ impl Material {
         } else {
             json!({"api_key":text})
         };
-        Self::import_value(channel, raw, public_base_url)
+        Self::import_value(channel, raw, public_base_url, current)
     }
 
     fn import_value(
         channel: &str,
         raw: Value,
         public_base_url: Option<&str>,
+        current: Option<&Self>,
     ) -> Result<Self, &'static str> {
         let kind = CHANNELS.get(channel).ok_or("unknown channel")?;
         let invalid = "invalid channel credential";
@@ -192,7 +197,9 @@ impl Material {
             .complete_credential(
                 &material.auth_kind,
                 &material.secret,
-                None,
+                current
+                    .filter(|current| current.auth_kind == material.auth_kind)
+                    .map(|current| &current.secret),
                 CredentialCompletion { public_base_url },
             )
             .map_err(|_| invalid)?

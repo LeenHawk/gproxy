@@ -11,7 +11,7 @@ use gpmux::{
     },
     config::{Document, Provider},
     engine::routing::Credential,
-    standard::Credentials,
+    standard::{Credentials, seal_key},
     store::{
         Store,
         identity::{Account, KeyQuery, KeySettings},
@@ -156,6 +156,7 @@ pub async fn credentials(config: &Config, store: &Store, vault: &Credentials) ->
                 &provider.channel,
                 &secret,
                 config.public_url.as_deref(),
+                None,
             )
             .map_err(context("import vendor credential"))?;
             serde_json::to_string(&material)?
@@ -170,7 +171,7 @@ pub async fn credentials(config: &Config, store: &Store, vault: &Credentials) ->
     Ok(())
 }
 
-pub async fn administrator(store: &Store, data_dir: &Path) -> Result<()> {
+pub async fn administrator(store: &Store, vault: &Credentials, data_dir: &Path) -> Result<()> {
     // Keep a later decision to disable this user.
     if store
         .user_enabled(ADMIN)
@@ -195,7 +196,7 @@ pub async fn administrator(store: &Store, data_dir: &Path) -> Result<()> {
     if !existing.is_empty() {
         return Ok(());
     }
-    // Secure the destination before issuing a secret that cannot be read again.
+    // Secure the destination before issuing a secret.
     let path = data_dir.join("api.key");
     let mut file = secrets::create(&path).map_err(|e| {
         format!(
@@ -211,7 +212,11 @@ pub async fn administrator(store: &Store, data_dir: &Path) -> Result<()> {
         name: "bootstrap".into(),
         ..Default::default()
     };
-    let issued = store.create_key(&account, settings, now_ms()).await;
+    let issued = store
+        .create_key(&account, settings, now_ms(), &|id, secret| {
+            seal_key(vault, id, secret)
+        })
+        .await;
     let (_, secret) = match issued {
         Ok(issued) => issued,
         Err(error) => {

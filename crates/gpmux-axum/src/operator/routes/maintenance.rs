@@ -14,6 +14,7 @@ routes! {
     post "/admin/api/operator/maintenance/install" => install;
     post "/admin/api/operator/maintenance/rollback" => rollback;
     post "/admin/api/operator/maintenance/restart" => restart;
+    post "/admin/api/operator/maintenance/master-key" => rotate_master_key;
     get "/admin/api/operator/announcements" => announcements;
 }
 
@@ -92,6 +93,13 @@ async fn restart(State(operator): State<Operator>, user: User) -> Done {
     user.authorize(Action::ManageConfiguration, None)?;
     hook(&operator)?.restart().map_err(refused)?;
     tracing::info!(user = user.user_id(), "restart requested from the console");
+    Ok(NoContent)
+}
+
+async fn rotate_master_key(State(operator): State<Operator>, user: User) -> Done {
+    user.authorize(Action::ManageConfiguration, None)?;
+    hook(&operator)?.rotate_master_key().map_err(refused)?;
+    tracing::info!(user = user.user_id(), "master key rotation requested");
     Ok(NoContent)
 }
 

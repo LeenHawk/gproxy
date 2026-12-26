@@ -24,6 +24,7 @@ pub use logs::{
     LogAccess, LogDetail, LogEntry, LogQuery, LogSelection, LogStore, LogWrite, Pruned, Retention,
 };
 pub use oauth::RegisteredClient;
+pub use sealing::Sealed;
 
 use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction, DbErr,

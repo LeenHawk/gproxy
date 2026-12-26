@@ -269,9 +269,9 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
         .sync_schema()
         .await
         .map_err(context("create schema"))?;
-    let vault = Credentials::new(store.clone(), secrets::master_key(dir, true)?);
+    let vault = Credentials::new(store.clone(), secrets::master_key(dir, true)?.current);
     secrets::admin_token(dir, true)?;
-    bootstrap::administrator(&store, dir).await?;
+    bootstrap::administrator(&store, &vault, dir).await?;
 
     let mut config = configuration(&data, &mut report);
     let public_url = config.public_url.clone();
@@ -371,7 +371,9 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     let db = Database::connect(connection)
         .await
         .map_err(context("open the new database"))?;
-    accounts.import(&store, &db, &master, &mut report).await?;
+    accounts
+        .import(&store, &db, &master, &vault, &mut report)
+        .await?;
     if let Some(source) = source {
         usage::import(&source, &store, &accounts, &mut report).await?;
         usage::windows(&source, &store, &data, &accounts, now, &mut report).await?;

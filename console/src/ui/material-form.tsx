@@ -1,16 +1,16 @@
-import { KeyRound, Upload } from "lucide-react"
+import { Upload } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { Channel } from "@/api/types"
 import { advanced } from "@/lib/advanced"
 import { useLabel, spoken } from "@/lib/label"
 import {
-  cookieHeader, createFederationKey, fieldsOf, isKind, methodsOf, partIssue, readFile, type Kind, type Method, type Part,
+  cookieHeader, fieldsOf, isKind, methodsOf, partIssue, readFile, type Kind, type Method, type Part,
 } from "@/lib/material"
 import type { Secret } from "@/lib/profiles"
 import { useFlows } from "@/lib/login"
 import { useStore } from "@/lib/store"
-import { Button, CopyButton, Field, SelectField, TextField } from "./controls"
+import { Button, Field, SelectField, TextField } from "./controls"
 import { RadioEntries, SecretField } from "./entries"
 
 export interface Entered {
@@ -35,9 +35,9 @@ export function useKindName() {
   return (channel: Channel | null, id: string) => text(`credentialKind.${channel?.id}_${id}`, text(`credentialKind.${id}`, spoken(id)))
 }
 
-/** With nothing marked required, one of the secrets is still needed. */
+/** With nothing marked required, one of the secrets is still needed, unless the gateway generates it. */
 const lacksSecret = (kind: Kind, values: Record<string, string>) =>
-  !kind.parts.some((part) => part.required) && !kind.parts.some((part) => part.secret && values[part.name]?.trim())
+  kind.id !== "federation" && !kind.parts.some((part) => part.required) && !kind.parts.some((part) => part.secret && values[part.name]?.trim())
 
 type Ready = { flow: string } | { secret: Secret }
 
@@ -121,7 +121,7 @@ function Parts({ channel, kind, values, set, checked }: {
   return (
     <>
       {kind.file && <FileReader kind={kind} onRead={set} />}
-      {kind.id === "federation" && <FederationHelp values={values} set={set} />}
+      {kind.id === "federation" && <p className="hint">{t("federation.help")}</p>}
       {kind.parts.filter((part) => !part.extra).map(field)}
       {extra.length > 0 && <details className="fold"><summary><span>{t("material.extra")}</span> <small>{t("material.extraHint")}</small></summary>
         <div className="material">{extra.map(field)}</div></details>}
@@ -159,31 +159,5 @@ function FileReader({ kind, onRead }: { kind: Kind; onRead: (values: Record<stri
         </div>
       )}
     </Field>
-  )
-}
-
-function FederationHelp({ values, set }: { values: Record<string, string>; set: (values: Record<string, string>) => void }) {
-  const { t } = useTranslation()
-  const [jwk, setJwk] = useState("")
-  const create = async () => {
-    const { jwk: created, ...key } = await createFederationKey()
-    setJwk(created)
-    set({ ...key, issuer: values.issuer || `https://gpmux.invalid/${key.key_id}` })
-  }
-  return (
-    <ol className="steps">
-      <li>
-        <p>{t("federation.key")}</p>
-        {window.isSecureContext
-          ? <div className="actions"><Button onClick={() => void create()}><KeyRound size={14} aria-hidden />{t("federation.create")}</Button></div>
-          : <p className="hint">{t("federation.insecure")}</p>}
-      </li>
-      <li>
-        <p>{t("federation.register")}</p>
-        {jwk && <div className="stored"><CopyButton value={jwk} label={t("federation.copyKey")} /><CopyButton value={values.issuer ?? ""} label={t("federation.copyIssuer")} /></div>}
-        <p className="hint">{t("federation.registerHint")}</p>
-      </li>
-      <li><p>{t("federation.ids")}</p></li>
-    </ol>
   )
 }

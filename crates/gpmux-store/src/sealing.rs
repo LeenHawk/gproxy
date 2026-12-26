@@ -1,9 +1,108 @@
-use crate::{Error, Result, Store, database, entity::sealing_key, insert_new};
-use sea_orm::EntityTrait;
+use crate::{
+    Error, Result, Store, database,
+    entity::{channel_profile, credential, proxy_revision, sealing_key},
+    identity::entity::key,
+    insert_new,
+};
+use sea_orm::{ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter};
 
 const CREDENTIALS: &str = "credentials";
 
+/// What the host encrypted with its master key.
+#[derive(Debug, Clone, Copy)]
+pub enum Sealed<'a> {
+    Credential(&'a str),
+    Profile(i64),
+    Proxy(i64),
+    Key(&'a str),
+}
+
 impl Store {
+    /// Encrypt everything again, or nothing if one of the changes fails. None
+    /// leaves a value as it is. Returns how many were changed.
+    pub async fn reseal<E: From<Error>>(
+        &self,
+        change: impl Fn(Sealed<'_>, &[u8]) -> std::result::Result<Option<Vec<u8>>, E>,
+    ) -> std::result::Result<u64, E> {
+        let tx = self.begin().await?;
+        let mut changed = 0;
+        let rows = credential::Entity::find()
+            .filter(credential::Column::Ciphertext.is_not_null())
+            .all(&tx)
+            .await
+            .map_err(database)?;
+        for row in rows {
+            let sealed = row.ciphertext.unwrap_or_default();
+            if let Some(next) = change(Sealed::Credential(&row.id), &sealed)? {
+                let row = credential::ActiveModel {
+                    id: Set(row.id),
+                    ciphertext: Set(Some(next)),
+                    ..Default::default()
+                };
+                credential::Entity::update(row)
+                    .exec(&tx)
+                    .await
+                    .map_err(database)?;
+                changed += 1;
+            }
+        }
+        let rows = channel_profile::Entity::find()
+            .all(&tx)
+            .await
+            .map_err(database)?;
+        for row in rows {
+            if let Some(next) = change(Sealed::Profile(row.revision), &row.ciphertext)? {
+                let row = channel_profile::ActiveModel {
+                    revision: Set(row.revision),
+                    ciphertext: Set(next),
+                    ..Default::default()
+                };
+                channel_profile::Entity::update(row)
+                    .exec(&tx)
+                    .await
+                    .map_err(database)?;
+                changed += 1;
+            }
+        }
+        let rows = proxy_revision::Entity::find()
+            .all(&tx)
+            .await
+            .map_err(database)?;
+        for row in rows {
+            if let Some(next) = change(Sealed::Proxy(row.revision), &row.ciphertext)? {
+                let row = proxy_revision::ActiveModel {
+                    revision: Set(row.revision),
+                    ciphertext: Set(next),
+                    ..Default::default()
+                };
+                proxy_revision::Entity::update(row)
+                    .exec(&tx)
+                    .await
+                    .map_err(database)?;
+                changed += 1;
+            }
+        }
+        let rows = key::Entity::find()
+            .filter(key::Column::Sealed.is_not_null())
+            .all(&tx)
+            .await
+            .map_err(database)?;
+        for row in rows {
+            let sealed = row.sealed.unwrap_or_default();
+            if let Some(next) = change(Sealed::Key(&row.id), &sealed)? {
+                let row = key::ActiveModel {
+                    id: Set(row.id),
+                    sealed: Set(Some(next)),
+                    ..Default::default()
+                };
+                key::Entity::update(row).exec(&tx).await.map_err(database)?;
+                changed += 1;
+            }
+        }
+        tx.commit().await.map_err(database)?;
+        Ok(changed)
+    }
+
     /// The key that seals upstream credentials handed to clients. The first
     /// instance creates it, and every other one reads the same value.
     pub async fn sealing_key(&self) -> Result<[u8; 32]> {

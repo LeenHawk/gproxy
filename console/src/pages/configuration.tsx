@@ -13,6 +13,7 @@ import { Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
 import { ClientAccess, LogRedaction } from "./client-settings"
+import { HostSettings } from "./host-settings"
 import { InstanceSection } from "./instance-settings"
 import { TokenizerSettings } from "./tokenizers"
 
@@ -40,13 +41,14 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
     if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
     if (tab === "document") return <DocumentEditor document={document} edit={edit} readOnly={readOnly} />
     const props = { document, edit }
-    return (
+    return <>
       <fieldset className="plain" disabled={readOnly}>
         {tab === "policies" || tab === "pricing" ? <Policies {...props} pricing={tab === "pricing"} />
             : tab === "tokenizers" ? <TokenizerSettings {...props} />
             : tab === "logs" ? <><LogSettings {...props} /><LogRedaction {...props} /></> : <><InstanceSection {...props} /><Settings {...props} /><ClientAccess {...props} /></>}
       </fieldset>
-    )
+      {tab === "settings" && <HostSettings />}
+    </>
   }
   return (
     <Page title={t("nav.configuration")} note={tab !== "oauth" && <Revision />} tools={<AdvancedToggle />}>

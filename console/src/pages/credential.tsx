@@ -12,7 +12,7 @@ import { navigate, to } from "@/lib/router"
 import { health, problems, isOutdated, resetsAt, usedShare } from "@/lib/upstream"
 import { limitsOf } from "@/policies/applies"
 import { Button, Link, NumberField, TextField, Toggle } from "@/ui/controls"
-import { Confirm, Dialog } from "@/ui/dialog"
+import { Confirm, Dialog, SecretDialog } from "@/ui/dialog"
 import { Facts, Page, Section } from "@/ui/page"
 import { ProblemText } from "@/ui/problem"
 import { Status } from "@/ui/status"
@@ -23,6 +23,7 @@ import { CredentialDialog } from "./credential-dialog"
 import { Resets } from "./credential-resets"
 import { CredentialTest } from "./credential-test"
 import { Cycles } from "./cycles"
+import { Federation } from "./federation"
 
 export function CredentialState({ item, upstream, now }: { item: CredentialView; upstream?: Upstream; now: number }) {
   const { t } = useTranslation()
@@ -37,7 +38,7 @@ export function CredentialState({ item, upstream, now }: { item: CredentialView;
   )
 }
 
-type DialogName = "test" | "replace" | "disable" | "remove"
+type DialogName = "secret" | "test" | "replace" | "disable" | "remove"
 
 export function CredentialPage({ id, onClose }: { id: string; onClose?: () => void }) {
   const { t } = useTranslation()
@@ -55,18 +56,28 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
   const enable = useAction((enabled: boolean) => call("PUT /operator/credentials/{id}/enabled", { path: { id }, body: { enabled } }),
     ["credentials", "upstreams", "config"])
   const remove = useAction(() => call("DELETE /operator/credentials/{id}", { path: { id } }), ["credentials", "upstreams"])
+  const unblock = useAction(() => call("POST /operator/credentials/{id}/unblock", { path: { id } }), ["upstreams"])
+  const reveal = useAction(() => call("POST /operator/credentials/{id}/secret", { path: { id } }), [])
+  const failed = (error: Error) => toast(error.message, "fault")
+  const faulty = upstream && (upstream.failures.length > 0 || problems(upstream, upstreams.dataUpdatedAt).length > 0)
   const title = useCredentialNames().get(id) ?? id
   const close = () => setDialog(null)
 
   const note = item && <CredentialState item={item} upstream={upstream} now={upstreams.dataUpdatedAt} />
   const actions = item && <>
+    {faulty && <Button variant="primary" busy={unblock.isPending} onClick={() => unblock.mutate(undefined, {
+      onSuccess: () => toast(t("credential.unblocked", { id })), onError: failed,
+    })}>{t("credential.unblock")}</Button>}
     {item.version !== null && <Button onClick={() => setDialog("test")}>{t("credentialTest.open")}</Button>}
     {item.version !== null && (item.enabled
       ? <Button onClick={() => setDialog("disable")}>{t("credential.disable")}</Button>
       : <Button busy={enable.isPending} onClick={() => enable.mutate(true, {
           onSuccess: () => toast(t("credential.enabled", { id })),
-          onError: (error) => toast(error.message, "fault"),
+          onError: failed,
         })}>{t("credential.enable")}</Button>)}
+    {item.version !== null && <Button busy={reveal.isPending} onClick={() => reveal.mutate(undefined, {
+      onSuccess: () => setDialog("secret"), onError: failed,
+    })}>{t("credential.show")}</Button>}
     <Button onClick={() => setDialog("replace")}>{t(item.version === null ? "credential.add" : "credential.replace")}</Button>
     {item.version !== null && <Button variant="danger" onClick={() => setDialog("remove")}>{t("credential.remove")}</Button>}
   </>
@@ -83,6 +94,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
             [t("credentials.version"), String(item.version ?? "–")],
             [t("nav.requests"), <Link key="r" to={`/requests?side=upstream&credential_id=${encodeURIComponent(id)}`}>{t("credential.openRequests")}</Link>],
           ]} />
+          {channel?.id === "claudeapi" && item.version !== null && <Federation id={id} version={item.version} channel={channel.id} />}
           <Section title={t("credential.limits")}>
             {upstream?.limits.length
               ? <Limits limits={upstream.limits} now={upstreams.dataUpdatedAt} />
@@ -95,6 +107,10 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
           <Policy id={id} paid={channel?.capabilities.paidUsage ?? false} dimensions={(upstream?.limits ?? []).filter((limit) => limit.reading.kind === "allowance").map((limit) => limit.reading.dimension)} />
         </> : <Empty title={t("credential.missing")}><Link to="/credentials">{t("nav.credentials")}</Link></Empty>}
       </Loaded>
+      {dialog === "secret" && reveal.data && <SecretDialog title={title} secret={reveal.data.secret} onClose={() => {
+        close()
+        reveal.reset()
+      }} />}
       {dialog === "test" && <CredentialTest credentials={[id]} onClose={close} />}
       {dialog === "replace" && item && <CredentialDialog provider={provider} stored={item} onClose={close} />}
       {dialog === "disable" && (

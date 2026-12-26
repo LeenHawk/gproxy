@@ -175,6 +175,10 @@ impl Manager {
         &*self.instance.host.cache
     }
 
+    pub(crate) fn seal(&self) -> Option<&dyn crate::Seal> {
+        self.instance.host.seal.as_deref()
+    }
+
     pub fn store(&self) -> &Store {
         &self.instance.host.store
     }

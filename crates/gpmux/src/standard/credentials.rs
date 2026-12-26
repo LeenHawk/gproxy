@@ -1,14 +1,15 @@
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
+use super::seal::proxy_scope;
 use crate::{
     channel::{
         Failure,
-        builtin::{Account, Material, Provider, RefreshReason, RenewError, Save},
+        builtin::{Account, Issuer, Material, Provider, RefreshReason, RenewError, Save},
     },
     client::OutboundClient,
     store::{Error, Store},
@@ -20,6 +21,7 @@ const TAG: usize = 16;
 const LIMIT: usize = 64 * 1024;
 const SKEW_MS: u64 = 60_000;
 const STRIPES: usize = 64;
+const ISSUERS_FOR: Duration = Duration::from_secs(10);
 
 #[derive(Debug, thiserror::Error)]
 pub enum CredentialError {
@@ -114,6 +116,7 @@ struct Inner {
     store: Store,
     cipher: Aes256Gcm,
     refreshes: [Mutex<()>; STRIPES],
+    issuers: Mutex<Option<(Instant, Vec<Issuer>)>>,
 }
 
 #[derive(Clone)]
@@ -125,6 +128,7 @@ impl Credentials {
             store,
             cipher: Aes256Gcm::new(&key.into()),
             refreshes: std::array::from_fn(|_| Mutex::new(())),
+            issuers: Mutex::new(None),
         }))
     }
 
@@ -363,6 +367,62 @@ impl Credentials {
         Ok((Secret::parse(text)?, version))
     }
 
+    /// What `put` accepts again. An API key without settings of its vendor is
+    /// returned alone.
+    pub async fn secret(&self, id: &str) -> Result<String> {
+        let (secret, _) = self.load(id).await?;
+        let material = match secret {
+            Secret::Key(key) => return Ok(key),
+            Secret::OAuth(oauth) => {
+                return serde_json::to_string_pretty(&oauth).map_err(|_| CredentialError::Invalid);
+            }
+            Secret::Vendor(material) => material,
+        };
+        if material.auth_kind == "api_key"
+            && let Some(fields) = material.secret.as_object()
+            && fields.len() == 1
+            && let Some(key) = fields.get("api_key").and_then(|key| key.as_str())
+        {
+            return Ok(key.to_owned());
+        }
+        serde_json::to_string_pretty(&material).map_err(|_| CredentialError::Invalid)
+    }
+
+    /// None if it is not stored or belongs to no vendor.
+    pub async fn material(&self, id: &str) -> Result<Option<Material>> {
+        match self.load(id).await {
+            Ok((Secret::Vendor(material), _)) => Ok(Some(material)),
+            Ok(_) | Err(CredentialError::NotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Answers unauthenticated requests, so the credentials are read at most
+    /// every few seconds.
+    pub async fn issuer(&self, id: &str) -> Result<Option<Issuer>> {
+        let mut issuers = self.0.issuers.lock().await;
+        let fresh = issuers
+            .as_ref()
+            .is_some_and(|(read, _)| read.elapsed() < ISSUERS_FOR);
+        if !fresh {
+            let stored = self.0.store.credentials().await?;
+            let found = stored.iter().filter_map(|stored| {
+                let sealed = self.open_bytes(&make_scope(&stored.id), &stored.ciphertext);
+                let text = String::from_utf8(sealed.ok()?).ok()?;
+                match Secret::parse(text).ok()? {
+                    Secret::Vendor(material) => material.issuer(),
+                    _ => None,
+                }
+            });
+            *issuers = Some((Instant::now(), found.collect()));
+        }
+        let known = issuers.iter().flat_map(|(_, issuers)| issuers);
+        Ok(known
+            .into_iter()
+            .find(|issuer| issuer.id() == Some(id))
+            .cloned())
+    }
+
     /// The stored text, which `put` accepts again.
     pub(super) async fn text(&self, id: &str) -> Result<(String, i64)> {
         let cred = self
@@ -388,7 +448,7 @@ fn public_reason(why: &str) -> &str {
     if code { why } else { "refresh rejected" }
 }
 
-fn make_scope(id: &str) -> Vec<u8> {
+pub(super) fn make_scope(id: &str) -> Vec<u8> {
     let mut s = Vec::with_capacity(1 + 4 + id.len());
     s.push(FORMAT);
     s.extend_from_slice(&(id.len() as u32).to_le_bytes());
@@ -521,10 +581,7 @@ impl Credentials {
         getrandom::fill(&mut bytes).map_err(|_| Error::Unavailable)?;
         let revision = i64::from_le_bytes(bytes) & ((1 << 53) - 1);
         let ciphertext = self
-            .seal(
-                format!("gpmux:proxy:v1:{revision}").as_bytes(),
-                url.as_bytes(),
-            )
+            .seal(proxy_scope(revision).as_bytes(), url.as_bytes())
             .map_err(|_| Error::Unavailable)?;
         self.store()
             .insert_proxy(revision, ciphertext, now_ms() as i64)
@@ -577,10 +634,7 @@ impl Credentials {
             .await?
             .ok_or_else(invalid)?;
         let plain = self
-            .open_bytes(
-                format!("gpmux:proxy:v1:{}", reference.revision).as_bytes(),
-                &ciphertext,
-            )
+            .open_bytes(proxy_scope(reference.revision).as_bytes(), &ciphertext)
             .map_err(|_| Error::Unavailable)?;
         let url = String::from_utf8(plain).map_err(|_| Error::Unavailable)?;
         if proxy_address(&url)? != reference.address {

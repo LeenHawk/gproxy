@@ -11,7 +11,7 @@ mod proxy;
 pub mod wire;
 
 pub use clients::client_ip;
-pub use console::{ConsoleRequest, ConsoleResponse};
+pub use console::{ConsoleRequest, ConsoleResponse, CustomConsole};
 pub use management::{Management, ORGANIZATION_HEADER};
 pub use tokio::net::TcpListener as Listener;
 

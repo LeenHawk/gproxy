@@ -81,24 +81,3 @@ export function fieldsOf(kind: Kind, values: Record<string, string>): Record<str
     return text ? [[name, name === "cookie" ? cookieHeader(text) : text]] : []
   }))
 }
-
-export interface FederationKey {
-  private_key: string
-  key_id: string
-  /** Registered with Anthropic. Not a secret. */
-  jwk: string
-}
-
-/** Needs HTTPS or loopback, like every use of `crypto.subtle`. */
-export async function createFederationKey(): Promise<FederationKey> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
-  const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey))
-  const { x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey)
-  const key_id = `gpmux-${Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("")}`
-  const lines = btoa(String.fromCharCode(...der)).match(/.{1,64}/g) ?? []
-  return {
-    private_key: `-----BEGIN PRIVATE KEY-----\n${lines.join("\n")}\n-----END PRIVATE KEY-----\n`,
-    key_id,
-    jwk: JSON.stringify({ kty: "EC", crv: "P-256", x, y, kid: key_id, alg: "ES256", use: "sig" }, null, 2),
-  }
-}

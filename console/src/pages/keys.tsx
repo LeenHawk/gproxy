@@ -16,7 +16,7 @@ import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
 
-type Action = { kind: "create" } | { kind: "edit" | "rotate" | "revoke"; key: Key } | { kind: "secret"; secret: string; rotated: boolean }
+type Action = { kind: "create" } | { kind: "edit" | "rotate" | "revoke"; key: Key } | { kind: "secret"; secret: string; title: string }
 
 export function KeyState({ item: { revoked, expires_at_ms }, now }: { item: Key; now: number }) {
   const { t } = useTranslation()
@@ -48,6 +48,9 @@ export function KeysPage() {
   const rotate = useAction((key: Key) =>
     call("POST /keys/{id}/rotate", { organization: selected, path: { id: key.id } }), ["keys"])
 
+  const reveal = useAction((key: Key) =>
+    call("POST /keys/{id}/secret", { organization: selected, path: { id: key.id } }), [])
+
   const now = result.dataUpdatedAt
   const columns: Column<Key>[] = [
     { id: "name", label: t("keys.name"), primary: true, cell: (key) => key.name || t("keys.unnamed"), sort: (key) => key.name },
@@ -60,6 +63,10 @@ export function KeysPage() {
     {
       id: "actions", label: t("table.actions"), aside: true,
       cell: (key) => !key.revoked && <Menu label={t("keys.actions", { name: key.name })} items={[
+        ...(key.user_id === me && key.kept ? [{ label: t("keys.reveal"), onSelect: () => reveal.mutate(key, {
+          onSuccess: ({ secret }) => setAction({ kind: "secret", secret, title: key.name || t("keys.unnamed") }),
+          onError: (error) => toast(error.message, "fault"),
+        }) }] : []),
         { label: t("keys.edit"), onSelect: () => setAction({ kind: "edit", key }) },
         ...(key.user_id === me ? [{ label: t("keys.rotate"), onSelect: () => setAction({ kind: "rotate", key }) }] : []),
         { label: t("keys.revoke"), danger: true, onSelect: () => setAction({ kind: "revoke", key }) },
@@ -87,7 +94,7 @@ export function KeysPage() {
       </Loaded>
       {action?.kind === "create" && <KeyForm onClose={close} save={async (body) => {
         const { secret } = await call("POST /keys", { body, organization: selected })
-        setAction({ kind: "secret", secret, rotated: false })
+        setAction({ kind: "secret", secret, title: t("keys.issued") })
       }} />}
       {action?.kind === "edit" && <KeyForm current={action.key} onClose={close} save={async (body) => {
         const { id, user_id } = action.key
@@ -99,7 +106,7 @@ export function KeysPage() {
           setAction((current) => (current?.kind === "secret" ? current : null))}
           run={async () => {
             const { secret } = await rotate.mutateAsync(action.key)
-            setAction({ kind: "secret", secret, rotated: true })
+            setAction({ kind: "secret", secret, title: t("keys.rotated") })
           }}>
           <p>{t("keys.rotateBody")}</p>
         </Confirm>
@@ -114,7 +121,7 @@ export function KeysPage() {
         </Confirm>
       )}
       {action?.kind === "secret" && (
-        <SecretDialog title={t(action.rotated ? "keys.rotated" : "keys.issued")} note={t("keys.secretNote")} secret={action.secret} onClose={close} />
+        <SecretDialog title={action.title} secret={action.secret} onClose={close} />
       )}
     </Page>
   )

@@ -165,7 +165,7 @@ skipped. The run fails if they do not add up.
 | Administrators | Full management, and every model without a further grant |
 | Organizations and members | Same ID and role. The owner is the new user `admin` |
 | Teams | A user group. Their keys become keys of the organization |
-| API keys | Same ID and secret. Keys for management carry the key policy `v4-management`, which allows every management action. Disabled keys are imported expired |
+| API keys | Same ID and secret, which can be shown again if v4 kept it. Keys for management carry the key policy `v4-management`, which allows every management action. Disabled keys are imported expired |
 | OAuth clients | Same ID, name, redirect URIs and state. They may ask for MCP tools as well. Users sign in again |
 | Permissions of users and API keys | Matching grants and denials in priority order, with no default grant |
 | Rate limits, budgets | Limits, with the amount already spent in the present window |

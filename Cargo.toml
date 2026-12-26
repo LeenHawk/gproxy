@@ -67,6 +67,7 @@ gpmux-axum = { path = "crates/gpmux-axum" }
 # OAuth credentials, PKCE, workload assertions and random IDs.
 base64 = "0.22"
 getrandom = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 percent-encoding = "2"
 sha2 = "0.11"

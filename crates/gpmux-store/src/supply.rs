@@ -11,8 +11,8 @@ pub use state::*;
 use crate::{Result, Store, database, entity::credential};
 use entity::{failure, reading, status};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, JoinType, QueryFilter, QueryOrder,
-    QuerySelect, Statement, TryInsertResult,
+    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, JoinType, ModelTrait, QueryFilter,
+    QueryOrder, QuerySelect, Statement, TryInsertResult,
     sea_query::{Expr, OnConflict},
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -237,6 +237,47 @@ impl Store {
             .await
             .map_err(database)?;
         Ok(deleted.rows_affected == 1)
+    }
+
+    /// Forget everything that keeps requests from a credential: a rejection,
+    /// failures and the limits that stop it under `policy`. Returns false if
+    /// it is not stored.
+    pub async fn unblock_credential(
+        &self,
+        id: &str,
+        policy: &CredentialPolicy,
+        now_ms: i64,
+    ) -> Result<bool> {
+        let tx = self.begin().await?;
+        let stored = credential::Entity::find_by_id(id)
+            .filter(credential::Column::Ciphertext.is_not_null())
+            .one(&tx)
+            .await
+            .map_err(database)?;
+        if stored.is_none() {
+            return Ok(false);
+        }
+        status::Entity::delete_by_id(id)
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        failure::Entity::delete_many()
+            .filter(failure::Column::CredentialId.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        let readings = reading::Entity::find()
+            .filter(reading::Column::Subject.eq(Subject::credential(id).as_str()))
+            .all(&tx)
+            .await
+            .map_err(database)?;
+        for row in readings {
+            if from_row(&row)?.reading.block(policy, now_ms).is_some() {
+                row.delete(&tx).await.map_err(database)?;
+            }
+        }
+        tx.commit().await.map_err(database)?;
+        Ok(true)
     }
 
     /// Load everything needed to judge targets on these credentials.

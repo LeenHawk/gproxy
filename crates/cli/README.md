@@ -13,7 +13,7 @@ This listens on `127.0.0.1:8787` with no providers. The first start creates
 | --- | --- |
 | `api.key` | Gateway key of the initial user `admin`, issued once |
 | `admin.token` | Management bearer token |
-| `master.key` | Encrypts stored upstream credentials. Back it up with the database |
+| `master.key` | Encrypts stored credentials, gateway keys and connection settings. Back it up with the database |
 | `gpmux.db` | SQLite database |
 
 `logs/`, `files/` and `tokenizers/` hold private objects. Secrets are not printed.
@@ -366,6 +366,7 @@ Variables override the file.
 | `[s3]` `access_key_id` | `GPMUX_S3_ACCESS_KEY_ID` | the usual AWS variables, files and roles |
 | `[s3]` `secret_access_key` | `GPMUX_S3_SECRET_ACCESS_KEY` | as above |
 | | `GPMUX_MASTER_KEY` | `master.key`, 64 hex characters |
+| | `GPMUX_MASTER_KEY_PREVIOUS` | none; the key before the one in `GPMUX_MASTER_KEY` |
 | | `GPMUX_ADMIN_TOKEN` | `admin.token`, at least 32 characters |
 | | `GPMUX_LOG` | `info` |
 
@@ -373,6 +374,14 @@ Variables override the file.
 published configuration. Afterwards a missing one stops the start: restore the
 file or set the variable. The start also stops if the master key does not
 decrypt every stored credential. The variables override the files.
+
+To rotate the master key, use **Settings → Instance → Master key** in the console,
+which restarts the gateway. If `GPMUX_MASTER_KEY` is set, put the new key there and
+the old one in `GPMUX_MASTER_KEY_PREVIOUS`, then restart. Moving from `master.key` to
+the variable needs only the new key. The start encrypts everything again in one
+transaction and stops without a change if something opens with neither key. The
+file with the old key is kept as `master.key.old` for older backups of the
+database. Stop other instances first: they would still use the old key.
 
 With a bucket, uploaded files, media in logged bodies and tokenizer vocabularies
 are kept in S3 or a compatible service such as R2 or MinIO:
@@ -391,6 +400,24 @@ Instances sharing PostgreSQL need the same master key, admin token, Redis and
 bucket. Without a bucket they need the same `data_dir` content. Initialize a new database with
 one instance before starting others. The listener speaks plain HTTP;
 put a TLS proxy in front before exposing it.
+
+## Custom console
+
+**Settings → Instance → Custom console** takes a ZIP archive of a static build with
+`index.html` at its top or in its only folder, up to 20,000 files and 256 MiB. It is
+kept in `console/` of `data_dir` and served at `/console/` instead of the built-in
+console. Paths without an extension return `index.html`. If it does not work, open
+`/console/?console=builtin` to use the built-in console in this browser, and
+`/console/?console=custom` to go back. Each instance has its own.
+
+## Workload identity federation
+
+A `federation` credential of the `claudeapi` channel can be stored without any
+fields. The gateway generates the signing key. The page of the credential then shows
+what to register in the Claude Console and takes the IDs assigned there. If the
+public URL is HTTPS, Anthropic fetches the keys from
+`/federation/{id}/.well-known/`, which needs no sign-in and has to be reachable from
+the internet. Otherwise paste the shown keys.
 
 ## Upkeep
 

@@ -72,6 +72,8 @@ pub mod key {
         pub created_at_ms: i64,
         pub expires_at_ms: Option<i64>,
         pub revoked: bool,
+        /// The secret, encrypted by the host.
+        pub sealed: Option<Vec<u8>>,
     }
 
     #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]

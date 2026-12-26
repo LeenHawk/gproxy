@@ -23,19 +23,27 @@ export interface Api {
   "POST /keys": { organization: true; body: KeySettings; status: 200; response: IssuedKey }
   "DELETE /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; status: 204; response: void }
   "PUT /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; body: ReplaceKey; status: 204; response: void }
-  "POST /keys/{id}/rotate": { organization: true; path: { id: string }; status: 200; response: RotatedKey }
+  "POST /keys/{id}/rotate": { organization: true; path: { id: string }; status: 200; response: KeySecret }
+  "POST /keys/{id}/secret": { organization: true; path: { id: string }; status: 200; response: KeySecret }
   "GET /operator/access": { query: AccessQuery; status: 200; response: AccountAccess }
   "GET /operator/announcements": { status: 200; response: Array<Announcement> }
   "GET /operator/audit": { query: AuditFilter; status: 200; response: Array<AuditEvent> }
   "GET /operator/billing/pending": { query: PendingFilter; status: 200; response: Array<LedgerUnit> }
   "GET /operator/build": { status: 200; response: Build }
   "GET /operator/channels": { status: 200; response: Array<ChannelInfo> }
+  "DELETE /operator/console": { status: 204; response: void }
+  "GET /operator/console": { status: 200; response: ConsoleBundle | null }
+  "PUT /operator/console": { body: InstallConsole; status: 200; response: ConsoleBundle }
   "GET /operator/credentials": { status: 200; response: Array<CredentialView> }
   "POST /operator/credentials": { body: CreateCredential; status: 201; response: CredentialVersion }
   "DELETE /operator/credentials/{id}": { path: { id: string }; status: 204; response: void }
   "PUT /operator/credentials/{id}": { path: { id: string }; body: RotateCredential; status: 200; response: CredentialVersion }
   "PUT /operator/credentials/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 200; response: CredentialVersion }
+  "GET /operator/credentials/{id}/issuer": { path: { id: string }; status: 200; response: Issuer | null }
+  "POST /operator/credentials/{id}/issuer/key": { path: { id: string }; body: RenewIssuerKey; status: 200; response: CredentialVersion }
+  "POST /operator/credentials/{id}/secret": { path: { id: string }; status: 200; response: CredentialSecret }
   "POST /operator/credentials/{id}/test": { path: { id: string }; body: TestModel; status: 200; response: ModelTest }
+  "POST /operator/credentials/{id}/unblock": { path: { id: string }; status: 204; response: void }
   "GET /operator/cycles": { query: CyclesPage; status: 200; response: Array<AllowanceCycle> }
   "POST /operator/export": { body: ExportConfiguration; status: 200; response: string }
   "POST /operator/import": { body: Import; status: 200; response: ImportResult }
@@ -50,6 +58,7 @@ export interface Api {
   "GET /operator/maintenance": { status: 200; response: MaintenanceState }
   "POST /operator/maintenance/check": { body: UpdateCheck; status: 200; response: UpdateOffer | null }
   "POST /operator/maintenance/install": { body: InstallUpdate; status: 204; response: void }
+  "POST /operator/maintenance/master-key": { status: 204; response: void }
   "POST /operator/maintenance/restart": { status: 204; response: void }
   "POST /operator/maintenance/rollback": { status: 204; response: void }
   "GET /operator/mcp/credentials": { query: McpCredentialsQuery; status: 200; response: Array<McpStoredCredential> }
@@ -96,6 +105,7 @@ export interface Api {
   "POST /operator/users/{id}/keys": { path: { id: string }; body: CreateUserKey; status: 200; response: IssuedKey }
   "DELETE /operator/users/{id}/keys/{key}": { path: { id: string; key: string }; status: 204; response: void }
   "PUT /operator/users/{id}/keys/{key}": { path: { id: string; key: string }; body: ReplaceKey; status: 204; response: void }
+  "POST /operator/users/{id}/keys/{key}/secret": { path: { id: string; key: string }; status: 200; response: KeySecret }
   "GET /operator/users/{id}/organizations": { path: { id: string }; status: 200; response: Array<Membership> }
   "PUT /operator/users/{id}/password": { path: { id: string }; body: NewPassword; status: 204; response: void }
   "DELETE /operator/users/{id}/sessions": { path: { id: string }; status: 204; response: void }
@@ -243,15 +253,15 @@ export interface Channels {
         "quota_api_key"?: string
       }
       "federation": {
-        "federation_rule_id": string
-        "organization_id": string
+        "federation_rule_id"?: string
+        "organization_id"?: string
         "service_account_id"?: string
         "workspace_id"?: string
-        "issuer": string
+        "issuer"?: string
         "subject"?: string
         "audience"?: string
-        "key_id": string
-        "private_key": string
+        "key_id"?: string
+        "private_key"?: string
         "quota_api_key"?: string
       }
     }
@@ -1388,6 +1398,19 @@ export type BudgetWindow = { "calendar": CalendarPeriod } | { "first_use": { sec
 
 export type Build = { version: string, commit: string | null, channel: UpdateChannel | null, };
 
+export type CacheBreakpoint = { target: CacheTarget,
+/**
+ * Counted from 1, or from the end if negative. None is the last one.
+ */
+index: number | null,
+/**
+ * `5m` or `1h` for Claude, `30m` or `12h` for OpenAI.
+ */
+ttl: string | null, };
+
+export type CacheTarget = "global" | "system" | "message" | "tools";
+export const CacheTargetValues = ["global", "system", "message", "tools"] as const
+
 export type CalendarPeriod = "total" | { "fixed": { anchor_ms: number, duration_ms: number, } } | { "day": string } | { "week": string } | { "month": string };
 
 export type Capacity = "Stop" | { "WaitMillis": number };
@@ -1529,6 +1552,8 @@ export type ConfigPreview = { base_revision: number, changed_sections: Array<str
 
 export type ConfigStatus = { active_revision: number, stored_revision: number, rejected_revision: number | null, };
 
+export type ConsoleBundle = { installed_at_ms: number, files: number, bytes: number, };
+
 /**
  * Desktop IPC uses the same path, JSON and authorization as HTTP.
  */
@@ -1598,6 +1623,12 @@ label?: string, weight: number | null,
  * credential as full. Use a concurrent constraint for a shared hard limit.
  */
 slots: number | null, network?: NetworkBinding, };
+
+export type CredentialSecret = {
+/**
+ * What replacing the credential accepts again.
+ */
+secret: string, };
 
 /**
  * How one provider picks among its credentials.
@@ -1800,6 +1831,12 @@ export type ImportResult = { revision: number, changes: ImportChanges,
  */
 credentials_failed: Array<string>, };
 
+export type InstallConsole = {
+/**
+ * A ZIP archive in Base64.
+ */
+archive: string, };
+
 export type InstallUpdate = {
 /**
  * Of the offer to install.
@@ -1817,17 +1854,35 @@ footer_url: string | null,
  */
 public_url: string | null, };
 
-export type IssuedKey = { key: Key,
-/**
- * Shown only once.
- */
-secret: string, };
+export type IssuedKey = { key: Key, secret: string, };
 
 export type IssuedOAuthClient = { id: string,
 /**
  * Only for confidential clients. It cannot be read again.
  */
 secret: string | null, };
+
+/**
+ * What the vendor has to know about the issuer. Nothing of it is secret.
+ */
+export type Issuer = { issuer: string, subject: string, audience: string,
+/**
+ * None if this gateway cannot be reached under the issuer URL. The keys
+ * have to be registered by hand then.
+ */
+discovery_url: string | null,
+/**
+ * The public keys as a JSON document.
+ */
+jwks: string,
+/**
+ * When a new key begins to sign.
+ */
+next_key_at_ms: number | null,
+/**
+ * IDs the vendor assigned.
+ */
+ids: { [key in string]: string }, };
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]: JsonValue } | null;
 
@@ -1838,7 +1893,11 @@ export type Key = { id: string, user_id: string, organization_id: string | null,
 /**
  * The last characters of the current secret.
  */
-hint: string, policy_id: string | null, created_at_ms: number, expires_at_ms: number | null, revoked: boolean, };
+hint: string, policy_id: string | null, created_at_ms: number, expires_at_ms: number | null, revoked: boolean,
+/**
+ * Whether the secret was kept, encrypted.
+ */
+kept: boolean, };
 
 export type KeyOwner = {
 /**
@@ -1847,6 +1906,8 @@ export type KeyOwner = {
 user_id?: string | null, };
 
 export type KeyPage = { cursor?: string | null, };
+
+export type KeySecret = { secret: string, };
 
 /**
  * What can be changed after a key is issued.
@@ -2007,7 +2068,11 @@ refusal: UpdateRefusal | null, restart: boolean, rollback: boolean,
 /**
  * The executable was replaced and runs after the next restart.
  */
-replaced: boolean, progress: UpdateProgress | null,
+replaced: boolean,
+/**
+ * None if the host keeps it elsewhere.
+ */
+master_key: MasterKeySource | null, progress: UpdateProgress | null,
 /**
  * Why the last installation failed.
  */
@@ -2019,6 +2084,9 @@ export const ManagementActionValues = ["view_configuration", "manage_configurati
 export type ManagementCondition = { scope: AccountScope, users: Selector<string>, actions: Array<ManagementAction>, resources: Resources, ids?: Array<string>, };
 
 export type ManagementError = "Forbidden" | "NotFound" | { "Conflict": { reason: string, } } | { "InvalidField": { field: string, reason: string, } } | "Unavailable";
+
+export type MasterKeySource = "file" | "environment";
+export const MasterKeySourceValues = ["file", "environment"] as const
 
 export type McpCredential = { id: string, label: string, };
 
@@ -2103,11 +2171,11 @@ export type Membership = { organization: Organization, role: Role, };
  * Integer quantities. Input excludes cache reads and writes, output includes
  * reasoning. Detail counters overlap their parent and must not be added again.
  */
-export type Metric = "input_tokens" | "output_tokens" | "cache_read_tokens" | "cache_write_tokens" | "cache_write5m_tokens" | "cache_write30m_tokens" | "cache_write1h_tokens" | "cache_write12h_tokens" | "reasoning_tokens" | "image_input_tokens" | "image_output_tokens" | "video_input_tokens" | "video_output_tokens" | "audio_input_tokens" | "cached_audio_input_tokens" | "audio_output_tokens" | "tool_input_tokens" | "web_searches" | "web_fetches" | "images" | "videos" | "audio_characters" | "live_milliseconds" | "audio_milliseconds" | "video_milliseconds" | "requests" | string;
+export type Metric = "input_tokens" | "output_tokens" | "cache_read_tokens" | "cache_write_tokens" | "cache_write5m_tokens" | "cache_write30m_tokens" | "cache_write1h_tokens" | "cache_write12h_tokens" | "reasoning_tokens" | "image_input_tokens" | "image_output_tokens" | "video_input_tokens" | "video_output_tokens" | "audio_input_tokens" | "cached_audio_input_tokens" | "cached_image_input_tokens" | "audio_output_tokens" | "tool_input_tokens" | "search_units" | "web_searches" | "web_fetches" | "file_searches" | "code_interpreter_sessions" | "tool_calls" | "images" | "videos" | "audio_characters" | "live_milliseconds" | "audio_milliseconds" | "video_milliseconds" | "requests" | string;
 
 /**
- * Media input counts include cached tokens without saying how many. This
- * decides how a separately priced one is billed when part of a prompt is cached.
+ * Media input counts include cached tokens, and not every vendor says how many.
+ * This decides how a separately priced one is then billed.
  */
 export type MixedCache = "review" | "total";
 export const MixedCacheValues = ["review", "total"] as const
@@ -2491,6 +2559,8 @@ export type Redeemed = { outcome: ResetOutcome, reason: string | null, windows_r
  */
 clears: Array<string> | null, };
 
+export type RenewIssuerKey = { channel: string, expected_version: number, };
+
 export type ReplaceKey = { name: string, policy_id: string | null, expires_at_ms: number | null, };
 
 /**
@@ -2528,9 +2598,13 @@ abandoned_after_secs: number | null, };
 export type RetryPolicy = "never" | "default";
 export const RetryPolicyValues = ["never", "default"] as const
 
-export type RewriteAction = { "set": JsonValue } | { "replace": { from: JsonValue, to: JsonValue, } } | { "replace_match": { pattern: string, with: string, } } | { "insert": JsonValue } | "remove" | "capture" | { "set_from": string } | { "restore": string };
+export type RewriteAction = { "set": JsonValue } | { "replace": { from: JsonValue, to: JsonValue, } } | { "replace_match": { pattern: string, with: string, } } | { "merge": JsonValue } | { "json_patch": JsonValue } | { "system_text": SystemText } | { "cache_breakpoint": CacheBreakpoint } | { "insert": JsonValue } | "remove" | "capture" | { "set_from": string } | { "restore": string };
 
 export type RewriteEdit = { when?: Expression,
+/**
+ * A JMESPath expression on the JSON record being edited, which has to yield true.
+ */
+body?: string,
 /**
  * The fields to edit, all of one kind.
  */
@@ -2554,14 +2628,12 @@ rewrites: Array<string>, };
  */
 export type RewriteRule = { name: string, request: RewriteEdit, } | { name: string, response: RewriteEdit, };
 
-export type RewriteTarget = { "json": { path: string, event: string | null, } } | { "header": string } | { "query": string };
+export type RewriteTarget = { "json": { path: string, event: string | null, } } | "body" | { "header": string } | { "query": string };
 
 export type Role = "owner" | "admin" | "billing" | "member";
 export const RoleValues = ["owner", "admin", "billing", "member"] as const
 
 export type RotateCredential = { channel?: string | null, secret?: string | null, auth_kind?: string | null, fields?: { [key in string]: string } | null, expected_version: number, };
-
-export type RotatedKey = { secret: string, };
 
 export type RuleKind = "permission" | "rewrite" | "price" | "caller_limit" | "upstream_limit";
 export const RuleKindValues = ["permission", "rewrite", "price", "caller_limit", "upstream_limit"] as const
@@ -2673,6 +2745,8 @@ export type StartLogin = { flow: LoginRequest, expected_version?: number | null,
 
 export type StartMcpSignIn = { server: McpServer, };
 
+export type SystemText = { text: string, position: TextPosition, };
+
 /**
  * What a price rule selects.
  */
@@ -2683,6 +2757,9 @@ export type TestModel = {
  * The vendor's name of the model.
  */
 model: string, };
+
+export type TextPosition = "prepend" | "append";
+export const TextPositionValues = ["prepend", "append"] as const
 
 export type Timing = { sent_at_ms: number | null, headers_at_ms: number | null, first_output_at_ms: number | null, last_output_at_ms: number | null, };
 
