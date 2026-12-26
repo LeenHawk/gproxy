@@ -304,6 +304,10 @@ impl Download {
                 self.charge(i).await?;
                 self.turns[i].refused()
             }
+            "response.output_item.done" => {
+                self.meter(bytes);
+                Ok(())
+            }
             kind => match event.response {
                 Some(response) => {
                     self.response(kind, event.stream_id, response, None, bytes)
@@ -331,10 +335,8 @@ impl Download {
             | "response.cancelled" => true,
             _ => return Ok(()),
         };
-        if kind == "response.created"
-            && let (Some(meter), Some(id)) = (&mut self.meter, &response.id)
-        {
-            meter.renew(id);
+        if kind == "response.created" {
+            self.meter(bytes);
         }
         // The meter ignores a response that has already ended.
         let report = if ended {

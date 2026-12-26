@@ -203,10 +203,15 @@ The report has a warning for each case it finds.
   allowed one of them is left out. A price for one of them is not used.
 - Calls whose price v5 cannot express are free until there is a price rule. The
   report names them. Models that v4 did not price stay free.
-- v5 does not count search units, file searches, code interpreter sessions or tool
-  calls. Prices for them are kept but bill nothing.
-- When part of a prompt is cached, v5 bills separately priced audio or image input
-  at the plain input price.
+- v4 had prices for file searches, code interpreter sessions and tool calls but never
+  counted them. v5 does, so such prices now bill. Remove them if they are not wanted.
+  `tool_calls` counts every tool the vendor ran, also searches and code, so do not
+  price it together with those.
+- A code interpreter session is a container that an answer ran code in. A container
+  that several answers use counts once for each.
+- When part of a prompt is cached and the vendor does not say how much of its audio
+  or images, v5 bills the uncached input as media first and the rest as text. v4 could
+  bill more media than there was uncached input.
 - v5 uses the requested service tier if the response names none.
 - A shared rate or concurrency rule keeps one counter for all matching callers.
   Model patterns in permissions, rate limits and quotas also cover models added

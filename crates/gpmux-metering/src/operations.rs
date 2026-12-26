@@ -125,9 +125,7 @@ impl Meter {
                 .or(billed.output_tokens)
                 .or(raw.output_tokens),
         );
-        if let Some(units) = usage.search_units.or(billed.search_units) {
-            self.set(Custom("search_units".into()), Some(units));
-        }
+        self.set(SearchUnits, usage.search_units.or(billed.search_units));
         Ok(())
     }
 }

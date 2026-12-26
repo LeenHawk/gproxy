@@ -202,6 +202,12 @@ impl Outgoing<'_> {
             .start(self.target.operation)
             .map(Box::new);
         if let Some(tap) = &mut tap {
+            if self.target.operation.kind() == crate::protocol::OperationKind::RetrieveVideo
+                && self.target.operation.dialect() == crate::protocol::Dialect::OpenAi
+                && let Some(id) = self.request.path.rsplit('/').next()
+            {
+                tap.meter.job(id);
+            }
             let form = self
                 .request
                 .headers

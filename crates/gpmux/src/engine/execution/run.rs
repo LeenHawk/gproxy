@@ -2059,6 +2059,8 @@ impl DispatchScope<'_> {
             id: Option<String>,
             name: Option<String>,
             file: Option<Box<Ref>>,
+            request_id: Option<String>,
+            task_id: Option<String>,
         }
         let Body::Complete(bytes) = &reply.body else {
             return Err(Error::Unavailable);
@@ -2068,6 +2070,7 @@ impl DispatchScope<'_> {
             .and_then(|v| {
                 v.id.or(v.name)
                     .or_else(|| v.file.and_then(|f| f.name.or(f.id)))
+                    .or(v.request_id.or(v.task_id).filter(|_| video.is_some()))
             })
             .or_else(|| {
                 reply

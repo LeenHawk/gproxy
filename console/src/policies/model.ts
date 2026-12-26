@@ -11,7 +11,8 @@ import { namesOnly } from "./applies"
 export const METRICS = [
   "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cache_write5m_tokens", "cache_write30m_tokens",
   "cache_write1h_tokens", "cache_write12h_tokens", "reasoning_tokens", "image_input_tokens", "image_output_tokens", "video_input_tokens",
-  "video_output_tokens", "audio_input_tokens", "cached_audio_input_tokens", "audio_output_tokens", "tool_input_tokens", "web_searches", "web_fetches", "images", "videos",
+  "video_output_tokens", "audio_input_tokens", "cached_audio_input_tokens", "cached_image_input_tokens", "audio_output_tokens", "tool_input_tokens",
+  "search_units", "web_searches", "web_fetches", "file_searches", "code_interpreter_sessions", "tool_calls", "images", "videos",
   "audio_characters", "live_milliseconds", "audio_milliseconds", "video_milliseconds", "requests",
 ]
 

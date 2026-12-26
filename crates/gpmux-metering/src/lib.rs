@@ -12,10 +12,12 @@ mod operations;
 mod request;
 mod socket;
 mod sse;
+mod tools;
 pub use socket::{SocketMeter, SocketRequests, SocketUnit, SocketUsage};
 mod video;
 pub use multipart::Multipart;
 pub use sse::Sse;
+pub use video::milliseconds;
 
 use gpmux_protocol::{Operation, OperationKind};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -44,10 +46,20 @@ pub enum Metric {
     AudioInputTokens,
     /// Both a cache read and part of the audio input.
     CachedAudioInputTokens,
+    /// Both a cache read and part of the image input.
+    CachedImageInputTokens,
     AudioOutputTokens,
     ToolInputTokens,
+    /// What a rerank is billed by.
+    SearchUnits,
     WebSearches,
     WebFetches,
+    FileSearches,
+    /// Containers in which an answer ran code, each once per answer.
+    CodeInterpreterSessions,
+    /// Every call the vendor ran itself, also those with a metric of their own.
+    /// Calls that the client answers are not among them.
+    ToolCalls,
     Images,
     Videos,
     AudioCharacters,
@@ -131,6 +143,7 @@ pub struct Meter {
     supplement: Option<(Arc<dyn Supplement>, http::HeaderMap)>,
     operation: Operation,
     usage: Usage,
+    tools: tools::Tools,
     partial: bool,
     awaiting_stop: bool,
     speech_done: bool,
@@ -178,6 +191,7 @@ impl Meter {
                 reported: BTreeMap::new(),
                 completeness: Completeness::Missing,
             },
+            tools: Default::default(),
             partial: false,
             awaiting_stop: false,
             speech_done: false,
@@ -190,6 +204,11 @@ impl Meter {
 
     pub fn request(&mut self, facts: RequestFacts) {
         self.usage.request = facts;
+    }
+
+    /// The job a poll asks for, as not every vendor repeats it in the reply.
+    pub fn job(&mut self, id: &str) {
+        self.usage.video_job_id = Some(id.to_owned());
     }
 
     pub fn operation(&self) -> Operation {
@@ -258,6 +277,7 @@ impl Meter {
         {
             self.usage.quantities.insert(Metric::AudioCharacters, n);
         }
+        self.count_tools();
         if let Some((reader, headers)) = &self.supplement {
             reader.read(
                 self.operation,

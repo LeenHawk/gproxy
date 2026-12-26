@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 fn parent(metric: &Metric) -> Option<Metric> {
     Some(match metric {
         ImageInputTokens | VideoInputTokens | AudioInputTokens => InputTokens,
-        CachedAudioInputTokens => CacheReadTokens,
+        CachedAudioInputTokens | CachedImageInputTokens => CacheReadTokens,
         ReasoningTokens | ImageOutputTokens | VideoOutputTokens | AudioOutputTokens => OutputTokens,
         CacheWrite5mTokens | CacheWrite30mTokens | CacheWrite1hTokens | CacheWrite12hTokens => {
             CacheWriteTokens
@@ -17,7 +17,8 @@ fn parent(metric: &Metric) -> Option<Metric> {
 }
 
 /// Token and tool counts add up. The rest are other measures of the same
-/// result, billed only where the contract lists them.
+/// result, billed only where the contract lists them. Tool calls include those
+/// with a counter of their own.
 fn additive(metric: &Metric) -> bool {
     !matches!(
         metric,
@@ -27,8 +28,26 @@ fn additive(metric: &Metric) -> bool {
             | LiveMilliseconds
             | AudioMilliseconds
             | VideoMilliseconds
+            | ToolCalls
             | Requests
     )
+}
+
+/// Reported only by answers that used the tool.
+fn occasional(metric: &Metric) -> bool {
+    matches!(
+        metric,
+        WebSearches | WebFetches | FileSearches | CodeInterpreterSessions | ToolCalls
+    )
+}
+
+/// The cached part of a media input.
+fn cached_part(metric: &Metric) -> Option<Metric> {
+    match metric {
+        AudioInputTokens => Some(CachedAudioInputTokens),
+        ImageInputTokens => Some(CachedImageInputTokens),
+        _ => None,
+    }
 }
 
 /// The values the conditions of a price are matched against.
@@ -149,16 +168,22 @@ impl<'a> Pricer<'a> {
         }
         let cached = |m| self.quantities.get(&m).is_some_and(|n| *n > 0);
         if *metric == InputTokens && (cached(CacheReadTokens) || cached(CacheWriteTokens)) {
-            let known = self.quantities.get(&CachedAudioInputTokens);
-            match (&mut priced[..], known) {
-                // The provider says how much of the audio was cached.
-                ([(AudioInputTokens, audio, _)], Some(known)) if !cached(CacheWriteTokens) => {
-                    *audio = audio.saturating_sub(*known);
+            let mut known = !cached(CacheWriteTokens);
+            for (detail, n, _) in &mut priced {
+                match cached_part(detail).and_then(|m| self.quantities.get(&m)) {
+                    Some(cached) => *n = n.saturating_sub(*cached),
+                    None => known = false,
                 }
-                _ if self.card.mixed_cache == MixedCache::Total => return Ok(Some(total)),
-                _ => {
-                    self.tally.open = true;
-                    return Ok(None);
+            }
+            if !known && self.card.mixed_cache == MixedCache::Review {
+                self.tally.open = true;
+                return Ok(None);
+            }
+            if !known {
+                let mut rest = total;
+                for (_, n, _) in &mut priced {
+                    *n = rest.min(*n);
+                    rest -= *n;
                 }
             }
         }
@@ -175,8 +200,8 @@ impl<'a> Pricer<'a> {
         Ok(Some(rest))
     }
 
-    /// Input and output come together. Any other absent counter matters only
-    /// when there is nothing else to bill.
+    /// Input and output come together, unless one of them is free. Any other
+    /// absent counter matters only when there is nothing else to bill.
     fn unmeasured(&mut self) {
         let has = |m| self.quantities.contains_key(m);
         let other = match (has(&InputTokens), has(&OutputTokens)) {
@@ -184,15 +209,17 @@ impl<'a> Pricer<'a> {
             (false, true) => Some(InputTokens),
             _ => None,
         };
-        if let Some(other) = other
-            && self.lists(&other)
-        {
-            self.tally.open = true;
+        if let Some(other) = other {
+            let mut prices = self.card.prices.iter();
+            self.tally.open |= prices.any(|p| p.metric == other && p.rate != Rate::Flat(0));
         }
         if !self.tally.billed && !self.tally.open {
             let mut prices = self.card.prices.iter();
-            self.tally.open =
-                prices.any(|p| p.metric != Requests && !self.quantities.contains_key(&p.metric));
+            self.tally.open = prices.any(|p| {
+                p.metric != Requests
+                    && !occasional(&p.metric)
+                    && !self.quantities.contains_key(&p.metric)
+            });
         }
     }
 

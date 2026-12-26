@@ -31,6 +31,16 @@ const KINDS: [(&str, usize); 11] = [
 const CACHE_READ: usize = 2;
 const CACHE_WRITE: &str = "cache_creation_tokens";
 
+/// Counts that v5 expects a price for as soon as anything beside them has one.
+const EXTRAS: [&str; 6] = [
+    "tool_use_prompt_tokens",
+    "search_units",
+    "web_searches",
+    "web_fetches",
+    "file_searches",
+    "code_interpreter_sessions",
+];
+
 /// None is a write of unknown retention.
 const RETENTIONS: [(Option<u64>, Metric); 5] = [
     (Some(300), Metric::CacheWrite5mTokens),
@@ -60,8 +70,12 @@ pub fn metric(name: &str) -> Metric {
         "audio_seconds" => Metric::AudioMilliseconds,
         "video_seconds" => Metric::VideoMilliseconds,
         "audio_characters" => Metric::AudioCharacters,
+        "search_units" => Metric::SearchUnits,
         "web_searches" => Metric::WebSearches,
         "web_fetches" => Metric::WebFetches,
+        "file_searches" => Metric::FileSearches,
+        "code_interpreter_sessions" => Metric::CodeInterpreterSessions,
+        "tool_calls" => Metric::ToolCalls,
         "requests" => Metric::Requests,
         other => Metric::Custom(other.to_owned()),
     }
@@ -381,7 +395,8 @@ pub fn convert(rates: &[&PriceRate], tiers: &[&PriceTier]) -> Result<Vec<Price>,
             .collect::<Result<_, _>>()?;
         columns.push(column);
     }
-    let priced = columns.iter().flatten().any(Option::is_some);
+    let extra = |row: &Row| EXTRAS.contains(&row.metric);
+    let priced = columns.iter().flatten().any(Option::is_some) || rule.rows.iter().any(extra);
     for (kind, (name, parent)) in KINDS.iter().enumerate() {
         // A detail without a price is billed as part of its total. A total
         // without a price was free, which v5 wants to see written down.
@@ -420,12 +435,28 @@ pub fn convert(rates: &[&PriceRate], tiers: &[&PriceTier]) -> Result<Vec<Price>,
             prices.push(row.price.price(metric(row.metric), row.when()?)?);
         }
     }
-    for name in ["tool_use_prompt_tokens", "web_searches", "web_fetches"] {
+    for name in EXTRAS {
         if priced && !counts().any(|row| row.metric == name) {
             prices.push(FREE.price(metric(name), When::default())?);
         }
     }
     Ok(prices)
+}
+
+/// Prices of what v4 had a name for but never counted.
+pub fn new_charges(prices: &[Price]) -> impl Iterator<Item = &'static str> {
+    [
+        (Metric::FileSearches, "file searches"),
+        (Metric::CodeInterpreterSessions, "code interpreter sessions"),
+        (Metric::ToolCalls, "tool calls"),
+    ]
+    .into_iter()
+    .filter(|(metric, _)| {
+        prices
+            .iter()
+            .any(|price| price.metric == *metric && price.rate != Rate::Flat(0))
+    })
+    .map(|(_, name)| name)
 }
 
 /// Whether v5 never reports this quantity, so its price has no effect.

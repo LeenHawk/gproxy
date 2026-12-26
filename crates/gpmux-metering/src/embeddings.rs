@@ -50,11 +50,14 @@ impl Meter {
         }
     }
 
-    pub(crate) fn cached_audio(&mut self, details: Option<&[ModalityTokenCount]>) {
+    pub(crate) fn cached_media(&mut self, details: Option<&[ModalityTokenCount]>) {
         for detail in details.unwrap_or_default() {
-            if detail.modality == Some(Modality::Audio) {
-                self.set(CachedAudioInputTokens, detail.token_count);
-            }
+            let metric = match detail.modality {
+                Some(Modality::Audio) => CachedAudioInputTokens,
+                Some(Modality::Image) => CachedImageInputTokens,
+                _ => continue,
+            };
+            self.set(metric, detail.token_count);
         }
     }
 }

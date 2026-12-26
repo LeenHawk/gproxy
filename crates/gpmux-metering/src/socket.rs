@@ -4,7 +4,8 @@ use crate::{
     Meter,
     Metric::*,
     Observe, RequestFacts, Usage,
-    generation::{OpenAiUsage, wire_name},
+    generation::{OpenAiUsage, ToolUsage, wire_name},
+    tools::Item,
 };
 use gpmux_protocol::{
     Dialect, Operation, OperationKind, Transport, gemini::live::LiveUsageMetadata,
@@ -154,6 +155,8 @@ pub struct SocketMeter {
     closed: bool,
 }
 
+const ITEM_DONE: &str = "response.output_item.done";
+
 #[derive(PartialEq, Eq, Hash)]
 enum Identity {
     Response(String),
@@ -202,7 +205,7 @@ impl SocketMeter {
 
     /// Some upstreams use the ID of an ended response again. Only a new
     /// response begins with `response.created`, a late event does not.
-    pub fn renew(&mut self, id: &str) {
+    fn renew(&mut self, id: &str) {
         self.seen.remove(&Identity::Response(id.to_owned()));
         // An earlier one can have ended with nothing but an error event.
         self.active.remove(id);
@@ -230,10 +233,25 @@ impl SocketMeter {
                         usage: meter.finish(),
                     })
                 }
+                ITEM_DONE => self.item(e.response_id, &e.stream_id, e.item?),
                 _ => self.response(e.kind, e.stream_id, e.response?),
             },
             _ => self.openai_live(e),
         }
+    }
+
+    fn item(
+        &mut self,
+        response: Option<String>,
+        stream: &Option<String>,
+        item: Item,
+    ) -> Option<SocketUsage> {
+        let active = match response {
+            Some(id) => self.active.get_mut(&id),
+            None => self.active.values_mut().find(|a| a.stream == *stream),
+        };
+        active?.meter.item(item);
+        None
     }
 
     fn response(&mut self, kind: &str, stream: Option<String>, r: Reply) -> Option<SocketUsage> {
@@ -292,9 +310,13 @@ impl SocketMeter {
         }
         if let Some(u) = r.usage {
             u.observe(m);
+            if let Some(t) = r.tool_usage {
+                t.observe(m);
+            }
         } else if terminal && !m.usage.quantities.is_empty() {
             m.incomplete();
         }
+        m.items(r.output.unwrap_or_default());
         if !terminal {
             self.active.insert(id?, active);
             return None;
@@ -347,6 +369,9 @@ impl SocketMeter {
         match e.kind {
             "response.event" => {
                 let event = e.event?;
+                if event.kind == ITEM_DONE {
+                    return self.item(event.response_id, &e.stream_id, event.item?);
+                }
                 self.response(event.kind, e.stream_id, event.response?)
             }
             "decision.event" => {
@@ -486,7 +511,9 @@ struct Event<'a> {
     session: Option<Session>,
     item_id: Option<&'a str>,
     content_index: Option<i64>,
+    response_id: Option<String>,
     response: Option<Reply>,
+    item: Option<Item>,
     usage: Option<UsageFields>,
     #[serde(borrow)]
     event: Option<Delegated<'a>>,
@@ -496,7 +523,9 @@ struct Event<'a> {
 struct Delegated<'a> {
     #[serde(rename = "type")]
     kind: &'a str,
+    response_id: Option<String>,
     response: Option<Reply>,
+    item: Option<Item>,
     decision: Option<Reply>,
 }
 
@@ -507,6 +536,8 @@ struct Reply {
     status: Option<String>,
     service_tier: Option<String>,
     usage: Option<OpenAiUsage>,
+    tool_usage: Option<ToolUsage>,
+    output: Option<Vec<Item>>,
 }
 
 #[derive(Deserialize)]
@@ -552,7 +583,7 @@ impl Observe for LiveUsageMetadata {
         m.set(ReasoningTokens, self.thoughts_token_count);
         m.set(ToolInputTokens, self.tool_use_prompt_token_count);
         m.modalities(self.prompt_tokens_details.as_deref(), true);
-        m.cached_audio(self.cache_tokens_details.as_deref());
+        m.cached_media(self.cache_tokens_details.as_deref());
         m.modalities(self.response_tokens_details.as_deref(), false);
         m.usage.actual_service_tier = wire_name(&self.service_tier);
     }

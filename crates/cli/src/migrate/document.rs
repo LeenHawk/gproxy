@@ -1187,6 +1187,14 @@ impl<'a> Builder<'a> {
                             unmeasured.join(", ")
                         ));
                     }
+                    let new: Vec<_> = prices::new_charges(prices).collect();
+                    if !new.is_empty() {
+                        report.warn(format!(
+                            "{owner}: v4 had a price for {} but never counted them. v5 does, \
+                             and bills them",
+                            new.join(", ")
+                        ));
+                    }
                     Some(prices)
                 }
                 Err(reason) => {

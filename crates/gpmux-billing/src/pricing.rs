@@ -89,8 +89,8 @@ fn default_context() -> Vec<Metric> {
     ]
 }
 
-/// Media input counts include cached tokens without saying how many. This
-/// decides how a separately priced one is billed when part of a prompt is cached.
+/// Media input counts include cached tokens, and not every vendor says how many.
+/// This decides how a separately priced one is then billed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -98,7 +98,7 @@ pub enum MixedCache {
     /// Leave the uncached input unbilled and report it.
     #[default]
     Review,
-    /// Bill all uncached input at the input price.
+    /// Take the uncached input for media first, and for the rest as text.
     Total,
 }
 

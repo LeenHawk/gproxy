@@ -328,7 +328,8 @@
   "metric": {
     "audio_characters": "音訊字元", "audio_input_tokens": "音訊輸入 token", "cached_audio_input_tokens": "快取音訊輸入 token", "audio_milliseconds": "音訊（毫秒）", "audio_output_tokens": "音訊輸出 token", "cache_read_tokens": "快取讀取", "cache_write12h_tokens": "快取寫入 12 小時", "cache_write1h_tokens": "快取寫入 1 小時", "cache_write30m_tokens": "快取寫入 30 分鐘",
     "cache_write5m_tokens": "快取寫入 5 分鐘", "cache_write_untimed_tokens": "快取寫入 時長未回報", "cache_write_tokens": "快取寫入", "calls": "呼叫", "image_input_tokens": "圖像輸入 token", "image_output_tokens": "圖像輸出 token", "images": "圖像", "input_tokens": "輸入 token", "live_milliseconds": "即時對話（毫秒）", "output_tokens": "輸出 token", "reasoning_tokens": "推理 token", "requests": "請求",
-    "tokens": "全部 token", "tool_input_tokens": "工具輸入 token", "video_input_tokens": "影片輸入 token", "video_milliseconds": "影片（毫秒）", "video_output_tokens": "影片輸出 token", "videos": "影片", "web_fetches": "網頁擷取", "web_searches": "網頁搜尋"
+    "tokens": "全部 token", "tool_input_tokens": "工具輸入 token", "video_input_tokens": "影片輸入 token", "video_milliseconds": "影片（毫秒）", "video_output_tokens": "影片輸出 token", "videos": "影片", "web_fetches": "網頁擷取", "web_searches": "網頁搜尋",
+    "code_interpreter_sessions": "程式碼解譯器工作階段", "file_searches": "檔案搜尋", "search_units": "搜尋單元", "tool_calls": "工具呼叫（全部）"
   },
   "users": {
     "missing": "沒有此使用者",

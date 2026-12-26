@@ -1,5 +1,5 @@
 //! Decode only metadata and usage. Content, tools and media stay in the caller's buffer.
-use crate::{Meter, Metric::*, Observe, Part, RequestFacts};
+use crate::{Meter, Metric::*, Observe, Part, RequestFacts, tools::Item};
 use gpmux_protocol::{
     Dialect,
     claude::{generate_content as claude, stream},
@@ -65,10 +65,18 @@ impl Meter {
         match (self.operation.dialect(), part) {
             (Dialect::OpenAiResponses, Part::Event) => {
                 let e = ResponseEvent::deserialize(de)?;
-                if matches!(e.kind, ResponseKind::Terminal)
-                    && let Some(r) = e.response
-                {
-                    r.apply(self);
+                match e.kind {
+                    ResponseKind::Terminal => {
+                        if let Some(r) = e.response {
+                            r.apply(self);
+                        }
+                    }
+                    ResponseKind::Item => {
+                        if let Some(item) = e.item {
+                            self.item(item);
+                        }
+                    }
+                    ResponseKind::Other => {}
                 }
             }
             (Dialect::OpenAi | Dialect::OpenAiChat | Dialect::OpenAiResponses, _) => {
@@ -81,6 +89,11 @@ impl Meter {
                         if let Some(msg) = e.message {
                             self.awaiting_stop = true;
                             msg.apply(self);
+                        }
+                    }
+                    ClaudeKind::Block => {
+                        if let Some(block) = e.content_block {
+                            self.item(block);
                         }
                     }
                     ClaudeKind::Delta => {
@@ -146,6 +159,8 @@ enum ResponseKind {
         alias = "response.incomplete"
     )]
     Terminal,
+    #[serde(rename = "response.output_item.done")]
+    Item,
     #[serde(other)]
     Other,
 }
@@ -155,6 +170,7 @@ struct ResponseEvent {
     #[serde(rename = "type")]
     kind: ResponseKind,
     response: Option<OpenAi>,
+    item: Option<Item>,
 }
 
 #[derive(Deserialize)]
@@ -162,6 +178,26 @@ struct OpenAi {
     model: Option<String>,
     service_tier: Option<String>,
     usage: Option<OpenAiUsage>,
+    tool_usage: Option<ToolUsage>,
+    output: Option<Vec<Item>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ToolUsage {
+    web_search: Option<SearchUsage>,
+}
+
+#[derive(Deserialize)]
+struct SearchUsage {
+    num_requests: Option<i64>,
+}
+
+impl Observe for ToolUsage {
+    fn observe(&self, m: &mut Meter) {
+        // Present in every answer, with zero if there was no search.
+        let count = self.web_search.as_ref().and_then(|s| s.num_requests);
+        m.set(WebSearches, count.filter(|n| *n != 0));
+    }
 }
 
 impl OpenAi {
@@ -172,7 +208,11 @@ impl OpenAi {
         }
         if let Some(u) = self.usage {
             u.observe(m);
+            if let Some(t) = self.tool_usage {
+                t.observe(m);
+            }
         }
+        m.items(self.output.unwrap_or_default());
     }
 }
 
@@ -186,6 +226,14 @@ pub(crate) struct OpenAiUsage {
     input_tokens_details: Option<Input>,
     #[serde(alias = "completion_tokens_details", alias = "output_token_details")]
     output_tokens_details: Option<Output>,
+    server_tool_use: Option<ServerTools>,
+    server_tool_use_details: Option<ServerTools>,
+}
+
+/// Counted by some vendors beside the tokens of Chat and Responses.
+#[derive(Deserialize)]
+struct ServerTools {
+    web_search_requests: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -201,6 +249,7 @@ struct Input {
 #[derive(Deserialize)]
 struct Cached {
     audio_tokens: Option<i64>,
+    image_tokens: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -230,6 +279,7 @@ impl Observe for OpenAiUsage {
             m.set(ImageInputTokens, i.image_tokens);
             if let Some(cached) = &i.cached_tokens_details {
                 m.set(CachedAudioInputTokens, cached.audio_tokens);
+                m.set(CachedImageInputTokens, cached.image_tokens);
             }
             if let Some(t) = &i.cache_write_tokens_details {
                 t.observe(m);
@@ -238,6 +288,10 @@ impl Observe for OpenAiUsage {
         if let Some(o) = &self.output_tokens_details {
             m.set(ReasoningTokens, o.reasoning_tokens);
             m.set(AudioOutputTokens, o.audio_tokens);
+        }
+        let tools = self.server_tool_use_details.as_ref();
+        if let Some(tools) = tools.or(self.server_tool_use.as_ref()) {
+            m.set(WebSearches, tools.web_search_requests);
         }
     }
 }
@@ -318,7 +372,14 @@ impl Observe for responses::GenerateContentResponseBody {
                 ReasoningTokens,
                 Some(u.output_tokens_details.reasoning_tokens),
             );
+            if let Some(t) = &self.tool_usage {
+                m.set(
+                    WebSearches,
+                    Some(t.web_search.num_requests).filter(|n| *n != 0),
+                );
+            }
         }
+        m.items(self.output.iter().filter_map(Item::of));
     }
 }
 
@@ -328,6 +389,11 @@ impl Observe for StreamEvent {
             Self::Completed(e) => e.response.observe(m),
             Self::Incomplete(e) => e.response.observe(m),
             Self::Failed(e) => e.response.observe(m),
+            Self::OutputItemDone(e) => {
+                if let Some(item) = Item::of(&e.item) {
+                    m.item(item);
+                }
+            }
             _ => {}
         }
     }
@@ -355,6 +421,8 @@ enum ClaudeKind {
     Start,
     #[serde(rename = "message_delta")]
     Delta,
+    #[serde(rename = "content_block_start")]
+    Block,
     #[serde(rename = "message_stop")]
     Stop,
     #[serde(rename = "error")]
@@ -368,6 +436,7 @@ struct ClaudeEvent {
     #[serde(rename = "type")]
     kind: ClaudeKind,
     message: Option<Claude>,
+    content_block: Option<Item>,
     usage: Option<stream::MessageDeltaUsage>,
 }
 
@@ -375,6 +444,7 @@ struct ClaudeEvent {
 struct Claude {
     model: Option<String>,
     usage: Option<claude::Usage>,
+    content: Option<Vec<Item>>,
 }
 
 impl Claude {
@@ -383,6 +453,7 @@ impl Claude {
         if let Some(u) = self.usage {
             u.observe(m);
         }
+        m.items(self.content.unwrap_or_default());
     }
 }
 
@@ -390,6 +461,7 @@ impl Observe for claude::GenerateContentResponseBody {
     fn observe(&self, m: &mut Meter) {
         m.model(Some(&self.model));
         self.usage.observe(m);
+        m.items(self.content.iter().filter_map(Item::of));
     }
 }
 
@@ -444,6 +516,11 @@ impl Observe for stream::StreamEvent {
                 e.message.usage.observe(m);
             }
             Self::MessageDelta(e) => e.usage.observe(m),
+            Self::ContentBlockStart(e) => {
+                if let Some(block) = Item::of(&e.content_block) {
+                    m.item(block);
+                }
+            }
             Self::MessageStop(_) => m.awaiting_stop = false,
             Self::Error(_) => m.incomplete(),
             _ => {}
@@ -538,7 +615,7 @@ impl Observe for gemini::UsageMetadata {
         m.set(ReasoningTokens, self.thoughts_token_count);
         m.set(ToolInputTokens, self.tool_use_prompt_token_count);
         m.modalities(self.prompt_tokens_details.as_deref(), true);
-        m.cached_audio(self.cache_tokens_details.as_deref());
+        m.cached_media(self.cache_tokens_details.as_deref());
         m.modalities(self.candidates_tokens_details.as_deref(), false);
         m.usage.actual_service_tier = wire_name(&self.service_tier);
     }

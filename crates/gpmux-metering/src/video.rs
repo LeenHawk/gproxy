@@ -6,11 +6,45 @@ use serde::{Deserialize, Deserializer, de::IgnoredAny};
 
 #[derive(Deserialize)]
 struct Video {
-    id: String,
+    id: Option<String>,
+    request_id: Option<String>,
+    task_id: Option<String>,
     model: Option<String>,
-    status: NativeVideoStatus,
+    status: Option<String>,
     size: Option<String>,
-    seconds: Option<String>,
+    seconds: Option<Seconds>,
+    duration: Option<Seconds>,
+    video: Option<Clip>,
+}
+
+#[derive(Deserialize)]
+struct Clip {
+    duration: Option<Seconds>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Seconds {
+    Text(String),
+    Number(serde_json::Number),
+}
+
+impl Seconds {
+    fn milliseconds(&self) -> Option<u64> {
+        match self {
+            Self::Text(n) => milliseconds(n),
+            Self::Number(n) => milliseconds(&n.to_string()),
+        }
+    }
+}
+
+/// Of decimal seconds.
+pub fn milliseconds(seconds: &str) -> Option<u64> {
+    let (whole, part) = seconds.split_once('.').unwrap_or((seconds, ""));
+    let part = format!("{part:0<3}");
+    let whole: u64 = whole.parse().ok()?;
+    let part: u64 = part.get(..3)?.parse().ok()?;
+    whole.checked_mul(1000)?.checked_add(part)
 }
 
 #[derive(Deserialize)]
@@ -51,21 +85,22 @@ impl Meter {
             }
         } else {
             let v = Video::deserialize(de)?;
-            self.usage.video_job_id = Some(v.id);
+            if let Some(id) = v.id.or(v.request_id).or(v.task_id) {
+                self.usage.video_job_id = Some(id);
+            }
             self.usage.response_model = v.model;
             self.usage.actual_size = v.size;
-            self.video_result(v.status, v.seconds.as_deref());
+            let done = matches!(v.status.as_deref(), Some("completed" | "done"));
+            let seconds = v.seconds.or(v.duration).or_else(|| v.video?.duration);
+            self.video_result(done, seconds.and_then(|s| s.milliseconds()));
         }
         Ok(())
     }
 
-    fn video_result(&mut self, status: NativeVideoStatus, seconds: Option<&str>) {
-        if status == NativeVideoStatus::Completed {
+    fn video_result(&mut self, done: bool, milliseconds: Option<u64>) {
+        if done {
             self.set(Videos, Some(1));
-            if let Some(ms) = seconds
-                .and_then(|v| v.parse::<u64>().ok())
-                .and_then(|n| n.checked_mul(1000))
-            {
+            if let Some(ms) = milliseconds {
                 self.usage.quantities.insert(VideoMilliseconds, ms);
             }
         }
@@ -77,7 +112,10 @@ impl Observe for NativeVideo {
         m.usage.video_job_id = Some(self.id.clone());
         m.model(Some(&self.model));
         m.usage.actual_size = wire_name(&self.size);
-        m.video_result(self.status, Some(&self.seconds));
+        m.video_result(
+            self.status == NativeVideoStatus::Completed,
+            milliseconds(&self.seconds),
+        );
     }
 }
 

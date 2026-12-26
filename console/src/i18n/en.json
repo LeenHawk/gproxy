@@ -393,7 +393,8 @@
     "cache_write5m_tokens": "Cache writes, 5 min", "cache_write_untimed_tokens": "Cache writes, lifetime not reported", "cache_write_tokens": "Cache writes", "calls": "Calls", "image_input_tokens": "Image input tokens", "image_output_tokens": "Image output tokens",
     "images": "Images", "input_tokens": "Input tokens", "live_milliseconds": "Live (ms)", "output_tokens": "Output tokens", "reasoning_tokens": "Reasoning tokens", "requests": "Requests",
     "tokens": "All tokens", "tool_input_tokens": "Tool input tokens", "video_input_tokens": "Video input tokens", "video_milliseconds": "Video (ms)", "video_output_tokens": "Video output tokens", "videos": "Videos",
-    "web_fetches": "Web fetches", "web_searches": "Web searches"
+    "web_fetches": "Web fetches", "web_searches": "Web searches",
+    "code_interpreter_sessions": "Code interpreter sessions", "file_searches": "File searches", "search_units": "Search units", "tool_calls": "Tool calls, all"
   },
   "users": {
     "missing": "No such user",

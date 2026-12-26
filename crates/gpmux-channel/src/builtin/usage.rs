@@ -1,7 +1,7 @@
 //! Read vendor counters beside the standard usage. Never rewrite a user's
 //! response or count a manufacturer's reported price as another token quantity.
 use super::{Provider, operations};
-use gpmux_metering::{Metric, Part, Supplement, Usage};
+use gpmux_metering::{Metric, Part, Supplement, Usage, milliseconds};
 use gpmux_protocol::Operation;
 use gproxy_channel::channel::{NormalizedUsage, UsageSource};
 use http::HeaderMap;
@@ -70,10 +70,27 @@ impl Supplement for Provider {
         }
         for (name, amount) in extra.metrics {
             let value = amount.to_string();
-            if name == "cache_creation_tokens"
-                && let Ok(n) = value.parse()
+            // What the vendor counted itself wins over what the reply contains.
+            let counted = match name.as_str() {
+                "image_outputs" => Some(Metric::Images),
+                "audio_characters" => Some(Metric::AudioCharacters),
+                _ => None,
+            };
+            let missing = match name.as_str() {
+                "cache_creation_tokens" => Some(Metric::CacheWriteTokens),
+                "web_searches" => Some(Metric::WebSearches),
+                "image_output_tokens" => Some(Metric::ImageOutputTokens),
+                "video_input_tokens" => Some(Metric::VideoInputTokens),
+                _ => None,
+            };
+            if let (Some(metric), Ok(n)) = (counted, value.parse()) {
+                counts.insert(metric, n);
+            } else if let (Some(metric), Ok(n)) = (missing, value.parse()) {
+                counts.entry(metric).or_insert(n);
+            } else if name == "video_seconds"
+                && let Some(ms) = milliseconds(&value)
             {
-                counts.entry(Metric::CacheWriteTokens).or_insert(n);
+                counts.entry(Metric::VideoMilliseconds).or_insert(ms);
             } else {
                 usage.reported.insert(name, value);
             }
