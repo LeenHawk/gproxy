@@ -138,11 +138,13 @@ fn secret_edit(rule: &mut Rewrite) -> Option<(String, &mut Action)> {
         name,
         response: edit,
     }) = rule;
-    let Edit { target, action, .. } = edit;
-    let secret = match target {
+    let Edit {
+        targets, action, ..
+    } = edit;
+    let secret = targets.iter().any(|target| match target {
         Target::Header(target) | Target::Query(target) => is_secret_parameter(target),
         Target::Json { path, .. } => is_secret_field(path),
-    };
+    });
     let writes = matches!(
         action,
         Action::Set(_) | Action::Replace { .. } | Action::ReplaceMatch { .. } | Action::Insert(_)

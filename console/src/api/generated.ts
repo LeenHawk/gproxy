@@ -2530,7 +2530,24 @@ export const RetryPolicyValues = ["never", "default"] as const
 
 export type RewriteAction = { "set": JsonValue } | { "replace": { from: JsonValue, to: JsonValue, } } | { "replace_match": { pattern: string, with: string, } } | { "insert": JsonValue } | "remove" | "capture" | { "set_from": string } | { "restore": string };
 
-export type RewriteEdit = { when?: Expression, target: RewriteTarget, action: RewriteAction, };
+export type RewriteEdit = { when?: Expression,
+/**
+ * The fields to edit, all of one kind.
+ */
+targets: Array<RewriteTarget>, action: RewriteAction, };
+
+/**
+ * Rewrites of a set that belong together.
+ */
+export type RewriteGroup = {
+/**
+ * Shown to operators, may be empty.
+ */
+name: string,
+/**
+ * Rewrite names in execution order.
+ */
+rewrites: Array<string>, };
 
 /**
  * The shape of the rule determines which directions participate.
@@ -2551,9 +2568,9 @@ export const RuleKindValues = ["permission", "strategy", "rewrite", "price", "ca
 
 export type RuleSet = { id: string, name: string, enabled: boolean,
 /**
- * Rewrite names in execution order.
+ * They run in this order.
  */
-rewrites: Array<string>, };
+groups: Array<RewriteGroup>, };
 
 export type RuleSetBinding = { rule_set: string, enabled: boolean, };
 

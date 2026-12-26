@@ -106,7 +106,7 @@ skipped. The run fails if they do not add up.
 | Instance name, footer text and footer link | `instance.name`, `instance.footer_text` and `instance.footer_url`. A link that is not HTTP or HTTPS is left out |
 | Tokenizer vocabularies | Uploaded vocabularies, named after the model that uses them, with their models and the default. v4 keeps the files outside the database: copy its `files` directory next to the database first |
 | Access token for vocabulary downloads | Encrypted with the v5 key, for `https://huggingface.co` |
-| Rule sets | Ordered provider bindings and the rewrites representable in v5 |
+| Rule sets | Ordered provider bindings and the rewrites representable in v5. A rule becomes one rewrite, or several if it takes several steps. Neighbouring rules for the same places form a group |
 | Request body, stream event and WebSocket frame limits | `execution.document_limit` and `execution.event_limit` |
 | Upload and upstream response limits | `execution.upload_limit` and `execution.response_limit`, at most 4 GiB |
 | Trusted proxies | `clients.trusted_proxies`. The client is the last address of `X-Forwarded-For` that is not a trusted proxy, where v4 took the first |

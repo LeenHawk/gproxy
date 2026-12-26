@@ -10,11 +10,11 @@ import { Panel, SearchBox } from "@/ui/provider-parts"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { Status } from "@/ui/status"
 import { allows } from "./applies"
-import { AddButton, Notice, Picks, Rows, type Row } from "./fields"
-import { move } from "./model"
+import { AddButton, Form, Notice, Picks, Rows, type Row } from "./fields"
+import { move, rewriteEdit } from "./model"
 import { PRESETS, type Preset } from "./presets"
-import { newRewrite, RewriteForm, RewriteLine, targetOf, useRewriteText } from "./rewrites"
-import { bindingsOf, editSet, ownRewrites, usersOf, withBindings, withoutSet, withSet, type RuleSet } from "./sets"
+import { newRewrite, RewriteForm, RewriteLine, targetsOf, useClauseText, useRewriteText } from "./rewrites"
+import { bindingsOf, editGroup, editSet, ownRewrites, rewritesOf, usersOf, withBindings, withoutGroup, withoutSet, withSet, type RuleSet } from "./sets"
 import { useText } from "./text"
 
 interface Props { document: ConfigDocument; edit: Edit; readOnly: boolean }
@@ -70,29 +70,24 @@ function SetEditor({ set, document, edit, onRewrite, children }: {
   set: RuleSet
   document: ConfigDocument
   edit: Edit
-  onRewrite: (rule: RewriteRule | null) => void
+  onRewrite: (group: number, rule: RewriteRule | null) => void
   children?: ReactNode
 }) {
   const { say } = useText()
-  const describe = useRewriteText()
-  const rules = new Map(document.rewrites.map((rule) => [rule.name, rule]))
-  const change = (next: (rewrites: string[]) => string[]) => editSet(edit, set.id, ({ rewrites }) => ({ rewrites: next(rewrites) }))
-  const others = document.rewrites.filter(({ name }) => !set.rewrites.includes(name))
-  const rows = set.rewrites.map((name, index): Row => {
-    const rule = rules.get(name)
-    return {
-      id: name,
-      title: name,
-      line: rule && <RewriteLine rule={rule} />,
-      notes: rule ? [] : [say("rewrite_missing")],
-      edit: rule && describe(rule).editable ? () => onRewrite(rule) : undefined,
-      items: [
-        { label: say("up"), disabled: index === 0, onSelect: () => change((list) => move(list, index, -1)) },
-        { label: say("down"), disabled: index === set.rewrites.length - 1, onSelect: () => change((list) => move(list, index, 1)) },
-        { label: say("set_leave"), danger: true, onSelect: () => change((list) => list.filter((item) => item !== name)) },
-      ],
-    }
-  })
+  const [opened, setOpened] = useState<number[]>(set.groups.length === 1 ? [0] : [])
+  const [naming, setNaming] = useState<number | null>(null)
+  const [removing, setRemoving] = useState<number | null>(null)
+  const swap = (index: number, by: -1 | 1) => {
+    editSet(edit, set.id, ({ groups }) => ({ groups: move(groups, index, by) }))
+    setOpened(opened.map((item) => (item === index ? index + by : item === index + by ? index : item)))
+  }
+  const rename = (index: number, name: string) => {
+    if (index < set.groups.length) return editGroup(edit, set.id, index, () => ({ name }))
+    editSet(edit, set.id, ({ groups }) => ({ groups: [...groups, { name, rewrites: [] }] }))
+    setOpened([...opened, index])
+  }
+  const own = removing === null ? 0 : ownRewrites(document, set.id, removing).length
+  const kept = removing === null ? 0 : (set.groups[removing]?.rewrites.length ?? 0) - own
   return (
     <>
       <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -101,34 +96,135 @@ function SetEditor({ set, document, edit, onRewrite, children }: {
         {children}
       </div>
       <div>
-        <h3 className="border-b border-border pb-2">{say("rewrites")} <span className="ml-1 text-[13px] font-normal text-muted-foreground">{say("runs_down")}</span></h3>
-        {rows.length ? <Rows numbered label={say("rewrites")} rows={rows} /> : <p className="py-3 text-muted-foreground">{say("set_empty")}</p>}
+        <h3 className="border-b border-border pb-2">{say("groups")} <span className="ml-1 text-[13px] font-normal text-muted-foreground">{say("runs_down")}</span></h3>
+        {set.groups.length
+          ? <ol className="m-0 list-none p-0" aria-label={say("groups")}>
+              {set.groups.map((group, index) => (
+                <Group key={index} set={set} index={index} document={document} edit={edit} open={opened.includes(index)}
+                  onToggle={() => setOpened(opened.includes(index) ? opened.filter((item) => item !== index) : [...opened, index])}
+                  onRewrite={(rule) => onRewrite(index, rule)}
+                  items={[
+                    { label: say("rename"), onSelect: () => setNaming(index) },
+                    { label: say("up"), disabled: index === 0, onSelect: () => swap(index, -1) },
+                    { label: say("down"), disabled: index === set.groups.length - 1, onSelect: () => swap(index, 1) },
+                    { label: say("delete"), danger: true, onSelect: () => setRemoving(index) },
+                  ]} name={group.name || say("group_unnamed")} />
+              ))}
+            </ol>
+          : <p className="py-3 text-muted-foreground">{say("set_empty")}</p>}
       </div>
-      <div className="flex flex-wrap items-end gap-3">
-        <AddButton onClick={() => onRewrite(null)}>{say("rewrite_add")}</AddButton>
-        {others.length > 0 && <div className="w-full max-w-xs">
-          <Field label={say("rewrite_existing")}>
-            {(field) => <SearchableSelect {...field} label={say("rewrite_existing")} value="" options={others.map((rule) => ({ value: rule.name, label: `${targetOf(rule)} · ${rule.name}` }))}
-              onChange={(name) => change((list) => [...list, name])} />}
-          </Field>
+      <div><AddButton onClick={() => setNaming(set.groups.length)}>{say("rewrite_group_add")}</AddButton></div>
+      {naming !== null && <GroupName value={set.groups[naming]?.name ?? ""} isNew={naming === set.groups.length} onSave={(name) => rename(naming, name)} onClose={() => setNaming(null)} />}
+      {removing !== null && <Confirm danger title={say("delete_title", { id: set.groups[removing]?.name || say("group_unnamed") })} action={say("delete")} onClose={() => setRemoving(null)}
+        run={() => {
+          edit((current) => withoutGroup(current, set.id, removing))
+          setOpened(opened.filter((item) => item !== removing).map((item) => (item > removing ? item - 1 : item)))
+          return Promise.resolve()
+        }}>
+        <p>{say("rewrite_group_delete", { count: own })}</p>
+        {kept > 0 && <p>{say("set_delete_kept", { count: kept })}</p>}
+        <p>{say("draft_note")}</p>
+      </Confirm>}
+    </>
+  )
+}
+
+function GroupName({ value, isNew, onSave, onClose }: { value: string; isNew: boolean; onSave: (name: string) => void; onClose: () => void }) {
+  const { say } = useText()
+  const [name, setName] = useState(value)
+  return (
+    <Form title={say(isNew ? "rewrite_group_add" : "rename")} onClose={onClose} onSave={() => onSave(name.trim())}>
+      <TextField required label={say("rewrite_group_name")} placeholder={say("rewrite_group_example")} value={name} onChange={setName} />
+    </Form>
+  )
+}
+
+/** Rewrites with a common purpose. A condition they all have is shown once. */
+function Group({ set, index, name, document, edit, open, onToggle, onRewrite, items }: {
+  set: RuleSet
+  index: number
+  name: string
+  document: ConfigDocument
+  edit: Edit
+  open: boolean
+  onToggle: () => void
+  onRewrite: (rule: RewriteRule | null) => void
+  items: MenuItem[]
+}) {
+  const { say } = useText()
+  const describe = useRewriteText()
+  const clauseText = useClauseText()
+  const content = useId()
+  const { rewrites } = set.groups[index]!
+  const rules = new Map(document.rewrites.map((rule) => [rule.name, rule]))
+  const used = new Set(rewritesOf(set))
+  const others = document.rewrites.filter((rule) => !used.has(rule.name))
+  const conditions = new Set(rewrites.map((item) => rules.get(item)).map((rule) => rule && rewriteEdit(rule).when))
+  const shared = conditions.size === 1 ? [...conditions][0] : undefined
+  const change = (next: (list: string[]) => string[]) => editGroup(edit, set.id, index, (group) => ({ rewrites: next(group.rewrites) }))
+  const transfer = (id: string, to: number) => editSet(edit, set.id, ({ groups }) => ({
+    groups: groups.map((group, i) => (i === index ? { ...group, rewrites: group.rewrites.filter((item) => item !== id) } : i === to ? { ...group, rewrites: [...group.rewrites, id] } : group)),
+  }))
+  const rows = rewrites.map((id, place): Row => {
+    const rule = rules.get(id)
+    return {
+      id,
+      title: id,
+      line: rule && <RewriteLine rule={rule} shared={shared} />,
+      notes: rule ? [] : [say("rewrite_missing")],
+      edit: rule && describe(rule).editable ? () => onRewrite(rule) : undefined,
+      items: [
+        { label: say("up"), disabled: place === 0, onSelect: () => change((list) => move(list, place, -1)) },
+        { label: say("down"), disabled: place === rewrites.length - 1, onSelect: () => change((list) => move(list, place, 1)) },
+        ...set.groups.flatMap((group, to) => (to === index ? [] : [{ label: say("move_to", { name: group.name || say("group_unnamed") }), onSelect: () => transfer(id, to) }])),
+        { label: say("set_leave"), danger: true, onSelect: () => change((list) => list.filter((item) => item !== id)) },
+      ],
+    }
+  })
+  return (
+    <li className="border-b border-border">
+      <div className="flex items-center gap-2 py-1">
+        <button type="button" aria-expanded={open} aria-controls={content} onClick={onToggle}
+          className="flex min-h-(--control) min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent p-0 text-start text-foreground">
+          <ChevronRight size={16} aria-hidden className={cn("shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="font-medium">{name}</span> <span className="ml-1 text-[13px] text-muted-foreground tabular-nums">{say("set_size", { count: rewrites.length })}</span>
+            {shared && <span className="block text-[13px] text-muted-foreground">{say("if")} {clauseText(shared)}</span>}
+          </span>
+        </button>
+        <Menu label={say("more_item", { id: name })} items={items} />
+      </div>
+      <div id={content} hidden={!open}>
+        {open && <div className="grid gap-3 pb-4 sm:pl-6">
+          {rows.length > 0 && <div className="border-t border-border"><Rows numbered label={name} rows={rows} /></div>}
+          <div className="flex flex-wrap items-end gap-3">
+            <AddButton onClick={() => onRewrite(null)}>{say("rewrite_add")}</AddButton>
+            {others.length > 0 && <div className="w-full max-w-xs">
+              <Field label={say("rewrite_existing")}>
+                {(field) => <SearchableSelect {...field} label={say("rewrite_existing")} value="" options={others.map((rule) => ({ value: rule.name, label: `${targetsOf(rule)} · ${rule.name}` }))}
+                  onChange={(id) => change((list) => [...list, id])} />}
+              </Field>
+            </div>}
+          </div>
         </div>}
       </div>
-    </>
+    </li>
   )
 }
 
 /** The dialogs of a list of sets. They stay outside the list, which can be disabled or filtered. */
 function useSetDialogs({ document, edit }: Pick<Props, "document" | "edit">) {
   const { say } = useText()
-  const [rewrite, setRewrite] = useState<{ set: string; rule: RewriteRule | null } | null>(null)
+  const [rewrite, setRewrite] = useState<{ set: string; group: number; rule: RewriteRule | null } | null>(null)
   const [removing, setRemoving] = useState<RuleSet | null>(null)
   const users = removing ? usersOf(document, removing.id) : []
   const own = removing ? ownRewrites(document, removing.id).length : 0
-  const kept = removing ? removing.rewrites.length - own : 0
+  const kept = removing ? rewritesOf(removing).length - own : 0
   const dialogs = <>
     {rewrite && <RewriteForm document={document} edit={edit} rule={rewrite.rule ?? newRewrite(document)} original={rewrite.rule?.name ?? null} onClose={() => setRewrite(null)}
       include={rewrite.rule ? undefined : (current, name) => ({
-        ...current, rule_sets: current.rule_sets.map((set) => (set.id === rewrite.set ? { ...set, rewrites: [...set.rewrites, name] } : set)),
+        ...current, rule_sets: current.rule_sets.map((set) => (set.id === rewrite.set
+          ? { ...set, groups: set.groups.map((group, index) => (index === rewrite.group ? { ...group, rewrites: [...group.rewrites, name] } : group)) } : set)),
       })} />}
     {removing && <Confirm danger title={say("delete_title", { id: removing.name })} action={say("delete")} onClose={() => setRemoving(null)}
       run={() => Promise.resolve(edit((current) => withoutSet(current, removing.id)))}>
@@ -138,7 +234,7 @@ function useSetDialogs({ document, edit }: Pick<Props, "document" | "edit">) {
       <p>{say("draft_note")}</p>
     </Confirm>}
   </>
-  return { dialogs, setRemoving, openRewrite: (set: string) => (rule: RewriteRule | null) => setRewrite({ set, rule }) }
+  return { dialogs, setRemoving, openRewrite: (set: string) => (group: number, rule: RewriteRule | null) => setRewrite({ set, group, rule }) }
 }
 
 export function RuleSets({ document, edit, readOnly, views }: Props & { views: ReactNode }) {
@@ -148,8 +244,8 @@ export function RuleSets({ document, edit, readOnly, views }: Props & { views: R
   const [query, setQuery] = useState("")
   const { dialogs, setRemoving, openRewrite } = useSetDialogs({ document, edit })
   const needle = query.trim().toLowerCase()
-  const shown = document.rule_sets.filter((set) => !needle || [set.id, set.name, ...set.rewrites].join("\n").toLowerCase().includes(needle))
-  const filled = needle ? shown : shown.filter(({ id, rewrites }) => rewrites.length > 0 || id === added)
+  const shown = document.rule_sets.filter((set) => !needle || [set.id, set.name, ...set.groups.map((group) => group.name), ...rewritesOf(set)].join("\n").toLowerCase().includes(needle))
+  const filled = needle ? shown : shown.filter((set) => rewritesOf(set).length > 0 || set.id === added)
   const blank = needle ? [] : shown.filter((set) => !filled.includes(set))
   const add = (name: string, preset?: Preset) => {
     const { id } = withSet(document, name, preset)
@@ -165,7 +261,7 @@ export function RuleSets({ document, edit, readOnly, views }: Props & { views: R
         return (
           <SetRow key={set.id} title={set.name || set.id} readOnly={readOnly} open={open === set.id} onToggle={() => setOpen(open === set.id ? null : set.id)}
             status={<span className="flex gap-4 sm:grid sm:w-80 sm:grid-cols-[7rem_minmax(0,1fr)]">
-              <span className="shrink-0 tabular-nums">{say("set_size", { count: set.rewrites.length })}</span>
+              <span className="shrink-0 tabular-nums">{say("set_size", { count: rewritesOf(set).length })}</span>
               <span className="truncate" title={users}>{users || say("unused")}</span>
             </span>}
             enabled={set.enabled} onEnable={(enabled) => editSet(edit, set.id, () => ({ enabled }))}
@@ -247,7 +343,7 @@ export function ProviderSets({ document, edit, readOnly, provider }: Props & { p
               return (
                 <SetRow key={id} place={index + 1} title={set?.name || id} readOnly={readOnly} open={open === id} onToggle={() => setOpen(open === id ? null : id)}
                   status={!set ? <Status tone="fault">{say("set_missing")}</Status> : <>
-                    {say("set_counts", { rewrites: set.rewrites.length, providers: users })}
+                    {say("set_counts", { rewrites: rewritesOf(set).length, providers: users })}
                     {!set.enabled && <> · <Status tone="caution">{say("set_off")}</Status></>}
                   </>}
                   enabled={binding.enabled} onEnable={(enabled) => change((list) => list.map((item) => (item.rule_set === id ? { ...item, enabled } : item)))}

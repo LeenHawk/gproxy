@@ -7,11 +7,11 @@
 //!
 //! let rules: Vec<Rule> = serde_json::from_value(json!([{
 //!     "name": "alias",
-//!     "request": {"target": {"json": {"path": "model"}},
+//!     "request": {"targets": [{"json": {"path": "model"}}],
 //!                 "when": "request.model == \"alias\"", "action": {"set": "native"}}
 //! }, {
 //!     "name": "restore_model",
-//!     "response": {"target": {"json": {"path": "model"}},
+//!     "response": {"targets": [{"json": {"path": "model"}}],
 //!                  "when": "changed.alias && response.status == 200", "action": {"restore": "alias"}}
 //! }])).unwrap();
 //! let mut cx = Rules::new(rules).unwrap().begin();
@@ -67,7 +67,8 @@ pub enum Rule {
 pub struct Edit {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<Expression>,
-    pub target: Target,
+    /// The fields to edit, all of one kind.
+    pub targets: Vec<Target>,
     pub action: Action,
 }
 

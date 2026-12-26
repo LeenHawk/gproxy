@@ -4,7 +4,7 @@ Rules see the selected upstream protocol. Native Claude Messages and a Chat requ
 
 ## Independent rules
 
-Each rule names one request or response edit. Use unique names containing ASCII letters, digits and underscores. Rules run in declaration order within each direction and unit. Each edit sees previous edits. If a chain of renames needs reversing, declare the inverses in reverse order.
+Each rule names one request or response edit. Its action applies to every place in `targets`, which are all of one kind. The condition is evaluated once, before the first of them. Use unique names containing ASCII letters, digits and underscores. Rules run in declaration order within each direction and unit. Each edit sees previous edits. If a chain of renames needs reversing, declare the inverses in reverse order.
 
 This example renames a tool and changes the model. Two response rules can restore the name in different representations. A third requires both request changes.
 
@@ -14,28 +14,28 @@ This example renames a tool and changes the model. Two response rules can restor
     "name": "tool",
     "request": {
       "when": "request.dialect == \"claude\" && request.operation == \"generate_content\"",
-      "target": { "json": { "path": "tools.*.name" } },
+      "targets": [{ "json": { "path": "tools.*.name" } }],
       "action": { "replace": { "from": "filesystem_read", "to": "read" } }
     }
   },
   {
     "name": "alias",
     "request": {
-      "target": { "json": { "path": "model" } },
+      "targets": [{ "json": { "path": "model" } }],
       "action": { "replace": { "from": "my-model", "to": "native" } }
     }
   },
   {
     "name": "whole_tool",
     "response": {
-      "target": { "json": { "path": "content.*.name" } },
+      "targets": [{ "json": { "path": "content.*.name" } }],
       "action": { "restore": "tool" }
     }
   },
   {
     "name": "stream_tool",
     "response": {
-      "target": { "json": { "path": "content_block.name", "event": "content_block_start" } },
+      "targets": [{ "json": { "path": "content_block.name", "event": "content_block_start" } }],
       "action": { "restore": "tool" }
     }
   },
@@ -43,7 +43,7 @@ This example renames a tool and changes the model. Two response rules can restor
     "name": "both",
     "response": {
       "when": "changed.tool && changed.alias && response.status == 200",
-      "target": { "json": { "path": "model" } },
+      "targets": [{ "json": { "path": "model" } }],
       "action": { "restore": "alias" }
     }
   }
@@ -52,7 +52,8 @@ This example renames a tool and changes the model. Two response rules can restor
 
 - `changed.name` means that the named edit actually changed data. A skipped rule or an identical replacement never activates it. `request.changed` refers to any request edit in the current exchange.
 - `original.name` reads the original scalar of the first change. `restore` compares the current value with the recorded replacement and only restores matching echoes. Use unique aliases. A wildcard set cannot identify which original belongs to an echo. Use exact replacements for reversible wildcard edits.
-- `capture` takes one JSON value, including an explicit null, without changing the payload. A later capture with the same name in a stream replaces the earlier value. `vars.name` reads the captured scalar in predicates. `set_from` copies the captured JSON value. A missing source skips the copy.
+- `restore` cannot tell apart the originals of a `set` with several targets. An exact `replace` has the same original in all of them.
+- `capture` has a single target and takes one JSON value, including an explicit null, without changing the payload. A later capture with the same name in a stream replaces the earlier value. `vars.name` reads the captured scalar in predicates. `set_from` copies the captured JSON value. A missing source skips the copy.
 - `{"replace_match": {"pattern": "\\bfoo\\b", "with": "bar"}}` replaces every match of a regular expression within a text. `$1` and `${name}` stand for groups. It works on JSON texts, headers and queries, and cannot be restored.
 - `insert` puts a value into a list before the position that ends the path, such as `input.0`. It does nothing unless the parent is a list.
 - JSON targets support dot paths, indexes and single-level wildcards. Header and query mutations accept strings. Queries are request-only. Capture and set_from target JSON. Restore supports JSON and matching text headers. Match conditions can gate edits of any target.
@@ -66,7 +67,7 @@ For example, both uploads can use the same response rule.
 
 ```json
 [
-  {"name":"file_id","response":{"target":{"json":{"path":"id"}},"action":"capture"}}
+  {"name":"file_id","response":{"targets":[{"json":{"path":"id"}}],"action":"capture"}}
 ]
 ```
 
@@ -74,9 +75,9 @@ Two later generation calls can each read both uploads. Step names distinguish id
 
 ```json
 [
-  {"name":"first","request":{"target":{"json":{"path":"files.0.id"}},"action":{"set_from":"left.file_id"}}},
-  {"name":"second","request":{"target":{"json":{"path":"files.1.id"}},"action":{"set_from":"right.file_id"}}},
-  {"name":"confirm","response":{"when":"changed.first && changed.second && vars.left.file_id != vars.right.file_id","target":{"json":{"path":"metadata.bound"}},"action":{"set":true}}}
+  {"name":"first","request":{"targets":[{"json":{"path":"files.0.id"}}],"action":{"set_from":"left.file_id"}}},
+  {"name":"second","request":{"targets":[{"json":{"path":"files.1.id"}}],"action":{"set_from":"right.file_id"}}},
+  {"name":"confirm","response":{"when":"changed.first && changed.second && vars.left.file_id != vars.right.file_id","targets":[{"json":{"path":"metadata.bound"}}],"action":{"set":true}}}
 ]
 ```
 

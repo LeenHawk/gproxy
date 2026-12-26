@@ -181,7 +181,7 @@ impl Edit {
         let Some(when) = &self.when else {
             return Ok(reads);
         };
-        let record = matches!(self.target, Target::Json { .. });
+        let record = matches!(self.targets.first(), Some(Target::Json { .. }));
         when.validate(Kind::Bool, |name| {
             let field = Field::parse(name).filter(|field| field.available(direction, record))?;
             if let Some(source) = field.source(direction, record) {

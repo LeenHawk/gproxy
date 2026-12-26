@@ -153,7 +153,8 @@ path templates use `{model}`, `{id}` and `{item}`. The URL must use HTTPS (WSS
 for sockets), or HTTP/WS on loopback. Credentials, queries and fragments are
 not allowed in the URL. These addresses never replace login or token URLs.
 
-Rule sets hold ordered names from `rewrites`. The ordered bindings in
+Rule sets hold ordered `groups`, each with a name for operators and ordered names
+from `rewrites`. The ordered bindings in
 `provider_rule_sets` select them for a provider. Matching application rules
 run first. Disabled sets and bindings contribute no edits. Vendor header
 filters still apply after rewriting. A custom request header may need to be

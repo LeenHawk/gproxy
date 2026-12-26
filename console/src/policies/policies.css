@@ -17,14 +17,15 @@ ol.policy-rows > li { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .policy-rows > li:has(> .rewrite-line) { padding: 2px 0; }
 .policy-rows > li:has(> .rewrite-line) > .policy-place { line-height: var(--control); }
 .rewrite-line { min-width: 0; }
-.rewrite-line > summary { display: grid; grid-template-columns: 16px minmax(0, 2fr) minmax(0, 3fr) 76px; gap: 0 10px; align-items: center; min-height: var(--control); cursor: pointer; list-style: none; }
-.rewrite-line.placed > summary { grid-template-columns: 16px minmax(0, 2fr) minmax(0, 3fr) 76px minmax(0, 150px); }
+.rewrite-line > summary { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 76px; gap: 0 10px; align-items: center; min-height: var(--control); cursor: pointer; list-style: none; }
+.rewrite-line.placed > summary { grid-template-columns: 16px minmax(0, 3fr) minmax(0, 3fr) 76px minmax(0, 2fr); }
 .rewrite-line > summary::-webkit-details-marker { display: none; }
 .rewrite-line > summary > svg { color: var(--ink-2); }
 .rewrite-line[open] > summary > svg { transform: rotate(90deg); }
 .rewrite-line > summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rewrite-line > summary > span ~ span { color: var(--ink-2); font-size: 13px; }
-.rewrite-line[open] > summary > span:nth-of-type(2) { visibility: hidden; }
+.rewrite-line[open] > summary > span:first-of-type { white-space: normal; overflow-wrap: anywhere; }
+.rewrite-line > div ul { display: grid; gap: 2px; }
 .rewrite-line > div { display: grid; gap: 4px; padding: 2px 0 12px 26px; overflow-wrap: anywhere; }
 @media (max-width: 719px) {
   .rewrite-line > summary, .rewrite-line.placed > summary { grid-template-columns: 16px minmax(0, 1fr); padding: 6px 0; }

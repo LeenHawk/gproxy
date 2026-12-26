@@ -12,7 +12,7 @@ pub(super) struct Compiled {
     pub direction: Direction,
     pub when: Option<Expression>,
     pub reads: Vec<Read>,
-    operation: Operation,
+    operations: Vec<Operation>,
     pub name: Arc<str>,
     replacement: Option<Arc<Value>>,
 }
@@ -100,30 +100,64 @@ struct Path {
 impl Edit {
     pub(super) fn compile(self, direction: Direction, name: Arc<str>) -> Result<Compiled> {
         let reads = self.validate_when(direction)?;
+        let Some(first) = self.targets.first() else {
+            return Err("expected a target");
+        };
+        let kind = std::mem::discriminant(first);
+        if self
+            .targets
+            .iter()
+            .any(|t| std::mem::discriminant(t) != kind)
+        {
+            return Err("the targets must be of one kind");
+        }
+        let many = self.targets.len() > 1;
+        if many && self.action == Action::Capture {
+            return Err("capture needs a single JSON value");
+        }
+        let wildcard =
+            matches!(first, Target::Json { path, .. } if path.split('.').any(|s| s == "*"));
         let replacement = match &self.action {
-            Action::Set(_) if matches!(&self.target, Target::Json { path, .. } if path.split('.').any(|s| s == "*")) => {
-                None
-            }
+            Action::Set(_) if many || wildcard => None,
             Action::Set(to) | Action::Replace { to, .. } => Some(Arc::new(to.clone())),
             _ => None,
         };
+        let action = self.action;
+        let operations = self
+            .targets
+            .into_iter()
+            .map(|target| target.compile(direction, action.clone()))
+            .collect::<Result<_>>()?;
+        Ok(Compiled {
+            name,
+            direction,
+            when: self.when,
+            reads,
+            operations,
+            replacement,
+        })
+    }
+}
+
+impl Target {
+    fn compile(self, direction: Direction, action: Action) -> Result<Operation> {
         let index = |path: &str| {
             path.rsplit('.')
                 .next()
                 .is_some_and(|key| key.parse::<usize>().is_ok())
         };
-        if matches!(self.action, Action::Insert(_))
-            && !matches!(&self.target, Target::Json { path, .. } if index(path))
+        if matches!(action, Action::Insert(_))
+            && !matches!(&self, Self::Json { path, .. } if index(path))
         {
             return Err("inserting needs a JSON path that ends with a list position");
         }
-        let operation = match self.target {
+        Ok(match self {
             Target::Json { path, event } => {
                 let keys: Vec<_> = path.split('.').map(str::to_owned).collect();
                 if keys.len() > 128 || keys.iter().any(String::is_empty) {
                     return Err("invalid JSON path");
                 }
-                let action = match self.action {
+                let action = match action {
                     Action::Capture if keys.iter().any(|s| s == "*") => {
                         return Err("capture needs a single JSON value");
                     }
@@ -137,7 +171,7 @@ impl Edit {
             Target::Header(name) => {
                 let name =
                     HeaderName::from_bytes(name.as_bytes()).map_err(|_| "invalid header name")?;
-                let action = match self.action {
+                let action = match action {
                     Action::Restore(key) => HeaderAction::Restore(key),
                     action => HeaderAction::Edit(action.compile(|v| {
                         HeaderValue::from_str(v.as_str().ok_or("expected a header string")?)
@@ -152,36 +186,29 @@ impl Edit {
                 }
                 Operation::Query(
                     name,
-                    self.action.compile(|v| match v {
+                    action.compile(|v| match v {
                         Value::String(text) => Ok(text),
                         _ => Err("query values must be strings"),
                     })?,
                 )
             }
-        };
-        Ok(Compiled {
-            name,
-            direction,
-            when: self.when,
-            reads,
-            operation,
-            replacement,
         })
     }
 }
 
 impl Compiled {
     pub fn replacement(&self, state: &State) -> Option<Arc<Value>> {
-        match &self.operation {
-            Operation::Json(_, JsonAction::SetFrom(key)) => state.variable(key).cloned(),
+        match self.operations.as_slice() {
+            [Operation::Json(_, JsonAction::SetFrom(key))] => state.variable(key).cloned(),
             _ => self.replacement.clone(),
         }
     }
 
     pub fn is_json(&self) -> bool {
-        matches!(self.operation, Operation::Json(..))
+        matches!(self.operations.first(), Some(Operation::Json(..)))
     }
 
+    /// The condition is judged once. Every target then sees the edits before it.
     pub fn run(
         &self,
         unit: &mut Unit<'_>,
@@ -189,19 +216,47 @@ impl Compiled {
         changed: bool,
         state: &State,
     ) -> Effect {
-        let matches = |body: Option<&Value>, event: Option<&str>| {
-            self.matches(body, event, facts, changed, state)
+        let (body, event) = match &*unit {
+            Unit::Json { value, event } => (Some(&**value), *event),
+            _ => (None, None),
         };
-        match (&self.operation, unit) {
-            (Operation::Json(path, action), Unit::Json { value, event })
-                if path.accepts(*event) && matches(Some(value), *event) =>
-            {
+        if !self.operations.iter().any(|item| item.accepts(unit))
+            || !self.matches(body, event, facts, changed, state)
+        {
+            return Effect::Unchanged;
+        }
+        let mut result = Effect::Unchanged;
+        for operation in &self.operations {
+            if !operation.accepts(unit) {
+                continue;
+            }
+            let effect = operation.run(unit, state);
+            if matches!(result, Effect::Unchanged) {
+                result = effect;
+            }
+        }
+        result
+    }
+}
+
+impl Operation {
+    fn accepts(&self, unit: &Unit<'_>) -> bool {
+        match (self, unit) {
+            (Self::Json(path, _), Unit::Json { event, .. }) => path.accepts(*event),
+            (Self::Header(..), Unit::Headers(_)) | (Self::Query(..), Unit::Query(_)) => true,
+            _ => false,
+        }
+    }
+
+    fn run(&self, unit: &mut Unit<'_>, state: &State) -> Effect {
+        match (self, unit) {
+            (Self::Json(path, action), Unit::Json { value, .. }) => {
                 action.run(value, &path.keys, state)
             }
-            (Operation::Header(name, action), Unit::Headers(headers)) if matches(None, None) => {
+            (Self::Header(name, action), Unit::Headers(headers)) => {
                 action.run(headers, name, state)
             }
-            (Operation::Query(name, action), Unit::Query(query)) if matches(None, None) => {
+            (Self::Query(name, action), Unit::Query(query)) => {
                 if !parameter(query, name, action) {
                     return Effect::Unchanged;
                 }

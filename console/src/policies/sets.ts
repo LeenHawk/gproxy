@@ -7,9 +7,12 @@ import { adopt, type Preset } from "./presets"
 // Reading and changing the rule sets of a configuration document.
 
 export type RuleSet = ConfigDocument["rule_sets"][number]
+export type RewriteGroup = RuleSet["groups"][number]
 export type Binding = ConfigDocument["provider_rule_sets"][string][number]
 
 export const bindingsOf = (document: ConfigDocument, provider: string): Binding[] => document.provider_rule_sets[provider] ?? []
+
+export const rewritesOf = (set: RuleSet): string[] => set.groups.flatMap(({ rewrites }) => rewrites)
 
 export const usersOf = (document: ConfigDocument, set: string): Provider[] =>
   document.providers.filter(({ id }) => bindingsOf(document, id).some((binding) => binding.rule_set === set))
@@ -17,7 +20,7 @@ export const usersOf = (document: ConfigDocument, set: string): Provider[] =>
 /** The rewrites that reach a provider through a rule set. */
 export function boundRewrites(document: ConfigDocument): string[] {
   const used = new Set(Object.values(document.provider_rule_sets).flat().filter(({ enabled }) => enabled).map((binding) => binding.rule_set))
-  return document.rule_sets.filter((set) => set.enabled && used.has(set.id)).flatMap((set) => set.rewrites)
+  return document.rule_sets.filter((set) => set.enabled && used.has(set.id)).flatMap(rewritesOf)
 }
 
 export function withBindings(document: ConfigDocument, provider: string, change: (bindings: Binding[]) => Binding[]): ConfigDocument {
@@ -29,12 +32,18 @@ export function withBindings(document: ConfigDocument, provider: string, change:
 export const editSet = (edit: Edit, id: string, change: (set: RuleSet) => Partial<RuleSet>) =>
   edit((document) => ({ ...document, rule_sets: document.rule_sets.map((set) => (set.id === id ? { ...set, ...change(set) } : set)) }))
 
-/** Its rewrites that nothing else uses. */
-export function ownRewrites(document: ConfigDocument, id: string): string[] {
-  const own = new Set(document.rule_sets.find((set) => set.id === id)?.rewrites)
+export const editGroup = (edit: Edit, id: string, index: number, change: (group: RewriteGroup) => Partial<RewriteGroup>) =>
+  editSet(edit, id, ({ groups }) => ({ groups: groups.map((group, i) => (i === index ? { ...group, ...change(group) } : group)) }))
+
+/** The rewrites of a set, or of one of its groups, that nothing else uses. */
+export function ownRewrites(document: ConfigDocument, id: string, group?: number): string[] {
+  const groups = document.rule_sets.find((set) => set.id === id)?.groups ?? []
+  const going = groups.filter((_, index) => group === undefined || index === group)
+  const own = new Set(going.flatMap(({ rewrites }) => rewrites))
   const rules = new Map(document.rewrites.map((rule) => [rule.name, rule]))
   const used = [
-    ...document.rule_sets.filter((set) => set.id !== id).flatMap((set) => set.rewrites),
+    ...document.rule_sets.filter((set) => set.id !== id).flatMap(rewritesOf),
+    ...groups.filter((item) => !going.includes(item)).flatMap(({ rewrites }) => rewrites),
     ...document.accounting.rules.rewrites.flatMap(({ then }) => then),
     ...Object.values(document.offers).flatMap(({ rewrites }) => rewrites),
     ...document.rewrites.filter(({ name }) => !own.has(name)).flatMap(rewriteSources),
@@ -61,13 +70,23 @@ export function withoutSet(document: ConfigDocument, id: string): ConfigDocument
   }
 }
 
+/** The group disappears with the rewrites only it used. */
+export function withoutGroup(document: ConfigDocument, id: string, index: number): ConfigDocument {
+  const own = new Set(ownRewrites(document, id, index))
+  return {
+    ...document,
+    rewrites: document.rewrites.filter(({ name }) => !own.has(name)),
+    rule_sets: document.rule_sets.map((set) => (set.id === id ? { ...set, groups: set.groups.filter((_, i) => i !== index) } : set)),
+  }
+}
+
 /** An empty set, or one from a preset. A set with the same rewrites is used again. */
 export function withSet(document: ConfigDocument, name: string, preset?: Preset): { document: ConfigDocument; id: string } {
   const { rewrites, names } = preset ? adopt(document, preset) : { rewrites: document.rewrites, names: [] }
-  const same = preset && document.rule_sets.find((set) => equal(set.rewrites, names))
+  const same = preset && document.rule_sets.find((set) => equal(rewritesOf(set), names))
   if (same) return { document, id: same.id }
   let number = 1
   while (document.rule_sets.some((set) => set.id === `rules-${number}`)) number += 1
   const id = `rules-${number}`
-  return { id, document: { ...document, rewrites, rule_sets: [...document.rule_sets, { id, name, enabled: true, rewrites: names }] } }
+  return { id, document: { ...document, rewrites, rule_sets: [...document.rule_sets, { id, name, enabled: true, groups: names.length ? [{ name, rewrites: names }] : [] }] } }
 }

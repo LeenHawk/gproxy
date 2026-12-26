@@ -189,6 +189,14 @@ pub fn streams(operation: Operation) -> bool {
         )
 }
 
+/// Every dialect in which v4 had this kind of operation.
+pub fn dialects(kind: &str) -> BTreeSet<&'static str> {
+    let rows = OPERATIONS
+        .iter()
+        .filter(|row| row.2.kind().as_str() == kind);
+    rows.map(|row| row.2.dialect().as_str()).collect()
+}
+
 /// The dialects of a v4 operation.
 fn variants(operation: &str) -> impl Iterator<Item = (&'static str, Variant)> {
     let stream = operation == STREAM;

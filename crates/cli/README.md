@@ -143,7 +143,8 @@ another eligible credential for the same upstream model first, then another
 eligible member. The configured attempts limit still applies. Existing
 installations keep their published strategy.
 
-Under **System → Rule sets**, define rewrites and group them in order.
+Under **Rewrite rules**, define rule sets. A set holds named groups of rewrites,
+which run from top to bottom. One rewrite can edit several places.
 **Providers → Rules** attaches sets to that provider and controls the binding
 order. Use the switch on a binding to suspend only that provider's use of a
 set. Editing the set itself changes every binding after publication.

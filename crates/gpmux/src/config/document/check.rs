@@ -199,10 +199,10 @@ impl<'a> Known<'a> {
                 ));
             }
             let mut chosen = Ids::new("rewrite", []);
-            for name in &set.rewrites {
+            for name in set.rewrites() {
                 self.rewrites
-                    .check(name, format_args!("rule_sets.{i}.rewrites"))?;
-                chosen.define(name, format_args!("rule_sets.{i}.rewrites"))?;
+                    .check(name, format_args!("rule_sets.{i}.groups"))?;
+                chosen.define(name, format_args!("rule_sets.{i}.groups"))?;
             }
         }
         for (provider, bindings) in &document.provider_rule_sets {

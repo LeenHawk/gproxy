@@ -8,7 +8,7 @@ use super::{
 };
 use gpmux::{
     billing::policy::{Group, ModelMember, UpstreamMember},
-    config::{Document, RuleSet, RuleSetBinding},
+    config::{Document, RewriteGroup, RuleSet, RuleSetBinding},
     expression::Expression,
     protocol::operation::{DuplexOperation, openai::ResponsesWebSocket},
     rewrite::{Action, Edit, Rule, Rules, Target},
@@ -71,7 +71,8 @@ pub fn convert(data: &Data, document: &mut Document, report: &mut Report) {
         ..Default::default()
     };
     for set in &data.rewrite_rule_sets {
-        let mut names = Vec::new();
+        let mut groups: Vec<RewriteGroup> = Vec::new();
+        let mut last = None;
         let responses = data.provider_rule_sets.iter().any(|binding| {
             binding.rule_set_id == set.id
                 && document.providers.iter().any(|provider| {
@@ -93,6 +94,22 @@ pub fn convert(data: &Data, document: &mut Document, report: &mut Report) {
             let number = report.table(RULES).migrated + 1;
             match rules(row, number, responses, &mut models, document, &mut notes) {
                 Ok(rules) => {
+                    // Neighbours that edit the same places for the same requests belong together.
+                    let kind = Some((
+                        &row.phase,
+                        &row.target,
+                        &row.target_name,
+                        &row.paths,
+                        &row.filter_header_pattern,
+                    ));
+                    if kind != last || row.action == "json_patch" {
+                        groups.push(RewriteGroup {
+                            name: title(row),
+                            rewrites: Vec::new(),
+                        });
+                        last = kind;
+                    }
+                    let names = &mut groups.last_mut().expect("just added").rewrites;
                     for rule in rules {
                         let (Rule::Request { name, .. } | Rule::Response { name, .. }) = &rule;
                         names.push(name.clone());
@@ -115,7 +132,7 @@ pub fn convert(data: &Data, document: &mut Document, report: &mut Report) {
             id: set.id.clone(),
             name: name.unwrap_or(&set.id).to_owned(),
             enabled: set.enabled,
-            rewrites: names,
+            groups,
         });
         report.migrated(SETS);
     }
@@ -167,6 +184,7 @@ fn rules(
         }
         edits.extend(names);
     }
+    let edits = joined(row, edits);
     // The first edit decides for the others, which would no longer see what it saw.
     let leads = matches!(edits.first(), Some((_, Action::Insert(_))));
     if row.filter_header.as_deref().is_some_and(|f| f != "null") {
@@ -184,6 +202,7 @@ fn rules(
         shared.extend(models.filter(pattern, document, notes)?);
     }
 
+    let total = phases.len() * edits.len();
     let mut rules = Vec::new();
     for &request in phases {
         let mut conditions = shared.clone();
@@ -201,8 +220,11 @@ fn rules(
             notes.insert(ERRORS);
         }
         let first = rules.len() + 1;
-        for (index, (target, action)) in edits.iter().enumerate() {
-            let numbered = |number_in_rule| format!("v4_rule_{number}_{number_in_rule}");
+        for (index, (targets, action)) in edits.iter().enumerate() {
+            let numbered = |number_in_rule| match total {
+                1 => format!("v4_rule_{number}"),
+                _ => format!("v4_rule_{number}_{number_in_rule}"),
+            };
             let name = numbered(first + index);
             let previous = || numbered(first + index - 1);
             let moved = index > 0
@@ -218,7 +240,7 @@ fn rules(
                     Some(name) => Some(Expression::parse(&format!("changed.{name}"))?),
                     None => when.clone(),
                 },
-                target: target.clone(),
+                targets: targets.clone(),
                 action: match action {
                     Action::SetFrom(_) => Action::SetFrom(previous()),
                     action => action.clone(),
@@ -238,6 +260,38 @@ fn rules(
     }
     Rules::new(rules.clone()).map_err(|error| error.reason)?;
     Ok(rules)
+}
+
+/// The steps of a JSON Patch keep their order. Otherwise one edit covers all of its fields.
+fn joined(row: &RewriteRule, edits: Vec<(Target, Action)>) -> Vec<(Vec<Target>, Action)> {
+    let mut result: Vec<(Vec<Target>, Action)> = Vec::new();
+    for (target, action) in edits {
+        match result.iter_mut().find(|(_, other)| *other == action) {
+            Some((targets, _)) if row.action != "json_patch" => targets.push(target),
+            _ => result.push((vec![target], action)),
+        }
+    }
+    result
+}
+
+/// A name for the rules that edit the same places.
+fn title(row: &RewriteRule) -> String {
+    let paths = json::<Vec<String>>(&row.paths)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let known = json::<Value>(&row.paths).ok().flatten();
+    match known.map(|paths| paths.to_string()).as_deref() {
+        Some(PRESET_REQUEST) => return "Tool names in requests".into(),
+        Some(PRESET_RESPONSE) => return "Tool names in responses".into(),
+        _ => {}
+    }
+    match (&row.target_name, paths.first()) {
+        _ if row.action == "json_patch" => "JSON Patch".into(),
+        (Some(name), _) if row.target != "body" => name.trim().into(),
+        (_, Some(path)) => path.split('.').next().unwrap_or_default().into(),
+        _ => String::new(),
+    }
 }
 
 fn json<T: DeserializeOwned>(text: &Option<String>) -> Result<Option<T>> {
@@ -603,40 +657,56 @@ fn operation_filter(keys: &[OperationKey], notes: &mut Notes) -> Result<String> 
         }
         _ => {}
     }
+    // Streamed and not streamed together need no condition.
+    let kinds: BTreeSet<_> = groups.keys().map(|(kind, _)| *kind).collect();
+    for kind in kinds {
+        if groups.contains_key(&(kind, Some(true)))
+            && groups.get(&(kind, Some(true))) == groups.get(&(kind, Some(false)))
+        {
+            groups.remove(&(kind, Some(false)));
+            let dialects = groups.remove(&(kind, Some(true))).unwrap_or_default();
+            groups.insert((kind, None), dialects);
+        }
+    }
     let groups: Vec<_> = groups
         .into_iter()
         .map(|((operation, stream), dialects)| {
-            let dialects: Vec<_> = dialects
-                .into_iter()
-                .map(|dialect| format!("request.dialect == {}", quoted(dialect)))
-                .collect();
-            let form = stream.map_or(String::new(), |stream| {
-                format!(" && request.streaming == {stream}")
-            });
-            format!(
-                "request.operation == {}{form} && ({})",
-                quoted(operation),
-                dialects.join(" || ")
-            )
+            let mut terms = vec![format!("request.operation == {}", quoted(operation))];
+            if let Some(stream) = stream {
+                terms.push(format!("request.streaming == {stream}"));
+            }
+            if dialects != operations::dialects(operation) {
+                let names: Vec<_> = dialects.into_iter().collect();
+                terms.push(match names.as_slice() {
+                    [name] => format!("request.dialect == {}", quoted(name)),
+                    names => format!(
+                        "request.dialect =~ {}",
+                        quoted(&format!("^({})$", names.join("|")))
+                    ),
+                });
+            }
+            terms.join(" && ")
         })
         .collect();
-    if groups.is_empty() {
-        return Err("its operation filter is empty and matches nothing");
+    match groups.as_slice() {
+        [] => Err("its operation filter is empty and matches nothing"),
+        [group] => Ok(group.clone()),
+        groups => Ok(format!("({})", groups.join(" || "))),
     }
-    Ok(format!("({})", groups.join(" || ")))
 }
 
 fn body_filter(
     filter: &Value,
     request: bool,
-    edits: &[(Target, Action)],
+    edits: &[(Vec<Target>, Action)],
     notes: &mut Notes,
 ) -> Result<String> {
     let side = if request { "request" } else { "response" };
     let inserts = match edits.first() {
-        Some((Target::Json { path, .. }, Action::Insert(_))) => {
-            path.rsplit_once('.').map(|(list, _)| list)
-        }
+        Some((targets, Action::Insert(_))) => match targets.as_slice() {
+            [Target::Json { path, .. }] => path.rsplit_once('.').map(|(list, _)| list),
+            _ => None,
+        },
         _ => None,
     };
     if let Some(source) = filter.as_str() {
@@ -651,7 +721,8 @@ fn body_filter(
     }
     // v4 judged the message once, v5 before every edit.
     let root = |path: &str| path.split('.').next().map(str::to_owned);
-    let own = edits.iter().any(|(target, _)| match target {
+    let mut targets = edits.iter().flat_map(|(targets, _)| targets);
+    let own = targets.any(|target| match target {
         Target::Json { path: edited, .. } => edited.starts_with('*') || root(edited) == root(path),
         _ => false,
     });

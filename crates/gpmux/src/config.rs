@@ -10,7 +10,7 @@ mod routes;
 mod rule_sets;
 pub use network::*;
 pub use routes::{OperationRoute, OperationRouteRow};
-pub use rule_sets::{RuleSet, RuleSetBinding};
+pub use rule_sets::{RewriteGroup, RuleSet, RuleSetBinding};
 pub mod organization;
 pub use clients::{ClientSettings, OAuthClients};
 pub use document::*;
