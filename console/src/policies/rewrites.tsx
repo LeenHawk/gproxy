@@ -101,8 +101,12 @@ export function RewriteLine({ rule, sets, idle, shared }: { rule: RewriteRule; s
   )
 }
 
-export const newRewrite = (document: ConfigDocument): RewriteRule =>
-  ({ name: freeName(document), request: { targets: [{ json: { path: "", event: null } }], action: { set: "" } } })
+/** A new rewrite, on the same side and under the same condition as its neighbours. */
+export function newRewrite(document: ConfigDocument, side: "request" | "response" = "request", when?: string): RewriteRule {
+  const name = freeName(document)
+  const edit: RewriteEdit = { targets: [{ json: { path: "", event: null } }], action: { set: "" }, ...(when ? { when } : {}) }
+  return side === "request" ? { name, request: edit } : { name, response: edit }
+}
 
 export function Rewrites({ document, edit, readOnly, views }: Props & { readOnly: boolean; views: ReactNode }) {
   const { say } = useText()
@@ -254,20 +258,14 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
     set_from: ["capture"], restore: ["replace", "set", "set_from"],
   }[kind as "set_from" | "restore"]?.includes(actionKind(rewriteEdit(item).action) ?? "")).map((item) => item.name)
   const from = source(action)
-  // The expression is written once on saving, and only if a condition was edited.
-  const [clauses, setClauses] = useState(() => (when === undefined ? [] : parseClauses(when)))
-  const [reworded, setReworded] = useState(false)
-  const setWhen = (next: Clause[]) => {
-    setClauses(next)
-    setReworded(true)
-  }
+  const condition = useWhen(when)
   const wildcard = kind === "capture" && targetName(targets[0]!).split(".").includes("*")
-  const problem = clauses?.some(({ field }) => !/^[A-Za-z]\w*(\.\w+)+$/.test(field)) ? say("clause_wrong") : wildcard ? say("capture_wildcard")
+  const problem = condition.wrong ? say("clause_wrong") : wildcard ? say("capture_wildcard")
     : kind === "capture" && targets.length > 1 ? say("capture_one")
     : kind === "insert" && targets.some((target) => !/(^|\.)\d+$/.test(targetName(target))) ? say("insert_position") : undefined
   const save = () => {
     const { when: _, ...others } = value
-    const content = !reworded ? value : clauses?.length ? { ...others, when: formatClauses(clauses) } : others
+    const content = condition.result ? { ...others, when: condition.result } : others
     const next: RewriteRule = side === "request" ? { name, request: content } : { name, response: content }
     edit((current) => {
       const changed = { ...current, rewrites: original === null ? [...current.rewrites, next] : current.rewrites.map((item) => (item.name === original ? next : item)) }
@@ -323,12 +321,50 @@ export function RewriteForm({ document, edit, rule, original, include, onClose }
         options={[{ value: "", label: say("choose") }, ...[...new Set([...(from ? [from] : []), ...sources])].map((item) => ({ value: item, label: item }))]}
         onChange={(next) => set({ action: kind === "restore" ? { restore: next } : { set_from: next } })} />}
       <h3>{say("rewrite_when")}</h3>
-      {clauses
-        ? <Clauses document={document} side={side} record={on === "json"} value={clauses} onChange={setWhen} />
-        : <><Kept items={[<code key="when">{when}</code>]} /><Button className="policy-inline" onClick={() => setWhen([])}>{say("expression_clear")}</Button></>}
+      <When document={document} side={side} record={on === "json"} condition={condition} />
       {original === null && !include && <Toggle label={say("everywhere")} hint={say("everywhere_hint")} checked={everywhere} onChange={setEverywhere} />}
       <IdField value={name} isNew={original === null} pattern="[A-Za-z0-9_]+" hint={say("id_letters")} onChange={setName}
         taken={document.rewrites.some((item) => item.name === name)} />
+    </Form>
+  )
+}
+
+/** The expression is written once on saving, and only if a condition was edited. */
+function useWhen(when: string | undefined) {
+  const [clauses, setClauses] = useState(() => (when === undefined ? [] : parseClauses(when)))
+  const [reworded, setReworded] = useState(false)
+  return {
+    when, clauses,
+    set: (next: Clause[]) => {
+      setClauses(next)
+      setReworded(true)
+    },
+    wrong: !!clauses?.some(({ field }) => !/^[A-Za-z]\w*(\.\w+)+$/.test(field)),
+    result: !reworded ? when : clauses?.length ? formatClauses(clauses) : undefined,
+  }
+}
+
+function When({ condition: { when, clauses, set }, ...props }: { document: ConfigDocument; side: "request" | "response"; record: boolean; condition: ReturnType<typeof useWhen> }) {
+  const { say } = useText()
+  if (clauses) return <Clauses {...props} value={clauses} onChange={set} />
+  return <><Kept items={[<code key="when">{when}</code>]} /><Button className="policy-inline" onClick={() => set([])}>{say("expression_clear")}</Button></>
+}
+
+/** One condition for all of these rewrites. */
+export function ConditionForm({ document, rules, title, onSave, onClose }: {
+  document: ConfigDocument
+  rules: RewriteRule[]
+  title: string
+  onSave: (when: string | undefined) => void
+  onClose: () => void
+}) {
+  const { say } = useText()
+  const condition = useWhen(rules[0] && rewriteEdit(rules[0]).when)
+  return (
+    <Form title={title} onClose={onClose} problem={condition.wrong ? say("clause_wrong") : undefined} onSave={() => onSave(condition.result)}>
+      <p className="hint">{say("group_when_hint", { count: rules.length })}</p>
+      <When document={document} condition={condition} side={rules.every((rule) => "response" in rule) ? "response" : "request"}
+        record={rules.every((rule) => rewriteEdit(rule).targets.every((target) => "json" in target))} />
     </Form>
   )
 }

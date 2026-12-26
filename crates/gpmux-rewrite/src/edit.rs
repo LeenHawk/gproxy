@@ -95,6 +95,9 @@ impl Action {
 struct Path {
     event: Option<String>,
     keys: Vec<String>,
+    /// Setting a field of a request adds the objects around it. A reply is many
+    /// different records, which must not all get them.
+    create: bool,
 }
 
 impl Edit {
@@ -166,7 +169,12 @@ impl Target {
                     Action::Restore(key) => JsonAction::Restore(key),
                     action => JsonAction::Edit(action.compile(Ok)?),
                 };
-                Operation::Json(Path { keys, event }, action)
+                let path = Path {
+                    keys,
+                    event,
+                    create: direction == Direction::Request,
+                };
+                Operation::Json(path, action)
             }
             Target::Header(name) => {
                 let name =
@@ -250,9 +258,7 @@ impl Operation {
 
     fn run(&self, unit: &mut Unit<'_>, state: &State) -> Effect {
         match (self, unit) {
-            (Self::Json(path, action), Unit::Json { value, .. }) => {
-                action.run(value, &path.keys, state)
-            }
+            (Self::Json(path, action), Unit::Json { value, .. }) => action.run(value, path, state),
             (Self::Header(name, action), Unit::Headers(headers)) => {
                 action.run(headers, name, state)
             }
@@ -270,7 +276,8 @@ impl Operation {
 }
 
 impl JsonAction {
-    fn run(&self, value: &mut Value, keys: &[String], state: &State) -> Effect {
+    fn run(&self, value: &mut Value, path: &Path, state: &State) -> Effect {
+        let keys = &path.keys;
         let change = match self {
             Self::Edit(change) => Some(change.borrow()),
             Self::Capture => {
@@ -282,7 +289,9 @@ impl JsonAction {
                 .inverse(key)
                 .map(|(from, to)| Change::Replace(from, to)),
         };
-        change.map_or(Effect::Unchanged, |change| json(value, keys, &change))
+        change.map_or(Effect::Unchanged, |change| {
+            json(value, keys, &change, path.create)
+        })
     }
 }
 
@@ -352,7 +361,7 @@ impl<T> Change<T> {
     }
 }
 
-fn json(value: &mut Value, path: &[String], action: &Change<&Value>) -> Effect {
+fn json(value: &mut Value, path: &[String], action: &Change<&Value>, create: bool) -> Effect {
     let Some((key, tail)) = path.split_first() else {
         let next = match action {
             Change::Set(next) if *next != value => (*next).clone(),
@@ -369,7 +378,7 @@ fn json(value: &mut Value, path: &[String], action: &Change<&Value>) -> Effect {
     };
     let remove = tail.is_empty() && matches!(action, Change::Remove);
     if key == "*" {
-        return each(value, remove, |child| json(child, tail, action));
+        return each(value, remove, |child| json(child, tail, action, create));
     }
     match value {
         Value::Object(map) => {
@@ -381,12 +390,16 @@ fn json(value: &mut Value, path: &[String], action: &Change<&Value>) -> Effect {
                     });
             }
             if let Some(child) = map.get_mut(key) {
-                return json(child, tail, action);
+                return json(child, tail, action, create);
             }
-            if tail.is_empty()
+            let named = |key: &String| key != "*" && key.parse::<usize>().is_err();
+            if (tail.is_empty() || create && tail.iter().all(named))
                 && let Change::Set(next) = *action
             {
-                map.insert(key.clone(), next.clone());
+                let next = tail.iter().rev().fold(next.clone(), |value, key| {
+                    Value::Object([(key.clone(), value)].into_iter().collect())
+                });
+                map.insert(key.clone(), next);
                 return Effect::changed(true);
             }
             Effect::Unchanged
@@ -409,7 +422,7 @@ fn json(value: &mut Value, path: &[String], action: &Change<&Value>) -> Effect {
                     original: Some(items.remove(index)),
                 };
             }
-            json(&mut items[index], tail, action)
+            json(&mut items[index], tail, action, create)
         }
         _ => Effect::Unchanged,
     }

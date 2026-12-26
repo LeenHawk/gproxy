@@ -178,7 +178,7 @@ export function ValueText({ value }: { value: JsonValue }) {
     case "null": return <>{say("value_null")}</>
     case "boolean": return <>{say(value ? "true" : "false")}</>
     case "list": return <code>{(value as string[]).join(", ") || "–"}</code>
-    case "other": return <>{say("value_other")}</>
+    case "other": return JSON.stringify(value).length > 100 ? <>{say("value_other")}</> : <code>{JSON.stringify(value)}</code>
     default: return <code>{String(value)}</code>
   }
 }
@@ -200,8 +200,12 @@ export function Notice({ tone = "caution", children }: { tone?: "caution" | "fau
 }
 
 /** The dialog of every form here. `problem` keeps it open and explains why. */
-export function Form({ title, onClose, onSave, problem, children }: {
+export function Form({ title, action, onClose, onSave, back, problem, children }: {
   title: string
+  /** What the main button says, instead of saving. */
+  action?: string
+  /** To the step before this one. */
+  back?: () => void
   onClose: () => void
   onSave: () => void
   problem?: string
@@ -222,8 +226,9 @@ export function Form({ title, onClose, onSave, problem, children }: {
   }
   return (
     <Dialog wide title={title} onClose={onClose} onSubmit={submit} footer={<>
+      {back && <Button className="mr-auto" onClick={back}>{say("back")}</Button>}
       <Button onClick={onClose}>{t("action.cancel")}</Button>
-      <Button type="submit" variant="primary">{say("save")}</Button>
+      <Button type="submit" variant="primary">{action ?? say("save")}</Button>
     </>}>
       <div ref={body} className="policy-form">
         {children}

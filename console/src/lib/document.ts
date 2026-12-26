@@ -20,8 +20,11 @@ export function equal(a: Json, b: Json): boolean {
 }
 
 function entryKey(item: Json): string | null {
-  if (!isDict(item) || typeof item.id !== "string") return null
-  return typeof item.version === "number" ? `${item.id}@${item.version}` : item.id
+  if (!isDict(item)) return null
+  // A rewrite goes by its name, and the use of a rule set by that set.
+  const id = item.id ?? item.rule_set ?? ("request" in item || "response" in item ? item.name : null)
+  if (typeof id !== "string") return null
+  return typeof item.version === "number" ? `${id}@${item.version}` : id
 }
 
 /** Null unless every entry has a unique key. */

@@ -1,8 +1,8 @@
-import type { ConfigDocument, Provider } from "@/api/types"
+import type { ConfigDocument, Provider, RewriteEdit } from "@/api/types"
 import type { Edit } from "@/lib/draft"
 import { equal } from "@/lib/document"
 import { rewriteSources } from "./model"
-import { adopt, type Preset } from "./presets"
+import { adopt, type Picked } from "./presets"
 
 // Reading and changing the rule sets of a configuration document.
 
@@ -81,12 +81,32 @@ export function withoutGroup(document: ConfigDocument, id: string, index: number
 }
 
 /** An empty set, or one from a preset. A set with the same rewrites is used again. */
-export function withSet(document: ConfigDocument, name: string, preset?: Preset): { document: ConfigDocument; id: string } {
-  const { rewrites, names } = preset ? adopt(document, preset) : { rewrites: document.rewrites, names: [] }
-  const same = preset && document.rule_sets.find((set) => equal(rewritesOf(set), names))
-  if (same) return { document, id: same.id }
+export function withSet(document: ConfigDocument, name: string, picked?: Picked): { document: ConfigDocument; id: string } {
+  const { document: current, groups } = picked ? adopt(document, picked) : { document, groups: [] }
+  const names = groups.flatMap(({ rewrites }) => rewrites)
+  const same = picked && current.rule_sets.find((set) => equal(rewritesOf(set), names))
+  if (same) return { document: current, id: same.id }
   let number = 1
-  while (document.rule_sets.some((set) => set.id === `rules-${number}`)) number += 1
+  while (current.rule_sets.some((set) => set.id === `rules-${number}`)) number += 1
   const id = `rules-${number}`
-  return { id, document: { ...document, rewrites, rule_sets: [...document.rule_sets, { id, name, enabled: true, groups: names.length ? [{ name, rewrites: names }] : [] }] } }
+  return { id, document: { ...current, rule_sets: [...current.rule_sets, { id, name, enabled: true, groups }] } }
+}
+
+/** The groups of a preset, after those the set has. Rewrites already in the set are not repeated. */
+export function withPreset(document: ConfigDocument, id: string, picked: Picked): ConfigDocument {
+  const { document: current, groups } = adopt(document, picked)
+  return { ...current, rule_sets: current.rule_sets.map((set) => {
+    if (set.id !== id) return set
+    const present = new Set(rewritesOf(set))
+    const added = groups.map((group) => ({ ...group, rewrites: group.rewrites.filter((name) => !present.has(name)) })).filter(({ rewrites }) => rewrites.length)
+    return { ...set, groups: [...set.groups, ...added] }
+  }) }
+}
+
+/** Every rewrite of the group applies under this condition. */
+export function withCondition(document: ConfigDocument, id: string, index: number, when: string | undefined): ConfigDocument {
+  const names = new Set(document.rule_sets.find((set) => set.id === id)?.groups[index]?.rewrites)
+  const change = ({ when: _, ...others }: RewriteEdit): RewriteEdit => (when ? { ...others, when } : others)
+  return { ...document, rewrites: document.rewrites.map((rule) => (!names.has(rule.name) ? rule
+    : "request" in rule ? { ...rule, request: change(rule.request) } : { ...rule, response: change(rule.response) })) }
 }

@@ -25,7 +25,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 /// How a converted rule differs from the original.
 type Notes = BTreeSet<&'static str>;
 
-const PARENT: &str = "it does nothing where the object around the field is missing, v4 created it";
+const PARENT: &str =
+    "it leaves replies alone where the object around the field is missing, v4 created it";
 const PATCH: &str = "v4 refused messages that the patch did not fit, v5 lets them pass";
 const ERRORS: &str = "it also edits error replies, v4 left them alone";
 const EVENTS: &str = "it edits stream events only, v4 also applied it to whole bodies";
@@ -388,7 +389,7 @@ fn fields(row: &RewriteRule, notes: &mut Notes) -> Result<Vec<(String, Action)>>
     let actions = match row.action.as_str() {
         "replace" => replacements(row)?,
         "set" => {
-            if paths.iter().any(|path| path.contains('.')) {
+            if row.phase != "request" && paths.iter().any(|path| path.contains('.')) {
                 notes.insert(PARENT);
             }
             vec![Action::Set(value()?)]
@@ -398,7 +399,9 @@ fn fields(row: &RewriteRule, notes: &mut Notes) -> Result<Vec<(String, Action)>>
             let Value::Object(fields) = value()? else {
                 return Err("its value is not a JSON object");
             };
-            notes.insert(PARENT);
+            if row.phase != "request" {
+                notes.insert(PARENT);
+            }
             let mut edits = Vec::new();
             for path in &paths {
                 leaves(path, &fields, &mut edits)?;
