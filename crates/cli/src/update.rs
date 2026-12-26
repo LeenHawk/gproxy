@@ -127,7 +127,7 @@ pub async fn check(channel: Channel) -> Result<Option<Update>> {
         .send()
         .await?;
     if reply.status() == StatusCode::NOT_FOUND {
-        return Err("this channel has no published release".into());
+        return Ok(None);
     }
     let mut reply = reply.error_for_status()?;
     let mut bytes = Vec::new();

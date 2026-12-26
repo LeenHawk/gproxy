@@ -44,7 +44,6 @@
     "install": "安裝更新",
     "installConfirm": "用版本 {{version}} 取代程式檔案？重新啟動前閘道仍執行目前版本。",
     "latest": "沒有更新的版本。",
-    "noAnnouncements": "目前版本沒有公告。",
     "noRestart": "無法從這裡重新啟動閘道。",
     "notes": "版本說明",
     "phase_downloading": "正在下載更新",

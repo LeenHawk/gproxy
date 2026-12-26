@@ -44,7 +44,6 @@
     "install": "Install update",
     "installConfirm": "Replace the executable with version {{version}}? The gateway keeps running the present version until it is restarted.",
     "latest": "There is no newer version.",
-    "noAnnouncements": "There are no announcements for this version.",
     "noRestart": "This gateway cannot be restarted from here.",
     "notes": "Release notes",
     "phase_downloading": "Downloading the update",

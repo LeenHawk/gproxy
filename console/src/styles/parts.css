@@ -37,7 +37,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 /* Forms */
 .field { display: grid; grid-auto-rows: min-content; gap: 7px; min-width: 0; }
 .field > label, .label { font-size: 13px; font-weight: 500; line-height: 1.4; }
-.field input:not([data-slot]):not([type="file"]), .field select, .field textarea, .table select {
+.field input:not([data-slot]):not([type="file"]), .field select, .field textarea, .table select, .update-channel {
   width: 100%;
   min-width: 0;
   min-height: var(--control);
@@ -46,7 +46,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
   border-radius: 7px;
   background: var(--sheet);
 }
-.field input:not([data-slot]):focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.field input:not([data-slot]):focus, .field select:focus, .update-channel:focus, .field textarea:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
 .field textarea { padding-block: 8px; resize: vertical; }
 .field [aria-invalid] { border-color: var(--fault); }
 .field :disabled { background: none; border-color: var(--rule); color: var(--ink-2); }
@@ -133,6 +133,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 .fold > :not(summary) { margin-bottom: 16px; }
 .fold > .settings-group { padding: 0; border: 0; }
 .editor-small { display: grid; gap: 8px; }
+.actions > .update-channel { width: auto; min-width: 120px; }
 .actions.save { margin-top: 20px; }
 .actions.available { margin-top: 12px; }
 .material { max-width: 760px; }
@@ -182,6 +183,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 
 .facts > div { display: grid; grid-template-columns: clamp(90px, 32%, 200px) minmax(0, 1fr); gap: 16px; padding: 6px 0; border-top: 1px solid var(--rule); }
 .facts > div:first-child { border-top: 0; }
+.facts > div:has(.update-channel) > dt { line-height: var(--control); }
 .facts dt { color: var(--ink-2); font-stretch: semi-condensed; }
 .facts dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 

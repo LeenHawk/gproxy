@@ -8,7 +8,7 @@ import { Meter } from "@/charts/meter"
 import { useFormat } from "@/lib/format"
 import { REPOSITORY } from "@/lib/instance"
 import { AnnouncementList, useAnnouncements } from "@/ui/announcements"
-import { Button, SelectField } from "@/ui/controls"
+import { Button } from "@/ui/controls"
 import { Confirm } from "@/ui/dialog"
 import { Facts, Page, Section } from "@/ui/page"
 import { ErrorText, Loaded } from "@/ui/states"
@@ -28,11 +28,9 @@ export function UpdatePage() {
       {restarting
         ? <p role="status"><Status tone="caution">{t("maintenance.restarting")}</Status></p>
         : <Loaded result={state} permission="view_configuration">{(data) => <Maintenance state={data} onRestart={() => setRestarting(true)} />}</Loaded>}
-      <Section title={t("maintenance.announcements")}>
-        <Loaded result={announcements} permission="view_configuration" rows={2}>
-          {(notices) => notices.length ? <AnnouncementList notices={notices} /> : <p className="hint">{t("maintenance.noAnnouncements")}</p>}
-        </Loaded>
-      </Section>
+      {(announcements.error || !!announcements.data?.length) && <Section title={t("maintenance.announcements")}>
+        <Loaded result={announcements} permission="view_configuration" rows={2}>{(notices) => <AnnouncementList notices={notices} />}</Loaded>
+      </Section>}
     </Page>
   )
 }
@@ -52,13 +50,13 @@ function Maintenance({ state, onRestart }: { state: MaintenanceState; onRestart:
         <Facts items={[
           [t("maintenance.version"), version],
           ...(commit ? [[t("maintenance.commit"), <code key="commit">{commit}</code>] as [string, React.ReactNode]] : []),
-          ...(channel ? [[t("maintenance.channel"), t(`maintenance.channel_${channel}`)] as [string, string]] : []),
+          ...(state.refusal
+            ? [...(channel ? [[t("maintenance.channel"), t(`maintenance.channel_${channel}`)] as [string, string]] : []),
+              [t("maintenance.update"), t(`maintenance.refusal_${state.refusal}`)] as [string, string]]
+            : [[t("maintenance.channel"), <Updater key="update" state={state} />] as [string, React.ReactNode]]),
         ]} />
         {state.replaced && <p role="status"><Status tone="caution">{t("maintenance.replaced")}</Status></p>}
-        {!state.restart && <p className="hint">{t("maintenance.noRestart")}</p>}
-      </Section>
-      <Section title={t("maintenance.update")}>
-        {state.refusal ? <p>{t(`maintenance.refusal_${state.refusal}`)}</p> : <Updater state={state} />}
+        {!state.restart && <p>{t("maintenance.noRestart")}</p>}
       </Section>
       {asking === "restart" && (
         <Confirm title={t("maintenance.restart")} action={t("maintenance.restart")} onClose={() => setAsking(null)}
@@ -98,23 +96,21 @@ function Updater({ state }: { state: MaintenanceState }) {
   }
   return (
     <div className="stack">
-      <div className="form-grid">
-        <SelectField label={t("maintenance.channel")} value={channel}
-          options={UpdateChannelValues.map((value) => ({ value, label: t(`maintenance.channel_${value}`) }))}
-          onChange={(value) => {
-            setChannel(value as UpdateChannel)
-            check.reset()
-          }} />
-      </div>
       <div className="actions">
-        <Button variant={offer ? "outline" : "primary"} busy={check.isPending} onClick={() => check.mutate(channel)}>{t("maintenance.check")}</Button>
+        <select className="update-channel" aria-label={t("maintenance.channel")} value={channel} onChange={(event) => {
+          setChannel(event.target.value as UpdateChannel)
+          check.reset()
+        }}>
+          {UpdateChannelValues.map((value) => <option key={value} value={value}>{t(`maintenance.channel_${value}`)}</option>)}
+        </select>
+        <Button busy={check.isPending} onClick={() => check.mutate(channel)}>{t("maintenance.check")}</Button>
         {offer && !state.replaced && <Button variant="primary" onClick={() => setAsking(true)}>{t("maintenance.install")}</Button>}
-      </div>
-      <div role="status">
-        {check.isSuccess && (offer
-          ? <p>{t("maintenance.available", { version: `${offer.version} (${offer.commit.slice(0, 12)})` })}{" "}
-            <a className="link" href={`${REPOSITORY}/releases`} target="_blank" rel="noopener noreferrer">{t("maintenance.notes")}</a></p>
-          : <p>{t("maintenance.latest")}</p>)}
+        <span role="status">
+          {check.isSuccess && (offer
+            ? <>{t("maintenance.available", { version: `${offer.version} (${offer.commit.slice(0, 12)})` })}{" "}
+              <a className="link" href={`${REPOSITORY}/releases`} target="_blank" rel="noopener noreferrer">{t("maintenance.notes")}</a></>
+            : t("maintenance.latest"))}
+        </span>
       </div>
       <ErrorText error={check.error} />
       {state.error && <ErrorText error={new ApiError("unexpected", 0, state.error)} />}
