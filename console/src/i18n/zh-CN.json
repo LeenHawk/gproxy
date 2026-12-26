@@ -1,4 +1,18 @@
 {
+  "access": {
+    "budget": "预算",
+    "rate": "请求速率",
+    "concurrent": "并发",
+    "each_minute": "每分钟",
+    "each_day": "每天",
+    "each_week": "每周",
+    "each_month": "每月",
+    "each_total": "总计",
+    "each_custom": "自定周期",
+    "callers": "调用方",
+    "upstream": "上游",
+    "management": "管理"
+  },
   "instance": {
     "about": "关于 gpmux",
     "components": "各组件的许可证见源码仓库。",
@@ -149,6 +163,9 @@
     "scope_account": "上游账户"
   },
   "billing": {
+    "otherPrices": "其他价格",
+    "statement": "账单",
+    "prices": "价格",
     "charged": "费用（{{currency}}）", "empty": "此时段没有计费调用", "emptyBody": "请选择更长的时段或其他账户。", "failed": "失败",
     "opened": "开始时间", "pending": "金额未定", "pendingEmpty": "没有记录", "reason": "原因", "state": "状态", "state_open": "已登记，不确定是否已发送。", "state_sent": "已发送或部分结算，仍在等待最终结果。",
     "state_unknown": "网关无法确定金额。", "succeeded": "成功", "units": "调用", "unknown": "未知", "unpriced": "无价格"
@@ -167,10 +184,8 @@
   "network": {"proxy": "代理", "profile": "客户端配置", "proxies": "代理", "profiles": "客户端配置", "defaults": "默认连接", "address": "地址", "max_clients": "缓存的客户端数量", "client_idle_secs": "客户端空闲淘汰时间"},
   "configuration": {
     "tokenizers": "分词器",
-    "transfer": "导出与导入",
-    "pricing": "价格与计费", "logs": "日志与存储",
-    "network": "网络与客户端", "limits": "限制与预算", "oauth": "OAuth 应用",
-    "policies": "权限与策略",
+    "transfer": "导出与导入", "logs": "日志与存储",
+    "network": "网络与客户端", "oauth": "OAuth 应用",
     "behind": "已发布修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "refresh": "立即加载",
     "settings": "基础设置"
   },
@@ -395,6 +410,7 @@
     "minLength": "至少 8 个字符"
   },
   "nav": {
+    "permissions": "权限与限额",
     "routes": "模型路由",
     "rewrites": "改写规则",
     "mcp": "MCP 服务器",

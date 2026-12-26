@@ -190,7 +190,7 @@ export has no user permissions, so only the initial administrator can call
 models until new grants are published.
 
 For databases imported by an earlier v5 build, review the unrestricted
-`gateway-access` rule under **System → Access and policies**. It may have been
+`gateway-access` rule under **Access and limits**. It may have been
 left alongside the imported grants. Confirm who should have access before
 removing it. Upgrading never rewrites a published access policy automatically.
 

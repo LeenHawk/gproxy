@@ -1,4 +1,18 @@
 {
+  "access": {
+    "budget": "預算",
+    "rate": "請求速率",
+    "concurrent": "並行",
+    "each_minute": "每分鐘",
+    "each_day": "每天",
+    "each_week": "每週",
+    "each_month": "每月",
+    "each_total": "總計",
+    "each_custom": "自訂週期",
+    "callers": "呼叫方",
+    "upstream": "上游",
+    "management": "管理"
+  },
   "instance": {
     "about": "關於 gpmux",
     "components": "各元件的授權條款請見原始碼儲存庫。",
@@ -149,6 +163,9 @@
     "scope_account": "上游帳戶"
   },
   "billing": {
+    "otherPrices": "其他價格",
+    "statement": "帳單",
+    "prices": "價格",
     "charged": "費用（{{currency}}）", "empty": "此期間沒有計費呼叫", "emptyBody": "請選擇更長的期間或其他帳戶。", "failed": "失敗",
     "opened": "開始時間", "pending": "金額未定", "pendingEmpty": "沒有紀錄", "reason": "原因", "state": "狀態", "state_open": "已登記，不確定是否已送出。", "state_sent": "已送出或部分結算，仍在等待最終結果。",
     "state_unknown": "閘道無法確定金額。", "succeeded": "成功", "units": "呼叫", "unknown": "未知", "unpriced": "無價格"
@@ -167,10 +184,8 @@
   "network": {"proxy": "代理伺服器", "profile": "用戶端設定檔", "proxies": "代理伺服器", "profiles": "用戶端設定檔", "defaults": "預設連線", "address": "位址", "max_clients": "快取的用戶端數量", "client_idle_secs": "閒置多久後關閉用戶端"},
   "configuration": {
     "tokenizers": "分詞器",
-    "transfer": "匯出與匯入",
-    "pricing": "價格與計費", "logs": "日誌與儲存",
-    "network": "網路與用戶端", "limits": "限制與預算", "oauth": "OAuth 應用程式",
-    "policies": "權限與策略",
+    "transfer": "匯出與匯入", "logs": "日誌與儲存",
+    "network": "網路與用戶端", "oauth": "OAuth 應用程式",
     "behind": "已發布修訂 {{stored}}，仍在執行 {{active}}", "document": "文件", "refresh": "立即載入",
     "settings": "基本設定"
   },
@@ -395,6 +410,7 @@
     "minLength": "至少 8 個字元"
   },
   "nav": {
+    "permissions": "權限與限額",
     "routes": "模型路由",
     "rewrites": "改寫規則",
     "mcp": "MCP 伺服器",

@@ -8,7 +8,6 @@ import { FieldSet, ListEntries, RadioEntries } from "@/ui/entries"
 import { Section } from "@/ui/page"
 import { Status } from "@/ui/status"
 import { namesOnly } from "./applies"
-import { KeyRestrictions } from "./ceilings"
 import { ConditionFields, ScopeField, useConditionText, UsersField } from "./condition"
 import { AddButton, Form, IdField, Kept, Notice, Picks, Rows, type Row } from "./fields"
 import {
@@ -16,7 +15,6 @@ import {
   type Within,
 } from "./model"
 import { useText } from "./text"
-import { RestrictedObjects } from "./visibility"
 
 export type CallRule = PolicyRules["permissions"][number]
 type ManageRule = PolicyRules["management"][number]
@@ -68,7 +66,7 @@ export function Permissions({ document, edit, within }: Props) {
   }))
   return (
     <>
-      <Section title={say("permissions")} note={say(within ? `permissions_note_${subjectOf(within)}` : "permissions_note")} tools={<AddButton onClick={() => setEditing({
+      <Section title={say("permissions")} note={within && say(`permissions_note_${subjectOf(within)}`)} tools={<AddButton onClick={() => setEditing({
         isNew: true, rule: { id: freeId(document, idWithin("access", within)), disabled: false, when: { ...anyRequest(), ...startsWith(within) }, ...ownership(within), then: { effect: "allow", priority: 0 } },
       })}>{say("permission_add")}</AddButton>}>
         {!within && !permissions.some(({ disabled, then }) => !disabled && then.effect === "allow") && <Notice tone="fault">{say("permissions_none")}</Notice>}
@@ -76,8 +74,6 @@ export function Permissions({ document, edit, within }: Props) {
         <Kept items={!within && delegations.length ? [say("delegations", { list: delegations.map(({ organization }) => organization).join(", ") })] : []} />
         {editing && <PermissionForm {...editing} within={within} document={document} edit={edit} onClose={() => setEditing(null)} />}
       </Section>
-      {!within && <KeyRestrictions document={document} edit={edit} />}
-      {!within && <RestrictedObjects document={document} edit={edit} />}
     </>
   )
 }

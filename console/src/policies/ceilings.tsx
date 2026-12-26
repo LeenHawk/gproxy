@@ -42,10 +42,10 @@ export function KeyRestrictions({ document, edit }: Props) {
     },
   }))
   return (
-    <Section title={say("ceilings")} note={say("ceilings_note")} tools={
+    <Section title={say("ceilings")} tools={
       <AddButton onClick={() => setEditing({ id: null, ceiling: { when: anyRequest(), management: [] } })}>{say("ceiling_add")}</AddButton>
     }>
-      {rows.length ? <Rows label={say("ceilings")} rows={rows} /> : <p className="hint">{say("ceilings_none")}</p>}
+      {rows.length > 0 && <Rows label={say("ceilings")} rows={rows} />}
       {editing && <CeilingForm {...editing} document={document} edit={edit} onClose={() => setEditing(null)} />}
     </Section>
   )

@@ -170,7 +170,8 @@ Changing an ID starts a new count. An account rule skips credentials with
 no known account. A shared caller rule instead uses one counter across
 all matching callers.
 
-**System → Limits and budgets** lists caller and upstream rules. Under
+**Access and limits** has the budget, requests per minute and concurrency of
+each caller and provider, and below them the rules with other conditions. Under
 **Providers → Upstream limits**, add a rate, concurrency or budget rule for
 one provider. Count all its credentials together, each credential separately,
 or credentials sharing a known upstream account. A rule for an upstream

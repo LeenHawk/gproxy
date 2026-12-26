@@ -10,7 +10,7 @@ import { useFormat } from "@/lib/format"
 import { navigate } from "@/lib/router"
 import { useStore } from "@/lib/store"
 import { Button, Link, } from "@/ui/controls"
-import { ChangeList, pathText, ValueText } from "@/ui/changes"
+import { ChangeList, useChangeCount, pathText, ValueText } from "@/ui/changes"
 import { useSubmit } from "@/ui/dialog"
 import { Facts, Page, Section } from "@/ui/page"
 import { Empty, ErrorText, Loading } from "@/ui/states"
@@ -25,6 +25,8 @@ export function ReviewPage() {
   const current = useStore(draft)
   const candidate = useMemo(
     () => (current ? { revision: current.base.revision, value: current.value } : undefined), [current])
+  const documents = useMemo(() => (current ? { before: current.base.value, after: current.value } : undefined), [current])
+  const count = useChangeCount()
   const invalid = useStore(invalidRows)
   const blocked = candidate?.value.providers.filter((provider) => Object.hasOwn(invalid, provider.id)) ?? []
   const preview = useConfigPreview(candidate, !blocked.length && !conflicts.length)
@@ -66,7 +68,7 @@ export function ReviewPage() {
           </ul>
         </Section>
       )}
-      <Section title={t("review.changes", { count: changes.length })}><ChangeList changes={changes} /></Section>
+      <Section title={t("review.changes", { count })}><ChangeList changes={changes} documents={documents} /></Section>
       <Section title={t("review.effect")}>
         {blocked.length > 0 ? blocked.map(({ id, name }) => (
           <p key={id}><Status tone="fault">{t("review.resolveFirst")}</Status>{" "}

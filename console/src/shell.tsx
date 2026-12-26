@@ -1,6 +1,6 @@
 import {
   Activity, ArrowUpCircle, AppWindow, Boxes, Building2, ChartColumn, CircleUserRound, KeyRound, LayoutDashboard,
-  Menu as MenuIcon, Network, Plug, ReceiptText, Replace, ScrollText, Settings2, Split, Users, X, type LucideIcon,
+  Menu as MenuIcon, Network, Plug, ReceiptText, Replace, ScrollText, Settings2, ShieldCheck, Split, Users, X, type LucideIcon,
 } from "lucide-react"
 import { Button as UiButton } from "@/components/ui/button"
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call, session, signOut } from "./api/client"
 import { useAccount } from "./api/queries"
+import { useChangeCount } from "./ui/changes"
 import { hosted } from "./api/transport"
 import { Appearance } from "./ui/appearance"
 import { InstanceFooter } from "./ui/instance-footer"
@@ -43,6 +44,7 @@ const navigation: Group[] = [
   { group: "access", items: [
     { id: "users", name: "users", icon: Users }, keys,
     { id: "organizations", name: "organizations", icon: Building2 },
+    { id: "access", name: "permissions", icon: ShieldCheck },
   ] },
   { group: "system", items: [{ id: "configuration", name: "configuration", icon: Settings2 }, { id: "update", name: "update", icon: ArrowUpCircle }, { id: "audit", name: "audit", icon: ScrollText }] },
 ]
@@ -236,7 +238,7 @@ function DraftBar() {
   const { parts: [page, sub] } = useRoute()
   const { changes, conflicts, discard } = useDraft()
   const shown = changes.length > 0 && !(page === "configuration" && sub === "review")
-  const count = t("draft.changes", { count: changes.length })
+  const count = t("draft.changes", { count: useChangeCount() })
   useEffect(() => {
     if (shown) announce(count)
   }, [shown, count])

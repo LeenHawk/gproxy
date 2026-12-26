@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { lazy, Suspense, useMemo, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useAccount, useBilling, usePending } from "@/api/queries"
 import type { Amounts, BillingStats, Dimension, LedgerUnit, PendingState } from "@/api/types"
@@ -10,19 +10,38 @@ import { to, useParams } from "@/lib/router"
 import { useStore } from "@/lib/store"
 import { useWindow } from "@/lib/window"
 import { AccountSelect } from "@/ui/account-select"
-import { Link, SelectField } from "@/ui/controls"
+import { Link, Segments, SelectField } from "@/ui/controls"
 import { Page, Section } from "@/ui/page"
-import { Empty, Loaded } from "@/ui/states"
+import { Empty, Loaded, Loading } from "@/ui/states"
 import { Table, type Column } from "@/ui/table"
 import { WindowControl } from "@/ui/window-control"
 
+const Prices = lazy(() => import("@/policies").then(({ PriceSettings }) => ({ default: PriceSettings })))
 const DIMENSIONS = ["product", "provider", "user", "key", "operation", "price_rule", "outcome"] as const
 type Group = (typeof DIMENSIONS)[number]
 const STATES: PendingState[] = ["unknown", "sent", "open"]
 
 const totalOf = (amounts: Amounts) => amounts.contract + amounts.estimated
 
+/** What was charged, and the prices it is charged at. */
 export function BillingPage() {
+  const { t } = useTranslation()
+  const [params, update] = useParams()
+  const view = params.get("view") === "prices" ? "prices" : "statement"
+  const views = <div className="mb-6 flex">
+    <Segments label={t("nav.billing")} value={view} onChange={(next) => update({ view: next === "prices" ? next : null })}
+      options={[{ value: "statement", label: t("billing.statement") }, { value: "prices", label: t("billing.prices") }]} />
+  </div>
+  if (view === "statement") return <Statement views={views} />
+  return (
+    <Page title={t("nav.billing")}>
+      {views}
+      <Suspense fallback={<Loading rows={8} />}><Prices /></Suspense>
+    </Page>
+  )
+}
+
+function Statement({ views }: { views: ReactNode }) {
   const { t } = useTranslation()
   const window = useWindow("7d")
   const [params, update] = useParams()
@@ -40,6 +59,7 @@ export function BillingPage() {
   return (
     <Page title={t("nav.billing")}
       tools={<WindowControl window={window} busy={split.isFetching} />}>
+      {views}
       <div className="filter-bar">
         <AccountSelect />
         <SelectField label={t("usage.group")} value={group}

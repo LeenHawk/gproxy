@@ -34,7 +34,7 @@ const WITHIN_SCOPES: Record<ReturnType<typeof subjectOf>, QuotaScope[]> = { orga
 
 const perMinute = (): ConstraintKind => ({ rate: { maximum: 60, seconds: 60 } })
 
-const newBudget = (document: ConfigDocument): ConstraintKind => ({ budget: {
+export const newBudget = (document: ConfigDocument): ConstraintKind => ({ budget: {
   ...(unpriced(document)
     ? { measure: { quantity: "output_tokens" }, maximum: 1_000_000 }
     : { measure: { money: chargedCurrencies(document)[0] ?? currencies(document)[0] ?? "USD" }, maximum: 10_000_000_000 }),
@@ -62,8 +62,8 @@ function scopesFor(scope: QuotaScope): ScopeMode[] | undefined {
 }
 
 const WINDOWS = ["day", "week", "month", "rolling", "first_use", "total", "fixed"] as const
-type WindowKind = (typeof WINDOWS)[number]
-function windowKind(window: BudgetWindow): WindowKind {
+export type WindowKind = (typeof WINDOWS)[number]
+export function windowKind(window: BudgetWindow): WindowKind {
   if (!("calendar" in window)) return "rolling" in window ? "rolling" : "first_use"
   const { calendar } = window
   return typeof calendar === "string" ? "total" : "day" in calendar ? "day" : "week" in calendar ? "week" : "month" in calendar ? "month" : "fixed"
@@ -71,7 +71,7 @@ function windowKind(window: BudgetWindow): WindowKind {
 const zoneOf = (window: BudgetWindow): string =>
   "calendar" in window && typeof window.calendar === "object" && !("fixed" in window.calendar) ? Object.values(window.calendar)[0] as string : "UTC"
 
-function useLimitText() {
+export function useLimitText() {
   const { say } = useText()
   const metric = useMetric()
   const span = useSpan()

@@ -19,13 +19,11 @@ import { TokenizerSettings } from "./tokenizers"
 
 import { Quantity } from "@/ui/quantity"
 
-const Policies = lazy(() => import("@/policies").then(({ PolicySections }) => ({ default: PolicySections })))
 const Network = lazy(() => import("@/network").then(({ NetworkSettings }) => ({ default: NetworkSettings })))
-const Limits = lazy(() => import("@/policies").then(({ LimitSettings }) => ({ default: LimitSettings })))
 const OAuth = lazy(() => import("@/oauth").then(({ OAuthApps }) => ({ default: OAuthApps })))
 const Transfer = lazy(() => import("./transfer").then(({ TransferSettings }) => ({ default: TransferSettings })))
-const TABS = ["settings", "network", "limits", "policies", "pricing", "oauth", "logs", "tokenizers", "transfer", "document"] as const
-const sections = { network: Network, limits: Limits, oauth: OAuth, transfer: Transfer }
+const TABS = ["settings", "network", "oauth", "logs", "tokenizers", "transfer", "document"] as const
+const sections = { network: Network, oauth: OAuth, transfer: Transfer }
 
 export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const { t } = useTranslation()
@@ -34,7 +32,7 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
   const tabs = TABS.filter((name) => raw || name !== "document")
   const tab = tabs.find((name) => name === asked) ?? "settings"
   const page = () => {
-    if (tab === "network" || tab === "limits" || tab === "oauth" || tab === "transfer") {
+    if (tab === "network" || tab === "oauth" || tab === "transfer") {
       const SectionPage = sections[tab]
       return <SectionPage />
     }
@@ -43,8 +41,7 @@ export function ConfigurationPage({ tab: asked }: { tab: string }) {
     const props = { document, edit }
     return <>
       <fieldset className="plain" disabled={readOnly}>
-        {tab === "policies" || tab === "pricing" ? <Policies {...props} pricing={tab === "pricing"} />
-            : tab === "tokenizers" ? <TokenizerSettings {...props} />
+        {tab === "tokenizers" ? <TokenizerSettings {...props} />
             : tab === "logs" ? <><LogSettings {...props} /><LogRedaction {...props} /></> : <><InstanceSection {...props} /><Settings {...props} /><ClientAccess {...props} /></>}
       </fieldset>
       {tab === "settings" && <HostSettings />}

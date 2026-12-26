@@ -1,12 +1,13 @@
 import { Plus, Trash2 } from "lucide-react"
 import { useState } from "react"
-import type { ConfigDocument, Price, PriceAdjustment, PriceBook, PriceCard, PriceCondition, Priced } from "@/api/types"
+import type { ConfigDocument, Price, PriceAdjustment, PriceBand, PriceBook, PriceCard, PriceCondition, Priced } from "@/api/types"
 import type { Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { Button, IconButton, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
 import { useOperation } from "./condition"
 import { AmountField, CurrencyField, Form, IdField, Kept, MetricField, Picks, useMetric } from "./fields"
 import { always, currencies, editAccounting, fromNanos, isAlways, move, nativeModels, OPERATIONS, put } from "./model"
+import { inOrder } from "./price-catalog"
 import { useText } from "./text"
 
 const MILLION = 1_000_000
@@ -51,11 +52,12 @@ export function useBookText() {
   }
 }
 
-export function BookForm({ document, edit, item, isNew, onClose }: {
+export function BookForm({ document, edit, item, isNew, onSaved, onClose }: {
   document: ConfigDocument
   edit: Edit
   item: Priced<PriceBook>
   isNew: boolean
+  onSaved?: (id: string) => void
   onClose: () => void
 }) {
   const { say } = useText()
@@ -76,7 +78,10 @@ export function BookForm({ document, edit, item, isNew, onClose }: {
   return (
     <Form title={isNew ? say("book_add") : say("book_edit", { id: item.id })} onClose={onClose}
       problem={incomplete ? say(terms.cards.length ? "choose_missing" : "cards_missing") : undefined}
-      onSave={() => editAccounting(edit, (accounting) => ({ books: put(accounting.books, { id, terms }) }))}>
+      onSave={() => {
+        editAccounting(edit, (accounting) => ({ books: put(accounting.books, { id, terms: { ...terms, cards: terms.cards.map((card) => ({ ...card, prices: inOrder(card.prices) })) } }) }))
+        onSaved?.(id)
+      }}>
       <div className="form-grid">
         <IdField value={id} isNew={isNew} taken={books.some((item) => item.id === id)} hint={say("book_id_hint")} onChange={setId} />
         <CurrencyField value={terms.currency} known={currencies(document)} onChange={(currency) => set({ currency })} />
@@ -148,7 +153,6 @@ export function PriceList({ currency, value, onChange }: { currency: string; val
       {value.map((price, index) => (
         <PriceFields key={keys[index]} currency={currency} number={index + 1} value={price}
           onChange={(next) => set(value.map((item, i) => (i === index ? next : item)))}
-          onUp={index ? () => set(move(value, index, -1), move(keys, index, -1)) : undefined}
           onRemove={() => set(value.filter((_, i) => i !== index), keys.filter((_, i) => i !== index))} />
       ))}
       <Button className="policy-inline" onClick={() => set(
@@ -164,29 +168,30 @@ const words = (text: string) => {
   return list.length ? list : null
 }
 
-function PriceFields({ currency, number, value, onChange, onUp, onRemove }: {
+function PriceFields({ currency, number, value, onChange, onRemove }: {
   currency: string
   number: number
   value: Price
   onChange: (value: Price) => void
-  onUp?: () => void
   onRemove: () => void
 }) {
   const { say } = useText()
   const metric = useMetric()
   const per = usePer()
-  const { price } = useBookText()
-  const [tiers, setTiers] = useState(value.when.service_tiers?.join(", ") ?? "")
+  const [texts, setTexts] = useState(() => ({
+    service_tiers: value.when.service_tiers?.join(", ") ?? "", sizes: value.when.sizes?.join(", ") ?? "", qualities: value.when.qualities?.join(", ") ?? "",
+  }))
   const { rate, when } = value
-  const conditional = !isAlways(when)
+  const conditional = !isAlways(when) || !("flat" in rate)
+  const media = /^(images|videos|image_|video_)/.test(value.metric)
   const setWhen = (next: Partial<PriceCondition>) => onChange({ ...value, when: { ...when, ...next } })
-  if (!("flat" in rate) || when.sizes || when.qualities) {
-    return (
-      <div className="policy-price" role="group" aria-label={say("price", { number })}>
-        <p>{price(value, currency)} <small>{say("price_kept")}</small></p>
-        <IconButton icon={Trash2} label={say("price_remove", { metric: metric(value.metric) })} onClick={onRemove} />
-      </div>
-    )
+  const kind = "flat" in rate ? "flat" : "whole" in rate ? "whole" : "graduated"
+  const bands = "flat" in rate ? null : "whole" in rate ? rate.whole : rate.graduated
+  const first = bands ? bands[0]?.nanos ?? 0 : (rate as { flat: number }).flat
+  const setBands = (next: PriceBand[]) => onChange({ ...value, rate: kind === "whole" ? { whole: next } : { graduated: next } })
+  const setKind = (next: string) => {
+    const list = bands ?? [{ from: 0, nanos: first }]
+    onChange({ ...value, rate: next === "whole" ? { whole: list } : next === "graduated" ? { graduated: list } : { flat: first } })
   }
   return (
     <div className="policy-price" role="group" aria-label={say("price", { number })}>
@@ -194,22 +199,35 @@ function PriceFields({ currency, number, value, onChange, onUp, onRemove }: {
         <MetricField label={say("quantity")} value={value.metric} onChange={(next) => onChange({
           ...value, metric: next, per: quantities(next).includes(value.per) ? value.per : quantities(next)[0]!,
         })} />
-        <AmountField label={say("amount")} currency={currency} value={rate.flat} onChange={(nanos) => onChange({ ...value, rate: { flat: nanos ?? 0 } })} />
+        <AmountField label={say("amount")} currency={currency} value={first} onChange={(nanos) => (bands ? setBands([{ from: 0, nanos: nanos ?? 0 }, ...bands.slice(1)]) : onChange({ ...value, rate: { flat: nanos ?? 0 } }))} />
         <SelectField label={say("per")} value={String(value.per)} onChange={(next) => onChange({ ...value, per: Number(next) })}
           options={[...new Set([...quantities(value.metric), value.per])].map((count) => ({ value: String(count), label: per(value.metric, count) }))} />
       </div>
       <IconButton icon={Trash2} label={say("price_remove", { metric: metric(value.metric) })} onClick={onRemove} />
+      {bands && <div className="price-bands">
+        {bands.slice(1).map((band, index) => {
+          const change = (next: Partial<PriceBand>) => setBands(bands.map((item, i) => (i === index + 1 ? { ...item, ...next } : item)))
+          return <div key={index}>
+            <NumberField required min={1} label={say("band_from")} value={band.from || null} error={band.from > bands[index]!.from ? undefined : say("band_wrong")} onChange={(from) => change({ from: from ?? 0 })} />
+            <AmountField label={say("amount")} currency={currency} value={band.nanos} onChange={(nanos) => change({ nanos: nanos ?? 0 })} />
+            <IconButton icon={Trash2} label={say("band_remove")} onClick={() => setBands(bands.filter((_, i) => i !== index + 1))} />
+          </div>
+        })}
+        <Button className="policy-inline" onClick={() => setBands([...bands, { from: (bands.at(-1)?.from ?? 0) * 2 || value.per, nanos: bands.at(-1)?.nanos ?? 0 }])}><Plus size={14} aria-hidden />{say("band_add")}</Button>
+      </div>}
       <details open={conditional || undefined}>
         <summary>{say("price_conditions")}</summary>
         <div className="form-grid">
-          <NumberField min={1} label={say("min_context")} hint={say("min_context_hint")} value={when.min_context} onChange={(min_context) => setWhen({ min_context })} />
-          <TextField code label={say("tiers")} hint={say("tiers_hint")} value={tiers} onChange={(text) => {
-            setTiers(text)
-            setWhen({ service_tiers: words(text) })
-          }} />
+          <NumberField min={1} label={say("min_context")} value={when.min_context} onChange={(min_context) => setWhen({ min_context })} />
+          {(["service_tiers", "sizes", "qualities"] as const).map((name) => (name === "service_tiers" || media || when[name]) &&
+            <TextField key={name} code label={say(`only_${name}`)} hint={say(`only_${name}_hint`)} value={texts[name]} onChange={(text) => {
+              setTexts({ ...texts, [name]: text })
+              setWhen({ [name]: words(text) })
+            }} />)}
+          <SelectField label={say("bands")} value={kind} onChange={setKind}
+            options={[{ value: "flat", label: say("bands_none") }, { value: "whole", label: say("bands_whole") }, { value: "graduated", label: say("bands_graduated") }]} />
           <NumberField min={1} label={say("price_increment")} hint={say("price_increment_hint")} value={value.increment} onChange={(increment) => onChange({ ...value, increment })} />
         </div>
-        {onUp && <Button variant="quiet" onClick={onUp}>{say("price_up")}</Button>}
       </details>
     </div>
   )

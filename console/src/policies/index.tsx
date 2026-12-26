@@ -5,16 +5,17 @@ import { useDraft, type Edit } from "@/lib/draft"
 import { useParams } from "@/lib/router"
 import { Segments } from "@/ui/controls"
 import { Loaded, Loading } from "@/ui/states"
-import { AllLimits } from "./limits"
+import { KeyRestrictions } from "./ceilings"
 import { UserGroupList } from "./groups"
 import { OwnRules, PlatformRules, UserRules } from "./organization"
-import { Management, Permissions } from "./permissions"
+import { Management } from "./permissions"
 import { McpAccess, type McpAccessProps } from "./mcp"
 import { ModelPriceForm } from "./model-price"
 import { Prices } from "./prices"
 import { ProviderAccounts, ProviderRules } from "./provider"
 import { Rewrites } from "./rewrites"
 import { ProviderSets, RuleSets } from "./rule-sets"
+import { Callers, Upstreams } from "./subjects"
 import { loadTexts, TextContext, useText } from "./text"
 import { VariantForm } from "./variant-form"
 import "./policies.css"
@@ -28,18 +29,24 @@ function Translated({ language, children }: { language: string; children: ReactN
   return <TextContext value={use(loadTexts(language))}>{children}</TextContext>
 }
 
-/** Forms for who may call what, and at which price. */
-export function PolicySections({ pricing, ...props }: { document: ConfigDocument; edit: Edit; pricing: boolean }) {
+/** Who may use and manage what, and how much. */
+export function AccessSettings({ view }: { view: "callers" | "upstream" | "management" }) {
+  const { config, document, edit, readOnly } = useDraft()
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
+  const props = { document, edit }
   return (
     <Texts>
-      <div className="policies">
-        {pricing ? <Prices {...props} /> : <>
-          <Permissions {...props} />
-          <Management {...props} />
-        </>}
-      </div>
+      <fieldset className="plain policies" disabled={readOnly}>
+        {view === "callers" ? <Callers {...props} /> : view === "upstream" ? <Upstreams {...props} /> : <><Management {...props} /><KeyRestrictions {...props} /></>}
+      </fieldset>
     </Texts>
   )
+}
+
+export function PriceSettings() {
+  const { config, document, edit, readOnly } = useDraft()
+  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
+  return <Texts><fieldset className="plain policies" disabled={readOnly}><Prices document={document} edit={edit} /></fieldset></Texts>
 }
 
 /** Limits and rights of one organization, set by the platform or by its own administrators. */
@@ -56,17 +63,6 @@ export function UserGroups() {
   const { config, document, edit, readOnly } = useDraft()
   if (!document) return <Loaded result={config} permission="view_configuration" rows={3}>{() => null}</Loaded>
   return <Texts><fieldset className="plain policies" disabled={readOnly}><UserGroupList document={document} edit={edit} /></fieldset></Texts>
-}
-
-/** Rates, budgets and concurrency for every caller and provider. */
-export function LimitSettings() {
-  const { config, document, edit, readOnly } = useDraft()
-  if (!document) return <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
-  return (
-    <Texts>
-      <fieldset className="plain policies" disabled={readOnly}><AllLimits document={document} edit={edit} /></fieldset>
-    </Texts>
-  )
 }
 
 /** The limits of one provider and its accounts. */

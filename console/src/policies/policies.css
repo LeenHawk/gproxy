@@ -1,11 +1,13 @@
 /* Forms for permissions, limits, rewrites and prices. */
-.policy-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.policy-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 4px 0; align-items: center; border-top: 1px solid var(--rule); }
 ol.policy-rows > li { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .policy-rows > li:first-child { border-top: 0; }
 .policy-rows > li > div { min-width: 0; overflow-wrap: anywhere; }
 .policy-rows p { color: var(--ink-2); }
 .policy-rows li[data-disabled] h3 { color: var(--ink-2); font-weight: 400; }
 .policy-rows small { color: var(--ink-2); }
+.policy-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; align-self: center; }
+.policy-row > .policy-notice { flex-basis: 100%; }
 .policy-place { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .policy-actions { display: flex; align-items: flex-start; }
 .policy-rows .policy-notice { margin-top: 2px; }
@@ -77,4 +79,46 @@ ol.policy-rows > li { grid-template-columns: 22px minmax(0, 1fr) auto; }
   .policy-price > div { grid-template-columns: minmax(0, 1fr); }
   .policy-clauses > div { grid-template-columns: minmax(0, 1fr); }
   .policy-clauses > div > .icon-button { margin-top: 0; }
+}
+
+.table input.cell-input { width: 76px; min-width: 0; min-height: calc(var(--row) - 10px); padding: 2px 8px; border: 1px solid transparent; background: none; text-align: end; font: inherit; font-variant-numeric: tabular-nums; }
+.table tr:hover input.cell-input { border-color: var(--rule); }
+.table input.cell-input:focus { border-color: var(--ink); background: var(--background); }
+.table input.cell-input[aria-invalid] { border-color: var(--fault); }
+.table thead th.numeric:has(~ th) { padding-right: 27px; }
+.table thead th.numeric:last-child { padding-right: 9px; }
+.table + .section, .pager + .section { margin-top: 32px; }
+.table [id^="models-"] { min-height: calc(var(--row) - 8px); height: calc(var(--row) - 8px); max-width: 260px; margin-left: -13px; border-color: transparent; }
+.table tr:hover [id^="models-"] { border-color: var(--rule); }
+.cell-more { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--ink-2); font-size: 13px; }
+.cell-more .icon-button { height: calc(var(--row) - 10px); }
+.cell-lines { display: grid; grid-auto-rows: minmax(calc(var(--row) - 10px), auto); align-items: center; justify-items: start; }
+.numeric > .cell-lines { justify-items: end; }
+.cell-lines small { color: var(--ink-2); font-weight: 400; }
+.table tr:has(.cell-lines > :nth-child(2)) > :is(td, th) { vertical-align: top; }
+.table tr:has(.cell-lines > :nth-child(2)) > td:not(:has(> .cell-lines, > .cell-more)) { line-height: calc(var(--row) - 10px); }
+.policy-price > .price-bands { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.price-bands > div { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: start; width: calc(100% - 44px); }
+.price-bands .icon-button { margin-top: 22px; }
+@media (max-width: 719px) { .price-bands > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; width: 100%; } }
+.cell-list { display: inline-grid; justify-items: end; }
+.table .cell-budget > .cell-input { margin-left: -9px; text-align: start; }
+.cell-budget { display: inline-flex; align-items: center; gap: 4px; }
+.cell-budget > select { width: auto; min-height: calc(var(--row) - 10px); padding-block: 2px; border-color: transparent; background-color: transparent; }
+.cell-button { justify-content: flex-start; margin-left: -10px; font-weight: 400; }
+.policies button[aria-pressed="true"] { border-color: var(--ink); background: var(--hover); }
+@container (max-width: 719px) {
+  .table tbody :is(td, th):has(> .cell-budget, > [id^="models-"], > .cell-more, > .cell-list) { grid-column: 1 / -1; align-items: center; }
+  .table .cell-budget > .cell-input { margin-left: 0; text-align: end; }
+  .table [id^="models-"] { flex: 0 1 220px; margin: 0 -13px 0 0; }
+  .table tbody :is(td, th):has(> .cell-input, > .cell-lines) { align-items: flex-start; }
+  .table tbody :is(td, th):has(> .cell-lines)::before { line-height: calc(var(--row) - 10px); }
+  .table input.cell-input { margin-right: -8px; }
+  .table :is(td, th) > .cell-lines { margin-left: auto; }
+  .table tbody th > .cell-lines { margin-left: 0; }
+  .table .cell-lines input.cell-input { width: 60px; }
+  .cell-lines small { display: none; }
+  .cell-lines > [data-context] { display: flex; align-items: center; }
+  .cell-lines > [data-context]::before { content: attr(data-context); color: var(--ink-2); white-space: nowrap; }
+  .table .cell-budget > .cell-input { margin-right: 0; }
 }

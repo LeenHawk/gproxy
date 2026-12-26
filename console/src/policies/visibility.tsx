@@ -64,11 +64,11 @@ export function RestrictedObjects({ document, edit }: Props) {
     return { kind, rows }
   }).filter(({ rows }) => rows.length)
   return (
-    <Section title={say("visibility")} note={say("visibility_note")} tools={
+    <Section title={say("visibility")} tools={
       <AddButton onClick={() => setEditing("new")}>{say("visibility_add")}</AddButton>
     }>
       {(total > SEARCHED || query) && <SearchBox className="mb-2 max-w-sm" label={say("visibility_find")} value={query} onChange={setQuery} />}
-      {!lists.length && <p className="hint">{say(total ? "found_none" : "visibility_none")}</p>}
+      {!lists.length && total > 0 && <p className="hint">{say("found_none")}</p>}
       {lists.map(({ kind, rows }) => (
         <div key={kind} className="policy-sub">
           <header><h3>{say(`part_${kind}`)}</h3></header>

@@ -2,8 +2,10 @@ import { Pencil, Plus } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { JsonValue } from "@/api/types"
+import { advanced } from "@/lib/advanced"
 import { useFormat } from "@/lib/format"
 import { spoken, useLabel } from "@/lib/label"
+import { useStore } from "@/lib/store"
 import { Button, Field, IconButton, Menu, SelectField, TextField, type MenuItem, type Option } from "@/ui/controls"
 import { Confirm, Dialog } from "@/ui/dialog"
 import { FieldSet, focusProblem, ListEntries } from "@/ui/entries"
@@ -273,6 +275,7 @@ export interface Row {
 export function Rows({ label, rows, numbered }: { label: string; rows: Row[]; numbered?: boolean }) {
   const { t } = useTranslation()
   const { say } = useText()
+  const raw = useStore(advanced)
   const [removing, setRemoving] = useState<Row | null>(null)
   const paging = usePaging(rows.length)
   const List = numbered ? "ol" : "ul"
@@ -282,12 +285,12 @@ export function Rows({ label, rows, numbered }: { label: string; rows: Row[]; nu
         {rows.slice(paging.start, paging.end).map((row, index) => (
           <li key={row.id} data-disabled={row.disabled || undefined}>
             {numbered && <span className="policy-place" aria-hidden>{paging.start + index + 1}</span>}
-            {row.line ?? <div>
+            {row.line ?? <div className="policy-row">
               <h3>{row.title}{row.disabled && <em className="edited">{say("disabled")}</em>}</h3>
               {row.details?.map((detail, i) => <p key={i}>{detail}</p>)}
               {row.managedBy && <p>{say("managed", { organization: row.managedBy })}</p>}
               {row.notes?.map((note, i) => <Notice key={i}>{note}</Notice>)}
-              {row.title !== row.id && <small className="code">{row.id}</small>}
+              {raw && row.title !== row.id && <small className="code">{row.id}</small>}
             </div>}
             <div className="policy-actions">
               {row.edit && <IconButton icon={Pencil} label={say("edit_item", { id: row.id })} onClick={row.edit} />}

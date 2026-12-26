@@ -20,13 +20,15 @@ type Props = Selection & Pick<AriaAttributes, "aria-describedby" | "aria-invalid
   id: string
   label: string
   disabled?: boolean
+  /** What nothing chosen means. */
+  empty?: string
   options: Option[]
 }
 
 /** Search and selection live separately so narrowing the list never drops a pick. */
 export function SearchableSelect(props: Props) {
   const { t } = useTranslation()
-  const { id, label, options, disabled } = props
+  const { id, label, options, disabled, empty } = props
   const trigger = useRef<HTMLButtonElement>(null)
   const [container, setContainer] = useState<HTMLElement | null>(null)
   const labels = new Map(options.map(item => [item.value, item]))
@@ -45,7 +47,7 @@ export function SearchableSelect(props: Props) {
           aria-label={`${label} · ${summary || t("picker.choose")}`} title={summary}
           className="w-full min-w-0 justify-start border-input px-3 text-start font-normal">
           {!props.multiple && labels.get(props.value)?.icon}
-          <span className={cn("flex-1 truncate", !summary && "text-muted-foreground")}>{summary || t("picker.choose")}</span>
+          <span className={cn("flex-1 truncate", !summary && "text-muted-foreground")}>{summary || empty || t("picker.choose")}</span>
           {props.multiple && picked.length > 1 && <span className="text-muted-foreground tabular-nums">{picked.length}</span>}
           <ChevronsUpDown aria-hidden className="text-muted-foreground" />
         </Button>

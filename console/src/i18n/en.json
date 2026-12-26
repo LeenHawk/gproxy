@@ -1,4 +1,18 @@
 {
+  "access": {
+    "budget": "Budget",
+    "rate": "Requests",
+    "concurrent": "At once",
+    "each_minute": "per minute",
+    "each_day": "per day",
+    "each_week": "per week",
+    "each_month": "per month",
+    "each_total": "in total",
+    "each_custom": "custom period",
+    "callers": "Callers",
+    "upstream": "Upstream",
+    "management": "Management"
+  },
   "instance": {
     "about": "About gpmux",
     "components": "The repository lists the licences of the components.",
@@ -154,6 +168,9 @@
     "scope_account": "Upstream account"
   },
   "billing": {
+    "otherPrices": "Other prices",
+    "statement": "Charges",
+    "prices": "Prices",
     "charged": "Charged in {{currency}}", "empty": "No billed calls in this period",
     "emptyBody": "Choose a longer period or another account.", "failed": "Failed",
     "opened": "Started", "pending": "Without a final amount", "pendingEmpty": "Nothing here", "reason": "Reason",
@@ -182,10 +199,8 @@
   "network": {"proxy": "Proxy", "profile": "Client profile", "proxies": "Proxies", "profiles": "Client profiles", "defaults": "Default connection", "address": "Address", "max_clients": "Cached clients", "client_idle_secs": "Close unused clients after"},
   "configuration": {
     "tokenizers": "Tokenizers",
-    "transfer": "Export and import",
-    "pricing": "Pricing and billing", "logs": "Logs and storage",
-    "network": "Network and clients", "limits": "Limits and budgets", "oauth": "OAuth apps",
-    "policies": "Access and policies",
+    "transfer": "Export and import", "logs": "Logs and storage",
+    "network": "Network and clients", "oauth": "OAuth apps",
     "behind": "Revision {{stored}} is published, {{active}} is still running",
     "document": "Document", "refresh": "Load now", "settings": "General"
   },
@@ -457,6 +472,7 @@
     "minLength": "At least 8 characters"
   },
   "nav": {
+    "permissions": "Access and limits",
     "routes": "Model routes",
     "rewrites": "Rewrite rules",
     "mcp": "MCP servers",

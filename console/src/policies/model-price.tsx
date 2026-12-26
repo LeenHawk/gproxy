@@ -6,7 +6,7 @@ import { Button, Toggle } from "@/ui/controls"
 import { PriceList } from "./books"
 import { CurrencyField, Form } from "./fields"
 import { always, currencies } from "./model"
-import { applyPrices, cardsOf, listed, loadCatalog, perMillion, priceOf } from "./price-catalog"
+import { applyPrices, cardsOf, inOrder, listed, loadCatalog, perMillion, priceOf } from "./price-catalog"
 import { useText } from "./text"
 
 const blank = (metric: string): Price => ({ metric, when: always(), rate: { flat: 0 }, per: 1_000_000, increment: null }) as Price
@@ -25,7 +25,7 @@ export function ModelPriceForm({ document, edit, provider, model, onClose }: { d
   const save = () => edit((current) => applyPrices(current, [{
     provider, model,
     // The first card has the prices of this form. The others are for operations of their own and go before it.
-    cards: [...cards.slice(1), { ...(cards[0] ?? { operations: null, adjustments: [], context: ["input_tokens", "cache_read_tokens", "cache_write_tokens"], mixed_cache: "total" }), models: [model], prices }],
+    cards: [...cards.slice(1), { ...(cards[0] ?? { operations: null, adjustments: [], context: ["input_tokens", "cache_read_tokens", "cache_write_tokens"], mixed_cache: "total" }), models: [model], prices: inOrder(prices) }],
   }], { id: `models-${provider.id}`, currency, subscription }))
   return (
     <Form title={say("model_price", { model })} onClose={onClose} onSave={save} problem={prices.length ? undefined : say("model_price_missing")}>
