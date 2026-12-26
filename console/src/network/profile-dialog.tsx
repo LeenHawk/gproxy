@@ -9,7 +9,7 @@ import { ErrorText } from "@/ui/states"
 import { Dialog, useSubmit } from "@/ui/dialog"
 import { useExits } from "./exit"
 import { CUSTOM, identityProblem, PRESET, pretty, prettySource } from "./identity"
-import { BACKENDS, defined, editNetwork, ENCODINGS, nameProblem } from "./model"
+import { BACKENDS, CHANNEL, defined, editNetwork, ENCODINGS, nameProblem } from "./model"
 import { useSay, type Say } from "./text"
 
 interface EntryDialogProps {
@@ -56,7 +56,8 @@ export function ProfileDialog({ name: stored, onSaved, onClose }: EntryDialogPro
         // Untouched text keeps its stored form, so saving it again changes nothing.
         : json === original ? profile.emulation : JSON.stringify(JSON.parse(json))
     const next = defined({ ...profile, proxy, emulation })
-    editNetwork(edit, (network) => ({ ...network, profiles: { ...network.profiles, [name]: next } }))
+    editNetwork(edit, (network) => ({ ...network, profiles: Object.fromEntries(Object.entries({ ...network.profiles, [name]: next })
+      .filter(([key, item]) => key !== CHANNEL || Object.keys(item).length)) }))
     onSaved?.(name)
   }, onClose)
   const save = () => {
@@ -70,7 +71,7 @@ export function ProfileDialog({ name: stored, onSaved, onClose }: EntryDialogPro
     onChange: (value: number | null) => set({ [key]: value ?? undefined }),
   })
   return (
-    <Dialog wide title={stored === undefined ? say("add_profile") : say("edit_named", { name: stored })} onClose={onClose} onSubmit={save}
+    <Dialog wide title={stored === undefined ? say("add_profile") : say("edit_named", { name: stored === CHANNEL ? say("default_client") : stored })} onClose={onClose} onSubmit={save}
       footer={<>
         <Button onClick={onClose}>{t("action.cancel")}</Button>
         <Button type="submit" variant="primary" busy={busy}>{t("action.save")}</Button>

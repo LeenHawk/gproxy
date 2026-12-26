@@ -1,4 +1,6 @@
 {
+  "default_client": "默认客户端",
+  "global": "全局",
   "defaults": "默认",
   "proxy": "代理",
   "profile": "客户端配置",

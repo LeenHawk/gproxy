@@ -2249,7 +2249,8 @@ export type NetworkBinding = { profile?: string, };
 
 export type NetworkSettings = { max_clients: number, client_idle_secs: number,
 /**
- * For every connection whose client profile names no proxy itself.
+ * For every connection whose client profile names no proxy itself. The
+ * system proxy unless set.
  */
 proxy: ClientProxy, defaults: NetworkBinding, profiles: { [key in string]: ClientProfile }, };
 

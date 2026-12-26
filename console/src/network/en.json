@@ -1,4 +1,6 @@
 {
+  "default_client": "Default client",
+  "global": "Global",
   "defaults": "Default",
   "proxy": "Proxy",
   "profile": "Client profile",

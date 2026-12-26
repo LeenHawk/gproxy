@@ -11,7 +11,7 @@ import { useSay } from "./text"
 
 /** The proxy of a client. Its profile may leave it to the global one. */
 export const effectiveProxy = (network: NetworkSettings, profile?: string): ProbeProxy =>
-  ({ proxy: (profile && profile !== "channel" && network.profiles[profile]?.proxy) || network.proxy })
+  ({ proxy: network.profiles[profile || "channel"]?.proxy || network.proxy })
 
 /** A button and, once it was used, the addresses upstreams see. They vanish when the proxy changes. */
 export function useExits(probe: ProbeProxy) {

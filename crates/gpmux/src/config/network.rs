@@ -15,7 +15,8 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc, time::Duration};
 pub struct NetworkSettings {
     pub max_clients: NonZeroU32,
     pub client_idle_secs: NonZeroU32,
-    /// For every connection whose client profile names no proxy itself.
+    /// For every connection whose client profile names no proxy itself. The
+    /// system proxy unless set.
     pub proxy: ClientProxy,
     pub defaults: NetworkBinding,
     /// Read only when importing split network settings.
@@ -24,6 +25,10 @@ pub struct NetworkSettings {
     pub proxies: BTreeMap<String, ProxyRef>,
     pub profiles: BTreeMap<String, ClientProfile>,
 }
+
+/// The client profile without another selection. It may be absent, which leaves
+/// everything to the channel.
+const CHANNEL: &str = "channel";
 
 impl NetworkSettings {
     /// The revisions of all proxies in use.
@@ -100,8 +105,8 @@ pub struct ProxyRef {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ClientProxy {
-    #[default]
     Direct,
+    #[default]
     System,
     Explicit(ProxyRef),
 }
@@ -262,7 +267,7 @@ impl Network {
         let valid = |id: &str| !id.is_empty() && id.trim() == id;
         let check = |binding: &NetworkBinding| {
             if let Some(name) = &binding.profile
-                && name != "channel"
+                && name != CHANNEL
                 && !settings.profiles.contains_key(name)
             {
                 return Err(invalid("network.profile", "unknown client profile"));
@@ -312,11 +317,8 @@ impl Network {
             .map_err(|_| invalid("network.proxy", "could not construct HTTP client"))?;
         let mut profiles = BTreeMap::new();
         for (name, profile) in &settings.profiles {
-            if !valid(name) || name == "channel" {
-                return Err(invalid(
-                    "network.profiles",
-                    "invalid or reserved client profile name",
-                ));
+            if !valid(name) {
+                return Err(invalid("network.profiles", "invalid client profile name"));
             }
             let proxy = match &profile.proxy {
                 None => None,
@@ -357,17 +359,15 @@ impl Network {
         ];
         let mut config = base.clone();
         config.proxy = self.proxy.clone();
-        if let Some(name) = bindings.iter().flatten().find_map(|b| b.profile.as_deref())
-            && name != "channel"
-        {
-            let (profile, proxy) = self
-                .profiles
-                .get(name)
-                .ok_or_else(|| invalid("network.profile", "unknown client profile"))?;
+        let name = bindings.iter().flatten().find_map(|b| b.profile.as_deref());
+        let name = name.unwrap_or(CHANNEL);
+        if let Some((profile, proxy)) = self.profiles.get(name) {
             profile.apply(&mut config)?;
             if let Some(value) = proxy {
                 config.proxy = value.clone();
             }
+        } else if name != CHANNEL {
+            return Err(invalid("network.profile", "unknown client profile"));
         }
         Ok(config)
     }
@@ -442,7 +442,9 @@ impl Document {
                 String::clone(name)
             } else {
                 let mut profile = match base.map(String::as_str) {
-                    None | Some("channel") => ClientProfile::default(),
+                    None | Some(CHANNEL) => {
+                        network.profiles.get(CHANNEL).cloned().unwrap_or_default()
+                    }
                     Some(name) => network
                         .profiles
                         .get(name)
@@ -453,7 +455,7 @@ impl Document {
                 let label = base.map_or_else(|| proxy.clone(), |name| format!("{name} · {proxy}"));
                 let mut name = label.clone();
                 let mut i = 2;
-                while name == "channel" || network.profiles.contains_key(&name) {
+                while name == CHANNEL || network.profiles.contains_key(&name) {
                     name = format!("{label} {i}");
                     i += 1;
                 }
@@ -491,7 +493,7 @@ impl Document {
             if global.as_ref() != Some(name) && !clients.keys().any(|(_, proxy)| proxy == name) {
                 let mut label = name.clone();
                 let mut suffix = 2;
-                while network.profiles.contains_key(&label) || label == "channel" {
+                while network.profiles.contains_key(&label) || label == CHANNEL {
                     label = format!("{name} {suffix}");
                     suffix += 1;
                 }

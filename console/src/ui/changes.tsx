@@ -91,7 +91,7 @@ export function ChangeList({ changes, documents }: { changes: Change[]; document
   const visible = raw ? changes : [...priced, ...limited, ...rest.flatMap((change): Change[] => {
     if (change.path[0] === "network") {
       const [, section, ...rest] = change.path
-      return [{ ...change, path: [t("configuration.network"), label(`network.${section}`, spoken(String(section))), ...rest] }]
+      return [{ ...change, path: [t("configuration.network"), label(`network.${section}`, spoken(String(section))), ...(section === "profiles" && rest[0] === "channel" ? [t("network.default_client"), ...rest.slice(1)] : rest)] }]
     }
     if (change.path[0] === "accounting" && change.path[1] === "rules" && (change.path[2] === "permissions" || change.path[2] === "limits" || change.path[2] === "management")) {
       return [{ ...change, path: [t("nav.permissions"), ...change.path.slice(3)], before: chosen(change.before), after: chosen(change.after) }]

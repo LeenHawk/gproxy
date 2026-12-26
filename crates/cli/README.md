@@ -102,6 +102,7 @@ credential IDs. Select a different channel by adding another provider.
 
 Open **System → Network and clients**. **Global proxy** applies to every
 provider and credential, unless their client profile has a proxy of its own.
+Without a global proxy, the system proxy applies.
 Client profiles and the default client are on the same page. Proxy URLs can use HTTP, HTTPS,
 SOCKS5 or SOCKS5 with remote DNS. The database encrypts each URL under the
 master key. The configuration contains the public address and a revision
@@ -110,7 +111,8 @@ number. Replacing the URL requires re-entering its login. Never put credentials 
 Under **Providers → Network**, choose one client profile. A credential can
 override its provider, which can override the gateway default. The whole
 profile is selected together, including its proxy if it has one. Unset fields use the
-channel defaults. In the profile, choose **No proxy** for direct access or
+channel defaults. Without a selection the **Default client** applies, which can be
+edited like any other profile. In the profile, choose **No proxy** for direct access or
 **System proxy** to use the system settings. The network selector in **Add provider** uses
 published entries for the first sign-in and model lookup. Review and publish
 draft changes before expecting them to affect live traffic.

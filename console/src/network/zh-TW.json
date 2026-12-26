@@ -1,4 +1,6 @@
 {
+  "default_client": "預設用戶端",
+  "global": "全域",
   "defaults": "預設",
   "proxy": "代理伺服器",
   "profile": "用戶端設定檔",

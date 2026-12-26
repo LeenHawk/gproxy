@@ -5,7 +5,7 @@ import { useFormat } from "@/lib/format"
 import { Field, IconButton } from "@/ui/controls"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { effectiveProxy, useExits } from "./exit"
-import { describeProfile, sortedNames } from "./model"
+import { CHANNEL, describeProfile, sortedNames } from "./model"
 import { ProfileDialog } from "./profile-dialog"
 import { useSay } from "./text"
 
@@ -25,12 +25,13 @@ export function BindingField({ network, value, inherited, label, publishedOnly, 
   const [editor, setEditor] = useState<{ name?: string } | null>(null)
   const { profiles } = network
   const current = value || inherited
-  const profile = current && Object.hasOwn(profiles, current) ? profiles[current] : undefined
-  const missing = current && current !== "channel" && !profile
-  const channel = say("channel_default")
+  const name = current || CHANNEL
+  const profile = Object.hasOwn(profiles, name) ? profiles[name] : undefined
+  const missing = name !== CHANNEL && !profile
+  const channel = say("default_client")
   const options = [
-    { value: "", label: say("inherit", { value: inherited && inherited !== "channel" ? inherited : channel }) },
-    ...(value === "channel" || (inherited && inherited !== "channel") ? [{ value: "channel", label: channel }] : []),
+    { value: "", label: say("inherit", { value: inherited && inherited !== CHANNEL ? inherited : channel }) },
+    ...(value === CHANNEL || (inherited && inherited !== CHANNEL) ? [{ value: CHANNEL, label: channel }] : []),
     ...sortedNames(profiles).map(name => ({ value: name, label: name })),
   ]
   const exits = useExits(effectiveProxy(network, current))
@@ -40,7 +41,7 @@ export function BindingField({ network, value, inherited, label, publishedOnly, 
       {field => <div className="with-action">
         <SearchableSelect {...field} label={title} value={value ?? ""} options={options} onChange={next => onChange(next || undefined)} />
         {!missing && exits.button}
-        {!publishedOnly && value && profile && <IconButton icon={Pencil} label={say("edit_named", { name: value })} onClick={() => setEditor({ name: value })} />}
+        {!publishedOnly && value && !missing && <IconButton icon={Pencil} label={say("edit_named", { name: value === CHANNEL ? channel : value })} onClick={() => setEditor({ name: value })} />}
         {!publishedOnly && <IconButton icon={Plus} label={say("add_profile")} onClick={() => setEditor({})} />}
         {editor && <ProfileDialog name={editor.name} onClose={() => setEditor(null)} onSaved={editor.name ? undefined : onChange} />}
       </div>}

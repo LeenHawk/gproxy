@@ -187,7 +187,7 @@
     "search": "Поиск каналов"
   },
   "completeness": { "complete": "Полные", "missing": "Нет данных", "partial": "Неполные" },
-  "network": {"proxy": "Прокси", "profile": "Профиль клиента", "proxies": "Прокси", "profiles": "Профили клиента", "defaults": "Подключение по умолчанию", "address": "Адрес", "max_clients": "Клиентов в кэше", "client_idle_secs": "Закрывать неиспользуемые клиенты через"},
+  "network": {"default_client": "Клиент по умолчанию", "proxy": "Прокси", "profile": "Профиль клиента", "proxies": "Прокси", "profiles": "Профили клиента", "defaults": "Подключение по умолчанию", "address": "Адрес", "max_clients": "Клиентов в кэше", "client_idle_secs": "Закрывать неиспользуемые клиенты через"},
   "configuration": {
     "tokenizers": "Токенизаторы",
     "transfer": "Экспорт и импорт", "logs": "Журналы и хранение",

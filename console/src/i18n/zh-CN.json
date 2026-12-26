@@ -180,7 +180,7 @@
     "search": "搜索渠道"
   },
   "completeness": { "complete": "完整", "missing": "未返回", "partial": "不完整" },
-  "network": {"proxy": "代理", "profile": "客户端配置", "proxies": "代理", "profiles": "客户端配置", "defaults": "默认连接", "address": "地址", "max_clients": "缓存的客户端数量", "client_idle_secs": "客户端空闲淘汰时间"},
+  "network": {"default_client": "默认客户端", "proxy": "代理", "profile": "客户端配置", "proxies": "代理", "profiles": "客户端配置", "defaults": "默认连接", "address": "地址", "max_clients": "缓存的客户端数量", "client_idle_secs": "客户端空闲淘汰时间"},
   "configuration": {
     "tokenizers": "分词器",
     "transfer": "导出与导入", "logs": "日志与存储",

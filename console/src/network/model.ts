@@ -8,7 +8,11 @@ import type { Say } from "./text"
 export const BACKENDS = { reqwest: "reqwest · Rustls", wreq: "wreq · BoringSSL", reqwest_native: "reqwest · native TLS" } as const
 export const ENCODINGS = ["gzip", "brotli", "deflate", "zstd"] as const
 
-export const sortedNames = (entries: object) => Object.keys(entries).sort((a, b) => a.localeCompare(b))
+/** The client without another selection. It is not stored while everything is left to the channel. */
+export const CHANNEL = "channel"
+
+/** Without the default client. */
+export const sortedNames = (entries: object) => Object.keys(entries).filter((name) => name !== CHANNEL).sort((a, b) => a.localeCompare(b))
 
 /** Copies without unset fields, because an undefined one counts as a change of the draft. */
 export const defined = <T extends object>(value: T): T =>
@@ -47,7 +51,7 @@ export function references({ network, providers }: ConfigDocument, name: string,
 
 export function nameProblem(name: string, entries: object, say: Say): string | undefined {
   if (!name) return say("name_empty")
-  if (name === "channel") return say("name_reserved")
+  if (name === CHANNEL) return say("name_reserved")
   return Object.hasOwn(entries, name) ? say("name_taken") : undefined
 }
 

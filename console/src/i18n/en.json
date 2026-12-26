@@ -195,7 +195,7 @@
     "search": "Search channels"
   },
   "completeness": { "complete": "Complete", "missing": "Not reported", "partial": "Incomplete" },
-  "network": {"proxy": "Proxy", "profile": "Client profile", "proxies": "Proxies", "profiles": "Client profiles", "defaults": "Default connection", "address": "Address", "max_clients": "Cached clients", "client_idle_secs": "Close unused clients after"},
+  "network": {"default_client": "Default client", "proxy": "Proxy", "profile": "Client profile", "proxies": "Proxies", "profiles": "Client profiles", "defaults": "Default connection", "address": "Address", "max_clients": "Cached clients", "client_idle_secs": "Close unused clients after"},
   "configuration": {
     "tokenizers": "Tokenizers",
     "transfer": "Export and import", "logs": "Logs and storage",

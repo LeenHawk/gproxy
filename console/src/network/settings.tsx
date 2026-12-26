@@ -13,7 +13,7 @@ import { SecretField } from "@/ui/entries"
 import { Quantity } from "@/ui/quantity"
 import { ErrorText, Loaded } from "@/ui/states"
 import { useExits } from "./exit"
-import { describeProfile, editNetwork, references, sortedNames } from "./model"
+import { CHANNEL, describeProfile, editNetwork, references, sortedNames } from "./model"
 import { ProfileDialog } from "./profile-dialog"
 import { useSay } from "./text"
 
@@ -25,9 +25,9 @@ export function Settings() {
   const [removing, setRemoving] = useState<string | null>(null)
   if (!document) return <Loaded result={config} permission="view_configuration" rows={6}>{() => null}</Loaded>
   const { network } = document
-  const selected = network.defaults.profile ?? "channel"
+  const selected = network.defaults.profile ?? CHANNEL
   const choose = (name: string) => editNetwork(edit, current => ({
-    ...current, defaults: name === "channel" ? {} : { profile: name },
+    ...current, defaults: name === CHANNEL ? {} : { profile: name },
   }))
   return (
     <fieldset className="plain max-w-5xl" disabled={readOnly}>
@@ -37,8 +37,8 @@ export function Settings() {
       }>
         <fieldset className="border-t border-border">
           <legend className="sr-only">{say("defaults")}</legend>
-          {["channel", ...sortedNames(network.profiles)].map(name => {
-            const builtIn = name === "channel"
+          {[CHANNEL, ...sortedNames(network.profiles)].map(name => {
+            const builtIn = name === CHANNEL
             const profile = network.profiles[name]
             return (
               <div key={name} className="flex min-h-14 items-center gap-2 border-b border-border py-2">
@@ -46,15 +46,15 @@ export function Settings() {
                   <input type="radio" name="default-client" className="size-4 shrink-0 accent-primary"
                     checked={name === selected} onChange={() => choose(name)} />
                   <span className="min-w-0 [overflow-wrap:anywhere]">
-                    <span className="font-medium">{builtIn ? say("channel_default") : name}</span>
-                    {name === selected && <span className="ml-2 text-sm text-muted-foreground">{say("defaults")}</span>}
+                    <span className="font-medium">{builtIn ? say("default_client") : name}</span>
+                    {name === selected && <span className="ml-2 text-sm text-muted-foreground">{say("global")}</span>}
                     {profile && <span className="block text-sm text-muted-foreground">{describeProfile(profile, say, format)}</span>}
                   </span>
                 </label>
-                {!builtIn && <div className="ml-auto flex shrink-0">
-                  <IconButton icon={Pencil} label={say("edit_named", { name })} onClick={() => setDialog({ name })} />
-                  <IconButton icon={Trash2} label={say("remove_title", { name })} onClick={() => setRemoving(name)} />
-                </div>}
+                <div className="ml-auto flex shrink-0">
+                  <IconButton icon={Pencil} label={say("edit_named", { name: builtIn ? say("default_client") : name })} onClick={() => setDialog({ name })} />
+                  {!builtIn && <IconButton icon={Trash2} label={say("remove_title", { name })} onClick={() => setRemoving(name)} />}
+                </div>
               </div>
             )
           })}
@@ -113,7 +113,7 @@ function GlobalProxy({ network, edit }: { network: NetworkSettings; edit: Edit }
                 setUrl("")
                 set(next as "direct" | "system")
               }}>
-                {(["direct", "system", "explicit"] as const).map(value => <option key={value} value={value}>{say(value)}</option>)}
+                {(["system", "explicit", "direct"] as const).map(value => <option key={value} value={value}>{say(value)}</option>)}
               </select>
               {exits.button}
             </div>}
