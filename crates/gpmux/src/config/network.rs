@@ -23,6 +23,19 @@ pub struct NetworkSettings {
     pub profiles: BTreeMap<String, ClientProfile>,
 }
 
+impl NetworkSettings {
+    /// The revisions of all proxies in use.
+    pub(crate) fn proxies(&self) -> Vec<i64> {
+        self.profiles
+            .values()
+            .filter_map(|profile| match &profile.proxy {
+                Some(ClientProxy::Explicit(proxy)) => Some(proxy.revision),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
 impl Default for NetworkSettings {
     fn default() -> Self {
         Self {

@@ -44,6 +44,15 @@ pub trait EndpointFactory: Send + Sync {
     fn normalize<'a>(&'a self, _document: &'a mut Document) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
+    /// Delete stored settings that `document` does not use. With a previous
+    /// document, only those that it used, because the others may be drafts.
+    fn discard<'a>(
+        &'a self,
+        _previous: Option<&'a Document>,
+        _document: &'a Document,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
     fn configured<'a>(
         &'a self,
         provider: &'a Provider,
@@ -147,6 +156,12 @@ impl Host {
             r,
             logs.maintenance_interval_secs,
         ))
+    }
+
+    pub(super) async fn discard(&self, previous: Option<&Document>, document: &Document) {
+        if let Err(error) = self.endpoints.discard(previous, document).await {
+            tracing::warn!(%error, "unused connections and proxies not deleted");
+        }
     }
 
     pub(super) async fn normalize(&self, document: &mut Document) -> Result<()> {

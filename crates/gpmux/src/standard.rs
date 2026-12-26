@@ -137,6 +137,7 @@ fn trusted(raw: &str) -> Result<(), &'static str> {
 
 /// A validated profile: the only place its credentials may be sent.
 struct Bound {
+    revision: i64,
     provider_id: String,
     channel: String,
     vendor: Option<serde_json::Value>,
@@ -373,6 +374,7 @@ impl Bound {
             ConnectionConfig::default()
         };
         let profile = Bound {
+            revision: 0,
             provider_id: name.to_owned(),
             connection,
             channel: profile.channel,
@@ -424,6 +426,17 @@ impl EndpointFactory for Channels {
         previous: Option<&'a Snapshot>,
     ) -> BoxFuture<'a, Result<Arc<Network>, ManagementError>> {
         Box::pin(Network::compile(document, previous, &self.credentials))
+    }
+
+    fn discard<'a>(
+        &'a self,
+        previous: Option<&'a Document>,
+        document: &'a Document,
+    ) -> BoxFuture<'a, Result<(), ManagementError>> {
+        Box::pin(async move {
+            self.discard_profiles(previous, document).await?;
+            self.credentials.discard_proxies(previous, document).await
+        })
     }
 
     fn normalize<'a>(

@@ -117,6 +117,7 @@ impl Manager {
                 Err(e) => return Err(e.into()),
             }
         };
+        host.discard(None, &snapshot.document).await;
         let maintenance = host.maintenance(&snapshot.document);
         let interval = Duration::from_secs(host.poll_interval_secs.get());
         let mut changes = sync.watch(interval);
@@ -245,7 +246,7 @@ impl Manager {
             .await?;
         self.store().save_config(expected, &next.document).await?;
         // No await between commit confirmation and the local swap.
-        state.activate(next, &mut guard);
+        state.activate(next, &mut guard).await;
         drop(guard);
         state.sync.notify(revision).await;
         Ok(revision)
@@ -267,11 +268,11 @@ impl Instance {
             .inspect_err(|_| {
                 self.rejected.store(revision, Ordering::Release);
             })?;
-        self.activate(candidate, &mut guard);
+        self.activate(candidate, &mut guard).await;
         Ok(())
     }
 
-    fn activate(&self, next: Snapshot, maintenance: &mut Option<Maintenance>) {
+    async fn activate(&self, next: Snapshot, maintenance: &mut Option<Maintenance>) {
         let next = Arc::new(next);
         let previous = self.active.swap(next.clone());
         previous.runtime.supersede(&next.runtime);
@@ -279,6 +280,9 @@ impl Instance {
             *maintenance = self.host.maintenance(&next.document);
         }
         self.rejected.store(0, Ordering::Release);
+        self.host
+            .discard(Some(&previous.document), &next.document)
+            .await;
     }
 }
 

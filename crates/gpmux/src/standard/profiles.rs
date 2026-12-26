@@ -1,7 +1,8 @@
 //! Provider connection settings are encrypted in the store. A draft references
-//! an immutable revision, so an unpublished one changes nothing.
+//! an immutable revision, so an unpublished one changes nothing. Publishing
+//! deletes the revisions it replaces.
 use super::{Bound, Channels, Profile, Services, endpoints};
-use crate::{channel::builtin, management::ManagementError as Error};
+use crate::{channel::builtin, config::Document, management::ManagementError as Error};
 use arc_swap::ArcSwap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -138,6 +139,7 @@ impl Snapshot {
         let mut bound =
             Bound::compile(&name, saved.profile, endpoints).map_err(|e| invalid("profile", e))?;
         bound.provider_id = saved.provider_id.unwrap_or_else(|| name.clone());
+        bound.revision = revision;
         for other in self.entries.values() {
             if !bound.credential_ids.is_disjoint(&other.credential_ids)
                 && (other.provider_id != bound.provider_id || other.channel != bound.channel)
@@ -256,6 +258,36 @@ impl Channels {
             profile,
         })
         .await
+    }
+
+    pub(super) async fn discard_profiles(
+        &self,
+        previous: Option<&Document>,
+        document: &Document,
+    ) -> Result<()> {
+        let _guard = self.profiles.update.lock().await;
+        let used = |document: &Document, name: &str| {
+            let mut providers = document.providers.iter();
+            providers.any(|provider| provider.profile.as_deref() == Some(name))
+        };
+        let mut next = (*self.profiles.current.load_full()).clone();
+        let mut unused = Vec::new();
+        next.entries.retain(|name, bound| {
+            let keep = used(document, name) || previous.is_some_and(|old| !used(old, name));
+            if !keep {
+                unused.push(bound.revision);
+            }
+            keep
+        });
+        if unused.is_empty() {
+            return Ok(());
+        }
+        self.credentials
+            .store()
+            .delete_channel_profiles(&unused)
+            .await?;
+        self.profiles.current.store(Arc::new(next));
+        Ok(())
     }
 
     async fn persist(&self, saved: Saved) -> Result<ProfileView> {

@@ -1,7 +1,7 @@
 use crate::{Error, Result, Store, database, entity::credential};
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect,
-    Statement,
+    QueryTrait, Statement,
 };
 
 /// An upstream credential, encrypted by the host.
@@ -164,6 +164,22 @@ impl Store {
         }
         Ok(())
     }
+
+    /// The latest one always stays, so that its revision is not used again.
+    pub async fn delete_channel_profiles(&self, revisions: &[i64]) -> Result<()> {
+        use crate::entity::channel_profile::{Column, Entity};
+        let latest = Entity::find()
+            .select_only()
+            .expr(Column::Revision.max())
+            .into_query();
+        Entity::delete_many()
+            .filter(Column::Revision.is_in(revisions.iter().copied()))
+            .filter(Column::Revision.not_in_subquery(latest))
+            .exec(&self.db)
+            .await
+            .map_err(database)?;
+        Ok(())
+    }
 }
 
 impl Store {
@@ -177,17 +193,34 @@ impl Store {
     }
 
     pub async fn insert_proxy(&self, revision: i64, ciphertext: Vec<u8>) -> Result<()> {
-        if !crate::insert_new(
-            &self.db,
-            crate::entity::proxy_revision::Model {
-                revision,
-                ciphertext,
-            },
-        )
-        .await?
-        {
+        let row = crate::entity::proxy_revision::Model {
+            revision,
+            ciphertext,
+        };
+        if !crate::insert_new(&self.db, row).await? {
             return Err(Error::Conflict);
         }
+        Ok(())
+    }
+
+    pub async fn proxy_revisions(&self) -> Result<Vec<i64>> {
+        use crate::entity::proxy_revision::{Column, Entity};
+        Entity::find()
+            .select_only()
+            .column(Column::Revision)
+            .into_tuple()
+            .all(&self.db)
+            .await
+            .map_err(database)
+    }
+
+    pub async fn delete_proxies(&self, revisions: &[i64]) -> Result<()> {
+        use crate::entity::proxy_revision::{Column, Entity};
+        Entity::delete_many()
+            .filter(Column::Revision.is_in(revisions.iter().copied()))
+            .exec(&self.db)
+            .await
+            .map_err(database)?;
         Ok(())
     }
 }

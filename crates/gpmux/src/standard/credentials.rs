@@ -513,6 +513,23 @@ impl Credentials {
         Ok(ProxyRef { revision, address })
     }
 
+    pub(super) async fn discard_proxies(
+        &self,
+        previous: Option<&crate::config::Document>,
+        document: &crate::config::Document,
+    ) -> std::result::Result<(), crate::management::ManagementError> {
+        let mut unused = match previous {
+            Some(previous) => previous.network.proxies(),
+            None => self.store().proxy_revisions().await?,
+        };
+        let used = document.network.proxies();
+        unused.retain(|revision| !used.contains(revision));
+        if !unused.is_empty() {
+            self.store().delete_proxies(&unused).await?;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn proxy_url(
         &self,
         reference: &crate::config::ProxyRef,
