@@ -112,19 +112,16 @@ skipped. The run fails if they do not add up.
 | Permissions | Matching grants and denials in priority order, with no default grant |
 | Rate limits, budgets | Limits, with the amount already spent in the present window |
 | Limits of credentials and providers | Limits on each credential, for cost or requests. They start at zero |
-| Price rules | One price book and plan each, for sale and cost |
+| Price rules | One price book per set of prices, and the rules that select it |
 | Allowance history of credentials | Periods with their cost and last reported share, also of deleted credentials |
-| Usage records | Usage, and a settled cost and sale in the ledger. The v4 row is kept as evidence |
+| Usage records | Usage with its settled cost |
 
 Amounts are billionths of a dollar in both versions and are copied as integers.
-v4 had one amount per request, which is posted both as cost and as sale. Records
-without a user have no sale. Unknown costs stay unknown. After the import the
-number of records and both sums are compared with the source, and a difference
-fails the run.
+Unknown costs stay unknown. After the import the number of records and the sum are
+compared with the source, and a difference fails the run.
 
-The amount spent in a budget window is entered as a call named `v4-quota:...` and
-taken back by a correction that does not affect the window. These calls add zero
-to the ledger.
+The amount spent in a budget window is entered in the new window directly and adds
+no call.
 
 ## Access after migration
 
@@ -148,9 +145,8 @@ The report has a warning for each case it finds.
 - Disabled keys are also imported as expired.
 - v5 does not separate streaming from buffered generation. A permission that
   allowed one of them is left out. A price for one of them is not used.
-- A price that v5 cannot express is replaced by a plan that counts but does not
-  bill. A budget refuses such calls until there is a price. Models that v4 did
-  not price stay free.
+- Calls whose price v5 cannot express are free until there is a price rule. The
+  report names them. Models that v4 did not price stay free.
 - v5 does not count search units, file searches, code interpreter sessions or tool
   calls. Prices for them are kept but bill nothing.
 - When part of a prompt is cached, v5 bills separately priced audio or image input
