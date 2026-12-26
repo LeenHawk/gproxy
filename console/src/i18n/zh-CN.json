@@ -498,6 +498,10 @@
     "basics": "基本信息",
     "detach": "取消分配",
     "routeModel": "{{name}} 的层级与备选模型",
+    "priceModel": "{{name}} 的价格",
+    "testModel": "测试 {{name}}",
+    "addVariant": "为 {{name}} 添加变体",
+    "editVariant": "编辑变体 {{name}}",
     "repeatedNative": "此模型的路由中已列出该上游模型。",
     "duplicateModel": "名称重复，请修改其中一个。",
     "enabled": "启用",
@@ -826,6 +830,7 @@
     "partly": "已保存 {{stored}} 个，共 {{total}} 个。重试时只发送其余的。"
   },
   "credentialTest": {
+    "credential": "凭证",
     "title": "测试 {{id}}",
     "open": "测试模型",
     "note": "会用此凭证发送一次真实请求，消耗它的额度，并像其他请求一样记录、计入你的账号。",

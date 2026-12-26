@@ -63,6 +63,30 @@ export function offersOf(document: ConfigDocument, catalog: Catalog, providers: 
   })))
 }
 
+/** The published price of a model, if its name leaves no doubt. */
+export function listed(catalog: Catalog, model: string): { name: string; source: string; card: PriceCard } | undefined {
+  const found = find(catalog, model)
+  return found ? { name: found.name, source: found.entry.source, card: cardOf(found.entry, [model]) } : undefined
+}
+
+/** The same price of tokens, for a million of them. */
+export function perMillion(price: Price): Price {
+  const { rate, per, metric, increment } = price
+  if (!("flat" in rate) || increment || !metric.endsWith("_tokens") || 1_000_000 % per) return price
+  const flat = rate.flat * (1_000_000 / per)
+  return Number.isSafeInteger(flat) ? { ...price, rate: { flat }, per: 1_000_000 } : price
+}
+
+/** What applies to the model of a provider now, with the price book. */
+export function priceOf(document: ConfigDocument, provider: Provider, model: string): { tariff: Tariff | null; terms?: PriceBook } {
+  const tariff = document.accounting.rules.prices.find((rule) => !rule.disabled && applies(document, rule.when, provider, model))?.then ?? null
+  return { tariff, terms: tariff && tariff !== "free" ? document.accounting.books.find(({ id }) => id === tariff.book)?.terms : undefined }
+}
+
+/** The cards of a model, with the one for every operation in front. */
+export const cardsOf = ({ cards }: PriceBook, model: string): PriceCard[] =>
+  cards.filter(({ models }) => !models || models.includes(model)).sort((a, b) => Number(!!a.operations) - Number(!!b.operations))
+
 export const basePrice = ({ prices }: CatalogEntry, metric: string) => prices.find(([name, , context]) => name === metric && !context)?.[1]
 
 function cardOf({ prices }: CatalogEntry, models: string[]): PriceCard {
@@ -74,32 +98,35 @@ function cardOf({ prices }: CatalogEntry, models: string[]): PriceCard {
   }
 }
 
-const ID = "catalog"
+export const applyOffers = (document: ConfigDocument, offers: Offer[]): ConfigDocument =>
+  applyPrices(document, offers.flatMap(({ provider, model, found }) => (found ? [{ provider, model, cards: [cardOf(found.entry, [model])] }] : [])),
+    { id: "catalog", currency: "USD", subscription: false })
 
 /** Puts the chosen prices into one price book, and one rule in front of those that applied before. */
-export function applyOffers(document: ConfigDocument, offers: Offer[]): ConfigDocument {
+export function applyPrices(document: ConfigDocument, chosen: { provider: Provider; model: string; cards: PriceCard[] }[], book: { id: string; currency: string; subscription: boolean }): ConfigDocument {
   const { accounting } = document
-  const chosen = offers.flatMap(({ provider, model, found }) => (found ? [{ provider, model, entry: found.entry }] : []))
   if (!chosen.length) return document
-  const usable = (terms?: PriceBook) => !terms || (terms.currency === "USD" && !terms.subscription)
+  const { currency, subscription } = book
+  const usable = (terms?: PriceBook) => !terms || (terms.currency === currency && terms.subscription === subscription)
   const termsOf = (id: string) => accounting.books.find((book) => book.id === id)?.terms
-  let id = ID
-  for (let number = 2; !usable(termsOf(id)); number++) id = `${ID}-${number}`
+  let id = book.id
+  for (let number = 2; !usable(termsOf(id)); number++) id = `${book.id}-${number}`
 
-  const names = new Set(chosen.map(({ model }) => model))
+  /** A card for some operations stays, unless there is a new one for the same. */
+  const replaced = (name: string, { operations }: PriceCard) =>
+    chosen.some(({ model, cards: own }) => model === name && (!operations || own.some((card) => equal(card.operations, operations))))
   const cards = (termsOf(id)?.cards ?? []).flatMap((card) => {
-    if (!card.models || card.operations) return [card]
-    const models = card.models.filter((model) => !names.has(model))
+    if (!card.models) return [card]
+    const models = card.models.filter((model) => !replaced(model, card))
     return models.length ? [{ ...card, models }] : []
   })
   const added: PriceCard[] = []
-  for (const { model, entry } of chosen) {
-    const card = cardOf(entry, [model])
+  for (const { model, card } of chosen.flatMap(({ model, cards: own }) => own.map((card) => ({ model, card: { ...card, models: [model] } })))) {
     const same = added.find((item) => equal({ ...item, models: null }, { ...card, models: null }))
     if (!same) added.push(card)
     else if (!same.models!.includes(model)) same.models!.push(model)
   }
-  const books = put(accounting.books, { id, terms: { currency: "USD", subscription: false, cards: [...added, ...cards] } })
+  const books = put(accounting.books, { id, terms: { currency, subscription, cards: [...added, ...cards] } })
 
   const rules = accounting.rules.prices
   const own = rules.find(({ when, then, disabled, managed_by }) => !disabled && !managed_by && then !== "free" && then.book === id
@@ -114,7 +141,7 @@ export function applyOffers(document: ConfigDocument, offers: Offer[]): ConfigDo
   }))
   const at = first < 0 ? others.length : first
   const rule = {
-    id: own?.id ?? freeId(document, "price-catalog"), disabled: false,
+    id: own?.id ?? freeId(document, book.id === "catalog" ? "price-catalog" : `price-${book.id}`), disabled: false,
     when: { ...anyRequest(), upstream_models: { ...(own?.when.upstream_models ?? selectAll<{ provider: string; model: string }>()), ids } },
     then: { book: id },
   }

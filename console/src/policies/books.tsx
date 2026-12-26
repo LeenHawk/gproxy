@@ -107,13 +107,8 @@ function CardFields({ document, currency, number, value, onChange, onUp, onRemov
   const { say } = useText()
   const { adjustment } = useBookText()
   const operation = useOperation()
-  const [keys, setKeys] = useState(() => value.prices.map((_, index) => index))
   const set = (next: Partial<PriceCard>) => onChange({ ...value, ...next })
   const names = nativeModels(document)
-  const setPrices = (prices: Price[], nextKeys = keys) => {
-    set({ prices })
-    setKeys(nextKeys)
-  }
   const mode = (list: string[] | null) => (list ? "only" : "all")
   const modes = (["all", "only"] as const).map((item) => ({ value: item, label: say(`mode_${item}`) }))
   return (
@@ -135,18 +130,32 @@ function CardFields({ document, currency, number, value, onChange, onUp, onRemov
             options={OPERATIONS.map((name) => ({ value: name, label: operation(name) }))} onChange={(operations) => set({ operations })} />}
         </div>
       </div>
-      {value.prices.map((price, index) => (
-        <PriceFields key={keys[index]} currency={currency} number={index + 1} value={price}
-          onChange={(next) => setPrices(value.prices.map((item, i) => (i === index ? next : item)))}
-          onUp={index ? () => setPrices(move(value.prices, index, -1), move(keys, index, -1)) : undefined}
-          onRemove={() => setPrices(value.prices.filter((_, i) => i !== index), keys.filter((_, i) => i !== index))} />
-      ))}
-      <Button className="policy-inline" onClick={() => setPrices(
-        [...value.prices, { metric: "cache_read_tokens", when: always(), rate: { flat: 0 }, per: MILLION, increment: null }],
-        [...keys, Math.max(-1, ...keys) + 1],
-      )}><Plus size={14} aria-hidden />{say("price_add")}</Button>
+      <PriceList currency={currency} value={value.prices} onChange={(prices) => set({ prices })} />
       <Kept items={value.adjustments.map(adjustment)} />
     </fieldset>
+  )
+}
+
+export function PriceList({ currency, value, onChange }: { currency: string; value: Price[]; onChange: (value: Price[]) => void }) {
+  const { say } = useText()
+  const [keys, setKeys] = useState(() => value.map((_, index) => index))
+  const set = (prices: Price[], nextKeys = keys) => {
+    onChange(prices)
+    setKeys(nextKeys)
+  }
+  return (
+    <>
+      {value.map((price, index) => (
+        <PriceFields key={keys[index]} currency={currency} number={index + 1} value={price}
+          onChange={(next) => set(value.map((item, i) => (i === index ? next : item)))}
+          onUp={index ? () => set(move(value, index, -1), move(keys, index, -1)) : undefined}
+          onRemove={() => set(value.filter((_, i) => i !== index), keys.filter((_, i) => i !== index))} />
+      ))}
+      <Button className="policy-inline" onClick={() => set(
+        [...value, { metric: "cache_read_tokens", when: always(), rate: { flat: 0 }, per: MILLION, increment: null }],
+        [...keys, Math.max(-1, ...keys) + 1],
+      )}><Plus size={14} aria-hidden />{say("price_add")}</Button>
+    </>
   )
 }
 

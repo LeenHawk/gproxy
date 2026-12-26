@@ -95,7 +95,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
           <Policy id={id} paid={channel?.capabilities.paidUsage ?? false} dimensions={(upstream?.limits ?? []).filter((limit) => limit.reading.kind === "allowance").map((limit) => limit.reading.dimension)} />
         </> : <Empty title={t("credential.missing")}><Link to="/credentials">{t("nav.credentials")}</Link></Empty>}
       </Loaded>
-      {dialog === "test" && <CredentialTest id={id} onClose={close} />}
+      {dialog === "test" && <CredentialTest credentials={[id]} onClose={close} />}
       {dialog === "replace" && item && <CredentialDialog provider={provider} stored={item} onClose={close} />}
       {dialog === "disable" && (
         <Confirm title={t("credential.disableTitle", { id })} action={t("credential.disable")} onClose={close}

@@ -1,4 +1,4 @@
-import { ArrowRight, ClipboardPaste, Layers2, ListPlus, Pencil, Plus, Trash2 } from "lucide-react"
+import { ArrowRight, ClipboardPaste, ListPlus, Pencil, Plus, Trash2 } from "lucide-react"
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { ModelRoute, Provider } from "@/api/types"
@@ -16,6 +16,8 @@ import { VendorModels } from "./vendor-models"
 
 type Routes = Record<string, ModelRoute>
 
+export interface RowActions { name: string; native: string; incomplete: boolean; onEdit: () => void; onRemove: () => void; onRoute: () => void }
+
 interface Props {
   models: Record<string, string>
   /** Settings by public model. Without them only the names can be edited. */
@@ -23,6 +25,8 @@ interface Props {
   provider?: Provider
   onChange: (models: Record<string, string>, routes: Routes) => void
   onInvalid?: (invalid: boolean) => void
+  /** What a saved model can do beyond its names, and what there is to say about it. */
+  extras?: { actions: (row: RowActions) => ReactNode; note: (name: string, native: string) => ReactNode }
   /** Stores the account of a new provider, so that its vendor can be asked. */
   connect?: { label: string; busy: boolean; error: unknown; run: () => Promise<boolean> }
   /** Lays the list out as a section of the form around it. */
@@ -67,7 +71,7 @@ function parse(text: string): ModelRow[] {
 }
 
 /** Rows keep their place while a name is typed. */
-export function ModelsEditor({ models, routes, provider, onChange, onInvalid, connect, section, footer }: Props) {
+export function ModelsEditor({ models, routes, provider, extras, onChange, onInvalid, connect, section, footer }: Props) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<ModelRow[]>(() =>
     (provider && invalidRows.get()[provider.id]) || rowsOf(models, routes))
@@ -173,6 +177,8 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
     field?.select()
   }
 
+  // The rows that are not stored yet would be lost.
+  const incomplete = !!extras && collect(rows).invalid
   const title = t("providers.models")
   const count = rows.filter((row) => !isBlank(row)).length
   const tools = (
@@ -202,7 +208,7 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
                 <TableHead scope="col" className="h-8 pl-0 text-xs text-muted-foreground">{t("routes.model")}</TableHead>
                 <TableHead aria-hidden className="w-6 p-0" />
                 <TableHead scope="col" className="h-8 text-xs text-muted-foreground">{t("routes.native")}</TableHead>
-                <TableHead scope="col" className={cn("p-0", routes ? "w-[calc(var(--control)*3)]" : "w-[calc(var(--control)*2)]")}><span className="sr-only">{t("provider.actions")}</span></TableHead>
+                <TableHead scope="col" className={cn("p-0", extras ? "w-[calc(var(--control)*3)] sm:w-[calc(var(--control)*5)]" : "w-[calc(var(--control)*2)]")}><span className="sr-only">{t("provider.actions")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody ref={body}>
@@ -219,13 +225,18 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
                     <NameCell label={`${t("routes.native")} ${index + 1}`} value={native} placeholder={name} plain={native.trim() === name.trim()} error={repeated}
                       onKeyDown={walk} onChange={(value) => set(index, [name, value, route])} />
                     {route && <RouteSummary route={route} />}
+                    {extras && !error && <div className="px-2 pb-1 leading-4 empty:hidden">{extras.note(name.trim(), native.trim() || name.trim())}</div>}
                   </TableCell>
                   <TableCell className="p-0 py-0.5 text-right align-top text-muted-foreground">
-                    <div className="flex justify-end">
-                      {routes && <IconButton icon={Layers2} label={t("provider.routeModel", { name })} disabled={!name.trim() || !!error} onClick={() => setRouting(index)} />}
-                      <IconButton icon={Pencil} label={t("provider.editModel", { name })} onClick={() => edit(index)} />
-                      <IconButton icon={Trash2} label={t("provider.removeModel", { name })} onClick={() => remove(index)} />
-                    </div>
+                    {extras
+                      ? <Actions render={extras.actions} row={{
+                          name: name.trim(), native: native.trim() || name.trim(), incomplete: incomplete || !Object.hasOwn(models, name.trim()),
+                          onEdit: () => edit(index), onRemove: () => remove(index), onRoute: () => setRouting(index),
+                        }} />
+                      : <div className="flex justify-end">
+                          <IconButton icon={Pencil} label={t("provider.editModel", { name })} onClick={() => edit(index)} />
+                          <IconButton className="icon-button remove" icon={Trash2} label={t("provider.removeModel", { name })} onClick={() => remove(index)} />
+                        </div>}
                   </TableCell>
                 </TableRow>
               ))}
@@ -271,6 +282,8 @@ export function ModelsEditor({ models, routes, provider, onChange, onInvalid, co
     </FormSection>
   )
 }
+
+const Actions = ({ render, row }: { render: (row: RowActions) => ReactNode; row: RowActions }) => render(row)
 
 /** Reads as text until it is edited. A copy of the text behind the input makes long names wrap in full. */
 function NameCell({ label, value, onChange, error, placeholder, plain, onKeyDown }: {

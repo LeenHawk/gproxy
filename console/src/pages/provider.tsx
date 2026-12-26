@@ -14,6 +14,7 @@ import { navigate, useParams } from "@/lib/router"
 import { issues } from "@/lib/settings"
 import { useStore } from "@/lib/store"
 import "@/lib/unsaved"
+import { followModels } from "@/policies/variants"
 import { AdvancedToggle } from "@/ui/advanced"
 import { ChannelIcon } from "@/ui/channel-icon"
 import { ConnectionForm } from "@/ui/connection-form"
@@ -27,6 +28,7 @@ import { FormSection } from "@/ui/provider-parts"
 import { Empty, ErrorState, ErrorText, Loaded, Loading } from "@/ui/states"
 import { Mark, Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
+import { ModelActions, ModelNote } from "./model-actions"
 import { ProviderCredentials } from "./provider-credentials"
 
 const Routing = lazy(() => import("@/routing").then(({ ProviderRouting }) => ({ default: ProviderRouting })))
@@ -94,7 +96,7 @@ const views = ["routes", "routing", "rules", "settings", "network", "limits"] as
 /** Keep the mapping and connection editors mounted across tab switches. */
 function Body({ provider, change, readOnly }: PartProps & { readOnly: boolean }) {
   const { t } = useTranslation()
-  const { edit } = useDraft()
+  const { document, edit } = useDraft()
   const [params, setParams] = useParams()
   const unsaved = isEdited(useStore(connectionEdits)[provider.id] ?? NO_EDITS)
   // The review sends people back here to save their settings first.
@@ -102,8 +104,14 @@ function Body({ provider, change, readOnly }: PartProps & { readOnly: boolean })
   const chosen = params.get("view") ?? initial
   const view = views.find(item => item === chosen) ?? "routes"
   const mapModels = (models: Record<string, string>, routes: Record<string, ModelRoute>) =>
+{
+    edit((current) => {
+      const before = current.providers.find(({ id }) => id === provider.id)
+      return before ? followModels(current, before, models) : current
+    })
     editProvider(edit, provider.id, ({ model_routes: _, ...current }) =>
       ({ ...current, models, ...(Object.keys(routes).length ? { model_routes: routes } : {}) }))
+  }
   return (
     <Tabs value={view} onValueChange={(next) => setParams({ view: next })} className="gap-0">
       <TabsList variant="line" className="h-auto! w-full flex-wrap justify-start gap-x-4 gap-y-0 border-b border-border p-0 max-sm:grid max-sm:grid-cols-3 max-sm:gap-x-1 sm:gap-x-5">
@@ -129,7 +137,11 @@ function Body({ provider, change, readOnly }: PartProps & { readOnly: boolean })
       <TabsContent forceMount value="routes" className="@container pt-5 data-[state=inactive]:hidden">
         <fieldset disabled={readOnly} className="grid grid-cols-[minmax(0,1fr)] gap-y-10 @4xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
           <div className="min-w-0 @4xl:pr-8">
-            <ModelsEditor key={provider.id} provider={provider} models={provider.models} routes={provider.model_routes ?? NO_ROUTES} onChange={mapModels} />
+            <ModelsEditor key={provider.id} provider={provider} models={provider.models} routes={provider.model_routes ?? NO_ROUTES} onChange={mapModels}
+              extras={document && {
+                actions: (row) => <ModelActions key={row.name} document={document} provider={provider} {...row} />,
+                note: (name, native) => <ModelNote document={document} provider={provider} name={name} native={native} />,
+              }} />
           </div>
           <div className="min-w-0 border-border @4xl:border-l @4xl:pl-8">
             <ProviderCredentials provider={provider} change={change} />

@@ -5,17 +5,20 @@ import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { useUpstreams } from "@/api/queries"
 import type { ConfigDocument, Provider, Upstream, VendorModel } from "@/api/types"
-import { editProvider, useDraft } from "@/lib/draft"
+import { editProvider, useDraft, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { membersOf } from "@/lib/model-routes"
 import { to, useParams } from "@/lib/router"
-import { Button, IconButton, Link, Segments } from "@/ui/controls"
+import { followModels } from "@/policies/variants"
+import { Button, IconButton, Link, Segments, TextField } from "@/ui/controls"
+import { Dialog } from "@/ui/dialog"
 import { Page } from "@/ui/page"
 import { SearchBox } from "@/ui/provider-parts"
 import { SearchableSelect } from "@/ui/searchable-select"
 import { Empty, Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
+import { ModelActions, ModelNote } from "./model-actions"
 import { ModelFactsDialog } from "./model-facts"
 import { setupPath } from "./setup"
 
@@ -75,6 +78,8 @@ interface PublicModel {
 function PublicModels({ providers, published, words }: { providers: Provider[]; published?: ConfigDocument; words: string }) {
   const { t } = useTranslation()
   const upstreams = useUpstreams()
+  const { document, edit, readOnly } = useDraft()
+  const [editing, setEditing] = useState<{ provider: Provider; name: string } | null>(null)
   const live = new Set(published?.providers.flatMap(({ models }) => Object.keys(models)))
   const rows = new Map<string, PublicModel>()
   for (const provider of providers) {
@@ -97,8 +102,15 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
     { id: "name", label: t("routes.model"), primary: true, sort: ({ name }) => name, cell: ({ name }) => <code>{name}</code> },
     {
       id: "sources", label: `${t("routes.provider")} → ${t("routes.native")}`,
-      cell: ({ sources }) => <ul>{sources.map(({ provider, natives }) => (
-        <li key={provider.id}><ProviderLink provider={provider} /> → <code>{natives.join(", ")}</code></li>
+      cell: ({ name, sources }) => <ul>{sources.map(({ provider, natives }) => (
+        <li key={provider.id} className="flex flex-wrap items-center gap-x-3">
+          <span className="min-w-0 flex-1">
+            <span className="block"><ProviderLink provider={provider} /> → <code>{natives.join(", ")}</code></span>
+            {document && <ModelNote document={document} provider={provider} name={name} native={natives[0]!} />}
+          </span>
+          {document && <ModelActions document={document} provider={provider} name={name} native={natives[0]!} readOnly={readOnly}
+            onEdit={() => setEditing({ provider, name })} onRemove={() => edit((current) => withoutModel(current, provider.id, name))} />}
+        </li>
       ))}</ul>,
     },
     { id: "state", label: t("providers.state"), aside: true, cell: state },
@@ -106,8 +118,9 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
   if (!rows.size) return <Empty title={t("models.none")}><p>{t("models.noneBody")}</p></Empty>
   if (!found.length) return <p role="status" className="py-4 text-muted-foreground">{t("provider.noMatch")}</p>
   const table = (label: string, models: PublicModel[]) => <Table label={label} columns={columns} rows={models} rowKey={({ name }) => name} scope={words} />
-  if (providers.length === 1) return table(t("models.public"), found)
-  return providers.map((provider) => {
+  const dialog = editing && <ModelNames {...editing} edit={edit} onClose={() => setEditing(null)} />
+  if (providers.length === 1) return <>{table(t("models.public"), found)}{dialog}</>
+  return <>{providers.map((provider) => {
     const own = found.filter(({ sources }) => sources.some((source) => source.provider.id === provider.id))
     const name = provider.name || provider.id
     return own.length > 0 && (
@@ -116,7 +129,49 @@ function PublicModels({ providers, published, words }: { providers: Provider[]; 
         {table(name, own)}
       </details>
     )
-  })
+  })}{dialog}</>
+}
+
+function changeModels(document: ConfigDocument, id: string, change: (entries: [string, string][]) => [string, string][], renamed: Record<string, string> = {}): ConfigDocument {
+  const before = document.providers.find((provider) => provider.id === id)
+  if (!before) return document
+  const models = Object.fromEntries(change(Object.entries(before.models)))
+  const routes = Object.fromEntries(Object.entries(before.model_routes ?? {}).map(([name, route]) => [renamed[name] ?? name, route]).filter(([name]) => Object.hasOwn(models, name as string)))
+  const next = followModels(document, before, models)
+  return { ...next, providers: next.providers.map((provider) => {
+    if (provider.id !== id) return provider
+    const { model_routes: _, ...others } = provider
+    return { ...others, models, ...(Object.keys(routes).length && { model_routes: routes }) }
+  }) }
+}
+
+const withoutModel = (document: ConfigDocument, provider: string, name: string) =>
+  changeModels(document, provider, (entries) => entries.filter(([key]) => key !== name))
+
+/** The names of a model for clients and for the vendor. */
+function ModelNames({ provider, name, edit, onClose }: { provider: Provider; name: string; edit: Edit; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [publicName, setPublicName] = useState(name)
+  const [native, setNative] = useState(provider.models[name] ?? "")
+  const id = publicName.trim()
+  const taken = id !== name && Object.hasOwn(provider.models, id)
+  return (
+    <Dialog title={t("provider.editModel", { name })} onClose={onClose} onSubmit={() => {
+      if (!id || taken) return
+      // First the name, which its settings follow, and then where it leads.
+      edit((current) => changeModels(current, provider.id, (entries) => entries.map(([key, value]) => [key === name ? id : key, value]), { [name]: id }))
+      edit((current) => changeModels(current, provider.id, (entries) => entries.map(([key, value]) => [key, key === id ? native.trim() || id : value])))
+      onClose()
+    }} footer={<>
+      <Button onClick={onClose}>{t("action.cancel")}</Button>
+      <Button type="submit" variant="primary">{t("action.save")}</Button>
+    </>}>
+      <div className="grid gap-4">
+        <TextField code required label={t("routes.model")} value={publicName} error={taken ? t("provider.duplicateModel") : undefined} onChange={setPublicName} />
+        <TextField code label={t("routes.native")} value={native} placeholder={id} onChange={setNative} />
+      </div>
+    </Dialog>
+  )
 }
 
 /** A vendor that keeps sending cursors must not keep the page busy. */

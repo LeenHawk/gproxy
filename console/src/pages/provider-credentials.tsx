@@ -93,7 +93,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
       {details && <CredentialPage id={details} onClose={() => setDetails(null)} />}
       {dialog && <CredentialDialog provider={provider} stored={dialog.stored} onClose={() => setDialog(null)} />}
       {importing && <CredentialImport provider={provider} onClose={() => setImporting(false)} />}
-      {testing !== null && <CredentialTest id={testing} onClose={() => setTesting(null)} />}
+      {testing !== null && <CredentialTest credentials={[testing]} onClose={() => setTesting(null)} />}
       {detaching !== null && (
         <Confirm danger title={t("provider.detachTitle", { id: detaching })} action={t("provider.detach")} onClose={() => setDetaching(null)}
           run={async () => change({ credentials: credentials.filter((item) => item.id !== detaching) })}>

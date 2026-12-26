@@ -25,7 +25,7 @@
 .mapping td:first-child textarea:focus { border-inline-start-color: transparent; }
 .mapping [data-slot="table-cell"] textarea { font-variant-ligatures: none; }
 .mapping .icon-button { height: var(--control); }
-.mapping td:last-child .icon-button:last-child:hover { color: var(--fault); }
+.icon-button.remove:hover { color: var(--fault); }
 
 .channel-tools {
   position: sticky;

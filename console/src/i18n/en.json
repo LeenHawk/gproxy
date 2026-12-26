@@ -572,6 +572,10 @@
     "basics": "General",
     "detach": "Unassign",
     "routeModel": "Tiers and further models of {{name}}",
+    "priceModel": "Prices of {{name}}",
+    "testModel": "Test {{name}}",
+    "addVariant": "Add a variant of {{name}}",
+    "editVariant": "Edit variant {{name}}",
     "repeatedNative": "The routing of this model already lists this upstream model.",
     "duplicateModel": "This name exists twice. Change one of them.",
     "enabled": "Enabled",
@@ -945,6 +949,7 @@
     "partly": "Stored {{stored}} of {{total}}. Trying again sends only the others."
   },
   "credentialTest": {
+    "credential": "Credential",
     "title": "Test {{id}}",
     "open": "Test a model",
     "note": "This sends a real request with this credential. It uses its quota and is recorded and charged to your account like any other request.",

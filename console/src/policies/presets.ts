@@ -187,35 +187,32 @@ export interface Picked {
   model?: { name: string; like?: string; provider: string }
 }
 
-/** The condition that tells one public model apart, and the group it needs. */
-function onlyModel(document: ConfigDocument, name: string): { document: ConfigDocument; when: string } {
+/** A group with one public model, so that a condition can name it. */
+export function withModelGroup(document: ConfigDocument, name: string): { document: ConfigDocument; id: string } {
   const { groups } = document.accounting.rules
-  const known = groups.public_models.find(({ id, members }) => /^\w+$/.test(id) && equal(members, [{ id: name }]))
-  if (known) return { document, when: `model.groups.${known.id}` }
   const base = word(name).replace(/^_+|_+$/g, "") || "model"
   let id = base
   for (let number = 2; groups.public_models.some((group) => group.id === id); number += 1) id = `${base}_${number}`
   const next = { ...groups, public_models: [...groups.public_models, { id, name, description: "", members: [{ id: name }] }] }
-  return { when: `model.groups.${id}`, document: { ...document, accounting: { ...document.accounting, rules: { ...document.accounting.rules, groups: next } } } }
+  return { id, document: { ...document, accounting: { ...document.accounting, rules: { ...document.accounting.rules, groups: next } } } }
 }
 
 export const modelTaken = (document: ConfigDocument, name: string) => publicModels(document).includes(name)
 
+/** A further public model, served and listed next to `like`. */
+export const withModel = (document: ConfigDocument, provider: string, name: string, like: string): ConfigDocument => ({
+  ...document,
+  providers: document.providers.map((item) => (item.id !== provider ? item : {
+    ...item,
+    models: Object.fromEntries(Object.entries(item.models).flatMap(([key, native]) => (key === like ? [[key, native], [name, native]] : [[key, native]]))),
+    ...(item.model_routes?.[like] && { model_routes: { ...item.model_routes, [name]: item.model_routes[like] } }),
+  })),
+})
+
 /** Use the rewrites that already say the same, and add only the others. */
-export function adopt(document: ConfigDocument, { groups, model }: Picked): { document: ConfigDocument; groups: RewriteGroup[] } {
-  let current = document
-  let only: string | undefined
-  if (model) {
-    const { name, like, provider } = model
-    if (like !== undefined) current = { ...current, providers: current.providers.map((item) => (item.id !== provider ? item : {
-      ...item,
-      models: { ...item.models, [name]: item.models[like]! },
-      ...(item.model_routes?.[like] && { model_routes: { ...item.model_routes, [name]: item.model_routes[like] } }),
-    })) }
-    ;({ document: current, when: only } = onlyModel(current, name))
-  }
-  const rewrites = [...current.rewrites]
-  const place = (preset: RewriteRule): string => {
+export function place(document: ConfigDocument, rules: RewriteRule[], only?: string): { document: ConfigDocument; names: string[] } {
+  const rewrites = [...document.rewrites]
+  const names = rules.map((preset) => {
     const edit = rewriteEdit(preset)
     const when = [only, edit.when].filter(Boolean).join(" && ")
     const content = when ? { ...edit, when } : edit
@@ -226,7 +223,24 @@ export function adopt(document: ConfigDocument, { groups, model }: Picked): { do
     for (let number = 2; rewrites.some((rule) => rule.name === name); number += 1) name = `${wanted.name}_${number}`
     rewrites.push({ ...wanted, name })
     return name
+  })
+  return { document: { ...document, rewrites }, names }
+}
+
+export function adopt(document: ConfigDocument, { groups, model }: Picked): { document: ConfigDocument; groups: RewriteGroup[] } {
+  let current = document
+  let only: string | undefined
+  if (model) {
+    const { name, like, provider } = model
+    if (like !== undefined) current = withModel(current, provider, name, like)
+    let id = current.accounting.rules.groups.public_models.find((group) => /^\w+$/.test(group.id) && equal(group.members, [{ id: name }]))?.id
+    if (!id) ({ document: current, id } = withModelGroup(current, name))
+    only = `model.groups.${id}`
   }
-  const placed = groups.map(({ name, rewrites: list }) => ({ name, rewrites: list.map(place) }))
-  return { document: { ...current, rewrites }, groups: placed }
+  const placed = groups.map(({ name, rewrites }) => {
+    const { document: next, names } = place(current, rewrites, only)
+    current = next
+    return { name, rewrites: names }
+  })
+  return { document: current, groups: placed }
 }

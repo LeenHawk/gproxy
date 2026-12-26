@@ -498,6 +498,10 @@
     "basics": "基本資訊",
     "detach": "取消指派",
     "routeModel": "{{name}} 的層級與備選模型",
+    "priceModel": "{{name}} 的價格",
+    "testModel": "測試 {{name}}",
+    "addVariant": "為 {{name}} 新增變體",
+    "editVariant": "編輯變體 {{name}}",
     "repeatedNative": "此模型的路由中已列出該上游模型。",
     "duplicateModel": "名稱重複，請修改其中一個。",
     "enabled": "啟用",
@@ -816,6 +820,7 @@
     "partly": "已儲存 {{stored}} 個，共 {{total}} 個。重試時只傳送其餘的。"
   },
   "credentialTest": {
+    "credential": "憑證",
     "title": "測試 {{id}}",
     "open": "測試模型",
     "note": "會用此憑證傳送一次真實請求，消耗它的額度，並像其他請求一樣記錄、計入你的帳號。",

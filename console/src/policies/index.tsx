@@ -10,11 +10,13 @@ import { UserGroupList } from "./groups"
 import { OwnRules, PlatformRules, UserRules } from "./organization"
 import { Management, Permissions } from "./permissions"
 import { McpAccess, type McpAccessProps } from "./mcp"
+import { ModelPriceForm } from "./model-price"
 import { Prices } from "./prices"
 import { ProviderAccounts, ProviderRules } from "./provider"
 import { Rewrites } from "./rewrites"
 import { ProviderSets, RuleSets } from "./rule-sets"
 import { loadTexts, TextContext, useText } from "./text"
+import { VariantForm } from "./variant-form"
 import "./policies.css"
 
 function Texts({ children }: { children: ReactNode }) {
@@ -109,6 +111,19 @@ export function ProviderRulesTab({ provider }: { provider: Provider }) {
       <div className="policies"><ProviderSets key={provider.id} document={document} edit={edit} readOnly={readOnly} provider={provider} /></div>
     </Texts>
   )
+}
+
+export function ModelPrice({ provider, model, onClose }: { provider: Provider; model: string; onClose: () => void }) {
+  const { document, edit } = useDraft()
+  if (!document) return null
+  return <Texts><ModelPriceForm document={document} edit={edit} provider={provider} model={model} onClose={onClose} /></Texts>
+}
+
+/** Adds a variant of a model, or changes one. */
+export function ModelVariant({ provider, name, onClose }: { provider: Provider; name: string; onClose: () => void }) {
+  const { document, edit } = useDraft()
+  if (!document) return null
+  return <Texts><VariantForm document={document} edit={edit} provider={provider} name={name} onClose={onClose} /></Texts>
 }
 
 /** Who may use one MCP server and which of its tools. */
