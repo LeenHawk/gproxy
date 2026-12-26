@@ -28,8 +28,8 @@ pub struct Version {
     pub version: u64,
 }
 
-/// The formula fixed at first dispatch. Keep it with the request and keep the
-/// versions it names loadable for as long as the request may be settled.
+/// The formula fixed at first dispatch. It is valid as long as the catalog it
+/// comes from. For a later one, quote again.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "PriceQuote"))]
 pub struct Quote {
@@ -97,7 +97,7 @@ impl<T> Edition<T> {
     }
 }
 
-/// Published books and plans, including the versions that open quotes name.
+/// Published books and plans.
 #[derive(Debug, Clone)]
 pub struct Catalog {
     books: Editions<Book>,

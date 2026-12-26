@@ -1,14 +1,14 @@
 //! A poll reports the result of work admitted by a previous request. Bind
-//! the job to that work and apply its cumulative evidence to the original
-//! quote, irrespective of how often it is retrieved.
-use super::unit::charge;
+//! the job to that work and charge its cumulative evidence once at the price
+//! in force then, irrespective of how often it is retrieved.
+use super::unit::{bare, charge};
 use crate::{
-    billing::pricing::{Cost, Evidence, Share},
+    billing::pricing::{Charge, Cost, Evidence, Money, Share, Status},
     engine::accounting::{Accounting, CostEvidence, Error, Observation, UpstreamObservation},
     metering::{Completeness, Metric, Usage},
     store::{
         Store, UsageRecord,
-        ledger::{Attempt, LedgerAccess, Outcome, Side, State},
+        ledger::{Attempt, LedgerAccess, Outcome, Side, State, Unit},
     },
 };
 
@@ -40,6 +40,19 @@ pub(crate) async fn bind(store: &Store, attempt: &Attempt, id: &str) -> Result<(
         return Err(crate::store::Error::Conflict.into());
     }
     Ok(())
+}
+
+fn settled(cost: &Unit) -> Charge {
+    match &cost.currency {
+        Some(currency) if cost.basis.is_some() => Charge::confirmed(
+            Money {
+                currency: currency.clone(),
+                nanos: cost.settled_nanos,
+            },
+            None,
+        ),
+        _ => bare(Status::Free),
+    }
 }
 
 pub(super) async fn poll(
@@ -82,10 +95,16 @@ pub(super) async fn poll(
     if cost.state == State::Settled && sale.state == State::Settled {
         return Ok(());
     }
-    let original = cost.into_attempt()?;
-    let call = sale.into_call()?;
-    let historical = accounting.original(store, &original).await?;
-    let accounting = historical.as_ref().unwrap_or(accounting);
+    // An amount already posted stays, even if the price has changed since.
+    let posted = (cost.state == State::Settled).then(|| settled(&cost));
+    let sold = sale.state == State::Settled;
+    let mut original = cost.into_attempt()?;
+    let mut call = sale.into_call()?;
+    if posted.is_none() {
+        accounting
+            .requote_attempt(store, &mut original, now)
+            .await?;
+    }
     let final_record = UsageRecord {
         exchanges: Vec::new(),
         id: owner.clone(),
@@ -110,15 +129,24 @@ pub(super) async fn poll(
         observation_id: &attempt.id,
         cost: CostEvidence::Metered,
     };
-    accounting
-        .settle_attempt(store, &original, evidence, now)
-        .await?;
-    let price = charge(
-        accounting,
-        original.quote.as_ref(),
-        &final_record.usage,
-        &CostEvidence::Metered,
-    );
+    let price = match posted {
+        Some(price) => price,
+        None => {
+            accounting
+                .settle_attempt(store, &original, evidence, now)
+                .await?;
+            charge(
+                accounting,
+                original.quote.as_ref(),
+                &final_record.usage,
+                &CostEvidence::Metered,
+            )
+        }
+    };
+    if sold {
+        return Ok(());
+    }
+    accounting.requote_call(store, &mut call, now).await?;
     let costs = [Cost {
         unit: &original.id,
         kind: &original.purpose,

@@ -470,7 +470,7 @@ impl Context {
             return;
         }
         let mut result = self
-            .record(call.as_ref(), &attempt, &evidence, &id, at)
+            .record(call.as_ref(), &attempt, resumed, &evidence, &id, at)
             .await;
         if evidence.reserve && !self.signals.is_closed() {
             // Without a renewal they expire if no response follows.
@@ -496,7 +496,7 @@ impl Context {
             sleep(delay).await;
             delay *= 4;
             result = self
-                .record(call.as_ref(), &attempt, &evidence, &id, at)
+                .record(call.as_ref(), &attempt, resumed, &evidence, &id, at)
                 .await;
         }
     }
@@ -505,19 +505,25 @@ impl Context {
         &self,
         call: Option<&Call>,
         attempt: &Attempt,
+        resumed: bool,
         evidence: &Evidence,
         id: &str,
         at: i64,
     ) -> Result<(), accounting::Error> {
-        let Some(owner) = &evidence.owner else {
+        let own = evidence.owner.is_none();
+        let resumed = resumed.then_some(&attempt.id);
+        let Some(owner) = evidence.owner.as_ref().or(resumed) else {
             return self.post(call, attempt, evidence, id, at).await;
         };
         // Quantities are totals of the native object. The latest one counts,
         // from whichever connection it comes.
-        if !evidence.usage.quantities.is_empty()
-            && let Some((call, attempt)) = self.load(owner).await?
-        {
-            self.post(call.as_ref(), &attempt, evidence, id, at).await?;
+        let posted = if evidence.usage.quantities.is_empty() {
+            Ok(())
+        } else {
+            self.resettle(owner, evidence, id, at).await
+        };
+        if own {
+            return posted;
         }
         let unused = Evidence {
             unit: evidence.unit.clone(),
@@ -528,7 +534,27 @@ impl Context {
             reserve: false,
             owner: None,
         };
-        self.post(call, attempt, &unused, id, at).await
+        self.post(call, attempt, &unused, id, at).await.and(posted)
+    }
+
+    /// Work that another connection opened, at the price in force now.
+    async fn resettle(
+        &self,
+        owner: &str,
+        evidence: &Evidence,
+        id: &str,
+        at: i64,
+    ) -> Result<(), accounting::Error> {
+        let Some((mut call, mut attempt)) = self.load(owner).await? else {
+            return Ok(());
+        };
+        let (accounting, store) = (&self.accounting, &self.store);
+        let cost = accounting.requote_attempt(store, &mut attempt, at).await;
+        if let Some(call) = &mut call {
+            accounting.requote_call(store, call, at).await?;
+        }
+        cost?;
+        self.post(call.as_ref(), &attempt, evidence, id, at).await
     }
 
     async fn post(
@@ -567,8 +593,7 @@ impl Context {
                 CostEvidence::Unconsumed
             },
         };
-        let historical = self.accounting.original(&self.store, attempt).await?;
-        let accounting = historical.as_ref().unwrap_or(&self.accounting);
+        let accounting = &self.accounting;
         let cost = accounting
             .settle_attempt(&self.store, attempt, cost, at)
             .await;

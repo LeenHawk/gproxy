@@ -135,28 +135,59 @@ impl Config {
 /// The host verifies the bearer token and passes the scopes it agreed to
 /// as a ceiling. A grant must always have this restriction.
 impl Accounting {
-    /// A late result can arrive through a different runtime after a restart
-    /// or rollback. Resolve it under the pricing revision that opened it.
-    pub(super) async fn original(
+    /// Move a stored quote to the price in force now. Usage can arrive long
+    /// after the dispatch, when the price it was quoted at is gone.
+    pub(super) async fn requote_attempt(
         &self,
         store: &Store,
-        attempt: &ledger::Attempt,
-    ) -> Result<Option<Self>, Error> {
-        let Some(revision) = attempt.details.get("revision").and_then(|v| v.as_u64()) else {
-            return Ok(None);
+        attempt: &mut ledger::Attempt,
+        now_ms: i64,
+    ) -> Result<(), Error> {
+        let target = (attempt.model.as_deref(), attempt.operation.as_str());
+        let unit = (ledger::Side::Cost, attempt.id.as_str());
+        self.requote(store, unit, &mut attempt.quote, target, now_ms)
+            .await
+    }
+
+    pub(super) async fn requote_call(
+        &self,
+        store: &Store,
+        call: &mut ledger::Call,
+        now_ms: i64,
+    ) -> Result<(), Error> {
+        let target = (call.product.as_deref(), call.operation.as_str());
+        let unit = (ledger::Side::Sale, call.id.as_str());
+        self.requote(store, unit, &mut call.quote, target, now_ms)
+            .await
+    }
+
+    async fn requote(
+        &self,
+        store: &Store,
+        (side, id): (ledger::Side, &str),
+        quote: &mut Option<ledger::Quote>,
+        (model, operation): (Option<&str>, &str),
+        now_ms: i64,
+    ) -> Result<(), Error> {
+        let Some(old) = quote else {
+            return Ok(());
         };
-        if revision == self.policy.revision() {
-            return Ok(None);
+        let terms = pricing::Quote::deserialize(&old.terms)?;
+        let selected = policy::Selected {
+            rule: &old.rule_id,
+            plan: &terms.plan.id,
+        };
+        match self.quote(selected, model, operation, now_ms) {
+            Ok((_, current)) => {
+                *quote = Some(current);
+                Ok(())
+            }
+            Err(error) => {
+                let note = "its price was removed before the usage arrived";
+                store.mark_unknown(side, id, note, now_ms).await?;
+                Err(error)
+            }
         }
-        #[derive(Deserialize)]
-        struct Historical {
-            accounting: Config,
-        }
-        let old = store
-            .config_at::<Historical>(revision as i64)
-            .await?
-            .ok_or(Error::Missing)?;
-        old.value.accounting.compile().map(Some)
     }
 
     pub fn credential_policy(&self, id: &str) -> &supply::CredentialPolicy {

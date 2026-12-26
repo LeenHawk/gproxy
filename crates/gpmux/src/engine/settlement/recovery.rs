@@ -19,7 +19,7 @@ pub enum Resolution {
 
 /// Claim one batch across instances. Use a cutoff older than the execution
 /// heartbeat (60 seconds) plus storage latency. The host knows how to obtain
-/// provider evidence and load the original quote.
+/// provider evidence.
 pub async fn reconcile(
     store: &Store,
     stale_before_ms: i64,

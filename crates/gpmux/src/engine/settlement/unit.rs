@@ -380,14 +380,8 @@ pub(super) fn unmeasured(completeness: Completeness) -> Usage {
     }
 }
 
-/// The cost as a resale plan reads it. Anything unpriced stays unknown.
-pub(super) fn charge(
-    accounting: &Accounting,
-    quote: Option<&ledger::Quote>,
-    usage: &Usage,
-    evidence: &CostEvidence,
-) -> Charge {
-    let bare = |status| Charge {
+pub(super) fn bare(status: Status) -> Charge {
+    Charge {
         status,
         amount: None,
         ..Charge::confirmed(
@@ -397,7 +391,16 @@ pub(super) fn charge(
             },
             None,
         )
-    };
+    }
+}
+
+/// The cost as a resale plan reads it. Anything unpriced stays unknown.
+pub(super) fn charge(
+    accounting: &Accounting,
+    quote: Option<&ledger::Quote>,
+    usage: &Usage,
+    evidence: &CostEvidence,
+) -> Charge {
     match evidence {
         CostEvidence::Unconsumed => bare(Status::Free),
         CostEvidence::Confirmed(money) => Charge::confirmed(money.clone(), None),
