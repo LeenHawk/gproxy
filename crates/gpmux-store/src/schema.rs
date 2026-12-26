@@ -64,7 +64,6 @@ impl Store {
             .map_err(database)?;
         tx.execute_unprepared(
             "
-          CREATE UNIQUE INDEX IF NOT EXISTS gpmux_users_username ON gpmux_users (username);
           CREATE INDEX IF NOT EXISTS gpmux_log_records_grant
             ON gpmux_log_records (grant_id, started_at_ms, id) WHERE grant_id IS NOT NULL;
         ",

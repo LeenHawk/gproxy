@@ -20,7 +20,7 @@ use gpmux::{
         supply::{ImportedCycle, Models},
     },
 };
-use sea_orm::{DatabaseConnection, DbBackend, FromQueryResult, Statement};
+use sea_orm::{DatabaseConnection, FromQueryResult, Statement};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
@@ -401,12 +401,14 @@ pub async fn reconcile(
              FROM usage_records",
         )
         .await?;
-    let sql = "SELECT COUNT(*) AS units, COALESCE(SUM(nanos), 0) AS nanos FROM gpmux_ledger_units";
-    let imported = Imported::find_by_statement(Statement::from_string(DbBackend::Sqlite, sql))
-        .one(db)
-        .await
-        .map_err(context("read the new ledger"))?
-        .ok_or("empty ledger")?;
+    let sql = "SELECT COUNT(*) AS units, CAST(COALESCE(SUM(nanos), 0) AS BIGINT) AS nanos \
+               FROM gpmux_ledger_units";
+    let imported =
+        Imported::find_by_statement(Statement::from_string(db.get_database_backend(), sql))
+            .one(db)
+            .await
+            .map_err(context("read the new ledger"))?
+            .ok_or("empty ledger")?;
     let billing = &mut report.billing;
     billing.usage_records = expected.records;
     billing.unknown_cost_records = expected.unknown;

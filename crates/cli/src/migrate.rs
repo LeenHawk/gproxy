@@ -12,6 +12,7 @@ mod instance;
 mod mcp;
 mod network;
 mod operations;
+mod postgres;
 mod prices;
 mod report;
 mod rewrites;
@@ -48,20 +49,26 @@ use std::{
 };
 
 const HELP: &str = "\
-Usage: gpmux migrate --from FILE --to NEW_DIR [--dry-run]
+Usage: gpmux migrate --from SOURCE --to NEW_DIR [--database URL] [--dry-run]
 
-Build a new data directory from an offline copy of a gproxy v4 SQLite database,
-or from the JSON of `gproxy export`. An export has the configuration only, no
-users, keys, permissions or usage.
+Build a new data directory from a gproxy v4 database, or from the JSON of
+`gproxy export`. An export has the configuration only, no users, keys,
+permissions or usage. Stop v4 first.
 
 Options:
-  --from FILE   The v4 database or export. It is only read
-  --to DIR      Must not exist or must be empty
-  --dry-run     Do and check everything, then keep nothing
-  -h, --help    Print help
+  --from SOURCE   A v4 SQLite file, postgres://USER@HOST/DATABASE or an export.
+                  It is only read
+  --to DIR        Must not exist or must be empty
+  --database URL  Write to this PostgreSQL database instead of SQLite in DIR. It
+                  must not contain gpmux tables
+  --files DIR     The v4 files directory. By default `files` next to a v4 SQLite
+                  file
+  --dry-run       Do and check everything, then keep nothing
+  -h, --help      Print help
 
 Environment:
   GPROXY_MASTER_KEY   The v4 master key, if v4 encrypted its secrets
+  PGPASSWORD          The password of a PostgreSQL URL that has none
   GPMUX_MASTER_KEY, GPMUX_ADMIN_TOKEN   Used instead of generated ones
 ";
 
@@ -69,14 +76,17 @@ Environment:
 const LEFT_BEHIND: &str = "not migrated, see migration.md";
 
 struct Options {
-    from: PathBuf,
+    from: String,
     to: PathBuf,
+    database: Option<String>,
+    files: Option<PathBuf>,
     dry_run: bool,
 }
 
 /// `args` follow the command name.
 pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let (mut from, mut to, mut dry_run) = (None, None, false);
+    let (mut database, mut files) = (None, None);
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-h" | "--help") => {
@@ -85,13 +95,19 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
             }
             Some("--from") => from = args.next(),
             Some("--to") => to = args.next(),
+            Some("--database") => {
+                database = Some(utf8(args.next().ok_or("--database needs a URL")?)?);
+            }
+            Some("--files") => files = Some(args.next().ok_or("--files needs a directory")?.into()),
             Some("--dry-run") => dry_run = true,
             _ => return Err("unknown argument, see gpmux migrate --help".into()),
         }
     }
     let options = Options {
-        from: from.ok_or("--from needs a v4 database or export")?.into(),
+        from: utf8(from.ok_or("--from needs a v4 database or export")?)?,
         to: to.ok_or("--to needs a new directory")?.into(),
+        database,
+        files,
         dry_run,
     };
     let to = std::path::absolute(&options.to).map_err(context("resolve --to"))?;
@@ -140,6 +156,11 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     Ok(())
 }
 
+fn utf8(text: OsString) -> Result<String> {
+    text.into_string()
+        .map_err(|_| "arguments must be valid UTF-8".into())
+}
+
 /// A private directory next to the target, so that renaming it is atomic.
 fn staging(to: &Path) -> Result<PathBuf> {
     let mut name = to
@@ -180,29 +201,53 @@ fn write(path: &Path, text: &str) -> Result<()> {
 }
 
 async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
+    let Some(url) = &options.database else {
+        return build(options, dir, None).await;
+    };
+    let target = postgres::Target::create(url).await?;
+    match build(options, dir, Some(&target.url)).await {
+        Ok(report) if !options.dry_run => {
+            target.publish().await?;
+            Ok(report)
+        }
+        result => {
+            target.discard().await;
+            result
+        }
+    }
+}
+
+/// `database` is the PostgreSQL URL to write to.
+async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<Report> {
     let mut report = Report {
         dry_run: options.dry_run,
         ..Default::default()
     };
     let master = MasterKey::from_env()?;
     let now = bootstrap::now_ms();
-    let (source, mut data, accounts) = if export::is_database(&options.from)? {
-        let source = Source::open(&options.from).await?;
-        report.source = "v4 database";
-        source.count(&mut report).await?;
-        let data = Data::read(&source).await?;
-        let accounts = Accounts::read(&source).await?;
-        (Some(source), data, accounts)
-    } else {
-        let data = export::read(&options.from, &mut report)?;
-        (None, data, Accounts::default())
-    };
+    let (source, mut data, accounts) =
+        if postgres::is_url(&options.from) || export::is_database(Path::new(&options.from))? {
+            let source = Source::open(&options.from, dir).await?;
+            report.source = "v4 database";
+            source.count(&mut report).await?;
+            let data = Data::read(&source).await?;
+            let accounts = Accounts::read(&source).await?;
+            (Some(source), data, accounts)
+        } else {
+            let data = export::read(Path::new(&options.from), &mut report)?;
+            (None, data, Accounts::default())
+        };
 
     let servers = mcp::Servers::take(source.as_ref(), &mut data, &mut report).await?;
 
-    let database = dir.join("gpmux.db");
-    secrets::create(&database).map_err(context("create the new database"))?;
-    let url = source::sqlite_path(&database)?;
+    let url = match database {
+        Some(url) => url.to_owned(),
+        None => {
+            let file = dir.join("gpmux.db");
+            secrets::create(&file).map_err(context("create the new database"))?;
+            source::sqlite_path(&file)?
+        }
+    };
     let store = Store::connect(&url)
         .await
         .map_err(context("open the new database"))?;
@@ -277,6 +322,11 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     }
 
     if let Some(source) = &source {
+        let beside = Path::new(&options.from).with_file_name("files");
+        let files = match &options.files {
+            Some(files) => Some(files),
+            None => (!postgres::is_url(&options.from)).then_some(&beside),
+        };
         let manager = TokenizerManager::sealed(
             Default::default(),
             Some(storage(dir, "tokenizers")?),
@@ -285,7 +335,7 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         .map_err(context("open tokenizer storage"))?;
         instance::tokenizers(
             source,
-            &options.from.with_file_name("files"),
+            files.map(PathBuf::as_path),
             &manager,
             &master,
             &data.settings,
@@ -297,9 +347,9 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         report.warn("settings: the default tokenizer vocabulary is not in the export, upload it");
     }
 
-    let mut options = ConnectOptions::new(url);
-    options.max_connections(1).sqlx_logging(false);
-    let db = Database::connect(options)
+    let mut connection = ConnectOptions::new(url);
+    connection.max_connections(1).sqlx_logging(false);
+    let db = Database::connect(connection)
         .await
         .map_err(context("open the new database"))?;
     accounts
@@ -323,6 +373,9 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
     let mut file = json!({
         "data_dir": ".",
     });
+    if let Some(url) = &options.database {
+        file["database_url"] = json!(url);
+    }
     if let Some(url) = &config.public_url {
         file["public_url"] = json!(url);
     }
@@ -349,8 +402,11 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         &dir.join("migration-report.json"),
         &serde_json::to_string_pretty(&report)?,
     )?;
-    let checkpoint = Statement::from_string(DbBackend::Sqlite, "PRAGMA wal_checkpoint(TRUNCATE)");
-    source::execute(&db, checkpoint).await?;
+    if database.is_none() {
+        let checkpoint =
+            Statement::from_string(DbBackend::Sqlite, "PRAGMA wal_checkpoint(TRUNCATE)");
+        source::execute(&db, checkpoint).await?;
+    }
     db.close()
         .await
         .map_err(context("close the new database"))?;

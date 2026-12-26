@@ -14,7 +14,7 @@ use gpmux::{
     },
 };
 use gpmux_axum::oauth::{GRANTS, INFERENCE, MCP, MODELS_READ, check};
-use sea_orm::{DatabaseConnection, DbBackend, Statement};
+use sea_orm::{DatabaseConnection, Statement};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -334,10 +334,10 @@ impl Accounts {
             execute(
                 db,
                 Statement::from_sql_and_values(
-                    DbBackend::Sqlite,
+                    db.get_database_backend(),
                     "INSERT INTO gpmux_api_keys (id, digest, user_id, organization_id, name, \
                      hint, created_at_ms, expires_at_ms, policy_id, revoked) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE)",
                     values,
                 ),
             )

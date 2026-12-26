@@ -1,9 +1,9 @@
 # Migrating from gproxy v4
 
-`gpmux migrate` builds a new v5 data directory from an offline v4 SQLite
-database. The v4 database is opened read-only and stays usable.
+`gpmux migrate` builds a new v5 data directory from a v4 database in SQLite or
+PostgreSQL. The v4 database is only read and stays usable.
 
-With PostgreSQL or MySQL, or without access to the database, use a
+With MySQL, or without access to the database, use a
 [configuration export](#from-a-configuration-export). It has no accounts and no
 usage.
 
@@ -11,11 +11,7 @@ usage.
 
 1. Upgrade v4 to its latest release and start it once, so that its schema is
    current. An older schema is refused.
-2. Stop v4 and copy its database. If a non-empty `-wal` file is next to it, merge
-   it into the copy first:
-
-       sqlite3 v4.db 'PRAGMA wal_checkpoint(TRUNCATE)'
-
+2. Stop v4. A `-wal` file next to a SQLite database is read along with it.
 3. Try it. This does all the work and checks, prints the counts and warnings, and
    keeps nothing:
 
@@ -25,6 +21,23 @@ usage.
 5. Start v5:
 
        gpmux serve -c gpmux-data/gpmux.toml
+
+With PostgreSQL, `--from` takes the URL that v4 used. With `--database` the new
+database is written to PostgreSQL too. Either side can be SQLite or PostgreSQL:
+
+    gpmux migrate --from postgres://gproxy@db.example/gproxy \
+        --database postgres://gpmux@db.example/gpmux --to gpmux-data
+
+- A password in the URL is visible to other users of the machine while the command
+  runs. Leave it out and set `PGPASSWORD` or use `~/.pgpass`.
+- The tables of v4 are first copied to a temporary SQLite file in the directory of
+  the result, without captured requests and audit events. It needs space there.
+- `--database` must not contain gpmux tables, and its user needs the right to create
+  schemas. The result is built in a schema of its own, which a failed run removes.
+  `gpmux.toml` contains the URL as it was given, so a password left out has to be
+  available to `gpmux serve` as well.
+- Tokenizer vocabularies are files, not rows. Pass the `files` directory of v4 with
+  `--files`. With SQLite it is found next to the database.
 
 `GPROXY_MASTER_KEY` is the v4 key and is only needed if v4 encrypted its secrets.
 It is read from the environment and never printed. As in v4, it is 64 hexadecimal
@@ -223,7 +236,7 @@ Password hashes other than Argon2id, keys issued to OAuth clients, sessions,
 captured requests, audit events, files other than tokenizer
 vocabularies, and other instance settings.
 
-PostgreSQL and MySQL databases are not read, only their configuration export.
+MySQL databases are not read, only their configuration export.
 
 ## Duration
 

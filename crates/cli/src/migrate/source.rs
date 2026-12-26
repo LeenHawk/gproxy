@@ -1,6 +1,6 @@
 //! Read-only access to a v4 database.
-use super::{export, report::Report};
-use crate::{Result, context};
+use super::{export, postgres, report::Report};
+use crate::{Result, context, secrets};
 use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
 use base64::{
     Engine,
@@ -12,7 +12,11 @@ use sea_orm::{
 };
 use serde::Deserialize;
 use serde_json::Value;
-use std::{env, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 /// The last v4 migration this code was written against.
 const SCHEMA: &str = "m20261221_000001_public_base_url";
@@ -547,6 +551,23 @@ pub fn hex(text: &str) -> Option<[u8; 32]> {
 
 pub struct Source {
     db: DatabaseConnection,
+    /// Rows per table, if the copy does not have them all.
+    counts: Option<BTreeMap<String, u64>>,
+    copy: Option<PathBuf>,
+}
+
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
+async fn connect(url: &str) -> Result<DatabaseConnection> {
+    let mut options = ConnectOptions::new(url);
+    options.max_connections(1).sqlx_logging(false);
+    Database::connect(options)
+        .await
+        .map_err(context("open the v4 database"))
 }
 
 pub fn sqlite_path(path: &Path) -> Result<String> {
@@ -559,24 +580,49 @@ pub fn sqlite_path(path: &Path) -> Result<String> {
 }
 
 impl Source {
-    pub async fn open(path: &Path) -> Result<Self> {
-        // An immutable open ignores the write-ahead log, which would lose rows.
-        let mut wal = path.as_os_str().to_owned();
-        wal.push("-wal");
-        if fs::metadata(&wal).is_ok_and(|file| file.len() > 0) {
-            return Err(
-                "the v4 database has an unmerged -wal file: stop gproxy and run \
-                 `sqlite3 V4.db 'PRAGMA wal_checkpoint(TRUNCATE)'` on the copy"
-                    .into(),
-            );
+    /// Open a database file or a `postgres://` URL. What cannot be read in place
+    /// is first copied to `dir`.
+    pub async fn open(from: &str, dir: &Path) -> Result<Self> {
+        let copy = dir.join("v4.db");
+        if postgres::is_url(from) {
+            secrets::create(&copy).map_err(context("copy the v4 database"))?;
+            let db = connect(&sqlite_path(&copy)?).await?;
+            let counts = postgres::copy(from, &db).await?;
+            return Ok(Self {
+                db,
+                counts: Some(counts),
+                copy: Some(copy),
+            });
         }
-        let url = format!("{}?mode=ro&immutable=true", sqlite_path(path)?);
-        let mut options = ConnectOptions::new(url);
-        options.max_connections(1).sqlx_logging(false);
-        let db = Database::connect(options)
-            .await
-            .map_err(context("open the v4 database"))?;
-        Ok(Self { db })
+        // An immutable open ignores the write-ahead log, which would lose rows.
+        let path = Path::new(from);
+        let wal = beside(path, "-wal");
+        if !fs::metadata(&wal).is_ok_and(|file| file.len() > 0) {
+            let url = format!("{}?mode=ro&immutable=true", sqlite_path(path)?);
+            return Ok(Self {
+                db: connect(&url).await?,
+                counts: None,
+                copy: None,
+            });
+        }
+        for (from, to) in [(path, copy.clone()), (&wal, beside(&copy, "-wal"))] {
+            let mut file = secrets::create(&to).map_err(context("copy the v4 database"))?;
+            fs::File::open(from)
+                .and_then(|mut from| std::io::copy(&mut from, &mut file))
+                .map_err(context("copy the v4 database"))?;
+        }
+        let source = Self {
+            db: connect(&sqlite_path(&copy)?).await?,
+            counts: None,
+            copy: Some(copy),
+        };
+        let check: Name = source
+            .one("SELECT quick_check AS name FROM pragma_quick_check LIMIT 1")
+            .await?;
+        if check.name != "ok" {
+            return Err("the v4 database changed while it was read: stop gproxy first".into());
+        }
+        Ok(source)
     }
 
     pub async fn all<T: FromQueryResult>(&self, sql: &str) -> Result<Vec<T>> {
@@ -629,6 +675,14 @@ impl Source {
             Some(_) => {}
             None => return Err("not a v4 database".into()),
         }
+        if let Some(counts) = &self.counts {
+            for (name, rows) in counts {
+                if name != "seaql_migrations" {
+                    report.table(name).rows = *rows;
+                }
+            }
+            return Ok(());
+        }
         let tables: Vec<Name> = self
             .all(
                 "SELECT name FROM sqlite_master WHERE type = 'table' \
@@ -646,7 +700,21 @@ impl Source {
     }
 
     pub async fn close(self) -> Result<()> {
-        self.db.close().await.map_err(context("close v4 database"))
+        self.db
+            .close()
+            .await
+            .map_err(context("close v4 database"))?;
+        for suffix in ["", "-wal", "-shm"] {
+            if let Some(copy) = &self.copy {
+                match fs::remove_file(beside(copy, suffix)) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(context("remove the copy of the v4 database")(error));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
     }
 }
 

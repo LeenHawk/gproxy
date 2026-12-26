@@ -76,7 +76,7 @@ seconds. The console has the same under **Settings → Export and import**.
 
 ## Migration
 
-Use [the migration guide](migration.md) for an existing v4 SQLite database or v4 configuration export.
+Use [the migration guide](migration.md) for an existing v4 database in SQLite or PostgreSQL, or a v4 configuration export.
 Run `gpmux migrate --from v4.db --to new-dir --dry-run` against an offline
 copy first. Review skipped records, pricing changes and disabled providers
 before switching clients.

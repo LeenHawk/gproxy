@@ -88,10 +88,10 @@ fn file_name(text: &str) -> String {
     }
 }
 
-/// v4 keeps the files in `files/` next to its database.
+/// `files` is the directory v4 keeps its files in.
 pub async fn tokenizers(
     source: &Source,
-    files: &Path,
+    files: Option<&Path>,
     manager: &TokenizerManager,
     master: &MasterKey,
     settings: &Settings,
@@ -139,14 +139,17 @@ pub async fn tokenizers(
             .expect("unlimited names");
         let key = Path::new(&object.object_key);
         let plain = key.components().all(|c| matches!(c, Component::Normal(_)));
-        let stored = match plain.then(|| std::fs::read(files.join(key))) {
+        let stored = match files
+            .filter(|_| plain)
+            .map(|files| std::fs::read(files.join(key)))
+        {
             Some(Ok(bytes)) => manager
                 .upload(&name, bytes.into())
                 .await
                 .map_err(|error| error.to_string()),
             _ => Err(format!(
-                "its file is missing. Copy the v4 `files` directory next to the database, or \
-                 upload it under System → Tokenizers ({})",
+                "its file is missing. Pass the v4 `files` directory with --files, or upload it \
+                 under System → Tokenizers ({})",
                 object.object_key
             )),
         };

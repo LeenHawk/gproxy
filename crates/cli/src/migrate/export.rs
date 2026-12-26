@@ -40,7 +40,7 @@ pub fn is_database(path: &Path) -> Result<bool> {
 pub fn read(path: &Path, report: &mut Report) -> Result<Data> {
     let text = std::fs::read(path).map_err(context("read the v4 export"))?;
     let mut document: Value = serde_json::from_slice(&text)
-        .map_err(context("--from is neither a v4 SQLite database nor JSON"))?;
+        .map_err(context("--from is neither a v4 database nor JSON"))?;
     match document["formatVersion"].as_u64() {
         Some(FORMAT) => {}
         Some(other) => {
