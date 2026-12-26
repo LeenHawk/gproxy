@@ -25,7 +25,6 @@ export function AboutPage() {
       <Section title={t("instance.licences")}>
         <Facts items={[
           ["gpmux", link(`${REPOSITORY}/blob/main/LICENSE`, "AGPL-3.0-or-later")],
-          [t("instance.fonts"), link(`${import.meta.env.BASE_URL}fonts-OFL.txt`, "SIL Open Font License 1.1")],
         ]} />
         <p className="hint">{t("instance.components")}</p>
       </Section>

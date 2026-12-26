@@ -10,7 +10,7 @@
     "windows": [],
     "security": {
       "capabilities": ["console"],
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline' https://registry.npmmirror.com/@fontsource-variable/ https://registry.npmmirror.com/lxgw-wenkai-webfont/ https://cdn.jsdelivr.net/npm/@fontsource-variable/ https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/; font-src 'self' https://registry.npmmirror.com/@fontsource-variable/ https://registry.npmmirror.com/lxgw-wenkai-webfont/ https://cdn.jsdelivr.net/npm/@fontsource-variable/ https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

@@ -1760,6 +1760,12 @@ address: string,
  */
 credential?: string | null, };
 
+/**
+ * The console loads these from a public CDN.
+ */
+export type Font = "noto_sans" | "inter" | "ibm_plex_sans" | "source_sans" | "roboto" | "lxgw_wenkai" | "noto_serif";
+export const FontValues = ["noto_sans", "inter", "ibm_plex_sans", "source_sans", "roboto", "lxgw_wenkai", "noto_serif"] as const
+
 export type Group<M> = {
 /**
  * Letters, digits and underscores, so expressions can name it.
@@ -1852,7 +1858,11 @@ footer_url: string | null,
  * The address clients use, without the `/v1` suffix. Read at startup, unless
  * the host configuration has one.
  */
-public_url: string | null, };
+public_url: string | null,
+/**
+ * Of the console. None is the system font.
+ */
+font: Font | null, };
 
 export type IssuedKey = { key: Key, secret: string, };
 

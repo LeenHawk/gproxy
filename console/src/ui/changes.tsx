@@ -17,7 +17,7 @@ function connection(profile: ProfileView) {
   }
 }
 
-const INSTANCE: Record<string, string> = { name: "name", footer_text: "footerText", footer_url: "footerUrl" }
+const INSTANCE: Record<string, string> = { name: "name", footer_text: "footerText", footer_url: "footerUrl", public_url: "publicUrl", font: "font" }
 const MCP: Record<string, string> = { credentials: "credential" }
 
 export const pathText = (path: Path) => path.join(" / ")

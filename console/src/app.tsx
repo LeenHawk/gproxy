@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { session } from "./api/client"
 import { queryClient, useConfig, useConfigStatus } from "./api/queries"
 import { hosted } from "./api/transport"
+import { useInstanceFont } from "./lib/fonts"
 import { useRoute } from "./lib/router"
 import { useStore } from "./lib/store"
 import { AuditPage } from "./pages/audit"
@@ -42,6 +43,7 @@ session.subscribe(() => {
 })
 
 export function App() {
+  useInstanceFont()
   const current = useStore(session)
   const signedIn = hosted || current !== null
   const { parts: [page] } = useRoute()

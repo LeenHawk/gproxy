@@ -106,8 +106,21 @@ async fn serve(asset: Assets, custom: &CustomConsole, headers: &HeaderMap, path:
 }
 
 fn respond(policy: &'static str, mime: &'static str, bytes: Bytes) -> Response {
+    /// The fonts that can be chosen in the settings.
+    macro_rules! fonts {
+        () => {
+            "https://registry.npmmirror.com/@fontsource-variable/ \
+             https://registry.npmmirror.com/lxgw-wenkai-webfont/ \
+             https://cdn.jsdelivr.net/npm/@fontsource-variable/ \
+             https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/; "
+        };
+    }
     const CSP: &str = concat!(
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; ",
+        "default-src 'self'; img-src 'self' data: blob:; ",
+        "style-src 'self' 'unsafe-inline' ",
+        fonts!(),
+        "font-src 'self' ",
+        fonts!(),
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     );
     let headers = [

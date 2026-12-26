@@ -11,19 +11,8 @@ function applyTheme() {
   document.documentElement.dataset.theme = value === "system" ? (systemDark.matches ? "dark" : "light") : value
 }
 
-export type Font = "noto" | "system"
-export const FONTS: Font[] = ["noto", "system"]
-export const font = createStore<Font>("noto", "gpmux.font", localStorage)
-
-function applyFont() {
-  document.documentElement.dataset.font = font.get()
-}
-
 export const ROWS_PER_PAGE = [20, 50, 100]
 export const rowsPerPage = createStore(50, "gpmux.rows", localStorage)
-
-font.subscribe(applyFont)
-applyFont()
 
 theme.subscribe(applyTheme)
 systemDark.addEventListener("change", applyTheme)

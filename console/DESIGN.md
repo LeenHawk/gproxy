@@ -45,12 +45,9 @@ in red. The console borrows the grammar, not the costume:
 Series: blue, rust, teal, plum, olive, then grey for the rest. A status always
 has a shape and a word next to its colour.
 
-Use Noto Sans for text and Noto Sans Mono for identifiers and JSON. Tables,
-charts and the tablet rail use the 87.5% width of Noto Sans. Latin and Cyrillic are packaged in full. For Chinese
-only the characters of the interface text are packaged, as Noto Sans SC and TC
-subsets chosen by the interface language. Other Han characters, such as names
-typed by users, use system fonts such as Noto, Source Han,
-PingFang, YaHei or JhengHei. README.md explains how to refresh the subsets.
+Text and code use the system fonts. An operator can choose another text font for
+the instance, which the browser loads from a CDN. Tables and charts ask for the
+87.5% width, which fonts without a width axis ignore.
 
 Use 12px for axis and column labels, 13px for hints and field labels, 14px for
 tables, 15px for body text, 16px for sections and 23px for desktop page headings. Use

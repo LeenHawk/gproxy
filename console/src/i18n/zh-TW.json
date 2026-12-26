@@ -4,11 +4,8 @@
     "components": "各元件的授權條款請見原始碼儲存庫。",
     "description": "開源、自架的大型語言模型 API 閘道。",
     "font": "字型",
-    "font_noto": "Noto Sans",
     "font_system": "系統字型",
-    "fonts": "Noto 字型",
     "publicUrl": "公開位址",
-    "publicUrlHint": "重新啟動後生效。主機設定中若有填寫，以該處為準。",
     "footerText": "頁尾文字",
     "footerUrl": "頁尾連結",
     "issues": "回報問題",
@@ -18,7 +15,7 @@
     "note": "所有人可見，登入頁也會顯示。",
     "source": "原始碼儲存庫",
     "sponsor": "贊助專案",
-    "title": "名稱和頁尾",
+    "title": "名稱和外觀",
     "webLink": "請輸入以 http:// 或 https:// 開頭的位址。"
   },
   "maintenance": {

@@ -1,5 +1,3 @@
-import "@fontsource-variable/noto-sans/standard.css"
-import "@fontsource-variable/noto-sans-mono/wght.css"
 import "./styles/tailwind.css"
 import "./styles/tokens.css"
 import "./styles/base.css"

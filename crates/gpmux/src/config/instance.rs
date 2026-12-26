@@ -14,6 +14,22 @@ pub struct InstanceSettings {
     /// The address clients use, without the `/v1` suffix. Read at startup, unless
     /// the host configuration has one.
     pub public_url: Option<String>,
+    /// Of the console. None is the system font.
+    pub font: Option<Font>,
+}
+
+/// The console loads these from a public CDN.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum Font {
+    NotoSans,
+    Inter,
+    IbmPlexSans,
+    SourceSans,
+    Roboto,
+    LxgwWenkai,
+    NotoSerif,
 }
 
 pub fn is_public_url(text: &str) -> bool {

@@ -47,19 +47,13 @@ desktop app bundles it. [DESIGN.md](DESIGN.md) describes the interface.
 different variables and missing plural forms. To add a language, copy `en.json`,
 translate it, and list it in `src/i18n/index.ts`.
 
-## Offline fonts
+## Fonts
 
-The web and desktop builds package Noto Sans and Noto Sans Mono from Fontsource,
-plus two small Noto Sans SC and TC variable subsets for the translated interface.
-Other Han characters use the system fallback. See [the font license](public/fonts-OFL.txt).
-
-After adding Chinese text, refresh the checked-in subsets with FontTools 4.69.1
-and Brotli 1.2.1. Download
-[SC](https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf)
-and [TC](https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf)
-into the same directory, keep the original filenames, then run
-`python3 scripts/subset-han.py /path/to/fonts`. Normal builds need no Python or
-font downloads outside package installation.
+The console uses the fonts of the system. Another font can be chosen in the settings.
+The browser then loads it from npmmirror, or from jsDelivr if that fails. The list is
+in `src/lib/fonts.ts`. The content security policies in
+`crates/gpmux-axum/src/console.rs` and `crates/app/tauri.conf.json` have to allow
+each package.
 
 ## Component library
 

@@ -4,11 +4,8 @@
     "components": "各组件的许可证见源码仓库。",
     "description": "开源、自托管的大模型 API 网关。",
     "font": "字体",
-    "font_noto": "Noto Sans",
     "font_system": "系统字体",
-    "fonts": "Noto 字体",
     "publicUrl": "公开地址",
-    "publicUrlHint": "重启后生效。主机配置里写了的话，以那边为准。",
     "footerText": "页脚文字",
     "footerUrl": "页脚链接",
     "issues": "反馈问题",
@@ -18,7 +15,7 @@
     "note": "对所有人可见，登录页也会显示。",
     "source": "源码仓库",
     "sponsor": "赞助项目",
-    "title": "名称和页脚",
+    "title": "名称和外观",
     "webLink": "请输入以 http:// 或 https:// 开头的地址。"
   },
   "maintenance": {

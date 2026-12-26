@@ -4,11 +4,8 @@
     "components": "The repository lists the licences of the components.",
     "description": "An open-source, self-hosted gateway for LLM APIs.",
     "font": "Font",
-    "font_noto": "Noto Sans",
     "font_system": "System font",
-    "fonts": "Noto fonts",
     "publicUrl": "Public URL",
-    "publicUrlHint": "Applies after a restart. The host configuration takes precedence.",
     "footerText": "Footer text",
     "footerUrl": "Footer link",
     "issues": "Report an issue",
@@ -18,7 +15,7 @@
     "note": "Shown to everyone, also on the sign-in page.",
     "source": "Source code",
     "sponsor": "Sponsor the project",
-    "title": "Name and footer",
+    "title": "Name and appearance",
     "webLink": "Enter an address that starts with http:// or https://."
   },
   "maintenance": {
