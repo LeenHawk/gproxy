@@ -63,6 +63,7 @@ The issuer is the public `/v1` URL. Use HTTPS outside loopback.
 | --- | --- |
 | `inference` | Every proxy operation the account may perform |
 | `models.read` | Listing and reading models only |
+| `mcp` | The tools of MCP servers at `/connect/mcp` |
 
 A token with neither scope is refused. Scopes only narrow the account's own
 permissions. Resource indicators and other scopes are not supported.
@@ -72,13 +73,14 @@ permissions. Resource indicators and other scopes are not supported.
 | Route | Caller |
 | --- | --- |
 | `GET /.well-known/oauth-authorization-server[/v1]`, `GET /v1/.well-known/oauth-authorization-server` | Anyone |
-| `GET`, `POST /v1/oauth/authorize` | Administrator |
-| `GET`, `POST /v1/oauth/device` | Administrator |
+| `GET`, `POST /v1/oauth/authorize` | Signed-in user |
+| `GET`, `POST /v1/oauth/device` | Signed-in user |
 | `POST /v1/oauth/device/code` | Client |
 | `POST /v1/oauth/token`, `/revoke`, `/introspect` | Client |
 
-Administrator routes take the operator key or a session of the administrator
-(see `operator.md`). Other console users are refused with 403.
+These routes take a console session or the administrator key (see `operator.md`).
+Gateway API keys are refused with 403. Users approve for their own account only.
+A browser that opens either URL is sent to the console, which asks the user.
 
 ## Authorization code with PKCE
 
@@ -106,7 +108,7 @@ curl "$BASE/models" -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
 The decision body also accepts `organization_id` and `key_id`, which bind the
-grant to an organization or to one of the administrator's keys.
+grant to an organization of the user or to one of the user's keys.
 
 ## Device code
 
@@ -135,9 +137,5 @@ Replace the stored refresh token after every refresh.
 
 ## Limitations
 
-- There is no sign-in or consent page. Opening the authorization or
-  verification URL in a browser returns 401. An administrator approves with the
-  calls above.
-- Every grant acts as the one administrator.
 - No dynamic registration, OpenID Connect, client credentials, token exchange
   or JWT bearer grants.

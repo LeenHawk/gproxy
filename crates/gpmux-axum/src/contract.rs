@@ -432,7 +432,7 @@ mod export {
             }
         )+};
     }
-    segments!(String, i64, Direction);
+    segments!(String, i64, Direction, gpmux::VocabularyKind);
 
     impl<A: Segments, B: Segments> Segments for (A, B) {
         fn names(types: &mut Types) -> Vec<String> {

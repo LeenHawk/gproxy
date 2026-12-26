@@ -38,7 +38,8 @@ let management = operator.management();
   | `users`, `users/{id}/password`, `users/{id}/enabled` | `manage_users` |
   | `GET oauth/clients` | `view_configuration` |
   | Other `oauth/clients` requests | `manage_configuration` |
-  | `logs`, `logs/{id}` | `view_logs` |
+  | `logs`, `logs/{id}`, `audit` | `view_logs` |
+  | `logs/delete` | `view_logs` and `manage_configuration` |
   | `logs/{id}/bodies/{direction}` | `view_logs` and `view_log_bodies` |
   | `usage` | `view_usage` |
   | `billing/pending?side=sale` | `view_billing` |
@@ -47,6 +48,14 @@ let management = operator.management();
 - Identity comes from the token alone. `/admin/api/operator/*` ignores
   `gpmux-organization`. The account routes accept it only for organizations the
   operator belongs to.
+- Every request that changes something is added to the audit log after it was
+  answered: user, key, organization, client address, method and route, object
+  and status. Bodies and query strings are never recorded. Failed sign-ins are
+  recorded, other requests without a valid credential are not. Events are
+  deleted together with request records of the same age.
+- Users read their own request records with `GET /admin/api/account/requests`
+  (`view_usage` on their own account) and manage the applications they
+  authorized with `/admin/api/account/authorizations`.
 - No response contains an upstream secret, its ciphertext or the sealing key.
 - The gateway does not terminate TLS. Listen on loopback or put TLS in front.
 
@@ -243,3 +252,30 @@ Include the current `expected_version` at the top level of the start request
 to replace an existing credential. Pending sessions live in the issuing process
 for up to 15 minutes and require the same operator token. An invalid callback URL or state can be corrected within the session. Once
 the gateway sends a code for exchange, a failure requires a new login.
+
+## MCP servers
+
+`mcp_servers` in the configuration lists the servers. A caller reaches the tools
+of all of them at `/connect/mcp`, named `{server}__{tool}`, and those of one server
+under their own names at `/connect/mcp/{server}`. `?servers=a,b` limits the first
+address to certain servers. Both take a gateway key, or an OAuth token with the
+scope `mcp`, and speak MCP over streamable HTTP.
+
+Access rules treat a server as a provider of the channel `mcp`, its tools as
+upstream models, and what a tool does as the operation: `mcp_read`, `mcp_write` or
+`mcp_destructive`. This comes from the annotations of the server unless `tools`
+corrects it. A caller uses the first credential of the server that they may see.
+Calls are recorded with the client requests.
+
+The routes below `/admin/api/operator/mcp` need `manage_credentials`.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /tools` | List the tools of a server, published or not |
+| `GET /credentials?ids=a,b` | Kind and state of stored credentials, without secrets |
+| `POST /credentials` | Store or replace a key or headers for the origin of `url` |
+| `POST /sign-in` | Start an OAuth sign-in and return `authorize_url` |
+| `POST /sign-in/{session}` | Finish it with the `address` on which the browser ended |
+
+Name the returned ID under `credentials` of the server and publish. A credential is
+deleted when a published configuration no longer names it.

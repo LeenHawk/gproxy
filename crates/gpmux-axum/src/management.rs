@@ -1,4 +1,5 @@
 //! Both hosts expose these routes over HTTP. Tauri also dispatches them in process.
+pub(crate) mod activity;
 mod configuration;
 use crate::{
     Authenticate, authenticated,
@@ -144,6 +145,7 @@ impl crate::contract::Extract for Selected {
 pub(crate) fn describe_all(contract: &mut crate::contract::Contract) {
     describe(contract);
     configuration::describe(contract);
+    activity::describe(contract);
 }
 
 async fn account(Selected(session): Selected) -> Reply<AccountView> {
@@ -158,7 +160,9 @@ async fn create_key(
     Selected(session): Selected,
     Json(settings): Json<KeySettings>,
 ) -> Reply<IssuedKey> {
-    Ok(Json(session.create_key(settings).await?))
+    let issued = session.create_key(settings).await?;
+    crate::audit::object(&issued.key.id);
+    Ok(Json(issued))
 }
 
 #[derive(serde::Deserialize)]
@@ -226,6 +230,7 @@ async fn create_organization(
     Selected(session): Selected,
     Json(new): Json<CreateOrganization>,
 ) -> Result<Created<()>, Failure> {
+    crate::audit::object(&new.id);
     session.create_organization(new).await?;
     Ok(Created(()))
 }

@@ -81,6 +81,7 @@ async fn create_user(
     {
         return Err(invalid("username", "invalid username"));
     }
+    crate::audit::object(name);
     let hash = password_hash(form.password).await?;
     if !op
         .manager
@@ -239,7 +240,9 @@ async fn create_key(user: User, Path(id): Path<String>, request: Body<NewKey>) -
         policy_id: key.policy_id,
         expires_at_ms: key.expires_at_ms,
     };
-    Ok(Json(user.create_user_key(&account, settings).await?))
+    let issued = user.create_user_key(&account, settings).await?;
+    crate::audit::object(&issued.key.id);
+    Ok(Json(issued))
 }
 
 async fn update_key(

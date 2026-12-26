@@ -24,7 +24,9 @@ async fn save(
     user.authorize(Action::ManageConfiguration, None)?;
     user.authorize(Action::ManageCredentials, None)?;
     let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
-    Ok(Created(Json(channels.save_profile(body(input)?).await?)))
+    let input = body(input)?;
+    crate::audit::object(&input.provider_id);
+    Ok(Created(Json(channels.save_profile(input).await?)))
 }
 
 #[derive(Deserialize)]

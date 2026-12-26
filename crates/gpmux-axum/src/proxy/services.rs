@@ -95,7 +95,7 @@ impl Services {
         request: Request,
     ) -> Result<Response, Failure> {
         let (parts, body) = request.into_parts();
-        let (limit, deadline) = Limits(Some(self.manager.clone())).current();
+        let (limit, _, deadline) = Limits(Some(self.manager.clone())).current();
         let body = tokio::time::timeout(deadline, collect(wire::incoming(body), limit))
             .await
             .map_err(|_| Failure::timeout())?

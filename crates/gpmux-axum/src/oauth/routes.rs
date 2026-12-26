@@ -1,4 +1,4 @@
-//! Wire adapters over the issuer. Consent routes require the operator.
+//! Wire adapters over the issuer. Consent routes require a signed-in user.
 use super::OAuth;
 use crate::{AccessError, Authenticate};
 use axum::{
@@ -6,7 +6,7 @@ use axum::{
     extract::{RawQuery, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use gpmux::{
@@ -29,9 +29,11 @@ pub(super) fn now_ms() -> i64 {
 }
 
 pub(super) fn router(oauth: OAuth) -> Router {
-    let mut router = Router::new()
+    let decisions = Router::new()
         .route("/v1/oauth/authorize", get(consent).post(decide))
         .route("/v1/oauth/device", get(device_consent).post(device_decide))
+        .with_state(oauth.clone());
+    let mut router = Router::new()
         .route("/v1/oauth/device/code", post(device_code))
         .route("/v1/oauth/token", post(token))
         .route("/v1/oauth/revoke", post(revoke))
@@ -44,8 +46,9 @@ pub(super) fn router(oauth: OAuth) -> Router {
         router = router.route(path, get(metadata));
     }
     router
-        .route_layer(middleware::from_fn_with_state(oauth.clone(), prepare))
-        .with_state(oauth)
+        .with_state(oauth.clone())
+        .merge(crate::audit::recorded(decisions, oauth.0.operator.clone()))
+        .route_layer(middleware::from_fn_with_state(oauth, prepare))
 }
 
 async fn prepare(State(oauth): State<OAuth>, request: Request, next: Next) -> Response {
@@ -133,19 +136,35 @@ fn authorization(headers: &HeaderMap) -> Result<Option<&str>, Failure> {
     }
 }
 
-/// Every grant acts as the administrator, so nobody else may review or approve
-/// one. Returns their ID.
-async fn administrator<'a>(oauth: &'a OAuth, headers: &HeaderMap) -> Result<&'a str, Failure> {
-    let operator = &oauth.0.operator;
-    let sign_in = operator.authenticate(headers).await?;
+/// Users review and approve grants for themselves. Returns their ID.
+async fn approver(oauth: &OAuth, headers: &HeaderMap) -> Result<String, Failure> {
+    let sign_in = oauth.0.operator.authenticate(headers).await?;
     let session = sign_in.select(None).await.map_err(|error| match error {
         ManagementError::Forbidden => AccessError::Forbidden,
         _ => AccessError::Unavailable,
     })?;
-    if session.user_id() != operator.user_id() || !session.interactive() {
+    if !session.interactive() {
         return Err(AccessError::Forbidden.into());
     }
-    Ok(operator.user_id())
+    Ok(session.user_id().to_owned())
+}
+
+/// A browser carries no credential here, so the console asks the user.
+fn console(headers: &HeaderMap, page: &str, query: Option<&str>) -> Option<Response> {
+    let browser = !headers.contains_key(header::AUTHORIZATION)
+        && headers
+            .get(header::ACCEPT)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.contains("text/html"));
+    let query = query.unwrap_or_default();
+    browser.then(|| Redirect::to(&format!("/console/#/{page}?{query}")).into_response())
+}
+
+fn permit(oauth: &OAuth, user: &str, client: &str) -> Result<(), Failure> {
+    if super::allows(&oauth.0.manager, user, client) {
+        return Ok(());
+    }
+    Err(IssuerError::access_denied("this application is not allowed for this account").into())
 }
 
 async fn metadata(State(oauth): State<OAuth>) -> Response {
@@ -215,9 +234,13 @@ async fn consent(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Result<Response, Failure> {
-    let user = administrator(&oauth, &headers).await?;
+    if let Some(page) = console(&headers, "authorize", query.as_deref()) {
+        return Ok(page);
+    }
+    let user = approver(&oauth, &headers).await?;
     let query: AuthorizeQuery = parameters(&query.unwrap_or_default())?;
-    match oauth.0.issuer.authorize_details(user, &query).await {
+    permit(&oauth, &user, &query.client_id)?;
+    match oauth.0.issuer.authorize_details(&user, &query).await {
         Ok(details) => Ok(Json(details).into_response()),
         Err(AuthorizeError::Redirect(denied)) => {
             Ok(Json(json!({ "redirect_to": denied.location() })).into_response())
@@ -235,16 +258,28 @@ struct Binding {
 }
 
 impl Binding {
-    async fn bind(&self, oauth: &OAuth, source: GrantSource<'_>) -> Result<(), Failure> {
+    fn name(&self) -> &'static str {
+        match self.decision {
+            ConsentDecision::Approve => "approve",
+            ConsentDecision::Deny => "deny",
+        }
+    }
+
+    async fn bind(
+        &self,
+        oauth: &OAuth,
+        user_id: String,
+        source: GrantSource<'_>,
+    ) -> Result<(), Failure> {
         let account = Account {
-            user_id: oauth.0.operator.user_id().to_owned(),
+            user_id,
             organization_id: self.organization_id.clone(),
         };
         oauth
             .0
             .manager
             .store()
-            .bind_grant(source, &account, self.key_id.as_deref())
+            .bind_grant(source, &account, self.key_id.as_deref(), now_ms())
             .await
             .map_err(|_| {
                 IssuerError::access_denied("the grant could not be bound to this account").into()
@@ -265,17 +300,22 @@ async fn decide(
     headers: HeaderMap,
     Json(body): Json<Decide>,
 ) -> Result<Response, Failure> {
-    let user = administrator(&oauth, &headers).await?;
+    let user = approver(&oauth, &headers).await?;
     let query: AuthorizeQuery = parameters(&body.query)?;
+    crate::audit::object(&query.client_id);
+    crate::audit::detail(body.binding.name().into());
+    if body.binding.decision == ConsentDecision::Approve {
+        permit(&oauth, &user, &query.client_id)?;
+    }
     let outcome = oauth
         .0
         .issuer
-        .authorize(user, &query, body.binding.decision, now_ms())
+        .authorize(&user, &query, body.binding.decision, now_ms())
         .await?;
     if let Some(issued) = outcome.issued() {
         // The code leaves the gateway only once its grant has an account.
         body.binding
-            .bind(&oauth, GrantSource::Secret(&issued.code))
+            .bind(&oauth, user, GrantSource::Secret(&issued.code))
             .await?;
     }
     Ok(Json(json!({ "redirect_to": outcome.location() })).into_response())
@@ -291,13 +331,17 @@ async fn device_consent(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Result<Response, Failure> {
-    administrator(&oauth, &headers).await?;
+    if let Some(page) = console(&headers, "device", query.as_deref()) {
+        return Ok(page);
+    }
+    let user = approver(&oauth, &headers).await?;
     let query: UserCode = parameters(&query.unwrap_or_default())?;
     let details = oauth
         .0
         .issuer
         .device_details(&query.user_code, now_ms())
         .await?;
+    permit(&oauth, &user, &details.client_id)?;
     Ok(Json(details).into_response())
 }
 
@@ -313,16 +357,26 @@ async fn device_decide(
     headers: HeaderMap,
     Json(body): Json<DeviceDecide>,
 ) -> Result<Response, Failure> {
-    let user = administrator(&oauth, &headers).await?;
+    let user = approver(&oauth, &headers).await?;
+    let details = oauth
+        .0
+        .issuer
+        .device_details(&body.user_code, now_ms())
+        .await?;
+    crate::audit::object(&details.client_id);
+    crate::audit::detail(body.binding.name().into());
+    if body.binding.decision == ConsentDecision::Approve {
+        permit(&oauth, &user, &details.client_id)?;
+    }
     let decided = oauth
         .0
         .issuer
-        .device_decision(user, &body.user_code, body.binding.decision, now_ms())
+        .device_decision(&user, &body.user_code, body.binding.decision, now_ms())
         .await?;
     if decided.approved {
         // Tokens redeemed from an unbound grant are refused by the engine.
         body.binding
-            .bind(&oauth, GrantSource::UserCode(&body.user_code))
+            .bind(&oauth, user, GrantSource::UserCode(&body.user_code))
             .await?;
     }
     Ok(Json(decided).into_response())

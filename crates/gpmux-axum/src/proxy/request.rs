@@ -150,7 +150,15 @@ pub(super) async fn body(
 ) -> Result<transport::Body, Failure> {
     let kind = route.operation.kind();
     if kind == Kind::UploadFile {
-        return Ok(wire::incoming(body));
+        let (_, limit, _) = limits.current();
+        let length = head.headers.get(header::CONTENT_LENGTH);
+        if length
+            .and_then(|value| value.to_str().ok()?.parse::<usize>().ok())
+            .is_some_and(|length| length > limit)
+        {
+            return Err(Failure::upload());
+        }
+        return Ok(wire::limited(body, limit));
     }
     if head.method != Method::POST {
         return Ok(transport::Body::Complete(Bytes::new()));
@@ -158,7 +166,7 @@ pub(super) async fn body(
     if head.headers.contains_key(header::CONTENT_ENCODING) {
         return Err(Failure::bad("expected an uncompressed request"));
     }
-    let (limit, deadline) = limits.current();
+    let (limit, _, deadline) = limits.current();
     let read = collect(wire::incoming(body), limit);
     let bytes = tokio::time::timeout(deadline, read)
         .await

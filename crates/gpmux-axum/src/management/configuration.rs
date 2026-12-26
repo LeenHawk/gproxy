@@ -38,6 +38,7 @@ async fn publish(
     Selected(session): Selected,
     Json(request): Json<Publish<Document>>,
 ) -> Reply<i64> {
+    crate::audit::detail(session.changes(&request.value)?);
     Ok(Json(session.publish(request).await?))
 }
 

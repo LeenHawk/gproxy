@@ -21,6 +21,19 @@ pub fn incoming(body: Body) -> transport::Body {
     transport::Body::Stream(Box::pin(stream))
 }
 
+/// Ends with an error after `limit` bytes.
+pub(crate) fn limited(body: Body, limit: usize) -> transport::Body {
+    let mut room = limit;
+    let stream = body.into_data_stream().map(move |item| {
+        let bytes = item.map_err(client_error)?;
+        room = room
+            .checked_sub(bytes.len())
+            .ok_or_else(|| StreamError::Client("file exceeds the upload limit".into()))?;
+        Ok(bytes)
+    });
+    transport::Body::Stream(Box::pin(stream))
+}
+
 pub fn outgoing(body: transport::Body) -> Body {
     match body {
         transport::Body::Complete(bytes) => Body::from(bytes),

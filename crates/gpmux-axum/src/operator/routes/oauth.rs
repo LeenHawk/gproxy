@@ -1,7 +1,7 @@
 //! Applications that obtain tokens from this gateway. Changes apply to the
 //! next request. A client secret is returned once and never listed.
 use super::*;
-use crate::oauth::{INFERENCE, MODELS_READ, check};
+use crate::oauth::{INFERENCE, MCP, MODELS_READ, check};
 use axum::http::header;
 use gpmux::{
     oauth::{Client, GrantType, IssuerError, IssuerErrorCode, SecretMethod},
@@ -41,11 +41,14 @@ enum Scope {
     Inference,
     #[serde(rename = "models.read")]
     ModelsRead,
+    #[serde(rename = "mcp")]
+    Mcp,
 }
 
-const SCOPES: [(Scope, &str); 2] = [
+const SCOPES: [(Scope, &str); 3] = [
     (Scope::Inference, INFERENCE),
     (Scope::ModelsRead, MODELS_READ),
+    (Scope::Mcp, MCP),
 ];
 
 /// How the client authenticates at the token endpoint. `none` is a public client.
@@ -251,6 +254,7 @@ async fn create(
     {
         return Err(invalid("id", "use letters, digits, '-', '_' and '.'"));
     }
+    crate::audit::object(&id);
     let mut client = Client {
         id,
         ..Default::default()

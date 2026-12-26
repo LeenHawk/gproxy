@@ -1,5 +1,6 @@
 //! Interactive password sessions and the local bootstrap administrator.
 //! See `operator.md` for the routes and the security boundary.
+pub mod maintenance;
 mod passwords;
 mod routes;
 
@@ -46,8 +47,10 @@ pub struct Operator {
     credentials: Credentials,
     channels: Option<Arc<Channels>>,
     logins: Arc<Mutex<HashMap<String, routes::channels::Pending>>>,
+    mcp: Arc<gpmux::mcp::Mcp>,
     logs: Option<LogStore>,
     issuer: Option<Arc<str>>,
+    maintenance: Option<Arc<dyn maintenance::Maintenance>>,
     user_id: Arc<str>,
     bootstrap: Option<TokenDigest>,
     /// Expiry by token digest. Sessions end with the process.
@@ -88,13 +91,16 @@ impl Operator {
         if bootstrap.is_none() {
             tracing::warn!("operator token is too short, administrator sign-in is disabled");
         }
+        let mcp = gpmux::mcp::Mcp::new(manager.clone(), credentials.clone());
         Self {
+            mcp: Arc::new(mcp),
             manager,
             credentials,
             channels: None,
             logins: Default::default(),
             logs: None,
             issuer: None,
+            maintenance: None,
             user_id: user_id.into(),
             bootstrap,
             sessions: Default::default(),
@@ -118,8 +124,27 @@ impl Operator {
         self
     }
 
+    /// Updates and restarts by the host. Without it the console says that the
+    /// host manages the version.
+    pub fn with_maintenance(mut self, hook: Arc<dyn maintenance::Maintenance>) -> Self {
+        self.maintenance = Some(hook);
+        self
+    }
+
     pub fn user_id(&self) -> &str {
         &self.user_id
+    }
+
+    pub(crate) fn logs(&self) -> Option<&LogStore> {
+        self.logs.as_ref()
+    }
+
+    pub(crate) fn settings(&self) -> gpmux::config::ClientSettings {
+        self.manager.snapshot().document.clients.clone()
+    }
+
+    pub(crate) fn store(&self) -> &gpmux::store::Store {
+        self.manager.store()
     }
 
     /// The account, configuration and operator routes.
@@ -127,7 +152,12 @@ impl Operator {
         let configured = Management::configured(self.clone());
         let operations = crate::authenticated(routes::routes(self.clone()), Scoped(self.clone()));
         let login = login_routes().with_state(self.clone());
-        Management(configured.0.merge(operations).merge(login))
+        let activity = crate::authenticated(
+            crate::management::activity::routes().with_state(self.clone()),
+            self.clone(),
+        );
+        let routes = configured.0.merge(operations).merge(login).merge(activity);
+        Management(crate::audit::recorded(routes, self.clone()))
     }
 
     fn sessions(&self) -> MutexGuard<'_, HashMap<TokenDigest, ActiveSession>> {
@@ -206,6 +236,7 @@ fn status(error: AccessError) -> StatusCode {
 routes! {
     fn login_routes() -> Router<Operator>;
     post "/admin/api/operator/login" => login;
+    get "/admin/api/operator/instance" => instance;
     get "/admin/api/operator/setup" => setup_required;
     post "/admin/api/operator/setup" => setup;
 }
@@ -253,8 +284,17 @@ async fn login(
         .password_login(form.username.trim())
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if let Some((id, _)) = &login {
+        crate::audit::object(id);
+    }
     let id = passwords::verify(form.password, login).await?;
+    crate::audit::user(&id);
     issue(operator, id).await
+}
+
+/// Shown before the sign-in, so it holds nothing else.
+async fn instance(State(operator): State<Operator>) -> Json<gpmux::config::InstanceSettings> {
+    Json(operator.manager.snapshot().document.instance.clone())
 }
 
 async fn setup_required(State(operator): State<Operator>) -> Result<Json<bool>, StatusCode> {

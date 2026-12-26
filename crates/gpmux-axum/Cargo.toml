@@ -20,9 +20,9 @@ percent-encoding.workspace = true
 multer.workspace = true
 tracing.workspace = true
 
-tokio = { workspace = true, features = ["net", "time"] }
+tokio = { workspace = true, features = ["net", "rt", "time"] }
 futures-util.workspace = true
-axum = { workspace = true, features = ["form"] }
+axum = { workspace = true, features = ["form", "matched-path"] }
 base64.workspace = true
 getrandom.workspace = true
 argon2 = "0.6"

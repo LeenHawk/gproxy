@@ -1,6 +1,8 @@
 //! HTTP adapters shared by the CLI and Tauri hosts.
 #![forbid(unsafe_code)]
 
+mod audit;
+mod clients;
 mod console;
 #[cfg_attr(not(feature = "ts"), doc(hidden))]
 pub mod contract;
@@ -8,6 +10,7 @@ mod management;
 mod proxy;
 pub mod wire;
 
+pub use clients::client_ip;
 pub use console::{ConsoleRequest, ConsoleResponse};
 pub use management::{Management, ORGANIZATION_HEADER};
 pub use tokio::net::TcpListener as Listener;
@@ -118,9 +121,13 @@ impl Server {
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> io::Result<()> {
-        axum::serve(self.listener, self.router)
-            .with_graceful_shutdown(shutdown)
-            .await
+        axum::serve(
+            self.listener,
+            self.router
+                .into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(shutdown)
+        .await
     }
 }
 

@@ -104,6 +104,7 @@ async fn write(State(op): State<Operator>, user: User, request: Body<Write>) -> 
     if serde_json::to_vec(&request.own).map_or(0, |text| text.len()) > MAX_FACTS {
         return Err(invalid("own", "must not exceed 1 MB"));
     }
+    crate::audit::object(&format!("{}/{}", request.provider, request.model));
     let store = op.manager.store();
     store
         .set_model_facts(&request.provider, &[(request.model, request.own)])

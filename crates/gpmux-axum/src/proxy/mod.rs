@@ -1,10 +1,11 @@
 //! Native proxy endpoints for both hosts. The engine authorizes each dispatch.
 mod errors;
+mod mcp;
 mod request;
 mod routes;
 mod services;
 
-use crate::{Api, Authenticate, oauth::OAuth, wire};
+use crate::{Api, Authenticate, client_ip, oauth::OAuth, wire};
 use axum::{
     extract::{FromRequestParts, Request, State, ws::WebSocketUpgrade},
     http::{HeaderMap, Method, StatusCode, header},
@@ -57,7 +58,8 @@ async fn key_session(State(manager): State<Manager>, mut request: Request, next:
         Some(oauth) if bearer => oauth.entrance(key),
         _ => Entrance::Key(key),
     };
-    let session = manager.session(entrance);
+    let address = client_ip(&manager.snapshot().document.clients, &request);
+    let session = manager.session(entrance).from_client(address);
     request.extensions_mut().insert(Arc::new(session));
     next.run(request).await
 }
@@ -95,10 +97,11 @@ fn credential(headers: &HeaderMap, query: Option<&str>) -> Option<String> {
 struct Limits(Option<Manager>);
 
 impl Limits {
-    fn current(&self) -> (usize, Duration) {
+    fn current(&self) -> (usize, usize, Duration) {
         let read = |limits: &config::Execution| {
             (
                 limits.document_limit.get() as usize,
+                limits.upload_limit.get() as usize,
                 Duration::from_secs(limits.deadline_secs.get().into()),
             )
         };

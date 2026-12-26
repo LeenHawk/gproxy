@@ -44,6 +44,14 @@ impl Failure {
         )
     }
 
+    pub fn upload() -> Self {
+        Self::new(
+            Status::PAYLOAD_TOO_LARGE,
+            "request_too_large",
+            "file exceeds the upload limit",
+        )
+    }
+
     pub fn timeout() -> Self {
         Self::new(
             Status::REQUEST_TIMEOUT,
@@ -59,6 +67,7 @@ impl Failure {
             message,
         } = self;
         let (kind, google) = match status {
+            Status::UNAUTHORIZED => ("authentication_error", "UNAUTHENTICATED"),
             Status::FORBIDDEN => ("permission_error", "PERMISSION_DENIED"),
             Status::NOT_FOUND => ("not_found_error", "NOT_FOUND"),
             Status::TOO_MANY_REQUESTS => ("rate_limit_error", "RESOURCE_EXHAUSTED"),
@@ -67,7 +76,6 @@ impl Failure {
             Status::CONFLICT => ("invalid_request_error", "ABORTED"),
             Status::SERVICE_UNAVAILABLE => ("overloaded_error", "UNAVAILABLE"),
             status if status.is_server_error() => ("api_error", "INTERNAL"),
-            Status::UNAUTHORIZED => ("authentication_error", "UNAUTHENTICATED"),
             _ => ("invalid_request_error", "INVALID_ARGUMENT"),
         };
         let body = match dialect {
@@ -109,6 +117,7 @@ impl From<Error> for Failure {
             Error::Resource(Resource::NotFound | Resource::Expired) => {
                 (Status::NOT_FOUND, "not_found")
             }
+            Error::Unauthenticated => return Self::unauthenticated(),
             Error::Resource(Resource::TooLarge) => return Self::large(),
             Error::Resource(Resource::Unsupported | Resource::LengthMismatch)
             | Error::ClientTransport(_) => (Status::BAD_REQUEST, "invalid_request"),
@@ -117,7 +126,6 @@ impl From<Error> for Failure {
             }
             Error::Limit
             | Error::Upstream(channel::Failure::Rejected(Status::TOO_MANY_REQUESTS)) => {
-            Error::Unauthenticated => return Self::unauthenticated(),
                 (Status::TOO_MANY_REQUESTS, "rate_limit_exceeded")
             }
             Error::Reply(_) | Error::Upstream(_) => (Status::BAD_GATEWAY, "upstream_error"),

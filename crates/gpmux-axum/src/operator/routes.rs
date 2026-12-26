@@ -1,15 +1,22 @@
+mod audit;
 pub(super) mod channels;
+mod cleanup;
 mod facts;
+mod maintenance;
+mod mcp;
 mod models;
 mod oauth;
+mod probe;
 mod profiles;
 mod routing;
+mod tokenizers;
+mod transfer;
 mod users;
 use super::{Operator, bearer, digest, status};
 use crate::contract::{Created, routes};
 use axum::{
     Extension, Json, Router,
-    extract::{Path, Query, State, rejection::JsonRejection},
+    extract::{DefaultBodyLimit, Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, NoContent, Response},
 };
@@ -34,15 +41,23 @@ use std::{
 };
 
 const MAX_PAGE: u64 = 500;
+const MAX_IMPORT: usize = 64 << 20;
 
 pub(super) fn routes(operator: Operator) -> Router {
     channels::routes()
+        .merge(audit::routes())
+        .merge(cleanup::routes())
         .merge(profiles::routes())
         .merge(models::routes())
+        .merge(mcp::routes())
         .merge(facts::routes())
         .merge(oauth::routes())
+        .merge(probe::routes())
         .merge(routing::routes())
+        .merge(transfer::routes().layer(DefaultBodyLimit::max(MAX_IMPORT)))
         .merge(users::routes())
+        .merge(maintenance::routes())
+        .merge(tokenizers::routes().layer(DefaultBodyLimit::max(tokenizers::MAX_UPLOAD)))
         .merge(operations())
         .with_state(operator)
 }
@@ -51,12 +66,19 @@ pub(super) fn routes(operator: Operator) -> Router {
 pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
     describe(contract);
     channels::describe(contract);
+    audit::describe(contract);
+    cleanup::describe(contract);
     profiles::describe(contract);
     models::describe(contract);
+    mcp::describe(contract);
     facts::describe(contract);
     oauth::describe(contract);
+    probe::describe(contract);
     routing::describe(contract);
+    transfer::describe(contract);
     users::describe(contract);
+    maintenance::describe(contract);
+    tokenizers::describe(contract);
 }
 
 routes! {
@@ -150,6 +172,11 @@ async fn credentials(State(operator): State<Operator>, user: User) -> Reply<Vec<
             providers.push(provider.id.clone());
         }
     }
+    for server in &snapshot.document.mcp_servers {
+        for credential in &server.credentials {
+            ids.remove(credential.id.as_str());
+        }
+    }
     let views = ids.into_iter().map(|(id, providers)| CredentialView {
         id: id.into(),
         version: stored.get(id).copied(),
@@ -227,6 +254,7 @@ async fn create(
 ) -> Result<Created<Json<Version>>, Failure> {
     let request = body(request)?;
     user.authorize(Action::ManageCredentials, Some(&request.id))?;
+    crate::audit::object(&request.id);
     let secret = channels::import(
         request.channel,
         request.secret,
@@ -430,6 +458,27 @@ struct Filter {
     limit: Option<u64>,
 }
 
+impl Filter {
+    fn query(&self) -> Result<LogQuery<'_>, Failure> {
+        Ok(LogQuery {
+            side: self.side,
+            user_id: self.user_id.as_deref(),
+            key_id: self.key_id.as_deref(),
+            operation: self.operation.as_deref(),
+            model: self.model.as_deref(),
+            provider: self.provider.as_deref(),
+            credential_id: self.credential_id.as_deref(),
+            outcome: self.outcome,
+            status: self.status,
+            from_ms: self.from_ms,
+            until_ms: self.until_ms,
+            before: before(self.before_ms, &self.before_id)?,
+            limit: limit(self.limit),
+            ..Default::default()
+        })
+    }
+}
+
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LogEntry"))]
 struct LogView {
@@ -444,23 +493,7 @@ async fn logs(
 ) -> Reply<Vec<LogView>> {
     user.authorize(Action::ViewLogs, None)?;
     let logs = operator.logs.as_ref().ok_or(ManagementError::Unavailable)?;
-    let query = LogQuery {
-        side: filter.side,
-        user_id: filter.user_id.as_deref(),
-        key_id: filter.key_id.as_deref(),
-        operation: filter.operation.as_deref(),
-        model: filter.model.as_deref(),
-        provider: filter.provider.as_deref(),
-        credential_id: filter.credential_id.as_deref(),
-        outcome: filter.outcome,
-        status: filter.status,
-        from_ms: filter.from_ms,
-        until_ms: filter.until_ms,
-        before: before(filter.before_ms, &filter.before_id)?,
-        limit: limit(filter.limit),
-        ..Default::default()
-    };
-    let entries = logs.records(LogAccess::Admin, query).await?;
+    let entries = logs.records(LogAccess::Admin, filter.query()?).await?;
     let views = entries.into_iter().map(|entry| LogView {
         record: entry.record,
         bodies: entry.bodies,

@@ -18,6 +18,8 @@ use std::{collections::HashSet, sync::Arc};
 pub const INFERENCE: &str = "inference";
 /// Listing and reading models only.
 pub const MODELS_READ: &str = "models.read";
+/// The tools of MCP servers.
+pub const MCP: &str = "mcp";
 
 pub const GRANTS: [GrantType; 3] = [
     GrantType::AuthorizationCode,
@@ -40,7 +42,7 @@ pub fn check(client: &Client) -> Result<(), IssuerError> {
     if client
         .scopes
         .iter()
-        .any(|scope| scope != INFERENCE && scope != MODELS_READ)
+        .any(|scope| ![INFERENCE, MODELS_READ, MCP].contains(&scope.as_str()))
         || !client.resources.is_empty()
         || client.grant_types.iter().any(|g| !GRANTS.contains(g))
     {
@@ -101,6 +103,22 @@ impl OAuth {
     /// Newly issued gateway keys carry a fixed prefix. The engine checks
     /// other bearer tokens against OAuth first, then imported key digests.
     pub(crate) fn entrance(&self, bearer: String) -> Entrance {
+        self.entrance_for(bearer, ceiling)
+    }
+
+    /// The entrance to MCP servers, which only the scope for them opens.
+    pub(crate) fn tools_entrance(&self, bearer: String) -> Entrance {
+        self.entrance_for(bearer, |grant| {
+            let tools = grant.scopes.iter().any(|scope| scope == MCP);
+            tools.then(Ceiling::default)
+        })
+    }
+
+    fn entrance_for(
+        &self,
+        bearer: String,
+        ceiling: impl Fn(&Grant) -> Option<Ceiling> + Send + Sync + 'static,
+    ) -> Entrance {
         if bearer.starts_with(KEY_PREFIX) {
             return Entrance::Key(bearer);
         }
@@ -108,9 +126,22 @@ impl OAuth {
             issuer: self.0.issuer.clone(),
             token: bearer,
             resource: None,
-            ceiling: Arc::new(ceiling),
+            ceiling: {
+                let manager = self.0.manager.clone();
+                Arc::new(move |grant| {
+                    let user = grant.user_id.as_deref();
+                    let allowed = user.is_none_or(|user| allows(&manager, user, &grant.client_id));
+                    allowed.then(|| ceiling(grant))?
+                })
+            },
         }
     }
+}
+
+/// Checked on approval and on every use, because the lists can change.
+fn allows(manager: &Manager, user: &str, client: &str) -> bool {
+    let snapshot = manager.snapshot();
+    snapshot.document.clients.oauth_clients.allows(user, client)
 }
 
 /// Only narrows the user's own permissions. Management is never granted.
