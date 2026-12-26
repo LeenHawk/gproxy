@@ -11,6 +11,20 @@ pub struct InstanceSettings {
     pub footer_text: Option<String>,
     /// Opened from the footer text.
     pub footer_url: Option<String>,
+    /// The address clients use, without the `/v1` suffix. Read at startup, unless
+    /// the host configuration has one.
+    pub public_url: Option<String>,
+}
+
+pub fn is_public_url(text: &str) -> bool {
+    url::Url::parse(text).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    })
 }
 
 impl InstanceSettings {
@@ -44,6 +58,11 @@ impl InstanceSettings {
             })
         {
             return refuse("footer_url", "expected an HTTP(S) URL without a user name");
+        }
+        if let Some(text) = &self.public_url
+            && !is_public_url(text)
+        {
+            return refuse("public_url", "expected a plain HTTP(S) URL");
         }
         Ok(())
     }

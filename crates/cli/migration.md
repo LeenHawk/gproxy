@@ -19,8 +19,7 @@ them before it serves requests, and starts normally from then on:
 2. Stop v4 and back up its database.
 3. Start `gpmux` with `database_url` in `gpmux.toml` or `GPMUX_DATABASE_URL`, and
    with `GPROXY_MASTER_KEY` if v4 encrypted its secrets.
-4. Read `migration-report.json` in the data directory. If the log names the public
-   URL of v4, add it to `gpmux.toml`.
+4. Read `migration-report.json` in the data directory.
 
 The new tables are written next to those of v4, which are not changed. If the
 upgrade fails or is interrupted, there are no new tables and the next start tries

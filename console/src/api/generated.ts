@@ -1810,7 +1810,12 @@ export type InstanceSettings = { name: string | null, footer_text: string | null
 /**
  * Opened from the footer text.
  */
-footer_url: string | null, };
+footer_url: string | null,
+/**
+ * The address clients use, without the `/v1` suffix. Read at startup, unless
+ * the host configuration has one.
+ */
+public_url: string | null, };
 
 export type IssuedKey = { key: Key,
 /**

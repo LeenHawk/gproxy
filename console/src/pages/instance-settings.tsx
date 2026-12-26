@@ -17,6 +17,8 @@ export function InstanceSection({ document, edit }: { document: ConfigDocument; 
     <Section title={t("instance.title")} note={t("instance.note")}>
       <div className="form-grid">
         <TextField label={t("instance.name")} maxLength={64} placeholder="gpmux" {...field("name")} />
+        <TextField code type="url" label={t("instance.publicUrl")} hint={t("instance.publicUrlHint")} placeholder="https://"
+          error={instance.public_url && !isWebLink(instance.public_url) ? t("instance.webLink") : undefined} {...field("public_url")} />
         <TextField label={t("instance.footerText")} maxLength={300} {...field("footer_text")} />
         <TextField code type="url" label={t("instance.footerUrl")} placeholder="https://"
           error={link && !isWebLink(link) ? t("instance.webLink") : undefined} {...field("footer_url")} />

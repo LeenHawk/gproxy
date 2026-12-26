@@ -356,7 +356,7 @@ Variables override the file.
 | --- | --- | --- |
 | `listen` | `GPMUX_LISTEN` | `127.0.0.1:8787` |
 | `data_dir` | `GPMUX_DATA_DIR` | `gpmux-data` |
-| `public_url` | `GPMUX_PUBLIC_URL` | the listen address; required beyond loopback |
+| `public_url` | `GPMUX_PUBLIC_URL` | **Settings → Instance** in the console, then the listen address; required beyond loopback |
 | `database_url` | `GPMUX_DATABASE_URL` | SQLite in `data_dir`; or `postgres://...` |
 | `redis_url` | `GPMUX_REDIS_URL` | in-process cache |
 | | `GPMUX_MASTER_KEY` | `master.key`, 64 hex characters |

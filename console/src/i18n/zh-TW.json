@@ -7,6 +7,8 @@
     "font_noto": "Noto Sans",
     "font_system": "系統字型",
     "fonts": "Noto 字型",
+    "publicUrl": "公開位址",
+    "publicUrlHint": "重新啟動後生效。主機設定中若有填寫，以該處為準。",
     "footerText": "頁尾文字",
     "footerUrl": "頁尾連結",
     "issues": "回報問題",

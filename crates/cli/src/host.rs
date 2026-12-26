@@ -1,5 +1,9 @@
 //! Assembles the shared resources, serves them and runs periodic upkeep.
-use crate::{Result, bootstrap, config::Config, context, migrate, secrets};
+use crate::{
+    Result, bootstrap,
+    config::{Config, without_version},
+    context, migrate, secrets,
+};
 use gpmux::{
     cache::{Cache, MemoryCache, RedisCache, RedisOptions},
     config::{Document, EndpointFactory, Host, Logs, Manager},
@@ -35,6 +39,8 @@ use tokio::{
 
 /// In-flight requests get this long to finish after a stop signal.
 const DRAIN: Duration = Duration::from_secs(30);
+
+const NO_PUBLIC_URL: &str = "set public_url when listening beyond loopback";
 
 struct Opened {
     channels: Arc<Channels>,
@@ -136,6 +142,9 @@ async fn open(config: &Config) -> Result<Opened> {
         .await
         .map_err(context("read configuration"))?
         == 0;
+    if fresh && config.public_url.is_none() && !config.listen.ip().is_loopback() {
+        return Err(NO_PUBLIC_URL.into());
+    }
     let key = secrets::master_key(&data_dir, fresh)?;
     let credentials = Credentials::new(store.clone(), key);
     let channels = Channels::new(credentials.clone(), BTreeMap::new())
@@ -246,11 +255,13 @@ async fn oauth(
     Ok(Some(oauth))
 }
 
-fn base_url(config: &Config, address: SocketAddr) -> String {
-    match &config.public_url {
-        Some(url) => url.clone(),
-        None => format!("http://{address}"),
+/// The host configuration wins over what is stored.
+fn base_url(config: &Config, stored: Option<&str>, address: SocketAddr) -> Result<String> {
+    let url = config.public_url.clone().or(stored.map(without_version));
+    if url.is_none() && !address.ip().is_loopback() {
+        return Err(NO_PUBLIC_URL.into());
     }
+    Ok(url.unwrap_or_else(|| format!("http://{address}")))
 }
 
 async fn close(manager: Manager, log_writer: JoinHandle<()>) {
@@ -292,6 +303,10 @@ pub async fn init(config: Config) -> Result<()> {
 
 /// Validate without touching the data directory or the configured services.
 pub async fn check(config: Config) -> Result<()> {
+    let base = base_url(&config, None, config.listen).unwrap_or_else(|_| {
+        eprintln!("public_url is not set. The database has to contain it");
+        format!("http://{}", config.listen)
+    });
     let store = Store::connect("sqlite::memory:")
         .await
         .map_err(context("open scratch database"))?;
@@ -323,13 +338,7 @@ pub async fn check(config: Config) -> Result<()> {
         bootstrap::ADMIN.into(),
         "0".repeat(64),
     );
-    oauth(
-        &config,
-        &manager,
-        &operator,
-        &base_url(&config, config.listen),
-    )
-    .await?;
+    oauth(&config, &manager, &operator, &base).await?;
     document
         .compile(1, None)
         .map_err(context("configuration"))?;
@@ -582,7 +591,6 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         .await
         .map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
     let address = listener.local_addr().map_err(context("read address"))?;
-    let base = base_url(&config, address);
     let Opened {
         channels,
         manager,
@@ -592,6 +600,8 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         memory,
         log_writer,
     } = open(&config).await?;
+    let stored = manager.snapshot().document.instance.public_url.clone();
+    let base = base_url(&config, stored.as_deref(), address)?;
 
     let authorization = format!("Bearer {admin_token}");
     let mut operator = Operator::new(

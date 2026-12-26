@@ -3,7 +3,7 @@
   "add": "新增應用程式",
   "empty": "尚無 OAuth 應用程式",
   "issuer": "簽發者 URL",
-  "unavailable": "OAuth 要求公開位址不含路徑。請修改主機設定中的 public_url 並重新啟動閘道。",
+  "unavailable": "OAuth 要求公開位址不含路徑。請修改系統設定或主機設定中的公開位址並重新啟動閘道。",
   "name": "名稱",
   "client_id": "用戶端 ID",
   "id_hint": "留空則自動產生，之後不能變更。",

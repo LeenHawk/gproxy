@@ -7,6 +7,8 @@
     "font_noto": "Noto Sans",
     "font_system": "Системный шрифт",
     "fonts": "Шрифты Noto",
+    "publicUrl": "Публичный URL",
+    "publicUrlHint": "Действует после перезапуска. Конфигурация хоста важнее.",
     "footerText": "Текст подвала",
     "footerUrl": "Ссылка в подвале",
     "issues": "Сообщить о проблеме",

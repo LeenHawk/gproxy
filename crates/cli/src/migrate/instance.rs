@@ -55,6 +55,7 @@ pub fn settings(settings: &Settings, document: &mut Document, report: &mut Repor
         name: name.name,
         footer_text: footer.footer_text,
         footer_url: link.footer_url,
+        public_url: None,
     };
 }
 

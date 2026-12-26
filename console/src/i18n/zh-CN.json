@@ -7,6 +7,8 @@
     "font_noto": "Noto Sans",
     "font_system": "系统字体",
     "fonts": "Noto 字体",
+    "publicUrl": "公开地址",
+    "publicUrlHint": "重启后生效。主机配置里写了的话，以那边为准。",
     "footerText": "页脚文字",
     "footerUrl": "页脚链接",
     "issues": "反馈问题",

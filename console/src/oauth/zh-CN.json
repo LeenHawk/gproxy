@@ -3,7 +3,7 @@
   "add": "添加应用",
   "empty": "还没有 OAuth 应用",
   "issuer": "颁发者 URL",
-  "unavailable": "OAuth 要求公开地址不含路径。请修改主机配置中的 public_url 并重启网关。",
+  "unavailable": "OAuth 要求公开地址不含路径。请修改系统设置或主机配置中的公开地址并重启网关。",
   "name": "名称",
   "client_id": "客户端 ID",
   "id_hint": "留空则自动生成，之后不能更改。",

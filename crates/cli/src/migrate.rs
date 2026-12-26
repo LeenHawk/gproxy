@@ -20,7 +20,11 @@ mod source;
 mod upgrade;
 mod usage;
 
-use crate::{Result, bootstrap, config::Config, context, secrets};
+use crate::{
+    Result, bootstrap,
+    config::{Config, without_version},
+    context, secrets,
+};
 use accounts::Accounts;
 use document::{Builder, Data};
 use gpmux::{
@@ -269,7 +273,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     bootstrap::administrator(&store, dir).await?;
 
     let mut config = configuration(&data, &mut report);
-    report.public_url = config.public_url.clone();
+    let public_url = config.public_url.clone();
     if options.public_url.is_some() {
         config.public_url = options.public_url.clone();
     }
@@ -279,6 +283,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     builder.team_groups(&accounts.team_users());
     builder.administrators(accounts.administrators());
     instance::settings(&data.settings, &mut builder.document, &mut report);
+    builder.document.instance.public_url = public_url;
     clients::settings(&data.settings, &mut builder.document, &mut report);
     clients::allowlists(&accounts, &mut builder.document, &mut report);
 
@@ -389,9 +394,6 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     if let Some(url) = &options.database {
         file["database_url"] = json!(url);
     }
-    if let Some(url) = &config.public_url {
-        file["public_url"] = json!(url);
-    }
     let text = toml::to_string(&file).map_err(context("write gpmux.toml"))?;
     publish(profiles, dir, store, vault.clone(), builder.document).await?;
     for id in ids {
@@ -431,17 +433,10 @@ fn configuration(data: &Data, report: &mut Report) -> Config {
     let Some(url) = data.settings.public_base_url.as_deref() else {
         return config;
     };
-    let url = url.trim().trim_end_matches('/');
-    let url = url.strip_suffix("/v1").unwrap_or(url);
-    let plain = url::Url::parse(url).is_ok_and(|url| {
-        matches!(url.scheme(), "http" | "https")
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none()
-            && url.fragment().is_none()
-    });
+    let url = without_version(url);
+    let plain = gpmux::config::is_public_url(&url);
     if plain {
-        config.public_url = Some(url.to_owned());
+        config.public_url = Some(url);
     } else if !url.is_empty() {
         report.warn("settings: the public URL is not a plain HTTP(S) URL and is left out");
     }

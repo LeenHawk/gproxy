@@ -74,6 +74,11 @@ fn var(name: &str) -> Result<Option<String>> {
     }
 }
 
+pub fn without_version(url: &str) -> String {
+    let url = url.trim().trim_end_matches('/');
+    url.strip_suffix("/v1").unwrap_or(url).to_owned()
+}
+
 impl Config {
     /// An explicit file must exist. `gpmux.toml` is used only if present.
     pub fn load(explicit: Option<PathBuf>) -> Result<Self> {
@@ -114,10 +119,9 @@ impl Config {
         if let Some(value) = var("GPMUX_DATA_DIR")? {
             config.data_dir = value.into();
         }
-        config.public_url = var("GPMUX_PUBLIC_URL")?.or(config.public_url).map(|url| {
-            let url = url.trim_end_matches('/');
-            url.strip_suffix("/v1").unwrap_or(url).to_owned()
-        });
+        config.public_url = var("GPMUX_PUBLIC_URL")?
+            .or(config.public_url)
+            .map(|url| without_version(&url));
         config.database_url = var("GPMUX_DATABASE_URL")?.or(config.database_url);
         config.redis_url = var("GPMUX_REDIS_URL")?.or(config.redis_url);
         config.check()?;
@@ -174,20 +178,12 @@ impl Config {
                 return Err(format!("oauth client {:?} is listed twice", client.id).into());
             }
         }
-        if let Some(url) = &self.public_url {
-            let valid = url::Url::parse(url).is_ok_and(|url| {
-                matches!(url.scheme(), "http" | "https")
-                    && url.has_host()
-                    && url.username().is_empty()
-                    && url.password().is_none()
-                    && url.query().is_none()
-                    && url.fragment().is_none()
-            });
-            if !valid {
-                return Err("public_url must be a plain HTTP(S) URL".into());
-            }
-        } else if !self.listen.ip().is_loopback() {
-            return Err("set public_url when listening beyond loopback".into());
+        if self
+            .public_url
+            .as_deref()
+            .is_some_and(|url| !gpmux::config::is_public_url(url))
+        {
+            return Err("public_url must be a plain HTTP(S) URL".into());
         }
         Ok(())
     }

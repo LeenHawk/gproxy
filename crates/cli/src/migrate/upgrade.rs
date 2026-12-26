@@ -132,9 +132,6 @@ async fn run(options: &Options, db: &DatabaseConnection, to: &Path, staging: &Pa
         "the v4 database is upgraded, read {}",
         to.join("migration-report.json").display()
     );
-    if let (None, Some(url)) = (&options.public_url, &report.public_url) {
-        tracing::warn!("v4 had a public URL, add it to gpmux.toml: public_url = {url:?}");
-    }
     Ok(())
 }
 

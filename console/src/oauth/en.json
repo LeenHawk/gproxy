@@ -3,7 +3,7 @@
   "add": "Add app",
   "empty": "No OAuth apps",
   "issuer": "Issuer URL",
-  "unavailable": "OAuth needs a public URL without a path. Change public_url in the host configuration and restart the gateway.",
+  "unavailable": "OAuth needs a public URL without a path. Change it in the settings or the host configuration and restart the gateway.",
   "name": "Name",
   "client_id": "Client ID",
   "id_hint": "Leave empty to generate one. It cannot be changed later.",

@@ -15,7 +15,7 @@ pub mod organization;
 pub use clients::{ClientSettings, OAuthClients};
 pub use document::*;
 pub use host::{EndpointFactory, Host, Logs, Registry};
-pub use instance::InstanceSettings;
+pub use instance::{InstanceSettings, is_public_url};
 pub(crate) use mcp::server_url;
 pub use mcp::{McpCredential, McpServer};
 
