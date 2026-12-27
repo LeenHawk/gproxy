@@ -7,6 +7,7 @@ import type { ConfigDocument, McpCredential, McpServer, McpSignInStarted, McpSto
 import { hosted } from "@/api/transport"
 import { ToolNatureValues } from "@/api/types"
 import { Button as ButtonShape } from "@/components/ui/button"
+import { forget, without } from "@/lib/credentials"
 import { useDraft, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { navigate, to } from "@/lib/router"
@@ -27,31 +28,6 @@ const nameOf = (credential: McpCredential) => credential.label || credential.id
 
 const editServer = (edit: Edit, id: string, change: (server: McpServer) => McpServer) =>
   edit((document) => ({ ...document, mcp_servers: document.mcp_servers.map((server) => (server.id === id ? change(server) : server)) }))
-
-function without<T>(entries: Record<string, T>, ids: string[]): Record<string, T> {
-  return Object.fromEntries(Object.entries(entries).filter(([id]) => !ids.includes(id)))
-}
-
-/** What the configuration says about credentials apart from their server. */
-function forget(document: ConfigDocument, credentials: string[], servers: string[] = []): ConfigDocument {
-  const { accounting } = document
-  const { rules } = accounting
-  return {
-    ...document,
-    accounting: {
-      ...accounting,
-      credentials: without(accounting.credentials, credentials),
-      rules: {
-        ...rules,
-        visibility: {
-          ...rules.visibility,
-          credentials: without(rules.visibility.credentials, credentials),
-          providers: without(rules.visibility.providers, servers),
-        },
-      },
-    },
-  }
-}
 
 function useStored(ids: string[]) {
   return useQuery({

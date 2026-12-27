@@ -79,4 +79,12 @@ impl Document {
         let servers = self.mcp_servers.iter();
         servers.flat_map(|server| server.credentials.iter().map(|c| c.id.as_str()))
     }
+
+    /// The credentials of all providers and MCP servers.
+    pub(crate) fn credentials(&self) -> impl Iterator<Item = &str> {
+        let providers = self.providers.iter().flat_map(|p| &p.credentials);
+        providers
+            .map(|c| c.id.as_str())
+            .chain(self.mcp_credentials())
+    }
 }

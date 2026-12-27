@@ -454,7 +454,7 @@ impl EndpointFactory for Channels {
     ) -> BoxFuture<'a, Result<(), ManagementError>> {
         Box::pin(async move {
             self.discard_profiles(previous, document).await?;
-            self.credentials.discard_mcp(previous, document).await?;
+            self.credentials.discard_removed(previous, document).await?;
             self.credentials.discard_proxies(previous, document).await
         })
     }

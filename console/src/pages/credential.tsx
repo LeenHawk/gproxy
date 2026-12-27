@@ -4,7 +4,7 @@ import { ApiError, call } from "@/api/client"
 import { useAction, useChannels, useConfig, useCredentials, useUpstreams } from "@/api/queries"
 import type { ConfigDocument, CredentialPolicy, CredentialView, Provider, Upstream, UpstreamFailure, UpstreamLimit } from "@/api/types"
 import { Meter } from "@/charts/meter"
-import { useCredentialNames, useNames } from "@/lib/credentials"
+import { useCredentialNames, useNames, withoutCredential } from "@/lib/credentials"
 import { editProvider, useDraft } from "@/lib/draft"
 import { useFormat, type Format } from "@/lib/format"
 import { accountPath } from "@/lib/login"
@@ -46,6 +46,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
   const credentials = useCredentials()
   const upstreams = useUpstreams()
   const config = useConfig()
+  const { edit } = useDraft()
   const channels = useChannels()
   const [dialog, setDialog] = useState<DialogName | null>(null)
   const item = credentials.data?.find((credential) => credential.id === id)
@@ -88,7 +89,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
           <Facts items={[
             [t("nav.providers"), item.providers.length
               ? <span key="p" className="list">{item.providers.map((name) => <Link key={name} onClick={onClose} to={to("providers", name)}>{names.provider(name)}</Link>)}</span>
-              : t("credentials.unbound")],
+              : "–"],
             ...(channel ? [[t("providers.channel"), channel.displayName] as [string, string]] : []),
             ...(title === id ? [] : [[t("filter.credential_id"), id] as [string, string]]),
             [t("credentials.version"), String(item.version ?? "–")],
@@ -123,10 +124,11 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
         </Confirm>
       )}
       {dialog === "remove" && (
-        <Confirm danger title={t("credential.removeTitle", { id })} action={t("credential.remove")} onClose={close}
+        <Confirm danger title={t("credential.removeTitle", { name: title })} action={t("credential.remove")} onClose={close}
           run={async () => {
-            await remove.mutateAsync()
-            toast(t("credential.removed", { id }))
+            if (provider) edit((current) => withoutCredential(current, id))
+            else await remove.mutateAsync()
+            toast(t("credential.removed", { name: title }))
             if (onClose) onClose()
             else navigate("/credentials")
           }}>

@@ -57,7 +57,7 @@
   "period_rolling": "скользящий",
   "period_first_use": "с первого запроса",
   "period_fixed": "фиксированный период",
-  "save": "Внести в изменения",
+  "save": "Сохранить",
   "delete": "Удалить",
   "delete_title": "Удалить {{id}}?",
   "disable": "Отключить",

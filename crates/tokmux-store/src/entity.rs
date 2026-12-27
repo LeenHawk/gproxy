@@ -26,6 +26,7 @@ pub mod credential {
         pub id: String,
         pub ciphertext: Option<Vec<u8>>,
         pub version: i64,
+        pub stored_at_ms: Option<i64>,
     }
 
     #[derive(Debug, Clone, Copy, EnumIter, DeriveRelation)]

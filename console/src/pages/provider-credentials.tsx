@@ -1,13 +1,12 @@
-import { KeyRound, Link2, ListPlus, Play, Plus, RefreshCw, SlidersHorizontal, Unlink } from "lucide-react"
+import { KeyRound, ListPlus, Play, Plus, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useCredentials, useUpstreams } from "@/api/queries"
 import type { CredentialRef, Provider } from "@/api/types"
 import { Input } from "@/components/ui/input"
 import { advanced } from "@/lib/advanced"
-import { credentialName } from "@/lib/credentials"
+import { credentialName, useCredentialNames, withoutCredential } from "@/lib/credentials"
 import { useDraft } from "@/lib/draft"
-import { useProfiles } from "@/lib/profiles"
 import { useStore } from "@/lib/store"
 import { Actions, Button, type MenuItem } from "@/ui/controls"
 import { Confirm } from "@/ui/dialog"
@@ -21,20 +20,16 @@ import { CredentialTest } from "./credential-test"
 /** The accounts of a provider and how they share its requests. */
 export function ProviderCredentials({ provider, change }: { provider: Provider; change: (next: Partial<Provider>) => void }) {
   const { t } = useTranslation()
-  const { document } = useDraft()
+  const { edit } = useDraft()
+  const names = useCredentialNames()
   const stored = useCredentials()
   const upstreams = useUpstreams()
-  const profiles = useProfiles()
   const raw = useStore(advanced)
   const [dialog, setDialog] = useState<{ stored?: Stored } | null>(null)
   const [importing, setImporting] = useState(false)
   const [testing, setTesting] = useState<string | null>(null)
   const [details, setDetails] = useState<string | null>(null)
-  const [detaching, setDetaching] = useState<string | null>(null)
-  const view = profiles.data?.find((item) => item.name === provider.profile)
-  const taken = new Set(document?.providers.flatMap((item) => item.credentials.map((credential) => credential.id)))
-  // Unassigned ones can come back, unless they were deleted.
-  const free = view?.credential_ids.filter((id) => !taken.has(id) && stored.data?.some((item) => item.id === id && item.version !== null)) ?? []
+  const [removing, setRemoving] = useState<string | null>(null)
   const paging = usePaging(provider.credentials.length)
   const states = new Map(upstreams.data?.map((item) => [item.credential_id, item]))
   const { credentials } = provider
@@ -61,7 +56,7 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
                   { icon: Play, label: t("credentialTest.open"), onSelect: () => setTesting(id) },
                   { icon: RefreshCw, label: t("credential.replace"), onSelect: () => setDialog({ stored: known }) },
                 ] : []),
-                { icon: Unlink, label: t("provider.detach"), danger: true, onSelect: () => setDetaching(id) },
+                { icon: Trash2, label: t("credential.remove"), danger: true, onSelect: () => setRemoving(id) },
               ]
               return (
                 <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 border-b border-border py-3">
@@ -85,21 +80,14 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
           </ul>
         )}
       <Pager paging={paging} label={t("nav.credentials")} />
-      {free.length > 0 && <div className="mt-2 grid justify-items-start">
-        {free.map((id) => (
-          <Button key={id} variant="quiet" onClick={() => change({ credentials: [...credentials, { id, weight: null, slots: null }] })}>
-            <Link2 size={16} aria-hidden data-icon="inline-start" />{t("provider.attach", { id })}
-          </Button>
-        ))}
-      </div>}
       {details && <CredentialPage id={details} onClose={() => setDetails(null)} />}
       {dialog && <CredentialDialog provider={provider} stored={dialog.stored} onClose={() => setDialog(null)} />}
       {importing && <CredentialImport provider={provider} onClose={() => setImporting(false)} />}
       {testing !== null && <CredentialTest credentials={[testing]} onClose={() => setTesting(null)} />}
-      {detaching !== null && (
-        <Confirm danger title={t("provider.detachTitle", { id: detaching })} action={t("provider.detach")} onClose={() => setDetaching(null)}
-          run={async () => change({ credentials: credentials.filter((item) => item.id !== detaching) })}>
-          <p>{t("provider.detachBody")}</p>
+      {removing !== null && (
+        <Confirm danger title={t("credential.removeTitle", { name: names.get(removing) ?? removing })} action={t("credential.remove")} onClose={() => setRemoving(null)}
+          run={() => edit((current) => withoutCredential(current, removing))}>
+          <p>{t("credential.removeBody")}</p>
         </Confirm>
       )}
     </Panel>

@@ -17,6 +17,7 @@ import "@/lib/unsaved"
 import { followModels } from "@/policies/variants"
 import { AdvancedToggle } from "@/ui/advanced"
 import { ChannelIcon } from "@/ui/channel-icon"
+import { forget } from "@/lib/credentials"
 import { ConnectionForm } from "@/ui/connection-form"
 import { Actions, Button, Link, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
 import { Confirm, useSubmit } from "@/ui/dialog"
@@ -49,7 +50,8 @@ export function ProviderPage({ id }: { id: string }) {
   const remove = async () => {
     edit(current => {
       const { [id]: _, ...provider_rule_sets } = current.provider_rule_sets
-      return { ...current, provider_rule_sets, providers: current.providers.filter(item => item.id !== id) }
+      return forget({ ...current, provider_rule_sets, providers: current.providers.filter(item => item.id !== id) },
+        provider?.credentials.map((item) => item.id) ?? [], [id])
     })
     setConnectionEdits(id, NO_EDITS)
     navigate("/providers")

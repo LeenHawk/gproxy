@@ -61,7 +61,7 @@
     "actions": "操作",
     "addToken": "新增權杖",
     "auto": "按需下載詞表",
-    "bind": "繫結模型",
+    "bind": "指定給模型",
     "bindings": "模型",
     "bindingsNote": "閘道自行計算 token 時使用。GPT 模型和 DeepSeek V4 Pro 一律使用內建分詞器。",
     "builtin": "內建分詞器",
@@ -126,7 +126,7 @@
     "title": "額度"
   },
   "attention": {
-    "rejected": "修訂 {{revision}} 無法套用，仍在執行修訂 {{active}}。",
+    "rejected": "設定版本 {{revision}} 無法生效，仍在使用版本 {{active}}。",
     "cost_other": "{{value}} 筆費用待核對",
     "skipped_other": "{{count}} 項檢查未能完成，可能是權限不足。",
     "title": "需要處理"
@@ -136,7 +136,7 @@
     "empty": "沒有預算限制。",
     "models": "可用模型",
     "modelsEmpty": "沒有可用的模型。",
-    "notify": "僅統計",
+    "notify": "僅計數",
     "day": "每天",
     "week": "每週",
     "month": "每月",
@@ -171,12 +171,12 @@
     "search": "搜尋渠道"
   },
   "completeness": { "complete": "完整", "missing": "未回報", "partial": "不完整" },
-  "network": {"default_client": "預設用戶端", "proxy": "代理伺服器", "profile": "用戶端設定檔", "proxies": "代理伺服器", "profiles": "用戶端設定檔", "defaults": "預設連線", "address": "位址", "max_clients": "快取的用戶端數量", "client_idle_secs": "閒置多久後關閉用戶端"},
+  "network": {"default_client": "預設用戶端", "proxy": "代理伺服器", "profile": "用戶端設定檔", "proxies": "代理伺服器", "profiles": "用戶端設定檔", "defaults": "預設連線", "address": "位址", "max_clients": "快取的用戶端數量", "client_idle_secs": "閒置用戶端保留時間"},
   "configuration": {
     "tokenizers": "分詞器",
     "transfer": "匯出與匯入", "logs": "日誌與儲存",
     "network": "網路與用戶端", "oauth": "OAuth 應用程式",
-    "behind": "已儲存修訂 {{stored}}，仍在執行 {{active}}", "document": "文件", "refresh": "立即載入",
+    "behind": "已儲存設定版本 {{stored}}，仍在使用 {{active}}", "document": "文件", "refresh": "立即載入",
     "settings": "基本設定"
   },
   "connect": {
@@ -201,16 +201,16 @@
     "partial_other": "最近 {{value}} 筆紀錄，始於 {{since}}，不含更早的紀錄。"
   },
   "credential": {
-    "show": "檢視金鑰",
-    "unblock": "清除故障",
+    "show": "檢視內容",
+    "unblock": "恢復使用",
     "unblocked": "{{id}} 已恢復使用",
     "label": "名稱",
-    "add": "新增金鑰", "addTitle": "新增 {{id}} 的金鑰", "disable": "停用", "disableBody": "新請求將使用其他憑證，沒有其他憑證的模型會停止服務。",
+    "add": "填寫憑證", "addTitle": "填寫憑證 {{id}}", "disable": "停用", "disableBody": "新請求將使用其他憑證，沒有其他憑證的模型會停止服務。",
     "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "啟用", "enabled": "{{id}} 已啟用", "failedAt": "最近失敗", "failures": "近期失敗",
     "limits": "廠商回報的限制", "missing": "沒有此憑證", "noLimits": "尚無限制資訊",
-    "openRequests": "使用此憑證的請求", "remove": "刪除", "removeBody": "已儲存的金鑰將被刪除且無法復原，使用它的供應商不能再用它傳送請求。",
-    "removeTitle": "刪除 {{id}}？", "removed": "{{id}} 已刪除", "replace": "更換金鑰", "replaceBody": "新請求立即使用新金鑰，舊金鑰會被覆寫。",
-    "replaceTitle": "更換 {{id}} 的金鑰", "replaced": "{{id}} 的金鑰已更換", "stored": "{{id}} 已儲存", "streak": "連續失敗"
+    "openRequests": "使用此憑證的請求", "remove": "刪除憑證", "removeBody": "儲存的登入資訊或金鑰會一併刪除，無法復原。",
+    "removeTitle": "刪除憑證 {{name}}？", "removed": "{{name}} 已刪除", "replace": "更新憑證", "replaceBody": "新請求立即使用新內容，舊的會被覆寫。",
+    "replaceTitle": "更新憑證 {{id}}", "replaced": "{{id}} 已更新", "stored": "{{id}} 已儲存", "streak": "連續失敗"
   },
   "credentialKind": {
     "api_key": "API 金鑰", "aws_access_key": "AWS 存取金鑰", "aws_bedrock_api_key": "Bedrock API 金鑰", "claudecode_api_key": "長期權杖",
@@ -224,9 +224,9 @@
   },
   "credentials": {
     "add": "新增憑證", "bind": "供應商", "empty": "還沒有憑證",
-    "id": "憑證 ID", "notStored": "未儲存金鑰",
+    "id": "憑證 ID", "notStored": "缺少內容",
     "state": "狀態", "store": "儲存憑證",
-    "taken": "此 ID 已存在。", "unbound": "未指派", "version": "版本",
+    "taken": "此 ID 已存在。", "version": "版本",
     "settingsFirst": "請先填寫必要的渠道設定。"
   },
   "dimension": { "key": "金鑰", "product": "模型", "operation": "操作", "outcome": "結果", "price_rule": "價格規則", "provider": "供應商", "user": "使用者" },
@@ -246,8 +246,8 @@
     "value": "值"
   },
   "error": {
-    "conflict": "期間發生了其他變更：{{reason}}", "disabled": "此帳戶已停用，或請求來自其他網站。", "forbidden": "你沒有執行此操作的權限。", "forbiddenBody": "請在管理規則中申請此權限：", "forbiddenTitle": "沒有存取權限", "invalid": "閘道未接受：{{reason}}", "invalidField": "閘道未接受 {{field}}：{{reason}}",
-    "loadTitle": "無法載入", "network": "無法連線至閘道。", "notFound": "不存在或已被刪除。", "session": "閘道未接受登入資訊。", "unavailable": "閘道暫時無法執行此操作。", "unexpected": "非預期的回應：{{reason}}"
+    "conflict": "期間發生了其他變更：{{reason}}", "disabled": "此帳戶已停用，或請求來自其他網站。", "forbidden": "你沒有執行此操作的權限。", "forbiddenBody": "需要此權限：", "forbiddenTitle": "沒有存取權限", "invalid": "閘道未接受：{{reason}}", "invalidField": "閘道未接受 {{field}}：{{reason}}",
+    "loadTitle": "無法載入", "network": "無法連線至閘道。", "notFound": "不存在或已被刪除。", "session": "登入資訊無效。", "unavailable": "閘道暫時無法執行此操作。", "unexpected": "非預期的回應：{{reason}}"
   },
   "errorKind": {
     "abnormal_close": "連線中斷", "authentication": "憑證遭拒", "cancelled": "已取消", "capacity": "容量不足", "client": "請求無效", "conversion": "轉換失敗", "forbidden": "不允許", "internal": "內部錯誤", "protocol": "回應格式異常", "rate_limited": "觸發速率限制", "timeout": "逾時", "transport": "連線失敗", "upstream": "上游錯誤"
@@ -282,8 +282,8 @@
     "recover": "打不開時，用這個位址回到內建控制台：",
     "key": "主金鑰",
     "keyBody": "用來加密憑證、金鑰和連線設定。",
-    "rotate": "輪替",
-    "rotateTitle": "輪替主金鑰？",
+    "rotate": "更換",
+    "rotateTitle": "更換主金鑰？",
     "rotateRestart": "閘道會產生新金鑰並重新啟動，把所有內容重新加密。舊金鑰儲存為 master.key.old，還原舊備份時要用。",
     "rotateLater": "閘道會產生新金鑰，下次啟動時把所有內容重新加密。舊金鑰儲存為 master.key.old，還原舊備份時要用。",
     "several": "如果有其他閘道共用此資料庫，請先停止它們，它們仍在使用舊金鑰。",
@@ -333,7 +333,7 @@
     "unnamed": "未命名",
     "validity": "有效期"
   },
-  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "類別", "name": "限制", "outdated": "已結束", "reported": "回報值", "reset": "重設", "seen": "取得時間", "used": "已用" },
+  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "類別", "name": "限制", "outdated": "已結束", "reported": "廠商傳回", "reset": "重設", "seen": "取得時間", "used": "已用" },
   "limitKind": { "allowance": "額度", "rate": "速率限制" },
   "login": {
     "approve": "登入並授權。隨後廠商會開啟以此開頭的網址：",
@@ -361,7 +361,7 @@
     "choose": "選擇檔案", "extra": "用於額度查詢", "extraHint": "選填", "fileFailed": "{{file}} 中沒有這些欄位。",
     "fileHint_cookies": "來自 Cookie-Editor 等擴充功能的 JSON，僅採用 Google 的 Cookie。", "fileHint_service_account": "檔案僅在瀏覽器中讀取，只傳送下方欄位。",
     "fileHint_tokens": "檔案僅在瀏覽器中讀取，只傳送下方欄位。", "fileRead": "已從 {{file}} 填入：{{fields}}", "file_cookies": "Cookie 匯出檔案（選填）",
-    "file_service_account": "金鑰檔案", "file_tokens": "權杖檔案（選填）", "method": "憑證新增方式", "none": "此廠商僅支援登入，需要先有供應商。", "optional": "{{name}}（選填）",
+    "file_service_account": "金鑰檔案", "file_tokens": "權杖檔案（選填）", "method": "憑證新增方式", "none": "此廠商只能登入新增，請先建立供應商。", "optional": "{{name}}（選填）",
     "raw": "JSON 或文字", "rawHint": "加密儲存，之後無法再次檢視。", "vendor": "渠道"
   },
   "metric": {
@@ -425,7 +425,7 @@
     "route": "路由",
     "skip": "跳至內容",
     "usage": "用量",
-    "watch": "運作"
+    "watch": "監控"
   },
   "notFound": { "body": "網址可能不完整。", "title": "沒有此頁面" },
   "option": {
@@ -459,7 +459,7 @@
     "ownerHint": "現有使用者的 ID。",
     "remove": "移出組織",
     "removeBody": "該使用者在此組織中的金鑰會失效。",
-    "removeTitle": "移除 {{user}}？",
+    "removeTitle": "將 {{user}} 移出組織？",
     "rename": "重新命名",
     "role": "角色",
     "roleOf": "{{user}} 的角色"
@@ -518,9 +518,9 @@
     "threshold": "連續失敗次數", "step_secs": "每次失敗冷卻（秒）", "maximum_secs": "最長冷卻（秒）",
     "ceiling": "{{name}} 用到此比例時停止（%）", "paid": "允許付費用量",
     "paidBody": "額度用完後請求仍會繼續，廠商將向該帳號收費。", "paidConfirm": "允許", "paidHint": "額度用完後，如廠商支援付費，則繼續使用。", "paidTitle": "允許 {{id}} 產生付費用量？",
-    "title": "自訂限制"
+    "title": "憑證設定"
   },
-  "problem": { "ceiling": "{{name}} 已達到設定上限", "ceilingUntil": "{{name}} 已達到設定上限，{{time}}重設", "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重設", "failing_other": "連續失敗 {{count}} 次：{{target}}", "invalid": "廠商拒絕此憑證：{{reason}}", "limited": "遭 {{name}} 拒絕", "limitedUntil": "遭 {{name}} 拒絕，{{time}}重試" },
+  "problem": { "ceiling": "{{name}} 已達到設定上限", "ceilingUntil": "{{name}} 已達到設定上限，{{time}}重設", "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重設", "failing_other": "連續失敗 {{count}} 次：{{target}}", "invalid": "廠商拒絕此憑證：{{reason}}", "limited": "{{name}} 已限流", "limitedUntil": "{{name}} 已限流，{{time}}恢復" },
   "picker": {"selected": "已選", "choose": "請選擇", "search": "搜尋", "empty": "沒有符合的項目", "clear": "清空", "done": "完成"},
   "provider": {
     "credentialStrategy": "憑證選擇",
@@ -528,7 +528,7 @@
     "strategy_round_robin": "輪流使用",
     "strategy_earliest_reset": "額度最早重設者優先",
     "strategy_sticky": "依工作階段固定",
-    "strategy_round_robin_affinity": "輪流分配，工作階段內保持",
+    "strategy_round_robin_affinity": "輪流使用，同一工作階段不換",
     "syncModels": "自動同步上游模型",
     "forwardThinking": "轉送先前的思考",
     "operation_routes": "操作路由", "route_local": "由閘道回應", "route_native": "原生", "route_disabled": "已停用",
@@ -537,9 +537,7 @@
     "import": "匯入", "editModel": "編輯 {{name}}",
     "logs": "請求記錄",
     "addModel": "新增模型",
-    "attach": "指派 {{id}}",
     "basics": "基本資訊",
-    "detach": "取消指派",
     "routeModel": "為 {{name}} 設定路由",
     "priceModel": "{{name}} 的價格",
     "testModel": "測試 {{name}}",
@@ -554,18 +552,16 @@
     "noModels": "沒有模型時，此供應商不會收到請求。",
     "paste": "貼上清單",
     "pasteLabel": "每行一個模型，格式為 公開名稱 = 上游名稱",
-    "remove": "移除供應商",
-    "removeModel": "移除模型 {{name}}",
+    "remove": "刪除供應商",
+    "removeModel": "刪除模型 {{name}}",
     "slots": "並行數",
     "actions": "更多操作",
     "actionsFor": "{{name}} 的操作",
-    "detachBody": "此供應商不再使用它。憑證會保留，可以重新指派。",
-    "detachTitle": "取消指派 {{id}}？",
     "noMatch": "沒有相符的模型",
     "pasteAdd_other": "新增 {{count}} 個模型",
     "pick": "從上游選擇",
-    "removeBody": "它不再接收請求。憑證會保留。",
-    "removeTitle": "移除 {{name}}？",
+    "removeBody": "它的憑證會一併刪除，無法復原。",
+    "removeTitle": "刪除 {{name}}？",
     "routes": "模型與憑證",
     "searchModels": "搜尋模型",
     "settings": "設定"
@@ -727,7 +723,7 @@
     "response_limit": "緩衝回應大小上限",
     "max_exchanges": "每個請求最多呼叫上游次數",
     "event_limit": "單一串流事件大小上限",
-    "abandoned_after_secs": "未結束紀錄判定中斷時限",
+    "abandoned_after_secs": "超過多久未結束視為中斷",
     "attempts": "每個請求的嘗試次數",
     "bodies_secs": "內容保留",
     "body": "內容",
@@ -741,7 +737,7 @@
     "records_secs": "請求紀錄保留",
     "resource_ttl_secs": "已存回應保留",
     "retention": "保留期限",
-    "session_ttl_secs": "工作階段親和",
+    "session_ttl_secs": "工作階段固定時長",
     "stream_idle_secs": "串流回應最長停頓",
     "trace": "記錄步驟",
     "uploadHint": "用於檔案上傳的閘道公開網址。",
@@ -815,7 +811,7 @@
     "tier": "服務層級",
     "vendorCall": "廠商呼叫",
     "vendorCalls": "廠商呼叫",
-    "reported": "供應商回報"
+    "reported": "廠商傳回"
   },
   "window": { "clear": "恢復預設期間", "label": "期間" },
   "credentialImport": {
@@ -846,9 +842,9 @@
     "note": "會用此憑證傳送一次真實請求，消耗它的額度，並像其他請求一樣記錄、計入你的帳號。",
     "model": "上游模型",
     "run": "傳送請求",
-    "ok": "模型已回應",
+    "ok": "模型已回覆",
     "failed": "失敗",
-    "empty": "回應中沒有文字。"
+    "empty": "回覆中沒有文字。"
   },
   "priceCatalog": {
     "title": "公開價格",
@@ -865,7 +861,7 @@
     "none": "全不選",
     "empty": "還沒有設定模型。",
     "apply_other": "新增 {{count}} 個價格",
-    "added_other": "已將 {{count}} 個價格加入變更"
+    "added_other": "已新增 {{count}} 個價格"
   },
   "audit": {
     "op_keySecret": "檢視金鑰",
@@ -875,7 +871,7 @@
     "op_issuerKey": "更換簽發者金鑰",
     "op_consoleInstall": "安裝自訂控制台",
     "op_consoleRemove": "移除自訂控制台",
-    "op_masterKey": "輪替主金鑰",
+    "op_masterKey": "更換主金鑰",
     "action": "操作",
     "object": "物件",
     "detail": "詳細資訊",
@@ -908,7 +904,7 @@
     "op_memberSet": "新增或修改成員",
     "op_memberRemove": "移除成員",
     "op_credentialCreate": "新增憑證",
-    "op_credentialReplace": "更換憑證",
+    "op_credentialReplace": "更新憑證",
     "op_credentialDelete": "刪除憑證",
     "op_credentialEnabled": "啟用或停用憑證",
     "op_credentialTest": "測試憑證",
@@ -993,7 +989,7 @@
     "secretsHint": "關閉時，檔案中沒有憑證、代理密碼和渠道的保密設定。",
     "secretsWarning": "憑證和密碼會以明文寫入檔案。拿到檔案的人可以直接使用這些上游帳戶。",
     "run": "匯出檔案",
-    "runSecrets": "匯出檔案和密文",
+    "runSecrets": "匯出檔案（含憑證和密碼）",
     "import": "匯入",
     "file": "設定檔",
     "choose": "選擇檔案",
@@ -1018,7 +1014,7 @@
     "replaceTitle": "取代現有設定？",
     "replaceBody": "檔案中沒有的供應商、規則和憑證會被刪除，變更立即生效。",
     "shared": "同一個訂閱登入在兩個執行個體上使用時，重新整理會使其中一個失效。匯入後請在原執行個體上停用。",
-    "done": "已匯入，修訂 {{revision}}",
+    "done": "已匯入，設定版本 {{revision}}",
     "failed": "已匯入，但這些憑證同時被變更，未覆寫：{{names}}"
   },
   "clients": {
@@ -1065,8 +1061,8 @@
     "name": "名稱",
     "missing": "沒有此伺服器",
     "calls": "工具呼叫紀錄",
-    "remove": "移除伺服器",
-    "removeTitle": "移除 {{name}}？",
+    "remove": "刪除伺服器",
+    "removeTitle": "刪除 {{name}}？",
     "removeBody": "它的工具將無法使用，已儲存的憑證也會刪除。提到它的存取規則會保留，需要一併刪除。",
     "who": "誰可以使用",
     "everyone": "依存取規則",
@@ -1076,7 +1072,7 @@
     "credentialsNote": "每個呼叫者使用第一個其有權使用的憑證。",
     "noCredentials": "沒有憑證時，任何人都無法使用此伺服器。即使伺服器不需要憑證，也請新增一個。",
     "addCredential": "新增憑證",
-    "removeCredential": "移除憑證",
+    "removeCredential": "刪除憑證",
     "removeCredentialBody": "它會被刪除。",
     "replace": "更換",
     "replaceTitle": "更換 {{name}}",
@@ -1115,7 +1111,7 @@
     "nature_write": "新增",
     "nature_destructive": "修改或刪除",
     "declared": "{{nature}}（伺服器說明）",
-    "unset": "移除更正",
+    "unset": "恢復伺服器說明",
     "test": "測試連線",
     "needsCredential": "新增憑證後即可查看工具。",
     "answered_other": "連線成功，共 {{count}} 個工具。"

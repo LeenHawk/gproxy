@@ -61,7 +61,7 @@
     "actions": "操作",
     "addToken": "添加令牌",
     "auto": "按需下载词表",
-    "bind": "绑定模型",
+    "bind": "指定给模型",
     "bindings": "模型",
     "bindingsNote": "网关自行计算 token 时使用。GPT 模型和 DeepSeek V4 Pro 始终使用内置分词器。",
     "builtin": "内置分词器",
@@ -126,7 +126,7 @@
     "title": "额度"
   },
   "attention": {
-    "rejected": "修订 {{revision}} 无法生效，仍在运行修订 {{active}}。",
+    "rejected": "配置版本 {{revision}} 无法生效，仍在使用版本 {{active}}。",
     "cost_other": "{{value}} 笔费用待核对",
     "skipped_other": "{{count}} 项检查未能完成，可能是权限不足。",
     "title": "需要处理"
@@ -136,7 +136,7 @@
     "empty": "没有预算限制。",
     "models": "可用模型",
     "modelsEmpty": "没有可用的模型。",
-    "notify": "仅统计",
+    "notify": "仅计数",
     "day": "每天",
     "week": "每周",
     "month": "每月",
@@ -171,12 +171,12 @@
     "search": "搜索渠道"
   },
   "completeness": { "complete": "完整", "missing": "未返回", "partial": "不完整" },
-  "network": {"default_client": "默认客户端", "proxy": "代理", "profile": "客户端配置", "proxies": "代理", "profiles": "客户端配置", "defaults": "默认连接", "address": "地址", "max_clients": "缓存的客户端数量", "client_idle_secs": "客户端空闲淘汰时间"},
+  "network": {"default_client": "默认客户端", "proxy": "代理", "profile": "客户端配置", "proxies": "代理", "profiles": "客户端配置", "defaults": "默认连接", "address": "地址", "max_clients": "缓存的客户端数量", "client_idle_secs": "空闲客户端保留时间"},
   "configuration": {
     "tokenizers": "分词器",
     "transfer": "导出与导入", "logs": "日志与存储",
     "network": "网络与客户端", "oauth": "OAuth 应用",
-    "behind": "已保存修订 {{stored}}，仍在运行 {{active}}", "document": "文档", "refresh": "立即加载",
+    "behind": "已保存配置版本 {{stored}}，仍在使用 {{active}}", "document": "文档", "refresh": "立即加载",
     "settings": "基础设置"
   },
   "connect": {
@@ -201,16 +201,16 @@
     "partial_other": "最近 {{value}} 条记录，始于 {{since}}，不含更早的记录。"
   },
   "credential": {
-    "show": "查看密钥",
-    "unblock": "清除故障",
+    "show": "查看内容",
+    "unblock": "恢复使用",
     "unblocked": "{{id}} 已恢复使用",
     "label": "名称",
-    "add": "添加密钥", "addTitle": "添加 {{id}} 的密钥", "disable": "停用", "disableBody": "新请求将使用其他凭证，没有其他凭证的模型会停止服务。",
+    "add": "填写凭证", "addTitle": "填写凭证 {{id}}", "disable": "停用", "disableBody": "新请求将使用其他凭证，没有其他凭证的模型会停止服务。",
     "disableTitle": "停用 {{id}}？", "disabled": "{{id}} 已停用", "enable": "启用", "enabled": "{{id}} 已启用", "failedAt": "最近失败", "failures": "近期失败",
     "limits": "厂商返回的限制", "missing": "没有此凭证", "noLimits": "尚无限制信息",
-    "openRequests": "使用此凭证的请求", "remove": "删除", "removeBody": "已保存的密钥将被删除且无法恢复，使用它的供应商不能再用它发送请求。",
-    "removeTitle": "删除 {{id}}？", "removed": "{{id}} 已删除", "replace": "更换密钥", "replaceBody": "新请求立即使用新密钥，旧密钥会被覆盖。",
-    "replaceTitle": "更换 {{id}} 的密钥", "replaced": "{{id}} 的密钥已更换", "stored": "{{id}} 已保存", "streak": "连续失败"
+    "openRequests": "使用此凭证的请求", "remove": "删除凭证", "removeBody": "保存的登录信息或密钥会一并删除，无法恢复。",
+    "removeTitle": "删除凭证 {{name}}？", "removed": "{{name}} 已删除", "replace": "更新凭证", "replaceBody": "新请求立即使用新内容，旧的会被覆盖。",
+    "replaceTitle": "更新凭证 {{id}}", "replaced": "{{id}} 已更新", "stored": "{{id}} 已保存", "streak": "连续失败"
   },
   "credentialKind": {
     "api_key": "API 密钥", "aws_access_key": "AWS 访问密钥", "aws_bedrock_api_key": "Bedrock API 密钥", "claudecode_api_key": "长期令牌",
@@ -224,9 +224,9 @@
   },
   "credentials": {
     "add": "添加凭证", "bind": "供应商", "empty": "还没有凭证",
-    "id": "凭证 ID", "notStored": "未保存密钥",
+    "id": "凭证 ID", "notStored": "缺少内容",
     "state": "状态", "store": "保存凭证",
-    "taken": "此 ID 已存在。", "unbound": "未分配", "version": "版本",
+    "taken": "此 ID 已存在。", "version": "版本",
     "settingsFirst": "请先填写必需的渠道设置。"
   },
   "dimension": { "key": "密钥", "product": "模型", "operation": "操作", "outcome": "结果", "price_rule": "价格规则", "provider": "供应商", "user": "用户" },
@@ -246,8 +246,8 @@
     "value": "值"
   },
   "error": {
-    "conflict": "期间发生了其他更改：{{reason}}", "disabled": "此账户已停用，或请求来自其他站点。", "forbidden": "你没有执行此操作的权限。", "forbiddenBody": "请在管理规则中申请此权限：", "forbiddenTitle": "没有访问权限", "invalid": "网关未接受：{{reason}}", "invalidField": "网关未接受 {{field}}：{{reason}}",
-    "loadTitle": "无法加载", "network": "无法连接网关。", "notFound": "不存在或已被删除。", "session": "网关未接受登录信息。", "unavailable": "网关暂时无法执行此操作。", "unexpected": "意外响应：{{reason}}"
+    "conflict": "期间发生了其他更改：{{reason}}", "disabled": "此账户已停用，或请求来自其他站点。", "forbidden": "你没有执行此操作的权限。", "forbiddenBody": "需要此权限：", "forbiddenTitle": "没有访问权限", "invalid": "网关未接受：{{reason}}", "invalidField": "网关未接受 {{field}}：{{reason}}",
+    "loadTitle": "无法加载", "network": "无法连接网关。", "notFound": "不存在或已被删除。", "session": "登录信息无效。", "unavailable": "网关暂时无法执行此操作。", "unexpected": "意外响应：{{reason}}"
   },
   "errorKind": {
     "abnormal_close": "连接中断", "authentication": "凭证被拒绝", "cancelled": "已取消", "capacity": "容量不足", "client": "请求无效", "conversion": "转换失败", "forbidden": "不允许", "internal": "内部错误", "protocol": "响应格式异常", "rate_limited": "触发限流", "timeout": "超时", "transport": "连接失败", "upstream": "上游错误"
@@ -282,12 +282,12 @@
     "recover": "打不开时，用这个地址回到内置控制台：",
     "key": "主密钥",
     "keyBody": "用来加密凭证、密钥和连接设置。",
-    "rotate": "轮换",
-    "rotateTitle": "轮换主密钥？",
+    "rotate": "更换",
+    "rotateTitle": "更换主密钥？",
     "rotateRestart": "网关会生成新密钥并重启，把所有内容重新加密。旧密钥保存为 master.key.old，恢复旧备份时要用。",
     "rotateLater": "网关会生成新密钥，下次启动时把所有内容重新加密。旧密钥保存为 master.key.old，恢复旧备份时要用。",
     "several": "如果有其他网关共用此数据库，请先停止它们，它们仍在使用旧密钥。",
-    "env": "由 TOKMUX_MASTER_KEY 设置。轮换时把它改成新密钥，把旧密钥放到 TOKMUX_MASTER_KEY_PREVIOUS，然后重启。",
+    "env": "由 TOKMUX_MASTER_KEY 设置。更换时把它改成新密钥，把旧密钥放到 TOKMUX_MASTER_KEY_PREVIOUS，然后重启。",
     "rotated": "新密钥在下次启动时生效"
   },
   "filter": { "active_other": "{{count}} 个筛选条件", "any": "不限", "clear": "清除筛选", "credential_id": "凭证", "key_id": "密钥 ID", "model": "模型", "more": "筛选", "operation": "操作", "provider": "供应商", "status": "HTTP 状态", "user_id": "用户" },
@@ -333,7 +333,7 @@
     "unnamed": "未命名",
     "validity": "有效期"
   },
-  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "类别", "name": "限制", "outdated": "已结束", "reported": "返回值", "reset": "重置", "seen": "获取时间", "used": "已用" },
+  "limit": { "allModels": "全部", "except": "除 {{models}} 外", "kind": "类别", "name": "限制", "outdated": "已结束", "reported": "厂商返回", "reset": "重置", "seen": "获取时间", "used": "已用" },
   "limitKind": { "allowance": "额度", "rate": "速率限制" },
   "login": {
     "approve": "登录并授权。随后厂商会打开以此开头的地址：",
@@ -361,7 +361,7 @@
     "choose": "选择文件", "extra": "用于额度查询", "extraHint": "可选", "fileFailed": "{{file}} 中没有这些字段。",
     "fileHint_cookies": "来自 Cookie-Editor 等扩展的 JSON，仅采用 Google 的 Cookie。", "fileHint_service_account": "文件仅在浏览器中读取，只发送下方字段。",
     "fileHint_tokens": "文件仅在浏览器中读取，只发送下方字段。", "fileRead": "已从 {{file}} 填写：{{fields}}", "file_cookies": "Cookie 导出文件（可选）",
-    "file_service_account": "密钥文件", "file_tokens": "令牌文件（可选）", "method": "凭证添加方式", "none": "此厂商仅支持登录，需要先有供应商。", "optional": "{{name}}（可选）",
+    "file_service_account": "密钥文件", "file_tokens": "令牌文件（可选）", "method": "凭证添加方式", "none": "此厂商只能登录添加，请先创建供应商。", "optional": "{{name}}（可选）",
     "raw": "JSON 或文本", "rawHint": "加密保存，之后无法再次查看。", "vendor": "渠道"
   },
   "metric": {
@@ -425,7 +425,7 @@
     "route": "路由",
     "skip": "跳到正文",
     "usage": "用量",
-    "watch": "运行"
+    "watch": "监控"
   },
   "notFound": { "body": "地址可能不完整。", "title": "没有此页面" },
   "option": {
@@ -459,7 +459,7 @@
     "ownerHint": "已有用户的 ID。",
     "remove": "移出组织",
     "removeBody": "该用户在此组织中的密钥会失效。",
-    "removeTitle": "移除 {{user}}？",
+    "removeTitle": "将 {{user}} 移出组织？",
     "rename": "重命名",
     "role": "角色",
     "roleOf": "{{user}} 的角色"
@@ -518,9 +518,9 @@
     "threshold": "连续失败次数", "step_secs": "每次失败冷却（秒）", "maximum_secs": "最长冷却（秒）",
     "ceiling": "{{name}} 用到此比例时停止（%）", "paid": "允许付费用量",
     "paidBody": "额度用完后请求仍会继续，厂商将向该账号收费。", "paidConfirm": "允许", "paidHint": "额度用完后，如厂商支持付费，则继续使用。", "paidTitle": "允许 {{id}} 产生付费用量？",
-    "title": "自定限制"
+    "title": "凭证设置"
   },
-  "problem": { "ceiling": "{{name}} 已达到设定上限", "ceilingUntil": "{{name}} 已达到设定上限，{{time}}重置", "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重置", "failing_other": "连续失败 {{count}} 次：{{target}}", "invalid": "厂商拒绝此凭证：{{reason}}", "limited": "被 {{name}} 拒绝", "limitedUntil": "被 {{name}} 拒绝，{{time}}重试" },
+  "problem": { "ceiling": "{{name}} 已达到设定上限", "ceilingUntil": "{{name}} 已达到设定上限，{{time}}重置", "exhausted": "{{name}} 已用完", "exhaustedUntil": "{{name}} 已用完，{{time}}重置", "failing_other": "连续失败 {{count}} 次：{{target}}", "invalid": "厂商拒绝此凭证：{{reason}}", "limited": "{{name}} 已限流", "limitedUntil": "{{name}} 已限流，{{time}}恢复" },
   "picker": {"selected": "已选", "choose": "请选择", "search": "搜索", "empty": "没有匹配项", "clear": "清空", "done": "完成"},
   "provider": {
     "credentialStrategy": "凭证选择",
@@ -528,7 +528,7 @@
     "strategy_round_robin": "轮流使用",
     "strategy_earliest_reset": "额度最早重置的优先",
     "strategy_sticky": "按会话固定",
-    "strategy_round_robin_affinity": "轮流分配，会话内保持",
+    "strategy_round_robin_affinity": "轮流使用，同一会话不换",
     "syncModels": "自动同步上游模型",
     "forwardThinking": "转发历史思考",
     "operation_routes": "操作路由", "route_local": "由网关应答", "route_native": "原生", "route_disabled": "已禁用",
@@ -537,9 +537,7 @@
     "import": "导入", "editModel": "编辑 {{name}}",
     "logs": "请求记录",
     "addModel": "添加模型",
-    "attach": "分配 {{id}}",
     "basics": "基本信息",
-    "detach": "取消分配",
     "routeModel": "为 {{name}} 设置路由",
     "priceModel": "{{name}} 的价格",
     "testModel": "测试 {{name}}",
@@ -554,18 +552,16 @@
     "noModels": "没有模型时，此供应商不会收到请求。",
     "paste": "粘贴列表",
     "pasteLabel": "每行一个模型，格式为 公开名称 = 上游名称",
-    "remove": "移除供应商",
-    "removeModel": "移除模型 {{name}}",
+    "remove": "删除供应商",
+    "removeModel": "删除模型 {{name}}",
     "slots": "并发数",
     "actions": "更多操作",
     "actionsFor": "{{name}} 的操作",
-    "detachBody": "此供应商不再使用它。凭证会保留，可以重新分配。",
-    "detachTitle": "取消分配 {{id}}？",
     "noMatch": "没有匹配的模型",
     "pasteAdd_other": "添加 {{count}} 个模型",
     "pick": "从上游选择",
-    "removeBody": "它不再接收请求。凭证会保留。",
-    "removeTitle": "移除 {{name}}？",
+    "removeBody": "它的凭证会一并删除，无法恢复。",
+    "removeTitle": "删除 {{name}}？",
     "routes": "模型与凭证",
     "searchModels": "搜索模型",
     "settings": "设置"
@@ -736,7 +732,7 @@
     "response_limit": "缓冲响应大小上限",
     "max_exchanges": "每个请求最多调用上游次数",
     "event_limit": "单个流事件大小上限",
-    "abandoned_after_secs": "未结束日志判定中断时限",
+    "abandoned_after_secs": "超过多久未结束视为中断",
     "attempts": "每个请求的尝试次数",
     "bodies_secs": "内容保留",
     "body": "内容",
@@ -750,7 +746,7 @@
     "records_secs": "请求记录保留",
     "resource_ttl_secs": "已存响应保留",
     "retention": "保留期限",
-    "session_ttl_secs": "会话亲和",
+    "session_ttl_secs": "会话固定时长",
     "stream_idle_secs": "流式响应最长停顿",
     "trace": "记录步骤",
     "uploadHint": "用于文件上传的网关公开地址。",
@@ -824,7 +820,7 @@
     "tier": "服务档位",
     "vendorCall": "厂商调用",
     "vendorCalls": "厂商调用",
-    "reported": "供应商上报"
+    "reported": "厂商返回"
   },
   "window": { "clear": "恢复预设时段", "label": "时段" },
   "credentialImport": {
@@ -855,9 +851,9 @@
     "note": "会用此凭证发送一次真实请求，消耗它的额度，并像其他请求一样记录、计入你的账号。",
     "model": "上游模型",
     "run": "发送请求",
-    "ok": "模型已应答",
+    "ok": "模型已回复",
     "failed": "失败",
-    "empty": "应答中没有文本。"
+    "empty": "回复中没有文本。"
   },
   "priceCatalog": {
     "title": "公开价格",
@@ -874,7 +870,7 @@
     "none": "全不选",
     "empty": "还没有配置模型。",
     "apply_other": "添加 {{count}} 个价格",
-    "added_other": "已将 {{count}} 个价格加入更改"
+    "added_other": "已添加 {{count}} 个价格"
   },
   "audit": {
     "op_keySecret": "查看密钥",
@@ -884,7 +880,7 @@
     "op_issuerKey": "更换颁发者密钥",
     "op_consoleInstall": "安装自定义控制台",
     "op_consoleRemove": "移除自定义控制台",
-    "op_masterKey": "轮换主密钥",
+    "op_masterKey": "更换主密钥",
     "action": "操作",
     "object": "对象",
     "detail": "详情",
@@ -917,7 +913,7 @@
     "op_memberSet": "添加或修改成员",
     "op_memberRemove": "移除成员",
     "op_credentialCreate": "添加凭证",
-    "op_credentialReplace": "更换凭证",
+    "op_credentialReplace": "更新凭证",
     "op_credentialDelete": "删除凭证",
     "op_credentialEnabled": "启用或停用凭证",
     "op_credentialTest": "测试凭证",
@@ -1002,7 +998,7 @@
     "secretsHint": "关闭时，文件中没有凭证、代理密码和渠道的保密设置。",
     "secretsWarning": "凭证和密码会以明文写入文件。拿到文件的人可以直接使用这些上游账户。",
     "run": "导出文件",
-    "runSecrets": "导出文件和密文",
+    "runSecrets": "导出文件（含凭证和密码）",
     "import": "导入",
     "file": "配置文件",
     "choose": "选择文件",
@@ -1027,7 +1023,7 @@
     "replaceTitle": "替换现有配置？",
     "replaceBody": "文件中没有的供应商、规则和凭证会被删除，更改立即生效。",
     "shared": "同一个订阅登录在两个实例上使用时，刷新会使其中一个失效。导入后请在原实例上停用。",
-    "done": "已导入，修订 {{revision}}",
+    "done": "已导入，配置版本 {{revision}}",
     "failed": "已导入，但这些凭证同时被更改，未覆盖：{{names}}"
   },
   "clients": {
@@ -1074,8 +1070,8 @@
     "name": "名称",
     "missing": "没有此服务器",
     "calls": "工具调用记录",
-    "remove": "移除服务器",
-    "removeTitle": "移除 {{name}}？",
+    "remove": "删除服务器",
+    "removeTitle": "删除 {{name}}？",
     "removeBody": "它的工具将不可用，已保存的凭证也会删除。提到它的访问规则会保留，需要一并删除。",
     "who": "谁可以使用",
     "everyone": "按访问规则",
@@ -1085,7 +1081,7 @@
     "credentialsNote": "每个调用者使用第一个其有权使用的凭证。",
     "noCredentials": "没有凭证时，任何人都不能使用此服务器。即使服务器不需要凭证，也请添加一个。",
     "addCredential": "添加凭证",
-    "removeCredential": "移除凭证",
+    "removeCredential": "删除凭证",
     "removeCredentialBody": "它会被删除。",
     "replace": "更换",
     "replaceTitle": "更换 {{name}}",
@@ -1124,7 +1120,7 @@
     "nature_write": "新增",
     "nature_destructive": "修改或删除",
     "declared": "{{nature}}（服务器说明）",
-    "unset": "移除更正",
+    "unset": "恢复服务器说明",
     "test": "测试连接",
     "needsCredential": "添加凭证后即可查看工具。",
     "answered_other": "连接成功，共 {{count}} 个工具。"

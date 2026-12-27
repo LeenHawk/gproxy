@@ -231,9 +231,9 @@
     "failedAt": "Last failure", "failures": "Recent failures", "limits": "Reported limits",
     "missing": "There is no such credential",
     "noLimits": "None reported yet",
-    "openRequests": "Requests with this credential", "remove": "Delete",
-    "removeBody": "The stored secret is deleted and cannot be restored. Providers that use it can no longer send requests with it.",
-    "removeTitle": "Delete {{id}}?", "removed": "{{id}} is deleted", "replace": "Replace secret",
+    "openRequests": "Requests with this credential", "remove": "Delete credential",
+    "removeBody": "The stored sign-in or key is deleted and cannot be restored.",
+    "removeTitle": "Delete the credential {{name}}?", "removed": "{{name}} was deleted", "replace": "Update credential",
     "replaceBody": "New requests use the new secret at once. The old one is overwritten.", "replaceTitle": "Replace the secret of {{id}}",
     "replaced": "The secret of {{id}} is replaced", "stored": "{{id}} is stored", "streak": "Failures in a row"
   },
@@ -253,7 +253,7 @@
     "empty": "No credentials yet",
     "id": "Credential ID", "notStored": "No secret stored",
     "state": "State",
-    "store": "Store credential", "taken": "This ID exists already.", "unbound": "Not assigned", "version": "Version",
+    "store": "Store credential", "taken": "This ID exists already.", "version": "Version",
     "settingsFirst": "Complete the channel settings first."
   },
   "dimension": {
@@ -585,7 +585,7 @@
     "paid": "Allow paid usage",
     "paidBody": "Once the allowance is used up, requests go on and the vendor charges the account for them.",
     "paidConfirm": "Allow", "paidHint": "Continue after an exhausted allowance if the vendor charges for more.",
-    "paidTitle": "Allow paid usage of {{id}}?", "title": "Limits you set"
+    "paidTitle": "Allow paid usage of {{id}}?", "title": "Credential settings"
   },
   "problem": {
     "ceiling": "Stopped at your limit for {{name}}", "ceilingUntil": "Stopped at your limit for {{name}}, resets {{time}}", "exhausted": "{{name}} is used up", "exhaustedUntil": "{{name}} is used up, resets {{time}}", "failing_one": "{{count}} failure in a row: {{target}}", "failing_other": "{{count}} failures in a row: {{target}}",
@@ -607,9 +607,7 @@
     "import": "Import", "editModel": "Edit {{name}}",
     "logs": "Request log",
     "addModel": "Add model",
-    "attach": "Assign {{id}}",
     "basics": "General",
-    "detach": "Unassign",
     "routeModel": "Set route for {{name}}",
     "priceModel": "Prices of {{name}}",
     "testModel": "Test {{name}}",
@@ -624,19 +622,17 @@
     "noModels": "Without a model this provider gets no requests.",
     "paste": "Paste list",
     "pasteLabel": "One model per line, as public-name = upstream-name",
-    "remove": "Remove provider",
+    "remove": "Delete provider",
     "removeModel": "Remove model {{name}}",
     "slots": "Slots",
     "actions": "More actions",
     "actionsFor": "Actions for {{name}}",
-    "detachBody": "This provider no longer uses it. The credential is kept and can be assigned again.",
-    "detachTitle": "Unassign {{id}}?",
     "noMatch": "No model matches",
     "pasteAdd_one": "Add {{count}} model",
     "pasteAdd_other": "Add {{count}} models",
     "pick": "Choose from upstream",
-    "removeBody": "It gets no more requests. Its credentials are kept.",
-    "removeTitle": "Remove {{name}}?",
+    "removeBody": "Its credentials are deleted with it and cannot be restored.",
+    "removeTitle": "Delete {{name}}?",
     "routes": "Models and credentials",
     "searchModels": "Search models",
     "settings": "Settings"
@@ -985,8 +981,8 @@
     "empty": "No models are configured yet.",
     "apply_one": "Add {{count}} price",
     "apply_other": "Add {{count}} prices",
-    "added_one": "{{count}} price is in your changes",
-    "added_other": "{{count}} prices are in your changes"
+    "added_one": "{{count}} price added",
+    "added_other": "{{count}} prices added"
   },
   "audit": {
     "op_keySecret": "Show key",

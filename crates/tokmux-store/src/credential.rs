@@ -78,15 +78,22 @@ impl Store {
 
     /// Create a credential, or reuse a deleted ID with a newer version. A
     /// refresh that began before deletion must never match the new credential.
-    pub async fn insert_credential(&self, id: &str, ciphertext: Vec<u8>) -> Result<i64> {
+    pub async fn insert_credential(
+        &self,
+        id: &str,
+        ciphertext: Vec<u8>,
+        now_ms: i64,
+    ) -> Result<i64> {
         let statement = Statement::from_sql_and_values(
             self.db.get_database_backend(),
-            "INSERT INTO tokmux_credentials (id, ciphertext, version) VALUES ($1, $2, 1)
+            "INSERT INTO tokmux_credentials (id, ciphertext, version, stored_at_ms)
+             VALUES ($1, $2, 1, $3)
              ON CONFLICT (id) DO UPDATE SET ciphertext = excluded.ciphertext,
-                 version = tokmux_credentials.version + 1
+                 version = tokmux_credentials.version + 1,
+                 stored_at_ms = excluded.stored_at_ms
              WHERE tokmux_credentials.ciphertext IS NULL
              RETURNING version",
-            [id.into(), ciphertext.into()],
+            [id.into(), ciphertext.into(), now_ms.into()],
         );
         self.db
             .query_one_raw(statement)
@@ -121,6 +128,23 @@ impl Store {
         (updated.rows_affected == 1)
             .then_some(version)
             .ok_or(Error::Conflict)
+    }
+
+    /// The live credentials first stored before this time.
+    pub async fn credentials_before(&self, stored_at_ms: i64) -> Result<Vec<String>> {
+        use credential::Column::{Ciphertext, Id, StoredAtMs};
+        let old = sea_orm::Condition::any()
+            .add(StoredAtMs.lt(stored_at_ms))
+            .add(StoredAtMs.is_null());
+        credential::Entity::find()
+            .select_only()
+            .column(Id)
+            .filter(Ciphertext.is_not_null())
+            .filter(old)
+            .into_tuple()
+            .all(&self.db)
+            .await
+            .map_err(database)
     }
 
     /// Erase the secret, retaining only the ID and its last version.

@@ -57,7 +57,7 @@
   "period_rolling": "rolling",
   "period_first_use": "from first use",
   "period_fixed": "fixed period",
-  "save": "Add to changes",
+  "save": "Save",
   "delete": "Delete",
   "delete_title": "Delete {{id}}?",
   "disable": "Disable",

@@ -150,7 +150,7 @@ export async function savePatch(provider: Provider, channel: Channel, view: Prof
   return saved.name
 }
 
-/** A credential belongs to one provider for good, so unassigned ones stay listed. */
+/** A credential belongs to one provider for good. */
 export const ownedCredentials = (view: ProfileView | null, attached: string[]) =>
   [...new Set([...attached, ...(view?.credential_ids ?? [])])]
 

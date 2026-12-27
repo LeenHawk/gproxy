@@ -148,7 +148,12 @@ impl Credentials {
         let sealed = self.seal(&make_scope(id), secret.as_bytes())?;
         Ok(match expected {
             Some(version) => self.0.store.update_credential(id, version, sealed).await?,
-            None => self.0.store.insert_credential(id, sealed).await?,
+            None => {
+                self.0
+                    .store
+                    .insert_credential(id, sealed, now_ms() as i64)
+                    .await?
+            }
         })
     }
 
@@ -589,14 +594,20 @@ impl Credentials {
         Ok(ProxyRef { revision, address })
     }
 
-    pub(super) async fn discard_mcp(
+    /// Erases what the new document no longer names, and what was stored long
+    /// ago but never saved in a document.
+    pub(super) async fn discard_removed(
         &self,
         previous: Option<&crate::config::Document>,
         document: &crate::config::Document,
     ) -> std::result::Result<(), crate::management::ManagementError> {
-        for id in previous.into_iter().flat_map(|old| old.mcp_credentials()) {
-            if !document.mcp_credentials().any(|used| used == id) {
-                self.store().delete_credential(id).await?;
+        let used: std::collections::HashSet<_> = document.credentials().collect();
+        let mut unused = self.store().credentials_before(abandoned_before()).await?;
+        let removed = previous.into_iter().flat_map(|old| old.credentials());
+        unused.extend(removed.map(str::to_owned));
+        for id in unused {
+            if !used.contains(id.as_str()) {
+                self.store().delete_credential(&id).await?;
             }
         }
         Ok(())

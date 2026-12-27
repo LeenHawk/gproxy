@@ -40,9 +40,9 @@ export function CredentialsPage() {
       },
     },
     { id: "state", label: t("credentials.state"), cell: (item) => <CredentialState item={item} upstream={states.get(item.id)} now={upstreams.dataUpdatedAt} /> },
-    { id: "providers", label: t("nav.providers"), cell: (item) => item.providers.length ? <span className="flex flex-wrap gap-2">
+    { id: "providers", label: t("nav.providers"), cell: (item) => <span className="flex flex-wrap gap-2">
       {item.providers.map(id => <Link key={id} to={to("providers", id)}>{names.provider(id)}</Link>)}
-    </span> : <span className="faint">{t("credentials.unbound")}</span> },
+    </span> },
     { id: "version", label: t("credentials.version"), numeric: true, cell: (item) => item.version ?? "–", sort: (item) => item.version },
   ]
   return (
@@ -52,9 +52,12 @@ export function CredentialsPage() {
     </>}>
       <ProviderNavigation selected="credentials" />
       <Loaded result={credentials} permission="manage_credentials" rows={6}>
-        {(items) => items.length
-          ? <Table opens label={t("nav.credentials")} columns={columns} rows={items} rowKey={(item) => item.id} />
-          : <Empty title={t("credentials.empty")} />}
+        {(items) => {
+          const rows = items.filter((item) => item.providers.length > 0)
+          return rows.length
+            ? <Table opens label={t("nav.credentials")} columns={columns} rows={rows} rowKey={(item) => item.id} />
+            : <Empty title={t("credentials.empty")} />
+        }}
       </Loaded>
       <Cycles />
       {details && <CredentialPage id={details} onClose={() => setDetails(null)} />}
