@@ -136,7 +136,7 @@ async fn free_address(listen: SocketAddr) -> SocketAddr {
 
 fn open_window(app: &AppHandle, address: SocketAddr) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
-        .title(format!("tokmux - {address}"))
+        .title(format!("gyrcora - {address}"))
         .inner_size(1280.0, 800.0)
         .min_inner_size(400.0, 480.0)
         .visible(false)

@@ -1,7 +1,7 @@
 # Migrating from gproxy v4
 
 v5 upgrades a v4 database in SQLite or PostgreSQL when it is started on it.
-`tokmux migrate` builds a new data directory from one instead and only reads it.
+`gyrcora migrate` builds a new data directory from one instead and only reads it.
 
 With MySQL, or without access to the database, use a
 [configuration export](#from-a-configuration-export). It has no accounts and no
@@ -16,7 +16,7 @@ them before it serves requests, and starts normally from then on:
 
 1. Stop v4 and back up its database. Any v4 release will do, see
    [Older v4 releases](#older-v4-releases).
-2. Start `tokmux` with `database_url` in `tokmux.toml` or `TOKMUX_DATABASE_URL`, and
+2. Start `gyrcora` with `database_url` in `gyrcora.toml` or `GYRCORA_DATABASE_URL`, and
    with `GPROXY_MASTER_KEY` if v4 encrypted its secrets.
 3. Read `migration-report.json` in the data directory.
 
@@ -37,27 +37,27 @@ The commands below do the same into a new place, and can try it first.
 2. Try it. This does all the work and checks, prints the counts and warnings, and
    keeps nothing:
 
-       GPROXY_MASTER_KEY=... tokmux migrate --from v4.db --to tokmux-data --dry-run
+       GPROXY_MASTER_KEY=... gyrcora migrate --from v4.db --to gyrcora-data --dry-run
 
-3. Run it without `--dry-run`, then read `tokmux-data/migration-report.json`.
+3. Run it without `--dry-run`, then read `gyrcora-data/migration-report.json`.
 4. Start v5:
 
-       tokmux serve -c tokmux-data/tokmux.toml
+       gyrcora serve -c gyrcora-data/gyrcora.toml
 
 With PostgreSQL, `--from` takes the URL that v4 used. With `--database` the new
 database is written to PostgreSQL too. Either side can be SQLite or PostgreSQL:
 
-    tokmux migrate --from postgres://gproxy@db.example/gproxy \
-        --database postgres://tokmux@db.example/tokmux --to tokmux-data
+    gyrcora migrate --from postgres://gproxy@db.example/gproxy \
+        --database postgres://gyrcora@db.example/gyrcora --to gyrcora-data
 
 - A password in the URL is visible to other users of the machine while the command
   runs. Leave it out and set `PGPASSWORD` or use `~/.pgpass`.
 - The tables of v4 are first copied to a temporary SQLite file in the directory of
   the result, without captured requests and audit events. It needs space there.
-- `--database` must not contain tokmux tables, and its user needs the right to create
+- `--database` must not contain gyrcora tables, and its user needs the right to create
   schemas. The result is built in a schema of its own, which a failed run removes.
-  `tokmux.toml` contains the URL as it was given, so a password left out has to be
-  available to `tokmux serve` as well.
+  `gyrcora.toml` contains the URL as it was given, so a password left out has to be
+  available to `gyrcora serve` as well.
 - Tokenizer vocabularies are files, not rows. Pass the `files` directory of v4 with
   `--files`. With SQLite it is found next to the database.
 
@@ -81,7 +81,7 @@ Export with the latest v4 release, on any of its databases, and pass the file to
 `--from`:
 
     gproxy export --include-secrets --out v4.json
-    GPROXY_MASTER_KEY=... tokmux migrate --from v4.json --to tokmux-data --dry-run
+    GPROXY_MASTER_KEY=... gyrcora migrate --from v4.json --to gyrcora-data --dry-run
 
 Only format version 6 is read. With `--include-secrets` the file is as sensitive
 as the database. If v4 did not encrypt its secrets, they are readable in it.
@@ -118,9 +118,9 @@ to it and renamed at the end. A failed run removes that directory.
 
 | File | Content |
 | --- | --- |
-| `tokmux.db` | Accounts, encrypted credentials, configuration, ledger, usage |
-| `tokmux.toml` | Data directory, and the PostgreSQL URL with `--database`. All other settings are in the database |
-| `master.key`, `admin.token`, `api.key` | Generated as by `tokmux init`. `TOKMUX_MASTER_KEY` and `TOKMUX_ADMIN_TOKEN` are used instead if set, and are then needed at every start |
+| `gyrcora.db` | Accounts, encrypted credentials, configuration, ledger, usage |
+| `gyrcora.toml` | Data directory, and the PostgreSQL URL with `--database`. All other settings are in the database |
+| `master.key`, `admin.token`, `api.key` | Generated as by `gyrcora init`. `GYRCORA_MASTER_KEY` and `GYRCORA_ADMIN_TOKEN` are used instead if set, and are then needed at every start |
 | `logs/` | Empty log storage |
 | `tokenizers/` | Tokenizer vocabularies and the encrypted access token for downloads |
 | `migration-report.json` | Counts per table, reasons for skipped rows, names of users, organizations and providers, billing totals, warnings |

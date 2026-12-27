@@ -41,7 +41,7 @@ probe-out/
 /tmp
 # Local Alpine release signing material
 
-# local tokmux state and settings
-tokmux-data/
-tokmux.toml
-tokmux.json
+# local gyrcora state and settings
+gyrcora-data/
+gyrcora.toml
+gyrcora.json

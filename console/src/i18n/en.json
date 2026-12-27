@@ -5,7 +5,7 @@
     "management": "Management"
   },
   "instance": {
-    "about": "About tokmux",
+    "about": "About gyrcora",
     "components": "The repository lists the licences of the components.",
     "description": "An open-source, self-hosted gateway for LLM APIs.",
     "font": "Font",
@@ -326,7 +326,7 @@
     "rotateRestart": "The gateway generates a key and restarts to encrypt everything again. The old key stays in master.key.old for older backups.",
     "rotateLater": "The gateway generates a key and encrypts everything again when it starts next. The old key stays in master.key.old for older backups.",
     "several": "Stop other gateways on the same database first. They still use the old key.",
-    "env": "TOKMUX_MASTER_KEY sets it. To rotate, put the new key there and the old one in TOKMUX_MASTER_KEY_PREVIOUS, then restart.",
+    "env": "GYRCORA_MASTER_KEY sets it. To rotate, put the new key there and the old one in GYRCORA_MASTER_KEY_PREVIOUS, then restart.",
     "rotated": "The new key is used from the next start"
   },
   "filter": {

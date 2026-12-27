@@ -6,10 +6,7 @@ use super::{
     },
 };
 use crate::{Result, bootstrap::ADMIN, context};
-use sea_orm::{DatabaseConnection, Statement};
-use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
-use tokmux::{
+use gyrcora::{
     oauth::Client,
     standard::{Credentials, seal_key},
     store::{
@@ -17,7 +14,10 @@ use tokmux::{
         identity::{Operator, Role},
     },
 };
-use tokmux_axum::oauth::{GRANTS, INFERENCE, MCP, MODELS_READ, check};
+use gyrcora_axum::oauth::{GRANTS, INFERENCE, MCP, MODELS_READ, check};
+use sea_orm::{DatabaseConnection, Statement};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// An expiry in the past stops a key and can be lifted again.
 const SUSPENDED: i64 = 1;
@@ -333,7 +333,7 @@ impl Accounts {
                 db,
                 Statement::from_sql_and_values(
                     db.get_database_backend(),
-                    "INSERT INTO tokmux_api_keys (id, digest, user_id, organization_id, name, \
+                    "INSERT INTO gyrcora_api_keys (id, digest, user_id, organization_id, name, \
                      hint, created_at_ms, expires_at_ms, policy_id, sealed, revoked) \
                      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE)",
                     values,

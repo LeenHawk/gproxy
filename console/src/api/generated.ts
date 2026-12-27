@@ -1,7 +1,7 @@
 // Generated from the Rust handlers by `pnpm generate:api`. Do not edit.
 
 export const API_PREFIX = "/admin/api"
-export const ORGANIZATION_HEADER = "tokmux-organization"
+export const ORGANIZATION_HEADER = "gyrcora-organization"
 
 /** Requests by method and path below the prefix. */
 export interface Api {
@@ -1938,7 +1938,7 @@ policy_id?: string | null, expires_at_ms?: number | null, };
 export type LedgerLimit = { rule_id: string,
 /**
  * Units with an equal subject share the window. Use an encoding without
- * collisions, such as the JSON of `tokmux_billing::quota::Subject`.
+ * collisions, such as the JSON of `gyrcora_billing::quota::Subject`.
  */
 subject: string, measure: Measure, period: LedgerPeriod, maximum: number, enforcement: Enforcement, amount: number, };
 

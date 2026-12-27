@@ -10,9 +10,9 @@
 **/.*
 **/node_modules
 **/target
-**/tokmux-data
-**/tokmux.toml
-**/tokmux.json
+**/gyrcora-data
+**/gyrcora.toml
+**/gyrcora.json
 **/*.db
 **/*.db-*
 **/*.key

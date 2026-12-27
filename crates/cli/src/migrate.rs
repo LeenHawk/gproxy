@@ -1,4 +1,4 @@
-//! `tokmux migrate`: build a v5 data directory from an offline v4 database or a v4
+//! `gyrcora migrate`: build a v5 data directory from an offline v4 database or a v4
 //! configuration export.
 //!
 //! The source is only read. Everything is written to a staging directory that
@@ -28,6 +28,17 @@ use crate::{
 };
 use accounts::Accounts;
 use document::{Builder, Data};
+use gyrcora::{
+    TokenizerManager,
+    cache::MemoryCache,
+    channel::builtin::Material,
+    config::{EndpointFactory, Host, Logs, Manager},
+    engine::{LogWriter, execution::Endpoint},
+    file,
+    observability::Redactor,
+    standard::{Channels, Credentials, Profile},
+    store::{LogStore, Store},
+};
 use network::Network;
 use report::Report;
 use sea_orm::{ConnectOptions, Database, DbBackend, Statement};
@@ -42,21 +53,10 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use tokmux::{
-    TokenizerManager,
-    cache::MemoryCache,
-    channel::builtin::Material,
-    config::{EndpointFactory, Host, Logs, Manager},
-    engine::{LogWriter, execution::Endpoint},
-    file,
-    observability::Redactor,
-    standard::{Channels, Credentials, Profile},
-    store::{LogStore, Store},
-};
 pub use upgrade::upgrade;
 
 const HELP: &str = "\
-Usage: tokmux migrate --from SOURCE --to NEW_DIR [--database URL] [--dry-run]
+Usage: gyrcora migrate --from SOURCE --to NEW_DIR [--database URL] [--dry-run]
 
 Build a new data directory from a gproxy v4 database, or from the JSON of
 `gproxy export`. An export has the configuration only, no users, keys,
@@ -67,7 +67,7 @@ Options:
                   It is only read
   --to DIR        Must not exist or must be empty
   --database URL  Write to this PostgreSQL database instead of SQLite in DIR. It
-                  must not contain tokmux tables
+                  must not contain gyrcora tables
   --files DIR     The v4 files directory. By default `files` next to a v4 SQLite
                   file
   --dry-run       Do and check everything, then keep nothing
@@ -76,7 +76,7 @@ Options:
 Environment:
   GPROXY_MASTER_KEY   The v4 master key, if v4 encrypted its secrets
   PGPASSWORD          The password of a PostgreSQL URL that has none
-  TOKMUX_MASTER_KEY, TOKMUX_ADMIN_TOKEN   Used instead of generated ones
+  GYRCORA_MASTER_KEY, GYRCORA_ADMIN_TOKEN   Used instead of generated ones
 ";
 
 /// Tables without a v5 counterpart still hold rows someone may look for.
@@ -109,7 +109,7 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
             }
             Some("--files") => files = Some(args.next().ok_or("--files needs a directory")?.into()),
             Some("--dry-run") => dry_run = true,
-            _ => return Err("unknown argument, see tokmux migrate --help".into()),
+            _ => return Err("unknown argument, see gyrcora migrate --help".into()),
         }
     }
     let options = Options {
@@ -162,7 +162,7 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
         )
     })?;
     let dir = to.display();
-    println!("read {dir}/migration-report.json, then start: tokmux serve -c {dir}/tokmux.toml");
+    println!("read {dir}/migration-report.json, then start: gyrcora serve -c {dir}/gyrcora.toml");
     Ok(())
 }
 
@@ -218,7 +218,7 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         return build(options, dir, None).await;
     };
     let target =
-        postgres::Target::create(url, format!("tokmux_migrating_{}", std::process::id())).await?;
+        postgres::Target::create(url, format!("gyrcora_migrating_{}", std::process::id())).await?;
     match build(options, dir, Some(&target.url)).await {
         Ok(report) if !options.dry_run => {
             target.publish().await?;
@@ -257,7 +257,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     let url = match database {
         Some(url) => url.to_owned(),
         None => {
-            let file = dir.join("tokmux.db");
+            let file = dir.join("gyrcora.db");
             secrets::create(&file).map_err(context("create the new database"))?;
             source::sqlite_path(&file)?
         }
@@ -388,7 +388,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     if let Some(url) = &options.database {
         file["database_url"] = json!(url);
     }
-    let text = toml::to_string(&file).map_err(context("write tokmux.toml"))?;
+    let text = toml::to_string(&file).map_err(context("write gyrcora.toml"))?;
     publish(profiles, dir, store, vault.clone(), builder.document).await?;
     for id in ids {
         vault
@@ -396,7 +396,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
             .await
             .map_err(context("verify credential"))?;
     }
-    write(&dir.join("tokmux.toml"), &text)?;
+    write(&dir.join("gyrcora.toml"), &text)?;
 
     for table in report.tables.values_mut() {
         if table.migrated == 0 && table.skipped.is_empty() && table.rows > 0 {
@@ -428,7 +428,7 @@ fn configuration(data: &Data, report: &mut Report) -> Config {
         return config;
     };
     let url = without_version(url);
-    let plain = tokmux::config::is_public_url(&url);
+    let plain = gyrcora::config::is_public_url(&url);
     if plain {
         config.public_url = Some(url);
     } else if !url.is_empty() {
@@ -474,7 +474,7 @@ async fn credentials(
 /// The channel of the provider, if it has credentials to build it with.
 async fn usable(
     vault: &Credentials,
-    provider: &tokmux::config::Provider,
+    provider: &gyrcora::config::Provider,
     profile: &Value,
 ) -> std::result::Result<Option<Arc<dyn Endpoint>>, String> {
     let parsed: Profile = serde_json::from_value(profile.clone()).map_err(|e| e.to_string())?;
@@ -502,7 +502,7 @@ async fn publish(
     dir: &Path,
     store: Store,
     vault: Credentials,
-    document: tokmux::config::Document,
+    document: gyrcora::config::Document,
 ) -> Result<()> {
     let channels = Channels::new(vault, BTreeMap::new()).map_err(context("configure channels"))?;
     channels

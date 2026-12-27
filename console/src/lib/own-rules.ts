@@ -10,7 +10,7 @@ import { createStore } from "./store"
 
 /** Unsaved changes of one organization, kept in this tab. */
 export const ownDraft = createStore<{ organization: string; base: Versioned<OrganizationRules>; value: OrganizationRules } | null>(
-  null, "tokmux.organization-draft", sessionStorage)
+  null, "gyrcora.organization-draft", sessionStorage)
 
 type Rules = Versioned<OrganizationRules>
 

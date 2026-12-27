@@ -1,12 +1,12 @@
-//! `tokmux export` and `tokmux import`. They open the data directory themselves
+//! `gyrcora export` and `gyrcora import`. They open the data directory themselves
 //! and can run beside a serving instance, which picks the import up.
 use crate::{Result, config::Config, context, host};
+use gyrcora::standard::{ImportChanges, ImportConfiguration};
 use std::{ffi::OsString, fs, io::Write, path::PathBuf};
-use tokmux::standard::{ImportChanges, ImportConfiguration};
 
 const HELP: &str = "\
-Usage: tokmux export --out FILE [--include-secrets] [-c FILE]
-       tokmux import --from FILE [--replace] [--dry-run] [-c FILE]
+Usage: gyrcora export --out FILE [--include-secrets] [-c FILE]
+       gyrcora import --from FILE [--replace] [--dry-run] [-c FILE]
 
 export writes the configuration with the provider connections to a new file.
   --include-secrets  Add credentials, proxy passwords and secret settings, all
@@ -58,7 +58,7 @@ pub fn export(args: impl Iterator<Item = OsString>) -> Result<()> {
     };
     let out = options.file.ok_or("--out is needed")?;
     let config = Config::load(options.config)?;
-    if config.database_url.is_none() && !config.data_dir.join("tokmux.db").exists() {
+    if config.database_url.is_none() && !config.data_dir.join("gyrcora.db").exists() {
         return Err(format!("no instance in {}", config.data_dir.display()).into());
     }
     let mut create = fs::OpenOptions::new();

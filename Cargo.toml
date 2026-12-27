@@ -1,26 +1,26 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/tokmux-protocol",
-    "crates/tokmux-ir",
-    "crates/tokmux-convert",
-    "crates/tokmux-channel",
-    "crates/tokmux-client",
-    "crates/tokmux-expression",
-    "crates/tokmux-rewrite",
-    "crates/tokmux-scheduler",
-    "crates/tokmux-cache",
-    "crates/tokmux-store",
-    "crates/tokmux-file",
-    "crates/tokmux-resource",
-    "crates/tokmux-tokenizer",
-    "crates/tokmux-metering",
-    "crates/tokmux-billing",
-    "crates/tokmux-observability",
-    "crates/tokmux-oauth",
-    "crates/tokmux-mcp",
-    "crates/tokmux",
-    "crates/tokmux-axum",
+    "crates/gyrcora-protocol",
+    "crates/gyrcora-ir",
+    "crates/gyrcora-convert",
+    "crates/gyrcora-channel",
+    "crates/gyrcora-client",
+    "crates/gyrcora-expression",
+    "crates/gyrcora-rewrite",
+    "crates/gyrcora-scheduler",
+    "crates/gyrcora-cache",
+    "crates/gyrcora-store",
+    "crates/gyrcora-file",
+    "crates/gyrcora-resource",
+    "crates/gyrcora-tokenizer",
+    "crates/gyrcora-metering",
+    "crates/gyrcora-billing",
+    "crates/gyrcora-observability",
+    "crates/gyrcora-oauth",
+    "crates/gyrcora-mcp",
+    "crates/gyrcora",
+    "crates/gyrcora-axum",
     "crates/cli",
     "crates/app",
 ]
@@ -30,39 +30,39 @@ version = "5.0.0-alpha.0"
 authors = ["Leen Hawk <leenhawk@leenhawk.com>"]
 edition = "2024"
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/aetherhan/tokmux"
+repository = "https://github.com/aetherhan/gyrcora"
 publish = false
 
 [workspace.dependencies]
 # Workspace crates: protocol and data model.
-tokmux-protocol = { path = "crates/tokmux-protocol" }
-tokmux-ir = { path = "crates/tokmux-ir" }
-tokmux-convert = { path = "crates/tokmux-convert" }
+gyrcora-protocol = { path = "crates/gyrcora-protocol" }
+gyrcora-ir = { path = "crates/gyrcora-ir" }
+gyrcora-convert = { path = "crates/gyrcora-convert" }
 
 # Workspace crates: channels and transport.
-tokmux-channel = { path = "crates/tokmux-channel" }
-tokmux-client = { path = "crates/tokmux-client", default-features = false }
+gyrcora-channel = { path = "crates/gyrcora-channel" }
+gyrcora-client = { path = "crates/gyrcora-client", default-features = false }
 
 # Workspace crates: routing and rewriting.
-tokmux-expression = { path = "crates/tokmux-expression" }
-tokmux-rewrite = { path = "crates/tokmux-rewrite" }
-tokmux-scheduler = { path = "crates/tokmux-scheduler" }
+gyrcora-expression = { path = "crates/gyrcora-expression" }
+gyrcora-rewrite = { path = "crates/gyrcora-rewrite" }
+gyrcora-scheduler = { path = "crates/gyrcora-scheduler" }
 
 # Workspace crates: storage and token counting.
-tokmux-cache = { path = "crates/tokmux-cache", default-features = false }
-tokmux-store = { path = "crates/tokmux-store" }
-tokmux-file = { path = "crates/tokmux-file" }
-tokmux-resource = { path = "crates/tokmux-resource" }
-tokmux-tokenizer = { path = "crates/tokmux-tokenizer" }
-tokmux-billing = { path = "crates/tokmux-billing" }
-tokmux-metering = { path = "crates/tokmux-metering" }
-tokmux-observability = { path = "crates/tokmux-observability", default-features = false }
+gyrcora-cache = { path = "crates/gyrcora-cache", default-features = false }
+gyrcora-store = { path = "crates/gyrcora-store" }
+gyrcora-file = { path = "crates/gyrcora-file" }
+gyrcora-resource = { path = "crates/gyrcora-resource" }
+gyrcora-tokenizer = { path = "crates/gyrcora-tokenizer" }
+gyrcora-billing = { path = "crates/gyrcora-billing" }
+gyrcora-metering = { path = "crates/gyrcora-metering" }
+gyrcora-observability = { path = "crates/gyrcora-observability", default-features = false }
 
 # Workspace crates: engine and hosts.
-tokmux-oauth = { path = "crates/tokmux-oauth" }
-tokmux-mcp = { path = "crates/tokmux-mcp" }
-tokmux = { path = "crates/tokmux" }
-tokmux-axum = { path = "crates/tokmux-axum" }
+gyrcora-oauth = { path = "crates/gyrcora-oauth" }
+gyrcora-mcp = { path = "crates/gyrcora-mcp" }
+gyrcora = { path = "crates/gyrcora" }
+gyrcora-axum = { path = "crates/gyrcora-axum" }
 
 # OAuth credentials, PKCE, workload assertions and random IDs.
 base64 = "0.22"

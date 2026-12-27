@@ -10,12 +10,7 @@ use super::{
     },
 };
 use crate::{Result, bootstrap, config::Config};
-use serde_json::{Map, Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    num::{NonZeroU32, NonZeroU64},
-};
-use tokmux::{
+use gyrcora::{
     billing::{
         policy::{
             Audience, Ceiling, Condition, Effect, Group, ModelMember, Permission as Access, Rule,
@@ -36,6 +31,11 @@ use tokmux::{
         ledger::{Enforcement, Measure},
         supply::CredentialPolicy,
     },
+};
+use serde_json::{Map, Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::{NonZeroU32, NonZeroU64},
 };
 
 /// Owners of the quotas that limit supply. All others limit callers.

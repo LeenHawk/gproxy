@@ -1,6 +1,6 @@
-# tokmux desktop
+# gyrcora desktop
 
-`tokmux-desktop` runs the same gateway as the `tokmux` command and shows the
+`gyrcora-desktop` runs the same gateway as the `gyrcora` command and shows the
 console in a native window. The gateway keeps running in the tray when the
 window is closed. Quitting waits for requests in progress, for at most 30 seconds.
 
@@ -8,7 +8,7 @@ window is closed. Quitting waits for requests in progress, for at most 30 second
 
 The native menu follows the system language and supports English, Russian,
 Simplified Chinese and Traditional Chinese. It shows the version and listener
-address. Use **Open tokmux** to restore the window or **Quit tokmux** to stop
+address. Use **Open gyrcora** to restore the window or **Quit gyrcora** to stop
 the gateway.
 
 - **Start at login** is off by default. Enabling it registers a hidden launch
@@ -55,12 +55,12 @@ Configuration and data are in the configuration directory of the user:
 
 | System | Directory |
 | --- | --- |
-| Linux | `~/.config/com.aetherhan.tokmux.desktop` |
-| macOS | `~/Library/Application Support/com.aetherhan.tokmux.desktop` |
-| Windows | `%APPDATA%\com.aetherhan.tokmux.desktop` |
+| Linux | `~/.config/com.aetherhan.gyrcora.desktop` |
+| macOS | `~/Library/Application Support/com.aetherhan.gyrcora.desktop` |
+| Windows | `%APPDATA%\com.aetherhan.gyrcora.desktop` |
 
-An optional `tokmux.toml` there takes the same settings as the command, and the
-`TOKMUX_*` variables apply. The data directory is `tokmux-data`. It holds the
+An optional `gyrcora.toml` there takes the same settings as the command, and the
+`GYRCORA_*` variables apply. The data directory is `gyrcora-data`. It holds the
 gateway key for clients in `api.key`. The settings of the tray menu are in
 `desktop.json`. Start at login is an entry of the system instead.
 

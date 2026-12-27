@@ -1,16 +1,16 @@
 # From the repository root: docker compose -f deploy/compose.yaml up --build
 services:
-  tokmux:
+  gyrcora:
     build: ..
-    image: tokmux:local
+    image: gyrcora:local
     environment:
       # The address clients use. Required because the container listens on 0.0.0.0.
-      TOKMUX_PUBLIC_URL: ${TOKMUX_PUBLIC_URL:-http://127.0.0.1:8787}
+      GYRCORA_PUBLIC_URL: ${GYRCORA_PUBLIC_URL:-http://127.0.0.1:8787}
     ports:
       # Plain HTTP; put a TLS proxy in front before publishing it more widely.
       - "127.0.0.1:8787:8787"
     volumes:
-      - data:/var/lib/tokmux
+      - data:/var/lib/gyrcora
     restart: unless-stopped
     # Requests in flight get 30 seconds to finish.
     stop_grace_period: 40s

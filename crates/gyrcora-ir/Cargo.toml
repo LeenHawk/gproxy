@@ -1,0 +1,12 @@
+[package]
+name = "gyrcora-ir"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+futures-core.workspace = true

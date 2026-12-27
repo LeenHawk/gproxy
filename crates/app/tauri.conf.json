@@ -1,7 +1,7 @@
 {
-  "productName": "tokmux",
-  "mainBinaryName": "tokmux-desktop",
-  "identifier": "com.aetherhan.tokmux.desktop",
+  "productName": "gyrcora",
+  "mainBinaryName": "gyrcora-desktop",
+  "identifier": "com.aetherhan.gyrcora.desktop",
   "build": {
     "frontendDist": "../../console/dist-app",
     "features": ["desktop"]

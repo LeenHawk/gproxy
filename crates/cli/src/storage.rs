@@ -1,9 +1,9 @@
 //! Files, logged media and vocabularies in an S3 bucket.
 use crate::{Result, config::S3, context};
+use gyrcora::file;
 use std::{fs, path::Path};
-use tokmux::file;
 
-const PROBE: &str = ".tokmux";
+const PROBE: &str = ".gyrcora";
 const UPLOADED: &str = ".uploaded";
 
 fn open(s3: &S3, name: &str) -> Result<file::Operator> {
@@ -33,7 +33,7 @@ pub async fn remote(s3: &S3, data_dir: &Path) -> Result<[file::Operator; 3]> {
         open(s3, "tokenizers")?,
     ];
     let failed = || context("write to the S3 bucket, check s3");
-    all[0].write(PROBE, "tokmux").await.map_err(failed())?;
+    all[0].write(PROBE, "gyrcora").await.map_err(failed())?;
     all[0].read(PROBE).await.map_err(failed())?;
     all[0].delete(PROBE).await.map_err(failed())?;
     for (operator, name) in all.iter().zip(["logs", "files", "tokenizers"]) {

@@ -6,15 +6,15 @@ use super::{
     source::{ApiKey, Credential, MasterKey, Provider, Source},
 };
 use crate::Result;
-use sea_orm::FromQueryResult;
-use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
-use tokmux::{
+use gyrcora::{
     billing::policy::{Condition, Effect, Permission, Rule, Selector, UpstreamModel},
     config::{McpCredential, McpServer},
     mcp::{self, Nature},
     standard::Credentials,
 };
+use sea_orm::FromQueryResult;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 const CHANNEL: &str = "mcp";
 

@@ -6,6 +6,10 @@ use crate::{
     update::{self, Channel, Update},
 };
 use futures_util::{FutureExt, future::BoxFuture};
+use gyrcora_axum::operator::maintenance::{
+    Announcement, Build, Maintenance, MaintenanceState, MasterKeySource, UpdateChannel,
+    UpdateOffer, UpdatePhase, UpdateProgress, UpdateRefusal,
+};
 use std::{
     env,
     error::Error,
@@ -14,10 +18,6 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use tokio::sync::Notify;
-use tokmux_axum::operator::maintenance::{
-    Announcement, Build, Maintenance, MaintenanceState, MasterKeySource, UpdateChannel,
-    UpdateOffer, UpdatePhase, UpdateProgress, UpdateRefusal,
-};
 
 #[derive(Clone)]
 pub struct Executable(Arc<Inner>);
@@ -209,7 +209,7 @@ impl Maintenance for Executable {
         MaintenanceState {
             build: Build {
                 version: env!("CARGO_PKG_VERSION").into(),
-                commit: option_env!("TOKMUX_BUILD_COMMIT")
+                commit: option_env!("GYRCORA_BUILD_COMMIT")
                     .filter(|commit| !commit.is_empty())
                     .map(Into::into),
                 channel: Some(channel()),
@@ -313,7 +313,7 @@ impl Maintenance for Executable {
 
     fn rotate_master_key(&self) -> std::result::Result<(), String> {
         if secrets::external() {
-            return Err("TOKMUX_MASTER_KEY sets the master key".into());
+            return Err("GYRCORA_MASTER_KEY sets the master key".into());
         }
         drop(self.0.idle()?);
         secrets::next_master_key(&self.0.data_dir)

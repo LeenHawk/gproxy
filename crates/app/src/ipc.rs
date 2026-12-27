@@ -3,8 +3,8 @@ use axum::{
     body::{Body, to_bytes},
     http::{HeaderValue, Request, header},
 };
+use gyrcora_axum::{ConsoleRequest, ConsoleResponse, Management};
 use std::sync::{Mutex, PoisonError};
-use tokmux_axum::{ConsoleRequest, ConsoleResponse, Management};
 
 #[derive(Clone)]
 pub struct Access {
@@ -58,7 +58,7 @@ fn authorize(authorization: HeaderValue, request: ConsoleRequest) -> Result<Requ
     for (name, value) in request.headers {
         if name.eq_ignore_ascii_case("accept")
             || name.eq_ignore_ascii_case("content-type")
-            || name.eq_ignore_ascii_case(tokmux_axum::ORGANIZATION_HEADER)
+            || name.eq_ignore_ascii_case(gyrcora_axum::ORGANIZATION_HEADER)
         {
             builder = builder.header(name, value);
         }

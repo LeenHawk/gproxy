@@ -8,13 +8,13 @@ use super::{
     source::{ConnectionProfile, Provider},
 };
 use crate::Result;
-use std::{collections::BTreeMap, num::NonZeroU32};
-use tokmux::{
+use gyrcora::{
     client::{Backend, ClientPool, ConnectionConfig, EmulationConfig, ProxyConfig, RetryPolicy},
     config::{ClientProfile, Document, NetworkBinding, NetworkSettings, carries_secret},
     management::ManagementError,
     standard::Credentials,
 };
+use std::{collections::BTreeMap, num::NonZeroU32};
 use url::{Position, Url};
 
 /// The inner error is why v5 cannot use a setting.

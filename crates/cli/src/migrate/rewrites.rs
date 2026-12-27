@@ -6,10 +6,7 @@ use super::{
     report::Report,
     source::RewriteRule,
 };
-use serde::{Deserialize, de::DeserializeOwned};
-use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
-use tokmux::{
+use gyrcora::{
     config::{Document, RewriteGroup, RuleSet, RuleSetBinding},
     expression::{Expression, Scalar},
     observability::is_secret_parameter,
@@ -19,6 +16,9 @@ use tokmux::{
         masked,
     },
 };
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
 const SETS: &str = "rewrite_rule_sets";
 const RULES: &str = "rewrite_rules";

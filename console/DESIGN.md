@@ -1,4 +1,4 @@
-# tokmux Console design
+# gyrcora Console design
 
 ## Who and what for
 
@@ -15,7 +15,7 @@ how far back the loaded records reach. An unknown quantity is a dash, not zero.
 
 ## Idea
 
-tokmux is an interlocking: many tracks in, many tracks out, and a set route
+gyrcora is an interlocking: many tracks in, many tracks out, and a set route
 between them. Railway signal boxes solved the display of that problem with a
 pale grey-green panel, black track lines, a set route lit in yellow and a fault
 in red. The console borrows the grammar, not the costume:
