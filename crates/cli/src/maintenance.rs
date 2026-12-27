@@ -47,6 +47,7 @@ impl From<UpdateChannel> for Channel {
             UpdateChannel::Release => Self::Release,
             UpdateChannel::Beta => Self::Beta,
             UpdateChannel::Dev => Self::Dev,
+            UpdateChannel::Alpha => Self::Alpha,
         }
     }
 }
@@ -62,6 +63,7 @@ fn channel() -> UpdateChannel {
         Channel::Release => UpdateChannel::Release,
         Channel::Beta => UpdateChannel::Beta,
         Channel::Dev => UpdateChannel::Dev,
+        Channel::Alpha => UpdateChannel::Alpha,
     }
 }
 

@@ -2820,8 +2820,8 @@ export type TraceEvent = { at_ms: number, stage: Stage, action: TraceAction, };
 
 export type Traffic = { request_bytes: number, response_bytes: number, };
 
-export type UpdateChannel = "release" | "beta" | "dev";
-export const UpdateChannelValues = ["release", "beta", "dev"] as const
+export type UpdateChannel = "release" | "beta" | "dev" | "alpha";
+export const UpdateChannelValues = ["release", "beta", "dev", "alpha"] as const
 
 export type UpdateCheck = { channel: UpdateChannel, };
 

@@ -30,6 +30,7 @@
     "channel_release": "Release",
     "channel_beta": "Beta",
     "channel_dev": "Development",
+    "channel_alpha": "Alpha",
     "check": "Check for updates",
     "commit": "Commit",
     "install": "Install update",

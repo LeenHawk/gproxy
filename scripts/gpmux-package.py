@@ -163,7 +163,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("steps", nargs="+", choices=["console", "headless", "desktop", "manifest"])
     parser.add_argument("--out", type=Path, default=ROOT / "target/packages")
-    parser.add_argument("--channel", choices=["release", "beta", "dev"],
+    parser.add_argument("--channel", choices=["release", "beta", "dev", "alpha"],
                         help="sign the manifest for this channel (Linux release runner)")
     args = parser.parse_args()
     out = args.out.resolve()

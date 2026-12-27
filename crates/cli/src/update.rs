@@ -20,6 +20,7 @@ pub enum Channel {
     Release,
     Beta,
     Dev,
+    Alpha,
 }
 
 impl Default for Channel {
@@ -27,6 +28,7 @@ impl Default for Channel {
         match option_env!("GPMUX_BUILD_CHANNEL") {
             Some("dev") => Self::Dev,
             Some("beta") => Self::Beta,
+            Some("alpha") => Self::Alpha,
             _ => Self::Release,
         }
     }
@@ -39,6 +41,7 @@ impl Channel {
             Self::Release => "latest/download",
             Self::Beta => "download/staging",
             Self::Dev => "download/nightly",
+            Self::Alpha => "download/alpha",
         };
         format!("{repo}/releases/{release}")
     }
@@ -55,6 +58,11 @@ struct Manifest {
     files: Vec<Package>,
     #[serde(skip_serializing)]
     signature: String,
+}
+
+#[derive(Deserialize)]
+struct Published {
+    version: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -136,6 +144,12 @@ pub async fn check(channel: Channel) -> Result<Option<Update>> {
             return Err("update manifest exceeds 1 MiB".into());
         }
         bytes.extend_from_slice(&chunk);
+    }
+    // An older major version signs a different format and is never an update.
+    let published: Published = serde_json::from_slice(&bytes)?;
+    if Version::parse(&published.version)?.major < Version::parse(env!("CARGO_PKG_VERSION"))?.major
+    {
+        return Ok(None);
     }
     let manifest: Manifest = serde_json::from_slice(&bytes)?;
     Ok(manifest.verify(channel, public_key())?.then_some(Update {
@@ -226,10 +240,15 @@ pub fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
                     Some("release") => Channel::Release,
                     Some("beta") => Channel::Beta,
                     Some("dev") => Channel::Dev,
-                    _ => return Err("--channel expects release, beta or dev".into()),
+                    Some("alpha") => Channel::Alpha,
+                    _ => return Err("--channel expects release, beta, dev or alpha".into()),
                 }
             }
-            _ => return Err("usage: gpmux update [--check] [--channel release|beta|dev]".into()),
+            _ => {
+                return Err(
+                    "usage: gpmux update [--check] [--channel release|beta|dev|alpha]".into(),
+                );
+            }
         }
     }
     tokio::runtime::Builder::new_current_thread()

@@ -51,7 +51,7 @@ struct Desktop {
     status: MenuItem<Wry>,
     login: CheckMenuItem<Wry>,
     background: CheckMenuItem<Wry>,
-    channels: [(Channel, CheckMenuItem<Wry>); 3],
+    channels: [(Channel, CheckMenuItem<Wry>); 4],
 }
 
 impl Desktop {
@@ -130,12 +130,18 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         (Channel::Release, option("release", text.channels[0])?),
         (Channel::Beta, option("beta", text.channels[1])?),
         (Channel::Dev, option("dev", text.channels[2])?),
+        (Channel::Alpha, option("alpha", text.channels[3])?),
     ];
     let channel = Submenu::with_items(
         app,
         text.channel,
         true,
-        &[&channels[0].1, &channels[1].1, &channels[2].1],
+        &[
+            &channels[0].1,
+            &channels[1].1,
+            &channels[2].1,
+            &channels[3].1,
+        ],
     )?;
     let menu = Submenu::with_items(
         app,

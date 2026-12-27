@@ -3,7 +3,8 @@
 A gateway for LLM APIs. One listener serves the OpenAI, Claude and Gemini
 protocols and management, and routes requests to the configured vendors.
 
-Version 5 is under development. No v5 packages are published yet.
+Version 5 is under development. Alpha packages are GitHub prereleases. gproxy 4
+does not update to them.
 
 ## Run from source
 
@@ -28,7 +29,7 @@ Open <http://127.0.0.1:8787/console/> and choose **Set up admin**. Use
 `gpmux-data/admin.token` once to set a password for `admin`. Sign in with your
 username and password after that. Choose **Providers → Add provider**, select the
 vendor, fill in the connection and credential fields, and map your models.
-Review the draft before publishing it. The console also supports Simplified
+The console also supports Simplified
 Chinese, Traditional Chinese and Russian.
 
 The container starts with Docker Compose.

@@ -15,7 +15,7 @@ Commands:
   import    Apply an exported configuration, see gpmux import --help
   channels  Print the built-in channel catalog as JSON
   check   Validate the configuration without writing anything
-  update [--check] [--channel release|beta|dev]   Check or replace this executable
+  update [--check] [--channel release|beta|dev|alpha]   Check or replace this executable
 
 Options:
   -c, --config FILE   TOML or JSON file (default: GPMUX_CONFIG, then ./gpmux.toml)

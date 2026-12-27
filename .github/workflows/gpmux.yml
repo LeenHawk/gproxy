@@ -1,4 +1,5 @@
-# v5 and manual runs produce internal artifacts only. Only the final job can publish.
+# Pushes to v5 and manual runs produce internal artifacts only. Only the final
+# job can publish.
 name: gpmux
 
 on:
@@ -6,7 +7,7 @@ on:
     branches: [v5, main, dev]
   push:
     branches: [v5, main, dev]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +22,7 @@ env:
   NODE_VERSION: 26.11.1
   # BoringSSL's symbol prefix generator is a Go program.
   GO_VERSION: 1.27.1
-  GPMUX_BUILD_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'beta' || startsWith(github.ref, 'refs/tags/') && 'release' || 'dev' }}
+  GPMUX_BUILD_CHANNEL: ${{ (github.ref == 'refs/heads/v5' || contains(github.ref, '-alpha.')) && 'alpha' || github.ref == 'refs/heads/main' && 'beta' || startsWith(github.ref, 'refs/tags/') && 'release' || 'dev' }}
   GPMUX_BUILD_SEQUENCE: ${{ github.run_number }}
   GPMUX_BUILD_COMMIT: ${{ github.sha }}
   GPMUX_UPDATE_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
@@ -96,7 +97,9 @@ jobs:
       matrix:
         include:
           - { name: linux-x86_64, runner: ubuntu-24.04 }
+          - { name: linux-aarch64, runner: ubuntu-24.04-arm }
           - { name: macos-aarch64, runner: macos-26 }
+          - { name: macos-x86_64, runner: macos-26-intel }
           - { name: windows-x86_64, runner: windows-2025, rustflags: -C target-feature=+crt-static }
     env:
       # Windows packages must not require the Visual C++ runtime.
@@ -142,10 +145,16 @@ jobs:
           retention-days: 7
 
   container:
-    name: Container image
+    name: Container image (${{ matrix.arch }})
     if: github.event_name != 'pull_request'
     needs: [web, rust]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - name: Free runner disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -155,10 +164,10 @@ jobs:
       - name: Save image
         run: |
           mkdir -p target/packages
-          docker save gpmux:local | gzip > target/packages/gpmux-container-linux-amd64.tar.gz
+          docker save gpmux:local | gzip > target/packages/gpmux-container-linux-${{ matrix.arch }}.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: packages-container
+          name: packages-container-${{ matrix.arch }}
           path: target/packages
           if-no-files-found: error
           retention-days: 7
@@ -189,14 +198,16 @@ jobs:
           retention-days: 7
 
   publish:
+    name: Publish
     if: github.event_name == 'push' && github.ref != 'refs/heads/v5'
     needs: manifest
     runs-on: ubuntu-24.04
     environment: release
     permissions:
       contents: write
+      packages: write
     concurrency:
-      group: gpmux-updates-${{ github.ref == 'refs/heads/dev' && 'dev' || 'stable-and-beta' }}
+      group: gpmux-updates-${{ github.ref == 'refs/heads/dev' && 'dev' || contains(github.ref, '-alpha.') && 'alpha' || 'stable-and-beta' }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

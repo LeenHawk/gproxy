@@ -128,6 +128,11 @@ Windows or macOS is separate from this verification.
 | `dev` | dev | `nightly` |
 | `main` without a stable tag | beta | `staging` |
 | Stable `vX.Y.Z` from main | release and beta | latest stable tag and `staging` |
+| `vX.Y.Z-alpha.N` from `v5` | alpha | prerelease with that tag, and `alpha` |
+
+An alpha never changes the `latest`, `staging` or `nightly` release. gproxy 4
+reads only these, so it does not update to an alpha. A gpmux build that finds a
+gproxy 4 manifest on a channel reports that there is no newer version.
 
 A tag run signs distinct manifests for release and beta. The version must
 match the workspace. Rolling channels also use the signed workflow run
@@ -144,7 +149,9 @@ private keys out of build artifacts.
 ## CI
 
 `.github/workflows/gpmux.yml` checks pull requests. Pushes to `v5` and
-manual runs build internal artifacts only. Packages cover Linux x86-64,
-macOS arm64 and Windows x86-64. The Linux x86-64 container image can be
-loaded with `docker load`. The publish job uses the table above and uploads
+manual runs build internal artifacts only. Packages cover Linux and macOS on
+x86-64 and arm64, and Windows on x86-64. The container images for Linux x86-64
+and arm64 can be loaded with `docker load`. The publish job also pushes them as
+one image to `ghcr.io/OWNER/gpmux`, tagged with the version and the channel, and
+with `latest` for a stable version. The publish job uses the table above and uploads
 only packages, `manifest.json` and `SHA256SUMS`.

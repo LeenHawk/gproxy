@@ -97,7 +97,7 @@ fn replace(suffix: &str, file: &std::path::Path) -> cli::Result<()> {
     let mut command = Command::new("pkexec");
     match suffix {
         ".deb" => command.args(["/usr/bin/dpkg", "-i"]),
-        ".rpm" => command.args(["/usr/bin/rpm", "-U"]),
+        ".rpm" => command.args(["/usr/bin/rpm", "-U", "--oldpackage", "--replacepkgs"]),
         _ => return Err("unsupported package format".into()),
     };
     if !command.arg(file).status()?.success() {

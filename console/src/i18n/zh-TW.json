@@ -30,6 +30,7 @@
     "channel_release": "正式版",
     "channel_beta": "測試版",
     "channel_dev": "開發版",
+    "channel_alpha": "預覽版",
     "check": "檢查更新",
     "commit": "提交",
     "install": "安裝更新",

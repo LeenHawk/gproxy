@@ -26,6 +26,7 @@ pub enum UpdateChannel {
     Release,
     Beta,
     Dev,
+    Alpha,
 }
 
 /// Who replaces the executable if the gateway cannot.

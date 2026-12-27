@@ -30,6 +30,7 @@
     "channel_release": "Стабильный",
     "channel_beta": "Бета",
     "channel_dev": "Для разработки",
+    "channel_alpha": "Альфа",
     "check": "Проверить обновления",
     "commit": "Коммит",
     "install": "Установить обновление",

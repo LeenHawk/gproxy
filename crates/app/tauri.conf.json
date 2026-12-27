@@ -1,7 +1,7 @@
 {
   "productName": "gpmux",
   "mainBinaryName": "gpmux-desktop",
-  "identifier": "com.leenhawk.gpmux.desktop",
+  "identifier": "com.aetherhan.gpmux.desktop",
   "build": {
     "frontendDist": "../../console/dist-app",
     "features": ["desktop"]

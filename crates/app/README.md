@@ -55,9 +55,9 @@ Configuration and data are in the configuration directory of the user:
 
 | System | Directory |
 | --- | --- |
-| Linux | `~/.config/com.leenhawk.gpmux.desktop` |
-| macOS | `~/Library/Application Support/com.leenhawk.gpmux.desktop` |
-| Windows | `%APPDATA%\com.leenhawk.gpmux.desktop` |
+| Linux | `~/.config/com.aetherhan.gpmux.desktop` |
+| macOS | `~/Library/Application Support/com.aetherhan.gpmux.desktop` |
+| Windows | `%APPDATA%\com.aetherhan.gpmux.desktop` |
 
 An optional `gpmux.toml` there takes the same settings as the command, and the
 `GPMUX_*` variables apply. The data directory is `gpmux-data`. It holds the
