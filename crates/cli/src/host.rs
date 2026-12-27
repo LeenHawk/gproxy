@@ -4,24 +4,6 @@ use crate::{
     config::{Config, without_version},
     context, migrate, secrets, storage,
 };
-use gpmux::{
-    cache::{Cache, MemoryCache, RedisCache, RedisOptions},
-    config::{Document, EndpointFactory, Host, Logs, Manager},
-    engine::{
-        LogWriter,
-        settlement::{self, Resolution},
-    },
-    file,
-    metering::Metric,
-    observability::Redactor,
-    standard::{Channels, Credentials},
-    store::{LogStore, Store, UsageQuery, ledger::Unit},
-};
-use gpmux_axum::{
-    Api, CustomConsole, Listener,
-    oauth::OAuth,
-    operator::{Operator, maintenance::Maintenance},
-};
 use std::{
     collections::BTreeMap,
     fs,
@@ -35,6 +17,24 @@ use tokio::{
     sync::oneshot,
     task::{JoinHandle, JoinSet},
     time,
+};
+use tokmux::{
+    cache::{Cache, MemoryCache, RedisCache, RedisOptions},
+    config::{Document, EndpointFactory, Host, Logs, Manager},
+    engine::{
+        LogWriter,
+        settlement::{self, Resolution},
+    },
+    file,
+    metering::Metric,
+    observability::Redactor,
+    standard::{Channels, Credentials},
+    store::{LogStore, Store, UsageQuery, ledger::Unit},
+};
+use tokmux_axum::{
+    Api, CustomConsole, Listener,
+    oauth::OAuth,
+    operator::{Operator, maintenance::Maintenance},
 };
 
 /// In-flight requests get this long to finish after a stop signal.
@@ -69,7 +69,7 @@ fn utf8(path: &Path) -> Result<&str> {
 }
 
 fn sqlite_url(data_dir: &Path) -> Result<String> {
-    let path = data_dir.join("gpmux.db");
+    let path = data_dir.join("tokmux.db");
     let text = utf8(&path)?;
     if text.contains(['?', '#', '%']) {
         return Err("data_dir must not contain '?', '#' or '%' when using SQLite".into());
@@ -178,7 +178,7 @@ async fn open(config: &Config) -> Result<Opened> {
 
     let (cache, memory): (Arc<dyn Cache>, _) = match &config.redis_url {
         Some(url) => {
-            let cache = RedisCache::connect(url, RedisOptions::new("gpmux"))
+            let cache = RedisCache::connect(url, RedisOptions::new("tokmux"))
                 .await
                 .map_err(|_| "cannot connect to Redis, check redis_url")?;
             (Arc::new(cache), None)
@@ -200,7 +200,7 @@ async fn open(config: &Config) -> Result<Opened> {
         }
     };
     if let Some(previous) = &previous {
-        gpmux::reseal_token(&tokenizers, &credentials, previous)
+        tokmux::reseal_token(&tokenizers, &credentials, previous)
             .await
             .map_err(context("encrypt the access token for vocabularies"))?;
     }
@@ -249,7 +249,7 @@ async fn verify_key(store: &Store, credentials: &Credentials) -> Result<()> {
         if let Err(error) = credentials.verify(id).await {
             return Err(format!(
                 "the master key does not decrypt stored credential {id:?}: \
-                 restore the original master.key or GPMUX_MASTER_KEY ({error})"
+                 restore the original master.key or TOKMUX_MASTER_KEY ({error})"
             )
             .into());
         }
@@ -302,7 +302,7 @@ fn announce(config: &Config) {
     if config.data_dir.join("api.key").exists() {
         eprintln!("gateway API key: {dir}/api.key");
     }
-    eprintln!("admin token: {dir}/admin.token (unless GPMUX_ADMIN_TOKEN is set)");
+    eprintln!("admin token: {dir}/admin.token (unless TOKMUX_ADMIN_TOKEN is set)");
 }
 
 /// Work on the data directory without serving it.
@@ -400,7 +400,7 @@ fn stop_signal() -> std::io::Result<impl Future<Output = ()>> {
 }
 
 /// An accepted video job stops its heartbeat until a caller polls it.
-async fn queued_video(store: &Store, unit: &Unit) -> gpmux::store::Result<bool> {
+async fn queued_video(store: &Store, unit: &Unit) -> tokmux::store::Result<bool> {
     if unit.operation != "create_video" {
         return Ok(false);
     }
@@ -598,8 +598,8 @@ pub async fn serve(config: Config) -> Result<()> {
 /// Both hosts own the same gateway, refresh jobs and shutdown sequence.
 /// The authorization header is kept in the native host for desktop IPC.
 pub struct Instance {
-    server: gpmux_axum::Server,
-    management: gpmux_axum::Management,
+    server: tokmux_axum::Server,
+    management: tokmux_axum::Management,
     address: SocketAddr,
     authorization: String,
     channels: Arc<Channels>,
@@ -677,7 +677,7 @@ impl Instance {
     pub fn authorization(&self) -> &str {
         &self.authorization
     }
-    pub fn management(&self) -> gpmux_axum::Management {
+    pub fn management(&self) -> tokmux_axum::Management {
         self.management.clone()
     }
     pub fn address(&self) -> SocketAddr {
@@ -704,7 +704,7 @@ impl Instance {
             let _ = stop.send(());
             time::sleep(DRAIN).await;
         };
-        tracing::info!(%address, "gpmux is serving");
+        tracing::info!(%address, "tokmux is serving");
         let (halt, halted) = oneshot::channel();
         let mut refresher = tokio::spawn(refresh(manager.clone(), channels.clone(), halted));
         let result = tokio::select! {

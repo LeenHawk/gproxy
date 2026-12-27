@@ -24,7 +24,7 @@ use tauri::{
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-const TRAY: &str = "gpmux";
+const TRAY: &str = "tokmux";
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(default)]
@@ -122,7 +122,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let option = |id: &'static str, label: &str| {
         CheckMenuItem::with_id(app, id, label, true, false, None::<&str>)
     };
-    let name = format!("gpmux {}", app.package_info().version);
+    let name = format!("tokmux {}", app.package_info().version);
     let status = MenuItem::with_id(app, "status", name, false, None::<&str>)?;
     let login = option("login", text.login)?;
     let background = option("background", text.background)?;
@@ -145,7 +145,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let menu = Submenu::with_items(
         app,
-        "gpmux",
+        "tokmux",
         true,
         &[
             &status,
@@ -161,7 +161,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .menu(&menu)
-        .tooltip("gpmux")
+        .tooltip("tokmux")
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -231,7 +231,7 @@ pub fn present(app: &AppHandle, address: SocketAddr) {
         let version = &app.package_info().version;
         let _ = desktop
             .status
-            .set_text(format!("gpmux {version} - {address}"));
+            .set_text(format!("tokmux {version} - {address}"));
         // A panel can start after the other programs of the session.
         for _ in 0..30 {
             if tray_visible(&app).await {

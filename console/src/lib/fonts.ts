@@ -50,7 +50,7 @@ function load(style: Style, source = 0) {
 }
 
 /** The last known choice, so that a reload does not start with another font. */
-const known = createStore<Font | null>(null, "gpmux.font", localStorage)
+const known = createStore<Font | null>(null, "tokmux.font", localStorage)
 
 export function showFont(font: Font | null) {
   const remote = font && REMOTE[font]

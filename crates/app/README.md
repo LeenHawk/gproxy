@@ -1,6 +1,6 @@
-# gpmux desktop
+# tokmux desktop
 
-`gpmux-desktop` runs the same gateway as the `gpmux` command and shows the
+`tokmux-desktop` runs the same gateway as the `tokmux` command and shows the
 console in a native window. The gateway keeps running in the tray when the
 window is closed. Quitting waits for requests in progress, for at most 30 seconds.
 
@@ -8,7 +8,7 @@ window is closed. Quitting waits for requests in progress, for at most 30 second
 
 The native menu follows the system language and supports English, Russian,
 Simplified Chinese and Traditional Chinese. It shows the version and listener
-address. Use **Open gpmux** to restore the window or **Quit gpmux** to stop
+address. Use **Open tokmux** to restore the window or **Quit tokmux** to stop
 the gateway.
 
 - **Start at login** is off by default. Enabling it registers a hidden launch
@@ -55,12 +55,12 @@ Configuration and data are in the configuration directory of the user:
 
 | System | Directory |
 | --- | --- |
-| Linux | `~/.config/com.aetherhan.gpmux.desktop` |
-| macOS | `~/Library/Application Support/com.aetherhan.gpmux.desktop` |
-| Windows | `%APPDATA%\com.aetherhan.gpmux.desktop` |
+| Linux | `~/.config/com.aetherhan.tokmux.desktop` |
+| macOS | `~/Library/Application Support/com.aetherhan.tokmux.desktop` |
+| Windows | `%APPDATA%\com.aetherhan.tokmux.desktop` |
 
-An optional `gpmux.toml` there takes the same settings as the command, and the
-`GPMUX_*` variables apply. The data directory is `gpmux-data`. It holds the
+An optional `tokmux.toml` there takes the same settings as the command, and the
+`TOKMUX_*` variables apply. The data directory is `tokmux-data`. It holds the
 gateway key for clients in `api.key`. The settings of the tray menu are in
 `desktop.json`. Start at login is an entry of the system instead.
 

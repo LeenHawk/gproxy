@@ -1,7 +1,7 @@
 //! Channel settings that v4 kept in the provider's config but applied itself.
 use super::{report::Report, source::Provider};
-use gpmux::{channel::builtin, config};
 use serde_json::Value;
+use tokmux::{channel::builtin, config};
 
 /// v4 resolved the Claude fallbacks of these channels, whose upstreams do not.
 const HOST_FALLBACK: [&str; 4] = ["aws_bedrock", "azure", "vertex", "vercel"];

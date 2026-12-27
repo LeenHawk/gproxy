@@ -31,7 +31,7 @@ async fn install(app: &AppHandle, channel: Channel) -> cli::Result<()> {
     let Some(update) = cli::update::check(channel).await? else {
         app.dialog()
             .message(text::system().up_to_date)
-            .title("gpmux")
+            .title("tokmux")
             .show(|_| {});
         return Ok(());
     };
@@ -49,19 +49,19 @@ async fn install(app: &AppHandle, channel: Channel) -> cli::Result<()> {
         _ => return Err(text::system().unpackaged.into()),
     };
     let question = format!(
-        "gpmux {} · {channel:?}\n\n{}",
+        "tokmux {} · {channel:?}\n\n{}",
         update.description(),
         text::system().confirm_update
     );
     let dialog = app
         .dialog()
         .message(question)
-        .title("gpmux")
+        .title("tokmux")
         .buttons(MessageDialogButtons::OkCancel);
     if !async_runtime::spawn_blocking(move || dialog.blocking_show()).await? {
         return Ok(());
     }
-    let file = update.download("gpmux-desktop", suffix).await?;
+    let file = update.download("tokmux-desktop", suffix).await?;
     #[cfg(windows)]
     {
         use tauri::Manager;
@@ -114,11 +114,11 @@ fn replace(_: &str, file: &std::path::Path) -> cli::Result<()> {
         .ancestors()
         .nth(3)
         .filter(|path| path.extension().is_some_and(|ext| ext == "app"))
-        .ok_or("Run gpmux from its installed .app bundle.")?;
+        .ok_or("Run tokmux from its installed .app bundle.")?;
     let stage = tempfile::tempdir_in(app.parent().ok_or("missing Applications directory")?)?;
     let archive = flate2::read::GzDecoder::new(fs::File::open(file)?);
     tar::Archive::new(archive).unpack(stage.path())?;
-    let new = stage.path().join("gpmux.app");
+    let new = stage.path().join("tokmux.app");
     if !new.join(exe.strip_prefix(app)?).is_file() {
         return Err("The application bundle is missing its executable.".into());
     }

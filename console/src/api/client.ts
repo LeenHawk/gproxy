@@ -18,7 +18,7 @@ export class ApiError extends Error {
 }
 
 /** Kept in this tab only. The operator token itself is never stored. */
-export const session = createStore<Session | null>(null, "gpmux.session", sessionStorage)
+export const session = createStore<Session | null>(null, "tokmux.session", sessionStorage)
 /** Set when a session ended without the user asking for it. */
 export const sessionExpired = createStore(false)
 

@@ -3,7 +3,9 @@
 //! What v5 cannot do as told is disabled. The automatic route could send a
 //! request, and the credential with it, to a place the operator ruled out.
 use super::{document::Data, report::Report};
-use gpmux::{
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+use tokmux::{
     config::{self, OperationRoute},
     convert::Converter,
     engine::execution::Endpoint,
@@ -13,8 +15,6 @@ use gpmux::{
     },
     standard::{Channels, Credentials, Profile, operation_key},
 };
-use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
 
 const RULES: &str = "operation_rules";
 const ENDPOINTS: &str = "operation_endpoints";

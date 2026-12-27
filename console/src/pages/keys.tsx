@@ -54,7 +54,7 @@ export function KeysPage() {
   const now = result.dataUpdatedAt
   const columns: Column<Key>[] = [
     { id: "name", label: t("keys.name"), primary: true, cell: (key) => key.name || t("keys.unnamed"), sort: (key) => key.name },
-    { id: "hint", label: t("keys.secret"), cell: (key) => <code>sk-gpmux-…{key.hint}</code> },
+    { id: "hint", label: t("keys.secret"), cell: (key) => <code>sk-tokmux-…{key.hint}</code> },
     ...(all ? [{ id: "user", label: t("filter.user_id"), cell: (key: Key) => key.user_id, sort: (key: Key) => key.user_id }] : []),
     { id: "policy", label: t("keys.policy"), cell: (key) => key.policy_id ?? t("keys.noPolicy"), sort: (key) => key.policy_id },
     { id: "expires", label: t("keys.validity"), cell: (key) => <KeyState item={key} now={now} />, sort: (key) => key.expires_at_ms },

@@ -5,7 +5,7 @@
     "management": "管理"
   },
   "instance": {
-    "about": "關於 gpmux",
+    "about": "關於 tokmux",
     "components": "各元件的授權條款請見原始碼儲存庫。",
     "description": "開源、自架的大型語言模型 API 閘道。",
     "font": "字型",
@@ -287,7 +287,7 @@
     "rotateRestart": "閘道會產生新金鑰並重新啟動，把所有內容重新加密。舊金鑰儲存為 master.key.old，還原舊備份時要用。",
     "rotateLater": "閘道會產生新金鑰，下次啟動時把所有內容重新加密。舊金鑰儲存為 master.key.old，還原舊備份時要用。",
     "several": "如果有其他閘道共用此資料庫，請先停止它們，它們仍在使用舊金鑰。",
-    "env": "由 GPMUX_MASTER_KEY 設定。輪替時把它改成新金鑰，把舊金鑰放到 GPMUX_MASTER_KEY_PREVIOUS，然後重新啟動。",
+    "env": "由 TOKMUX_MASTER_KEY 設定。輪替時把它改成新金鑰，把舊金鑰放到 TOKMUX_MASTER_KEY_PREVIOUS，然後重新啟動。",
     "rotated": "新金鑰在下次啟動時生效"
   },
   "filter": { "active_other": "{{count}} 個篩選條件", "any": "不限", "clear": "清除篩選", "credential_id": "憑證", "key_id": "金鑰 ID", "model": "模型", "more": "篩選", "operation": "操作", "provider": "供應商", "status": "HTTP 狀態", "user_id": "使用者" },

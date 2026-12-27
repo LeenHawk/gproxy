@@ -136,7 +136,6 @@ dependencies = [
  "axum",
  "cli",
  "flate2",
- "gpmux-axum",
  "open",
  "serde",
  "serde_json",
@@ -148,6 +147,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "tokio",
+ "tokmux-axum",
  "tracing",
  "tracing-subscriber",
  "windows-registry 0.101.0",
@@ -1100,8 +1100,6 @@ dependencies = [
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
- "gpmux",
- "gpmux-axum",
  "hex",
  "reqwest 0.13.5",
  "sea-orm",
@@ -1114,6 +1112,8 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+ "tokmux",
+ "tokmux-axum",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -2642,347 +2642,6 @@ dependencies = [
  "glib-sys",
  "libc",
  "system-deps 9.0.1",
-]
-
-[[package]]
-name = "gpmux"
-version = "5.0.0-alpha.0"
-dependencies = [
- "aes-gcm",
- "arc-swap",
- "base64 0.22.1",
- "blake3",
- "bytes",
- "form_urlencoded",
- "futures-util",
- "getrandom 0.4.4",
- "gpmux-billing",
- "gpmux-cache",
- "gpmux-channel",
- "gpmux-client",
- "gpmux-convert",
- "gpmux-expression",
- "gpmux-file",
- "gpmux-ir",
- "gpmux-mcp",
- "gpmux-metering",
- "gpmux-oauth",
- "gpmux-observability",
- "gpmux-protocol",
- "gpmux-resource",
- "gpmux-rewrite",
- "gpmux-scheduler",
- "gpmux-store",
- "gpmux-tokenizer",
- "http",
- "multer",
- "percent-encoding",
- "reqwest 0.13.5",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "ts-rs",
- "url",
- "web-time",
-]
-
-[[package]]
-name = "gpmux-axum"
-version = "5.0.0-alpha.0"
-dependencies = [
- "argon2",
- "axum",
- "base64 0.22.1",
- "form_urlencoded",
- "futures-util",
- "getrandom 0.4.4",
- "gpmux",
- "multer",
- "percent-encoding",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "tokio",
- "tower",
- "tracing",
- "ts-rs",
- "url",
- "zip",
-]
-
-[[package]]
-name = "gpmux-billing"
-version = "5.0.0-alpha.0"
-dependencies = [
- "chrono",
- "chrono-tz",
- "gpmux-metering",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
-]
-
-[[package]]
-name = "gpmux-cache"
-version = "5.0.0-alpha.0"
-dependencies = [
- "async-trait",
- "futures-util",
- "getrandom 0.4.4",
- "redis",
- "thiserror 2.0.21",
- "tokio",
- "web-time",
-]
-
-[[package]]
-name = "gpmux-channel"
-version = "5.0.0-alpha.0"
-dependencies = [
- "futures-util",
- "gpmux-cache",
- "gpmux-client",
- "gpmux-metering",
- "gpmux-protocol",
- "gproxy-channel",
- "gproxy-client",
- "gproxy-protocol",
- "gproxy-upstream",
- "http",
- "serde",
- "serde_json",
- "ts-rs",
- "url",
-]
-
-[[package]]
-name = "gpmux-client"
-version = "5.0.0-alpha.0"
-dependencies = [
- "bytes",
- "futures-channel",
- "futures-util",
- "gpmux-protocol",
- "http",
- "js-sys",
- "moka",
- "openssl-sys",
- "reqwest 0.12.28",
- "reqwest 0.13.5",
- "reqwest-websocket",
- "send_wrapper",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "ts-rs",
- "url",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "wasm-streams 0.5.0",
- "web-sys",
- "wreq",
- "wreq-util",
-]
-
-[[package]]
-name = "gpmux-convert"
-version = "5.0.0-alpha.0"
-dependencies = [
- "async-stream",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "form_urlencoded",
- "futures-util",
- "gpmux-ir",
- "gpmux-protocol",
- "http",
- "multer",
- "percent-encoding",
- "png",
- "serde",
- "serde_json",
- "url",
- "uuid",
- "web-time",
-]
-
-[[package]]
-name = "gpmux-expression"
-version = "5.0.0-alpha.0"
-dependencies = [
- "fancy-regex",
- "serde",
- "serde_json",
- "ts-rs",
-]
-
-[[package]]
-name = "gpmux-file"
-version = "5.0.0-alpha.0"
-dependencies = [
- "futures-util",
- "opendal-core",
- "opendal-executor-tokio",
- "opendal-http-transport-reqwest",
- "opendal-service-fs",
- "opendal-service-s3",
- "wasm-bindgen-futures",
-]
-
-[[package]]
-name = "gpmux-ir"
-version = "5.0.0-alpha.0"
-dependencies = [
- "bytes",
- "futures-core",
-]
-
-[[package]]
-name = "gpmux-mcp"
-version = "5.0.0-alpha.0"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "form_urlencoded",
- "futures-util",
- "gpmux-client",
- "gpmux-protocol",
- "http",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
- "url",
-]
-
-[[package]]
-name = "gpmux-metering"
-version = "5.0.0-alpha.0"
-dependencies = [
- "gpmux-protocol",
- "http",
- "memchr",
- "serde",
- "serde_json",
- "ts-rs",
-]
-
-[[package]]
-name = "gpmux-oauth"
-version = "5.0.0-alpha.0"
-dependencies = [
- "base64 0.22.1",
- "getrandom 0.4.4",
- "jsonwebtoken",
- "percent-encoding",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "thiserror 2.0.21",
- "url",
-]
-
-[[package]]
-name = "gpmux-observability"
-version = "5.0.0-alpha.0"
-dependencies = [
- "base64 0.22.1",
- "blake3",
- "bytes",
- "fastcdc",
- "http",
- "percent-encoding",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
- "zstd",
-]
-
-[[package]]
-name = "gpmux-protocol"
-version = "5.0.0-alpha.0"
-dependencies = [
- "bytes",
- "futures-core",
- "futures-sink",
- "http",
- "schemars 1.2.3",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "gpmux-resource"
-version = "5.0.0-alpha.0"
-dependencies = [
- "blake3",
- "bytes",
- "futures-util",
- "gpmux-file",
- "gpmux-ir",
-]
-
-[[package]]
-name = "gpmux-rewrite"
-version = "5.0.0-alpha.0"
-dependencies = [
- "fancy-regex",
- "form_urlencoded",
- "gpmux-expression",
- "http",
- "jmespath",
- "json-patch 6.0.0",
- "serde",
- "serde_json",
- "sha2",
- "ts-rs",
-]
-
-[[package]]
-name = "gpmux-scheduler"
-version = "5.0.0-alpha.0"
-dependencies = [
- "gpmux-expression",
- "serde",
- "ts-rs",
- "web-time",
-]
-
-[[package]]
-name = "gpmux-store"
-version = "5.0.0-alpha.0"
-dependencies = [
- "base64 0.22.1",
- "getrandom 0.4.4",
- "gpmux-billing",
- "gpmux-file",
- "gpmux-metering",
- "gpmux-oauth",
- "gpmux-observability",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "ts-rs",
- "url",
-]
-
-[[package]]
-name = "gpmux-tokenizer"
-version = "5.0.0-alpha.0"
-dependencies = [
- "tiktoken-rs",
- "tokenizers",
 ]
 
 [[package]]
@@ -7851,6 +7510,347 @@ dependencies = [
  "libc",
  "pin-project-lite",
  "tokio",
+]
+
+[[package]]
+name = "tokmux"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "aes-gcm",
+ "arc-swap",
+ "base64 0.22.1",
+ "blake3",
+ "bytes",
+ "form_urlencoded",
+ "futures-util",
+ "getrandom 0.4.4",
+ "http",
+ "multer",
+ "percent-encoding",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokmux-billing",
+ "tokmux-cache",
+ "tokmux-channel",
+ "tokmux-client",
+ "tokmux-convert",
+ "tokmux-expression",
+ "tokmux-file",
+ "tokmux-ir",
+ "tokmux-mcp",
+ "tokmux-metering",
+ "tokmux-oauth",
+ "tokmux-observability",
+ "tokmux-protocol",
+ "tokmux-resource",
+ "tokmux-rewrite",
+ "tokmux-scheduler",
+ "tokmux-store",
+ "tokmux-tokenizer",
+ "tracing",
+ "ts-rs",
+ "url",
+ "web-time",
+]
+
+[[package]]
+name = "tokmux-axum"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "argon2",
+ "axum",
+ "base64 0.22.1",
+ "form_urlencoded",
+ "futures-util",
+ "getrandom 0.4.4",
+ "multer",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tokio",
+ "tokmux",
+ "tower",
+ "tracing",
+ "ts-rs",
+ "url",
+ "zip",
+]
+
+[[package]]
+name = "tokmux-billing"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokmux-metering",
+ "ts-rs",
+]
+
+[[package]]
+name = "tokmux-cache"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "getrandom 0.4.4",
+ "redis",
+ "thiserror 2.0.21",
+ "tokio",
+ "web-time",
+]
+
+[[package]]
+name = "tokmux-channel"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "futures-util",
+ "gproxy-channel",
+ "gproxy-client",
+ "gproxy-protocol",
+ "gproxy-upstream",
+ "http",
+ "serde",
+ "serde_json",
+ "tokmux-cache",
+ "tokmux-client",
+ "tokmux-metering",
+ "tokmux-protocol",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
+name = "tokmux-client"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "bytes",
+ "futures-channel",
+ "futures-util",
+ "http",
+ "js-sys",
+ "moka",
+ "openssl-sys",
+ "reqwest 0.12.28",
+ "reqwest 0.13.5",
+ "reqwest-websocket",
+ "send_wrapper",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokmux-protocol",
+ "ts-rs",
+ "url",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm-streams 0.5.0",
+ "web-sys",
+ "wreq",
+ "wreq-util",
+]
+
+[[package]]
+name = "tokmux-convert"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "async-stream",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "form_urlencoded",
+ "futures-util",
+ "http",
+ "multer",
+ "percent-encoding",
+ "png",
+ "serde",
+ "serde_json",
+ "tokmux-ir",
+ "tokmux-protocol",
+ "url",
+ "uuid",
+ "web-time",
+]
+
+[[package]]
+name = "tokmux-expression"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "fancy-regex",
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
+name = "tokmux-file"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "futures-util",
+ "opendal-core",
+ "opendal-executor-tokio",
+ "opendal-http-transport-reqwest",
+ "opendal-service-fs",
+ "opendal-service-s3",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
+name = "tokmux-ir"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "bytes",
+ "futures-core",
+]
+
+[[package]]
+name = "tokmux-mcp"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "form_urlencoded",
+ "futures-util",
+ "http",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokmux-client",
+ "tokmux-protocol",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
+name = "tokmux-metering"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "http",
+ "memchr",
+ "serde",
+ "serde_json",
+ "tokmux-protocol",
+ "ts-rs",
+]
+
+[[package]]
+name = "tokmux-oauth"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "jsonwebtoken",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "tokmux-observability"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "blake3",
+ "bytes",
+ "fastcdc",
+ "http",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+ "zstd",
+]
+
+[[package]]
+name = "tokmux-protocol"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "tokmux-resource"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "blake3",
+ "bytes",
+ "futures-util",
+ "tokmux-file",
+ "tokmux-ir",
+]
+
+[[package]]
+name = "tokmux-rewrite"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "fancy-regex",
+ "form_urlencoded",
+ "http",
+ "jmespath",
+ "json-patch 6.0.0",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokmux-expression",
+ "ts-rs",
+]
+
+[[package]]
+name = "tokmux-scheduler"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "serde",
+ "tokmux-expression",
+ "ts-rs",
+ "web-time",
+]
+
+[[package]]
+name = "tokmux-store"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokmux-billing",
+ "tokmux-file",
+ "tokmux-metering",
+ "tokmux-oauth",
+ "tokmux-observability",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
+name = "tokmux-tokenizer"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "tiktoken-rs",
+ "tokenizers",
 ]
 
 [[package]]

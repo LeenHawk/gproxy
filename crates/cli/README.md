@@ -1,20 +1,20 @@
-# gpmux
+# tokmux
 
 One listener serves the proxy API and management.
 
 ```sh
-cargo run -p cli --bin gpmux
+cargo run -p cli --bin tokmux
 ```
 
 This listens on `127.0.0.1:8787` with no providers. The first start creates
-`gpmux-data/` with these owner-only files:
+`tokmux-data/` with these owner-only files:
 
 | File | Content |
 | --- | --- |
 | `api.key` | Gateway key of the initial user `admin`, issued once |
 | `admin.token` | Management bearer token |
 | `master.key` | Encrypts stored credentials, gateway keys and connection settings. Back it up with the database |
-| `gpmux.db` | SQLite database |
+| `tokmux.db` | SQLite database |
 
 `logs/`, `files/` and `tokenizers/` hold private objects. Secrets are not printed.
 
@@ -27,19 +27,19 @@ repository root run
 ```sh
 pnpm --dir console install --frozen-lockfile
 pnpm --dir console build
-cargo build --locked --release -p cli --features console --bin gpmux
-./target/release/gpmux serve
+cargo build --locked --release -p cli --features console --bin tokmux
+./target/release/tokmux serve
 ```
 
 Open [the console](http://127.0.0.1:8787/console/), choose **Set up admin**
-and use the administrator key in `gpmux-data/admin.token` to set the initial
+and use the administrator key in `tokmux-data/admin.token` to set the initial
 password. Sign in with username `admin` and that password. Under **Users**,
 create accounts, set new passwords or suspend access. A personal API key
 authorizes model calls. It does not grant administrative access.
 
 The server serves only the embedded public assets at
 `/console/`. It never reads the UI from the runtime working directory.
-The API still requires authentication. See [operator routes](../gpmux-axum/operator.md)
+The API still requires authentication. See [operator routes](../tokmux-axum/operator.md)
 for session and account behavior.
 
 The web build also generates the [OpenAPI 3.1 document](http://127.0.0.1:8787/console/openapi.json)
@@ -49,14 +49,14 @@ and success status codes. The headless build does not serve web assets.
 
 ## Updating a standalone installation
 
-`gpmux update --check` checks the build channel without installing.
-`gpmux update` downloads and verifies the matching archive, then replaces the
+`tokmux update --check` checks the build channel without installing.
+`tokmux update` downloads and verifies the matching archive, then replaces the
 current executable. Restart a running gateway to pick up the new version.
 The headless edition stays headless. A channel override applies to this command.
 
 ```sh
-gpmux update --check --channel dev
-gpmux update --channel beta
+tokmux update --check --channel dev
+tokmux update --channel beta
 ```
 
 See [update channels](../../distribution/README.md#update-channels).
@@ -64,9 +64,9 @@ For a container, replace the image through the container runtime.
 
 ## Export and import
 
-    gpmux export --out gpmux.json
-    gpmux import --from gpmux.json --dry-run
-    gpmux import --from gpmux.json
+    tokmux export --out tokmux.json
+    tokmux import --from tokmux.json --dry-run
+    tokmux import --from tokmux.json
 
 The file holds the published configuration with the provider connections, not
 users, keys, usage or logs. `--include-secrets` adds credentials, proxy passwords
@@ -76,9 +76,9 @@ seconds. The console has the same under **Settings → Export and import**.
 
 ## Migration
 
-Set `database_url` to the SQLite or PostgreSQL database of v4 and start `gpmux`. It
+Set `database_url` to the SQLite or PostgreSQL database of v4 and start `tokmux`. It
 upgrades the database once and keeps the v4 tables. To try it first, run
-`gpmux migrate --from v4.db --to new-dir --dry-run`. Review skipped records,
+`tokmux migrate --from v4.db --to new-dir --dry-run`. Review skipped records,
 pricing changes and disabled providers before switching clients. See [the
 migration guide](migration.md), also for a v4 configuration export.
 
@@ -190,8 +190,8 @@ handshake. The overall deadline covers the entire request including retries.
 
 ## Providers
 
-To seed providers from a file, create `gpmux.toml` before the first start. Use `gpmux channels` to list the
-[41 vendor channel IDs](../gpmux-channel/README.md#channel-ids) in a default
+To seed providers from a file, create `tokmux.toml` before the first start. Use `tokmux channels` to list the
+[41 vendor channel IDs](../tokmux-channel/README.md#channel-ids) in a default
 native build. These examples use the built-in vendor channels. Their
 `base_url` is the upstream root without
 `/v1` and may include a mount prefix. The `models` table maps each public name
@@ -230,19 +230,19 @@ the setting into such routes.
 
 ```sh
 export OPENAI_API_KEY=... ANTHROPIC_API_KEY=... GEMINI_API_KEY=...
-cargo run -p cli --bin gpmux -- check
-cargo run -p cli --bin gpmux -- init
-cargo run -p cli --bin gpmux -- serve
+cargo run -p cli --bin tokmux -- check
+cargo run -p cli --bin tokmux -- init
+cargo run -p cli --bin tokmux -- serve
 ```
 
 ```sh
 curl http://127.0.0.1:8787/v1/chat/completions \
-  -H "Authorization: Bearer $(cat gpmux-data/api.key)" \
+  -H "Authorization: Bearer $(cat tokmux-data/api.key)" \
   -H "Content-Type: application/json" \
   -d '{"model":"my-gpt","messages":[{"role":"user","content":"hi"}]}'
 ```
 
-Management requests send `Authorization: Bearer $(cat gpmux-data/admin.token)`.
+Management requests send `Authorization: Bearer $(cat tokmux-data/admin.token)`.
 
 `check` validates the file, profile URLs and OAuth clients against a scratch
 in-memory database. It does not open the data directory, the database or Redis,
@@ -271,7 +271,7 @@ channel_config = { dialects = ["openai_chat"], function_tools_only = true }
 models = { "chat" = "vendor-chat" }
 ```
 
-Use `gpmux channels` to inspect the vendor's `configKeys`. Put vendor settings
+Use `tokmux channels` to inspect the vendor's `configKeys`. Put vendor settings
 in `channel_config`, credentials in the encrypted credential store, and
 `base_url` on the profile. The host supplies model routing and scheduling.
 The optional `function_tools_only` setting wraps free-text tools when converting
@@ -280,7 +280,7 @@ to Chat. NVIDIA enables it automatically.
 An explicit URL alone keeps the OpenAI adapter and its usage reporting.
 Use the `custom` channel to choose the native dialects of a compatible server.
 
-For [supplementary CLI routes](../gpmux-channel/README.md#cli-services),
+For [supplementary CLI routes](../tokmux-channel/README.md#cli-services),
 `services = "read"` is the default. Use `"off"` to disable them. Choose
 `"full"` to let callers change the shared upstream account, and use access rules
 for the operation `vendor_service_change` to say who may. These routes have separate authorization from model calls.
@@ -292,7 +292,7 @@ credential JSON. For a structured credential specify
 with the fields required by the channel. The metadata and expiry are optional.
 Vendor channels use their own refresh implementation. Leave `token_url` unset.
 To sign in before adding a provider, use the provider form or
-the [operator login flow](../gpmux-axum/operator.md#vendor-accounts).
+the [operator login flow](../tokmux-axum/operator.md#vendor-accounts).
 
 ## Upstream OAuth tokens
 
@@ -316,7 +316,7 @@ credential or returns a body. They do not check Redis or upstreams.
 ## OAuth
 
 Applications that sign in with OAuth are managed in the console or through the
-[operator API](../gpmux-axum/oauth.md#clients), without a restart. The OAuth
+[operator API](../tokmux-axum/oauth.md#clients), without a restart. The OAuth
 routes answer 404 until a client is enabled.
 
 A new installation can also list clients in the host file. Each ID is imported
@@ -354,27 +354,27 @@ free, only exchange metadata is logged, records are kept 30 days and bodies
 
 ## Settings
 
-The file is `--config FILE`, `GPMUX_CONFIG` or `./gpmux.toml`; a `.json` file
+The file is `--config FILE`, `TOKMUX_CONFIG` or `./tokmux.toml`; a `.json` file
 uses the same field names. Relative `data_dir` is resolved against the file.
 Variables override the file.
 
 | Field | Variable | Default |
 | --- | --- | --- |
-| `listen` | `GPMUX_LISTEN` | `127.0.0.1:8787` |
-| `data_dir` | `GPMUX_DATA_DIR` | `gpmux-data` |
-| `public_url` | `GPMUX_PUBLIC_URL` | **Settings → Instance** in the console, then the listen address; required beyond loopback |
-| `database_url` | `GPMUX_DATABASE_URL` | SQLite in `data_dir`; or `postgres://...` |
-| `redis_url` | `GPMUX_REDIS_URL` | in-process cache |
-| `[s3]` `bucket` | `GPMUX_S3_BUCKET` | files stay in `data_dir` |
-| `[s3]` `endpoint` | `GPMUX_S3_ENDPOINT` | AWS |
-| `[s3]` `region` | `GPMUX_S3_REGION` | `AWS_REGION`, then `us-east-1` |
-| `[s3]` `prefix` | `GPMUX_S3_PREFIX` | the root of the bucket |
-| `[s3]` `access_key_id` | `GPMUX_S3_ACCESS_KEY_ID` | the usual AWS variables, files and roles |
-| `[s3]` `secret_access_key` | `GPMUX_S3_SECRET_ACCESS_KEY` | as above |
-| | `GPMUX_MASTER_KEY` | `master.key`, 64 hex characters |
-| | `GPMUX_MASTER_KEY_PREVIOUS` | none; the key before the one in `GPMUX_MASTER_KEY` |
-| | `GPMUX_ADMIN_TOKEN` | `admin.token`, at least 32 characters |
-| | `GPMUX_LOG` | `info` |
+| `listen` | `TOKMUX_LISTEN` | `127.0.0.1:8787` |
+| `data_dir` | `TOKMUX_DATA_DIR` | `tokmux-data` |
+| `public_url` | `TOKMUX_PUBLIC_URL` | **Settings → Instance** in the console, then the listen address; required beyond loopback |
+| `database_url` | `TOKMUX_DATABASE_URL` | SQLite in `data_dir`; or `postgres://...` |
+| `redis_url` | `TOKMUX_REDIS_URL` | in-process cache |
+| `[s3]` `bucket` | `TOKMUX_S3_BUCKET` | files stay in `data_dir` |
+| `[s3]` `endpoint` | `TOKMUX_S3_ENDPOINT` | AWS |
+| `[s3]` `region` | `TOKMUX_S3_REGION` | `AWS_REGION`, then `us-east-1` |
+| `[s3]` `prefix` | `TOKMUX_S3_PREFIX` | the root of the bucket |
+| `[s3]` `access_key_id` | `TOKMUX_S3_ACCESS_KEY_ID` | the usual AWS variables, files and roles |
+| `[s3]` `secret_access_key` | `TOKMUX_S3_SECRET_ACCESS_KEY` | as above |
+| | `TOKMUX_MASTER_KEY` | `master.key`, 64 hex characters |
+| | `TOKMUX_MASTER_KEY_PREVIOUS` | none; the key before the one in `TOKMUX_MASTER_KEY` |
+| | `TOKMUX_ADMIN_TOKEN` | `admin.token`, at least 32 characters |
+| | `TOKMUX_LOG` | `info` |
 
 `master.key` and `admin.token` are generated only while the database has no
 published configuration. Afterwards a missing one stops the start: restore the
@@ -382,8 +382,8 @@ file or set the variable. The start also stops if the master key does not
 decrypt every stored credential. The variables override the files.
 
 To rotate the master key, use **Settings → Instance → Master key** in the console,
-which restarts the gateway. If `GPMUX_MASTER_KEY` is set, put the new key there and
-the old one in `GPMUX_MASTER_KEY_PREVIOUS`, then restart. Moving from `master.key` to
+which restarts the gateway. If `TOKMUX_MASTER_KEY` is set, put the new key there and
+the old one in `TOKMUX_MASTER_KEY_PREVIOUS`, then restart. Moving from `master.key` to
 the variable needs only the new key. The start encrypts everything again in one
 transaction and stops without a change if something opens with neither key. The
 file with the old key is kept as `master.key.old` for older backups of the
@@ -393,7 +393,7 @@ With a bucket, uploaded files, media in logged bodies and tokenizer vocabularies
 are kept in S3 or a compatible service such as R2 or MinIO:
 
     [s3]
-    bucket = "gpmux"
+    bucket = "tokmux"
     endpoint = "https://ACCOUNT.r2.cloudflarestorage.com"
     access_key_id = "..."
     secret_access_key = "..."

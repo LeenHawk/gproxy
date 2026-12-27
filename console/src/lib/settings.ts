@@ -204,7 +204,7 @@ function urlIssue(text: string): Issue | null {
   return /^https?:$/.test(url.protocol) && !url.username && !url.password ? null : "url"
 }
 
-/** The rules of `trusted` in crates/gpmux/src/standard.rs. */
+/** The rules of `trusted` in crates/tokmux/src/standard.rs. */
 export function addressIssue(text: string): Issue | null {
   const issue = urlIssue(text)
   if (issue) return issue

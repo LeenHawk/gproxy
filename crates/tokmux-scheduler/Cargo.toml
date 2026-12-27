@@ -1,0 +1,19 @@
+[package]
+name = "tokmux-scheduler"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# TypeScript declarations of the management API; see tokmux-axum/src/contract.rs.
+ts = ["dep:ts-rs", "tokmux-expression/ts"]
+
+[dependencies]
+tokmux-expression.workspace = true
+
+serde.workspace = true
+web-time.workspace = true
+ts-rs = { workspace = true, optional = true }

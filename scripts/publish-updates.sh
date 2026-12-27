@@ -5,15 +5,15 @@ set -euo pipefail
 test "$GITHUB_EVENT_NAME" = push
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 out=target/packages
-packages=("$out"/gpmux-*)
+packages=("$out"/tokmux-*)
 test -s "${packages[0]}"
 
 publish() {
   local channel=$1 tag=$2
-  python3 scripts/gpmux-package.py manifest --channel "$channel"
+  python3 scripts/tokmux-package.py manifest --channel "$channel"
   if [ "$channel" = alpha ] && [ "$tag" != alpha ]; then
     gh release create "$tag" --verify-tag --prerelease --latest=false \
-      --title "gpmux $tag" \
+      --title "tokmux $tag" \
       --notes "Preview of version 5. Version 4 does not update to it. To move an installation, see crates/cli/migration.md." \
       "${packages[@]}" "$out/SHA256SUMS" "$out/manifest.json"
     return
@@ -26,7 +26,7 @@ publish() {
 
   if ! gh release view "$tag" >/dev/null 2>&1; then
     gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-      --title "gpmux $channel" --notes "Build $GITHUB_SHA" \
+      --title "tokmux $channel" --notes "Build $GITHUB_SHA" \
       "${packages[@]}" "$out/SHA256SUMS" "$out/manifest.json"
     return
   fi
@@ -37,7 +37,7 @@ publish() {
     -f sha="$GITHUB_SHA" -F force=true >/dev/null
   gh release edit "$tag" --prerelease --latest=false --notes "Build $GITHUB_SHA"
   gh release view "$tag" --json assets --jq '.assets[].name' | while IFS= read -r name; do
-    if [[ "$name" == gpmux-* && ! -e "$out/$name" ]]; then
+    if [[ "$name" == tokmux-* && ! -e "$out/$name" ]]; then
       gh release delete-asset "$tag" "$name" --yes
     fi
   done
@@ -45,10 +45,10 @@ publish() {
 
 # Combine the images of both architectures under each tag given.
 publish_image() {
-  local image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gpmux" arch tag tags=() parts=()
+  local image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tokmux" arch tag tags=() parts=()
   for arch in amd64 arm64; do
-    docker load --input "$out/gpmux-container-linux-$arch.tar.gz"
-    docker tag gpmux:local "$image:sha-$GITHUB_SHA-$arch"
+    docker load --input "$out/tokmux-container-linux-$arch.tar.gz"
+    docker tag tokmux:local "$image:sha-$GITHUB_SHA-$arch"
     docker push "$image:sha-$GITHUB_SHA-$arch"
     parts+=("$image:sha-$GITHUB_SHA-$arch")
   done

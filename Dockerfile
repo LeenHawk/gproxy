@@ -26,22 +26,22 @@ COPY --from=console /source/console/dist/ console/dist/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/source/target \
-    cargo build --locked --release -p cli --features "$FEATURES" --bin gpmux \
-    && cp target/release/gpmux /usr/local/bin/gpmux
+    cargo build --locked --release -p cli --features "$FEATURES" --bin tokmux \
+    && cp target/release/tokmux /usr/local/bin/tokmux
 
 FROM docker.io/library/debian:trixie-20261005-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
-    && install -d -m 0700 -o 65532 -g 65532 /var/lib/gpmux
-COPY --from=builder /usr/local/bin/gpmux /usr/local/bin/gpmux
+    && install -d -m 0700 -o 65532 -g 65532 /var/lib/tokmux
+COPY --from=builder /usr/local/bin/tokmux /usr/local/bin/tokmux
 
-# A gpmux.toml in the volume is picked up from the working directory.
-WORKDIR /var/lib/gpmux
-VOLUME /var/lib/gpmux
+# A tokmux.toml in the volume is picked up from the working directory.
+WORKDIR /var/lib/tokmux
+VOLUME /var/lib/tokmux
 USER 65532:65532
 EXPOSE 8787
-ENV GPMUX_LISTEN=0.0.0.0:8787 \
-    GPMUX_DATA_DIR=/var/lib/gpmux
-ENTRYPOINT ["/usr/local/bin/gpmux"]
+ENV TOKMUX_LISTEN=0.0.0.0:8787 \
+    TOKMUX_DATA_DIR=/var/lib/tokmux
+ENTRYPOINT ["/usr/local/bin/tokmux"]
 CMD ["serve"]

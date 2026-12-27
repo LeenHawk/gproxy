@@ -1,15 +1,15 @@
-//! Host settings: an optional TOML or JSON file, then `GPMUX_*` variables.
+//! Host settings: an optional TOML or JSON file, then `TOKMUX_*` variables.
 use crate::Result;
-use gpmux::{
-    oauth::Client,
-    standard::{OpenAiApi, Profile, Services},
-};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashSet},
     env, fs,
     net::{Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
+};
+use tokmux::{
+    oauth::Client,
+    standard::{OpenAiApi, Profile, Services},
 };
 
 #[derive(Deserialize)]
@@ -71,16 +71,16 @@ pub struct S3 {
 impl S3 {
     fn from_env(file: Option<Self>) -> Result<Option<Self>> {
         let mut s3 = file.unwrap_or_default();
-        if let Some(value) = var("GPMUX_S3_BUCKET")? {
+        if let Some(value) = var("TOKMUX_S3_BUCKET")? {
             s3.bucket = value;
         }
-        if let Some(value) = var("GPMUX_S3_PREFIX")? {
+        if let Some(value) = var("TOKMUX_S3_PREFIX")? {
             s3.prefix = value;
         }
-        s3.endpoint = var("GPMUX_S3_ENDPOINT")?.or(s3.endpoint);
-        s3.region = var("GPMUX_S3_REGION")?.or(s3.region);
-        s3.access_key_id = var("GPMUX_S3_ACCESS_KEY_ID")?.or(s3.access_key_id);
-        s3.secret_access_key = var("GPMUX_S3_SECRET_ACCESS_KEY")?.or(s3.secret_access_key);
+        s3.endpoint = var("TOKMUX_S3_ENDPOINT")?.or(s3.endpoint);
+        s3.region = var("TOKMUX_S3_REGION")?.or(s3.region);
+        s3.access_key_id = var("TOKMUX_S3_ACCESS_KEY_ID")?.or(s3.access_key_id);
+        s3.secret_access_key = var("TOKMUX_S3_SECRET_ACCESS_KEY")?.or(s3.secret_access_key);
         if s3.bucket.is_empty() {
             let set = s3.endpoint.is_some() || s3.access_key_id.is_some();
             return match set {
@@ -99,7 +99,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             listen: (Ipv4Addr::LOCALHOST, 8787).into(),
-            data_dir: "gpmux-data".into(),
+            data_dir: "tokmux-data".into(),
             public_url: None,
             database_url: None,
             redis_url: None,
@@ -124,29 +124,29 @@ pub fn without_version(url: &str) -> String {
 }
 
 impl Config {
-    /// An explicit file must exist. `gpmux.toml` is used only if present.
+    /// An explicit file must exist. `tokmux.toml` is used only if present.
     pub fn load(explicit: Option<PathBuf>) -> Result<Self> {
         let path = match explicit {
             Some(path) => Some(path),
-            None => var("GPMUX_CONFIG")?.map(PathBuf::from).or_else(|| {
-                let default = PathBuf::from("gpmux.toml");
+            None => var("TOKMUX_CONFIG")?.map(PathBuf::from).or_else(|| {
+                let default = PathBuf::from("tokmux.toml");
                 default.exists().then_some(default)
             }),
         };
         Self::resolve(path, Self::default())
     }
 
-    /// Launching from a file manager must never pick up a gpmux.toml from
+    /// Launching from a file manager must never pick up a tokmux.toml from
     /// its working directory. An explicit user configuration still wins.
     pub fn desktop(dir: &Path) -> Result<Self> {
-        let file = dir.join("gpmux.toml");
-        let path = var("GPMUX_CONFIG")?
+        let file = dir.join("tokmux.toml");
+        let path = var("TOKMUX_CONFIG")?
             .map(PathBuf::from)
             .or_else(|| file.exists().then_some(file));
         Self::resolve(
             path,
             Self {
-                data_dir: dir.join("gpmux-data"),
+                data_dir: dir.join("tokmux-data"),
                 ..Default::default()
             },
         )
@@ -157,17 +157,17 @@ impl Config {
             Some(path) => Self::read(path)?,
             None => defaults,
         };
-        if let Some(value) = var("GPMUX_LISTEN")? {
-            config.listen = value.parse().map_err(|_| "GPMUX_LISTEN must be IP:port")?;
+        if let Some(value) = var("TOKMUX_LISTEN")? {
+            config.listen = value.parse().map_err(|_| "TOKMUX_LISTEN must be IP:port")?;
         }
-        if let Some(value) = var("GPMUX_DATA_DIR")? {
+        if let Some(value) = var("TOKMUX_DATA_DIR")? {
             config.data_dir = value.into();
         }
-        config.public_url = var("GPMUX_PUBLIC_URL")?
+        config.public_url = var("TOKMUX_PUBLIC_URL")?
             .or(config.public_url)
             .map(|url| without_version(&url));
-        config.database_url = var("GPMUX_DATABASE_URL")?.or(config.database_url);
-        config.redis_url = var("GPMUX_REDIS_URL")?.or(config.redis_url);
+        config.database_url = var("TOKMUX_DATABASE_URL")?.or(config.database_url);
+        config.redis_url = var("TOKMUX_REDIS_URL")?.or(config.redis_url);
         config.s3 = S3::from_env(config.s3)?;
         config.check()?;
         Ok(config)
@@ -207,8 +207,8 @@ impl Config {
                 return Err(format!("provider id {id:?} is empty or already used").into());
             }
 
-            if !gpmux::channel::builtin::available(&provider.channel) {
-                return Err(format!("provider {id}: unknown channel, see gpmux channels").into());
+            if !tokmux::channel::builtin::available(&provider.channel) {
+                return Err(format!("provider {id}: unknown channel, see tokmux channels").into());
             }
             if provider.models.is_empty() {
                 return Err(format!("provider {id}: models is empty").into());
@@ -226,7 +226,7 @@ impl Config {
         if self
             .public_url
             .as_deref()
-            .is_some_and(|url| !gpmux::config::is_public_url(url))
+            .is_some_and(|url| !tokmux::config::is_public_url(url))
         {
             return Err("public_url must be a plain HTTP(S) URL".into());
         }

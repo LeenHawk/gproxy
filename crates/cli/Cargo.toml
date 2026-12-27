@@ -8,15 +8,15 @@ repository.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "gpmux"
+name = "tokmux"
 path = "src/main.rs"
 
 [features]
 console = []
 
 [dependencies]
-gpmux-axum.workspace = true
-gpmux = { workspace = true, features = ["redis", "s3"] }
+tokmux-axum.workspace = true
+tokmux = { workspace = true, features = ["redis", "s3"] }
 
 aes-gcm.workspace = true
 base64.workspace = true

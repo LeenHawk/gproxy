@@ -2,7 +2,7 @@ import { createStore } from "./store"
 
 export type Theme = "system" | "light" | "dark"
 export const THEMES: Theme[] = ["system", "light", "dark"]
-export const theme = createStore<Theme>("system", "gpmux.theme", localStorage)
+export const theme = createStore<Theme>("system", "tokmux.theme", localStorage)
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)")
 
@@ -12,11 +12,11 @@ function applyTheme() {
 }
 
 export const ROWS_PER_PAGE = [20, 50, 100]
-export const rowsPerPage = createStore(50, "gpmux.rows", localStorage)
+export const rowsPerPage = createStore(50, "tokmux.rows", localStorage)
 
 theme.subscribe(applyTheme)
 systemDark.addEventListener("change", applyTheme)
 applyTheme()
 
 /** The account the key and billing pages act for. Null is the personal one. */
-export const organization = createStore<string | null>(null, "gpmux.organization", sessionStorage)
+export const organization = createStore<string | null>(null, "tokmux.organization", sessionStorage)

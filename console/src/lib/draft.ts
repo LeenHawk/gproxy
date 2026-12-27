@@ -15,7 +15,7 @@ interface Draft {
   value: ConfigDocument
 }
 
-export const draft = createStore<Draft | null>(null, "gpmux.draft", sessionStorage)
+export const draft = createStore<Draft | null>(null, "tokmux.draft", sessionStorage)
 const owner = () => session.get()?.user_id ?? "admin"
 export function discard(): void {
   draft.set(null)

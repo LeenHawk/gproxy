@@ -1,4 +1,4 @@
-# gpmux Console
+# tokmux Console
 
 React and TypeScript, built with Vite. The gateway serves it at `/console/`, the
 desktop app bundles it. [DESIGN.md](DESIGN.md) describes the interface.
@@ -9,7 +9,7 @@ desktop app bundles it. [DESIGN.md](DESIGN.md) describes the interface.
     pnpm build          # dist, for the gateway
     pnpm build:app      # dist-app, relative paths for Tauri
 
-`pnpm dev` forwards `/admin/api` to `GPMUX_DEV_BACKEND`, by default
+`pnpm dev` forwards `/admin/api` to `TOKMUX_DEV_BACKEND`, by default
 `http://127.0.0.1:8787`.
 
 ## Layout
@@ -26,7 +26,7 @@ desktop app bundles it. [DESIGN.md](DESIGN.md) describes the interface.
 
 ## Rules
 
-- Register management routes with `routes!` in `gpmux-axum`. The handlers and
+- Register management routes with `routes!` in `tokmux-axum`. The handlers and
   their Rust DTOs define the web and IPC contracts. Run `pnpm generate:api`
   after a change and commit `src/api/generated.ts`. `pnpm check:api` detects
   drift. Use the typed `call` function in pages. `src/api/types.ts` holds view
@@ -52,7 +52,7 @@ translate it, and list it in `src/i18n/index.ts`.
 The console uses the fonts of the system. Another font can be chosen in the settings.
 The browser then loads it from npmmirror, or from jsDelivr if that fails. The list is
 in `src/lib/fonts.ts`. The content security policies in
-`crates/gpmux-axum/src/console.rs` and `crates/app/tauri.conf.json` have to allow
+`crates/tokmux-axum/src/console.rs` and `crates/app/tauri.conf.json` have to allow
 each package.
 
 ## Component library

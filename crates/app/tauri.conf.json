@@ -1,7 +1,7 @@
 {
-  "productName": "gpmux",
-  "mainBinaryName": "gpmux-desktop",
-  "identifier": "com.aetherhan.gpmux.desktop",
+  "productName": "tokmux",
+  "mainBinaryName": "tokmux-desktop",
+  "identifier": "com.aetherhan.tokmux.desktop",
   "build": {
     "frontendDist": "../../console/dist-app",
     "features": ["desktop"]

@@ -1,7 +1,7 @@
 import type { Condition, ConfigDocument, ModelMember, PolicyRules, Provider, QuotaScope, Selector } from "@/api/types"
 import { upstreamModels } from "@/lib/model-routes"
 
-// Which limits reach a provider. The same rules as gpmux-billing/src/policy/condition.rs.
+// Which limits reach a provider. The same rules as tokmux-billing/src/policy/condition.rs.
 
 export type LimitRule = PolicyRules["limits"][number]
 

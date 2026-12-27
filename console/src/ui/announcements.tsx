@@ -9,7 +9,7 @@ import { createStore, useStore } from "@/lib/store"
 import { IconButton } from "./controls"
 import { Status, type Tone } from "./status"
 
-const dismissed = createStore<string[]>([], "gpmux.announcements.dismissed", localStorage)
+const dismissed = createStore<string[]>([], "tokmux.announcements.dismissed", localStorage)
 const tones: Record<Announcement["severity"], Tone> = { info: "idle", warning: "caution", critical: "fault" }
 
 export const useAnnouncements = () =>

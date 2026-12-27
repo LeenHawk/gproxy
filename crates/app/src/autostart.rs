@@ -87,7 +87,7 @@ fn entry(_: &str, executable: &str) -> String {
         .replace('%', "%%")
         .replace('\\', r"\\");
     format!(
-        "[Desktop Entry]\nType=Application\nName=gpmux\nExec=\"{argument}\" {FLAG}\nTerminal=false\n"
+        "[Desktop Entry]\nType=Application\nName=tokmux\nExec=\"{argument}\" {FLAG}\nTerminal=false\n"
     )
 }
 

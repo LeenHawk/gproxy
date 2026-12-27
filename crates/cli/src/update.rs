@@ -25,7 +25,7 @@ pub enum Channel {
 
 impl Default for Channel {
     fn default() -> Self {
-        match option_env!("GPMUX_BUILD_CHANNEL") {
+        match option_env!("TOKMUX_BUILD_CHANNEL") {
             Some("dev") => Self::Dev,
             Some("beta") => Self::Beta,
             Some("alpha") => Self::Alpha,
@@ -36,7 +36,7 @@ impl Default for Channel {
 
 impl Channel {
     fn base(self) -> String {
-        let repo = option_env!("GPMUX_UPDATE_REPOSITORY").unwrap_or(env!("CARGO_PKG_REPOSITORY"));
+        let repo = option_env!("TOKMUX_UPDATE_REPOSITORY").unwrap_or(env!("CARGO_PKG_REPOSITORY"));
         let release = match self {
             Self::Release => "latest/download",
             Self::Beta => "download/staging",
@@ -47,7 +47,7 @@ impl Channel {
     }
 }
 
-// The signer in scripts/gpmux-package.py writes these fields in declaration
+// The signer in scripts/tokmux-package.py writes these fields in declaration
 // order, with compact JSON separators. The signature itself is excluded.
 #[derive(Serialize, Deserialize)]
 struct Manifest {
@@ -74,7 +74,7 @@ struct Package {
 
 /// The key that signs manifests and announcements.
 pub(crate) fn public_key() -> &'static str {
-    option_env!("GPMUX_UPDATE_PUBKEY").unwrap_or(include_str!("../update-key.pub"))
+    option_env!("TOKMUX_UPDATE_PUBKEY").unwrap_or(include_str!("../update-key.pub"))
 }
 
 pub(crate) fn verify_bytes(bytes: &[u8], signature: &str) -> Result<()> {
@@ -111,8 +111,11 @@ impl Manifest {
         Ok(order.is_gt()
             || (order.is_eq()
                 && channel != Channel::Release
-                && self.sequence > option_env!("GPMUX_BUILD_SEQUENCE").unwrap_or("0").parse()?
-                && Some(self.commit.as_str()) != option_env!("GPMUX_BUILD_COMMIT")))
+                && self.sequence
+                    > option_env!("TOKMUX_BUILD_SEQUENCE")
+                        .unwrap_or("0")
+                        .parse()?
+                && Some(self.commit.as_str()) != option_env!("TOKMUX_BUILD_COMMIT")))
     }
 }
 
@@ -124,7 +127,7 @@ pub struct Update {
 
 pub async fn check(channel: Channel) -> Result<Option<Update>> {
     let client = Client::builder()
-        .user_agent(concat!("gpmux/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("tokmux/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .connect_timeout(Duration::from_secs(12))
         .timeout(Duration::from_secs(300))
@@ -192,7 +195,7 @@ impl Update {
         let name = format!(
             "{edition}-{}-{}{suffix}",
             self.manifest.version,
-            env!("GPMUX_TARGET")
+            env!("TOKMUX_TARGET")
         );
         let file = self
             .manifest
@@ -246,7 +249,7 @@ pub fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
             }
             _ => {
                 return Err(
-                    "usage: gpmux update [--check] [--channel release|beta|dev|alpha]".into(),
+                    "usage: tokmux update [--check] [--channel release|beta|dev|alpha]".into(),
                 );
             }
         }
@@ -270,9 +273,9 @@ pub fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
 }
 
 pub(crate) const EDITION: &str = if cfg!(feature = "console") {
-    "gpmux"
+    "tokmux"
 } else {
-    "gpmux-headless"
+    "tokmux-headless"
 };
 pub(crate) const SUFFIX: &str = if cfg!(windows) { ".zip" } else { ".tar.gz" };
 
@@ -326,7 +329,7 @@ fn extract(package: &Path, binary: &Path) -> Result<()> {
     #[cfg(unix)]
     for entry in tar::Archive::new(flate2::read::GzDecoder::new(file)).entries()? {
         let mut entry = entry?;
-        if entry.header().entry_type().is_file() && entry.path()?.ends_with("gpmux") {
+        if entry.header().entry_type().is_file() && entry.path()?.ends_with("tokmux") {
             io::copy(&mut entry, &mut out)?;
             return Ok(());
         }
@@ -336,7 +339,7 @@ fn extract(package: &Path, binary: &Path) -> Result<()> {
         let mut archive = zip::ZipArchive::new(file)?;
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i)?;
-            if entry.is_file() && entry.name().ends_with("/gpmux.exe") {
+            if entry.is_file() && entry.name().ends_with("/tokmux.exe") {
                 io::copy(&mut entry, &mut out)?;
                 return Ok(());
             }

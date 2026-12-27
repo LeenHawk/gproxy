@@ -7,7 +7,10 @@ use super::{
     source::{ATOMS, CredentialCycle, QuotaWindow, Source, Totals, Usage},
 };
 use crate::{Result, context};
-use gpmux::{
+use sea_orm::{DatabaseConnection, FromQueryResult, Statement};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use tokmux::{
     billing::{Access, Identity, quota::Subject},
     metering::{Completeness, Metric, RequestFacts, Usage as Metered},
     observability::{self, Timing},
@@ -20,9 +23,6 @@ use gpmux::{
         supply::{ImportedCycle, Models},
     },
 };
-use sea_orm::{DatabaseConnection, FromQueryResult, Statement};
-use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
 
 const UNKNOWN: &str = "v4:unknown";
 
@@ -402,7 +402,7 @@ pub async fn reconcile(
         )
         .await?;
     let sql = "SELECT COUNT(*) AS units, CAST(COALESCE(SUM(nanos), 0) AS BIGINT) AS nanos \
-               FROM gpmux_ledger_units";
+               FROM tokmux_ledger_units";
     let imported =
         Imported::find_by_statement(Statement::from_string(db.get_database_backend(), sql))
             .one(db)

@@ -228,7 +228,7 @@ impl Target {
         let row = db
             .query_one_raw(sql(
                 "SELECT current_schema()::text, EXISTS (SELECT 1 FROM information_schema.tables \
-                 WHERE table_schema = current_schema() AND table_name LIKE 'gpmux\\_%')",
+                 WHERE table_schema = current_schema() AND table_name LIKE 'tokmux\\_%')",
             ))
             .await
             .map_err(context("read the new database"))?
@@ -236,7 +236,7 @@ impl Target {
         let schema: Option<String> = row.try_get_by_index(0).map_err(context("read schema"))?;
         let schema = schema.ok_or("the database of --database has no schema to write to")?;
         if row.try_get_by_index(1).map_err(context("read schema"))? {
-            return Err("the database of --database already has gpmux tables".into());
+            return Err("the database of --database already has tokmux tables".into());
         }
         source::execute(&db, sql(format!("CREATE SCHEMA {staging}"))).await?;
         let mut url = parsed;

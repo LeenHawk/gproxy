@@ -9,9 +9,9 @@ export const useInstance = () =>
     staleTime: 60_000,
   })
 
-export const useInstanceName = () => useInstance().data?.name || "gpmux"
+export const useInstanceName = () => useInstance().data?.name || "tokmux"
 
 export const isWebLink = (url: string) => /^https?:\/\//i.test(url)
 
-export const REPOSITORY = "https://github.com/aetherhan/gpmux"
+export const REPOSITORY = "https://github.com/aetherhan/tokmux"
 export const SPONSORS = "https://github.com/sponsors/LeenHawk"

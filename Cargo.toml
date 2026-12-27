@@ -1,26 +1,26 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/gpmux-protocol",
-    "crates/gpmux-ir",
-    "crates/gpmux-convert",
-    "crates/gpmux-channel",
-    "crates/gpmux-client",
-    "crates/gpmux-expression",
-    "crates/gpmux-rewrite",
-    "crates/gpmux-scheduler",
-    "crates/gpmux-cache",
-    "crates/gpmux-store",
-    "crates/gpmux-file",
-    "crates/gpmux-resource",
-    "crates/gpmux-tokenizer",
-    "crates/gpmux-metering",
-    "crates/gpmux-billing",
-    "crates/gpmux-observability",
-    "crates/gpmux-oauth",
-    "crates/gpmux-mcp",
-    "crates/gpmux",
-    "crates/gpmux-axum",
+    "crates/tokmux-protocol",
+    "crates/tokmux-ir",
+    "crates/tokmux-convert",
+    "crates/tokmux-channel",
+    "crates/tokmux-client",
+    "crates/tokmux-expression",
+    "crates/tokmux-rewrite",
+    "crates/tokmux-scheduler",
+    "crates/tokmux-cache",
+    "crates/tokmux-store",
+    "crates/tokmux-file",
+    "crates/tokmux-resource",
+    "crates/tokmux-tokenizer",
+    "crates/tokmux-metering",
+    "crates/tokmux-billing",
+    "crates/tokmux-observability",
+    "crates/tokmux-oauth",
+    "crates/tokmux-mcp",
+    "crates/tokmux",
+    "crates/tokmux-axum",
     "crates/cli",
     "crates/app",
 ]
@@ -30,39 +30,39 @@ version = "5.0.0-alpha.0"
 authors = ["Leen Hawk <leenhawk@leenhawk.com>"]
 edition = "2024"
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/aetherhan/gpmux"
+repository = "https://github.com/aetherhan/tokmux"
 publish = false
 
 [workspace.dependencies]
 # Workspace crates: protocol and data model.
-gpmux-protocol = { path = "crates/gpmux-protocol" }
-gpmux-ir = { path = "crates/gpmux-ir" }
-gpmux-convert = { path = "crates/gpmux-convert" }
+tokmux-protocol = { path = "crates/tokmux-protocol" }
+tokmux-ir = { path = "crates/tokmux-ir" }
+tokmux-convert = { path = "crates/tokmux-convert" }
 
 # Workspace crates: channels and transport.
-gpmux-channel = { path = "crates/gpmux-channel" }
-gpmux-client = { path = "crates/gpmux-client", default-features = false }
+tokmux-channel = { path = "crates/tokmux-channel" }
+tokmux-client = { path = "crates/tokmux-client", default-features = false }
 
 # Workspace crates: routing and rewriting.
-gpmux-expression = { path = "crates/gpmux-expression" }
-gpmux-rewrite = { path = "crates/gpmux-rewrite" }
-gpmux-scheduler = { path = "crates/gpmux-scheduler" }
+tokmux-expression = { path = "crates/tokmux-expression" }
+tokmux-rewrite = { path = "crates/tokmux-rewrite" }
+tokmux-scheduler = { path = "crates/tokmux-scheduler" }
 
 # Workspace crates: storage and token counting.
-gpmux-cache = { path = "crates/gpmux-cache", default-features = false }
-gpmux-store = { path = "crates/gpmux-store" }
-gpmux-file = { path = "crates/gpmux-file" }
-gpmux-resource = { path = "crates/gpmux-resource" }
-gpmux-tokenizer = { path = "crates/gpmux-tokenizer" }
-gpmux-billing = { path = "crates/gpmux-billing" }
-gpmux-metering = { path = "crates/gpmux-metering" }
-gpmux-observability = { path = "crates/gpmux-observability", default-features = false }
+tokmux-cache = { path = "crates/tokmux-cache", default-features = false }
+tokmux-store = { path = "crates/tokmux-store" }
+tokmux-file = { path = "crates/tokmux-file" }
+tokmux-resource = { path = "crates/tokmux-resource" }
+tokmux-tokenizer = { path = "crates/tokmux-tokenizer" }
+tokmux-billing = { path = "crates/tokmux-billing" }
+tokmux-metering = { path = "crates/tokmux-metering" }
+tokmux-observability = { path = "crates/tokmux-observability", default-features = false }
 
 # Workspace crates: engine and hosts.
-gpmux-oauth = { path = "crates/gpmux-oauth" }
-gpmux-mcp = { path = "crates/gpmux-mcp" }
-gpmux = { path = "crates/gpmux" }
-gpmux-axum = { path = "crates/gpmux-axum" }
+tokmux-oauth = { path = "crates/tokmux-oauth" }
+tokmux-mcp = { path = "crates/tokmux-mcp" }
+tokmux = { path = "crates/tokmux" }
+tokmux-axum = { path = "crates/tokmux-axum" }
 
 # OAuth credentials, PKCE, workload assertions and random IDs.
 base64 = "0.22"

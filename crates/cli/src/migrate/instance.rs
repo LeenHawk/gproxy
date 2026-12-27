@@ -5,14 +5,14 @@ use super::{
     source::{Settings, Source},
 };
 use crate::{Result, context};
-use gpmux::{
-    TokenizerManager, UploadedVocabulary, VocabularySource,
-    config::{Document, InstanceSettings},
-};
 use sea_orm::FromQueryResult;
 use std::{
     collections::BTreeMap,
     path::{Component, Path},
+};
+use tokmux::{
+    TokenizerManager, UploadedVocabulary, VocabularySource,
+    config::{Document, InstanceSettings},
 };
 
 /// The ID that v4 sealed the access token under.

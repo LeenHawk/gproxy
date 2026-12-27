@@ -1,10 +1,10 @@
 //! Settings of v4 about the clients of the proxy and the names left out of logs.
 use super::{accounts::Accounts, report::Report, source::Settings};
-use gpmux::config::{Document, clients::origin};
 use std::{
     collections::{BTreeMap, BTreeSet},
     net::IpAddr,
 };
+use tokmux::config::{Document, clients::origin};
 
 fn list(value: &Option<String>) -> Vec<String> {
     let text = value.as_deref().unwrap_or("[]");

@@ -51,8 +51,8 @@ fn load(name: &str, path: &Path, generate: bool) -> Result<String> {
     Ok(value)
 }
 
-const MASTER: &str = "GPMUX_MASTER_KEY";
-const PREVIOUS: &str = "GPMUX_MASTER_KEY_PREVIOUS";
+const MASTER: &str = "TOKMUX_MASTER_KEY";
+const PREVIOUS: &str = "TOKMUX_MASTER_KEY_PREVIOUS";
 
 const NEXT: &str = "master.key.next";
 const OLD: &str = "master.key.old";
@@ -158,7 +158,11 @@ impl MasterKey {
 }
 
 pub fn admin_token(data_dir: &Path, generate: bool) -> Result<String> {
-    let token = load("GPMUX_ADMIN_TOKEN", &data_dir.join("admin.token"), generate)?;
+    let token = load(
+        "TOKMUX_ADMIN_TOKEN",
+        &data_dir.join("admin.token"),
+        generate,
+    )?;
     if token.len() < 32 {
         return Err("the admin token must be at least 32 characters".into());
     }

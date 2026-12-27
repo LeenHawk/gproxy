@@ -1,7 +1,6 @@
 //! Notices of the publisher: a signed feed next to the releases. Without it the
 //! console shows nothing, so a failed read is not an error.
 use crate::update;
-use gpmux_axum::operator::maintenance::{Announcement, AnnouncementSeverity, AnnouncementText};
 use reqwest::Client;
 use semver::{Version, VersionReq};
 use serde::Deserialize;
@@ -11,10 +10,11 @@ use std::{
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::sync::Mutex;
+use tokmux_axum::operator::maintenance::{Announcement, AnnouncementSeverity, AnnouncementText};
 
 /// Feed and signature always come from the same place.
 const SOURCES: [&str; 4] = [
-    "https://github.com/aetherhan/gpmux/releases/download/notifications",
+    "https://github.com/aetherhan/tokmux/releases/download/notifications",
     "https://github.com/LeenHawk/gproxy/releases/download/notifications",
     "https://cnb.cool/LeenHawk/gproxy/-/releases/download/notifications",
     "https://gitlab.com/leenhawk1/gproxy/-/releases/notifications/downloads",
@@ -69,7 +69,7 @@ impl Announcements {
 
 async fn fetch() -> Option<Feed> {
     let client = Client::builder()
-        .user_agent(concat!("gpmux/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("tokmux/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .timeout(Duration::from_secs(10))
         .build()

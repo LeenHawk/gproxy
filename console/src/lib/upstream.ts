@@ -1,7 +1,7 @@
 import type { LimitBlockReason, Reading, Upstream } from "@/api/types"
 import type { Tone } from "@/ui/status"
 
-// How to read a limit, as in gpmux-store/src/supply/state.rs. Whether it stops
+// How to read a limit, as in tokmux-store/src/supply/state.rs. Whether it stops
 // requests depends on the active policy, so the gateway decides that.
 
 const FULL = 1_000_000

@@ -1,6 +1,6 @@
 import type { Say } from "./text"
 
-// The JSON of `EmulationConfig` in gpmux-client. The gateway refuses unknown
+// The JSON of `EmulationConfig` in tokmux-client. The gateway refuses unknown
 // fields, so they are pointed out before the draft is reviewed.
 
 /** The path of the first problem. */
