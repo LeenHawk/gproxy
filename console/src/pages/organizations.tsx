@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react"
+import { Plus, UserMinus } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
@@ -8,7 +8,7 @@ import { organization } from "@/lib/preferences"
 import { to } from "@/lib/router"
 import { useStore } from "@/lib/store"
 import { Budgets } from "@/ui/account-access"
-import { Button, Link, Menu, SelectField, TextField } from "@/ui/controls"
+import { Actions, Button, Link, SelectField, TextField } from "@/ui/controls"
 import { Confirm, Dialog, useSubmit } from "@/ui/dialog"
 import { Page, Section } from "@/ui/page"
 import { Empty, ErrorText, Loaded, Loading } from "@/ui/states"
@@ -167,8 +167,8 @@ function Members({ id, own }: { id: string; own?: boolean }) {
     },
     {
       id: "actions", label: t("table.actions"), aside: true,
-      cell: (member) => <Menu label={t("organizations.memberActions", { user: member.user_id })} items={[
-        { label: t("organizations.remove"), danger: true, onSelect: () => setAction({ kind: "remove", user: member.user_id }) },
+      cell: (member) => <Actions label={t("organizations.memberActions", { user: member.user_id })} items={[
+        { icon: UserMinus, label: t("organizations.remove"), danger: true, onSelect: () => setAction({ kind: "remove", user: member.user_id }) },
       ]} />,
     },
   ]

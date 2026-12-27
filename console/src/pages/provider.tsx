@@ -1,4 +1,4 @@
-import { Activity } from "lucide-react"
+import { Activity, Trash2 } from "lucide-react"
 import { lazy, Suspense, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useChannels } from "@/api/queries"
@@ -18,7 +18,7 @@ import { followModels } from "@/policies/variants"
 import { AdvancedToggle } from "@/ui/advanced"
 import { ChannelIcon } from "@/ui/channel-icon"
 import { ConnectionForm } from "@/ui/connection-form"
-import { Button, Link, Menu, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
+import { Actions, Button, Link, NumberField, SelectField, TextField, Toggle } from "@/ui/controls"
 import { Confirm, useSubmit } from "@/ui/dialog"
 import { focusProblem } from "@/ui/entries"
 import { ModelsEditor } from "@/ui/models-editor"
@@ -70,7 +70,7 @@ export function ProviderPage({ id }: { id: string }) {
         <ButtonShape asChild variant="outline">
           <Link to={`/requests?side=upstream&provider=${encodeURIComponent(id)}`}><Activity aria-hidden data-icon="inline-start" />{t("provider.logs")}</Link>
         </ButtonShape>
-        <Menu label={t("provider.actions")} items={[{ label: t("provider.remove"), danger: true, disabled: readOnly, onSelect: () => setRemoving(true) }]} />
+        <Actions label={t("provider.actions")} items={[{ icon: Trash2, label: t("provider.remove"), danger: true, disabled: readOnly, onSelect: () => setRemoving(true) }]} />
       </>}
     >
       {!document ? <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Pencil, Plus } from "lucide-react"
+import { ArrowDown, ArrowUp, Pencil, Plus, Power, PowerOff } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { ConfigDocument, PolicyRules, Price, PriceBook, Priced, Tariff } from "@/api/types"
@@ -144,9 +144,9 @@ function SpecialPrices({ document, edit }: Props) {
       managedBy: item.managed_by,
       edit: item.managed_by ? undefined : () => setRule({ rule: item, isNew: false }),
       items: [
-        { label: say("up"), disabled: index === 0, onSelect: () => setRules((list) => move(list, index, -1)) },
-        { label: say("down"), disabled: index === prices.length - 1, onSelect: () => setRules((list) => move(list, index, 1)) },
-        ...(item.managed_by ? [] : [{ label: say(item.disabled ? "enable" : "disable"), onSelect: () => setRules((list) => put(list, { ...item, disabled: !item.disabled })) }]),
+        { icon: ArrowUp, label: say("up"), disabled: index === 0, onSelect: () => setRules((list) => move(list, index, -1)) },
+        { icon: ArrowDown, label: say("down"), disabled: index === prices.length - 1, onSelect: () => setRules((list) => move(list, index, 1)) },
+        ...(item.managed_by ? [] : [{ icon: item.disabled ? Power : PowerOff, label: say(item.disabled ? "enable" : "disable"), onSelect: () => setRules((list) => put(list, { ...item, disabled: !item.disabled })) }]),
       ],
       remove: item.managed_by ? undefined : {
         body: say("price_rule_delete"),

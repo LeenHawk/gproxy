@@ -1,4 +1,4 @@
-import { ChevronRight, Plus, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Power, PowerOff, Trash2 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { CacheTargetValues, TextPositionValues } from "@/api/types"
 import type { CacheTarget, ConfigDocument, JsonValue, PolicyRules, RewriteAction, RewriteEdit, RewriteRule, RewriteTarget, TextPosition } from "@/api/types"
@@ -179,9 +179,10 @@ export function Rewrites({ document, edit, readOnly, views }: Props & { readOnly
     managedBy: rule.managed_by,
     edit: rule.managed_by ? undefined : () => setApplying({ rule, isNew: false }),
     items: [
-      { label: say("up"), disabled: index === 0, onSelect: () => editRules(edit, "rewrites", (list) => move(list, index, -1)) },
-      { label: say("down"), disabled: index === applications.length - 1, onSelect: () => editRules(edit, "rewrites", (list) => move(list, index, 1)) },
+      { icon: ArrowUp, label: say("up"), disabled: index === 0, onSelect: () => editRules(edit, "rewrites", (list) => move(list, index, -1)) },
+      { icon: ArrowDown, label: say("down"), disabled: index === applications.length - 1, onSelect: () => editRules(edit, "rewrites", (list) => move(list, index, 1)) },
       ...(rule.managed_by ? [] : [{
+        icon: rule.disabled ? Power : PowerOff,
         label: say(rule.disabled ? "enable" : "disable"),
         onSelect: () => editRules(edit, "rewrites", (list) => put(list, { ...rule, disabled: !rule.disabled })),
       }]),

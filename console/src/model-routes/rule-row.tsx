@@ -1,9 +1,9 @@
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Pencil } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { FallbackValues, type Order, type Scheduling, type SchedulingRule } from "@/api/types"
 import { Input } from "@/components/ui/input"
-import { Menu, NumberField, Segments, TextField, type MenuItem } from "@/ui/controls"
+import { Actions, Menu, NumberField, Segments, TextField, type MenuItem } from "@/ui/controls"
 import { OptionList } from "@/ui/searchable-select"
 import { Status } from "@/ui/status"
 import { CapacityChoices, Chip, FailureChoices, SessionChoices } from "./chip"
@@ -201,7 +201,7 @@ export function RuleRow({ names, rule, number, isNew, unreachable, defaults, men
           </div>
         </div>
       </div>
-      <Menu label={text("rule_more")} items={isNew ? menu : [{ label: text("rename"), onSelect: () => { setDraftName(rule.name); setRenaming(true) } }, ...menu]} />
+      <Actions label={text("rule_more")} items={isNew ? menu : [{ icon: Pencil, label: text("rename"), onSelect: () => { setDraftName(rule.name); setRenaming(true) } }, ...menu]} />
     </li>
   )
 }

@@ -19,6 +19,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 }
 .icon-button:hover, .icon-button[data-state="open"] { color: var(--ink); background: var(--hover); }
 .icon-button:disabled { opacity: .55; }
+.icon-button.remove:hover { color: var(--fault); }
 .menu { z-index: 5; min-width: 180px; max-width: calc(100vw - 16px); padding: 4px; border: 1px solid var(--rule); border-radius: 9px; background: var(--sheet); box-shadow: 0 4px 16px #11182714; }
 .menu [role="menuitem"] { display: flex; align-items: center; min-height: var(--row); padding: 4px 14px; outline: none; cursor: default; }
 .menu [data-highlighted] { background: var(--hover); color: var(--ink); border-radius: 5px; }
@@ -239,7 +240,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
 .table th button:hover, .table th[aria-sort] { color: var(--ink); }
 .table tbody tr:hover { background: var(--hover); }
 .table tbody :is(td, th) .icon-button { height: calc(var(--row) - 10px); }
-.table tbody :is(td, th):has(> .icon-button) { width: 1%; text-align: end; }
+.table tbody :is(td, th):has(> .icon-button, > .row-actions) { width: 1%; text-align: end; }
 .table tbody :is(td, th) > select { width: auto; min-height: calc(var(--row) - 8px); padding-block: 2px; }
 .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; padding-top: 12px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 :has(+ .pager) { scroll-margin-top: 64px; }
@@ -270,7 +271,7 @@ a.button:hover { background: var(--hover); color: var(--ink); }
   .table tbody :is(td, th).primary { display: block; order: -2; font-size: 14px; font-weight: 600; text-align: start; }
   .table tbody :is(td, th).primary::before, .table tbody :is(td, th).aside::before { content: none; }
   .table tbody :is(td, th).aside { order: -1; justify-content: flex-end; }
-  .table tbody :is(td, th):has(> .icon-button) { align-items: center; width: auto; }
+  .table tbody :is(td, th):has(> .icon-button, > .row-actions) { align-items: center; width: auto; }
   .table tbody :is(td, th):has(> .wrap), .table tbody :is(td, th):not(.primary):has(> code), .table tbody :is(td, th):has(> .status):not(.aside), .table tr:not(:has(> .aside)) > .primary, .table tbody :is(td, th):has(> .limit-share) { grid-column: 1 / -1; }
 }
 @container (max-width: 339px) {

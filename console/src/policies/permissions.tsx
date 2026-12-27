@@ -1,3 +1,4 @@
+import { Power, PowerOff } from "lucide-react"
 import { useState } from "react"
 import type { ConfigDocument, Effect, ManagementAction, ManagementCondition, PolicyRules, Resources, UpstreamModel } from "@/api/types"
 import { EffectValues, ManagementActionValues } from "@/api/generated"
@@ -56,6 +57,7 @@ export function Permissions({ document, edit, within }: Props) {
     managedBy: within?.own ? undefined : rule.managed_by,
     edit: !isEditable(rule, within) ? undefined : () => setEditing({ rule, isNew: false }),
     items: !isEditable(rule, within) ? [] : [{
+      icon: rule.disabled ? Power : PowerOff,
       label: say(rule.disabled ? "enable" : "disable"),
       onSelect: () => editRules(edit, "permissions", (rules) => put(rules, { ...rule, disabled: !rule.disabled })),
     }],
@@ -123,6 +125,7 @@ export function Management({ document, edit, within }: Props) {
       managedBy: within?.own ? undefined : rule.managed_by,
       edit: !isEditable(rule, within) ? undefined : () => setEditing({ rule, isNew: false }),
       items: !isEditable(rule, within) ? [] : [{
+        icon: rule.disabled ? Power : PowerOff,
         label: say(rule.disabled ? "enable" : "disable"),
         disabled: onlyAdmin,
         onSelect: () => editRules(edit, "management", (rules) => put(rules, { ...rule, disabled: !rule.disabled })),

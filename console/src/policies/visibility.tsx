@@ -1,3 +1,4 @@
+import { Eye } from "lucide-react"
 import { useState } from "react"
 import type { Audience, ConfigDocument, Visibility } from "@/api/types"
 import type { Edit } from "@/lib/draft"
@@ -58,7 +59,7 @@ export function RestrictedObjects({ document, edit }: Props) {
           ...(hidden(audience) ? [say("visibility_nobody")] : unrestricted(audience) ? [say("visibility_open")] : []),
         ],
         edit: () => setEditing(entry),
-        items: [{ label: say("visibility_lift"), danger: true, onSelect: () => setLifting(entry) }],
+        items: [{ icon: Eye, label: say("visibility_lift"), danger: true, onSelect: () => setLifting(entry) }],
       }]
     })
     return { kind, rows }

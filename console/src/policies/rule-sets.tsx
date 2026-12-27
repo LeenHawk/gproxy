@@ -1,10 +1,10 @@
-import { ChevronRight, Pencil } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronRight, Pencil, Trash2, Unlink } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 import type { ConfigDocument, Provider, RewriteRule } from "@/api/types"
 import { Switch } from "@/components/ui/switch"
 import type { Edit } from "@/lib/draft"
 import { cn } from "@/lib/utils"
-import { Field, IconButton, Menu, TextField, type MenuItem } from "@/ui/controls"
+import { Actions, Field, IconButton, TextField, type MenuItem } from "@/ui/controls"
 import { Confirm } from "@/ui/dialog"
 import { Panel, SearchBox } from "@/ui/provider-parts"
 import { SearchableSelect } from "@/ui/searchable-select"
@@ -62,7 +62,7 @@ function SetRow({ place, title, status, readOnly, open, onToggle, enabled, onEna
         </button>
         <fieldset disabled={readOnly} className="flex shrink-0 items-center gap-2">
           <Switch aria-label={say("set_enabled", { name: title })} checked={enabled} onCheckedChange={onEnable} />
-          <Menu label={say("more_item", { id: title })} items={items} />
+          <Actions label={say("more_item", { id: title })} items={items} />
         </fieldset>
       </div>
       <div id={content} hidden={!open}>
@@ -111,10 +111,10 @@ function SetEditor({ set, document, edit, onRewrite, children }: {
                   onToggle={() => setOpened(opened.includes(index) ? opened.filter((item) => item !== index) : [...opened, index])}
                   onRewrite={(...rewrite) => onRewrite(index, ...rewrite)}
                   items={[
-                    { label: say("rename"), onSelect: () => setNaming(index) },
-                    { label: say("up"), disabled: index === 0, onSelect: () => swap(index, -1) },
-                    { label: say("down"), disabled: index === set.groups.length - 1, onSelect: () => swap(index, 1) },
-                    { label: say("delete"), danger: true, onSelect: () => setRemoving(index) },
+                    { icon: Pencil, label: say("rename"), onSelect: () => setNaming(index) },
+                    { icon: ArrowUp, label: say("up"), disabled: index === 0, onSelect: () => swap(index, -1) },
+                    { icon: ArrowDown, label: say("down"), disabled: index === set.groups.length - 1, onSelect: () => swap(index, 1) },
+                    { icon: Trash2, label: say("delete"), danger: true, onSelect: () => setRemoving(index) },
                   ]} name={group.name || say("group_unnamed")} />
               ))}
             </ol>
@@ -188,10 +188,10 @@ function Group({ set, index, name, document, edit, open, onToggle, onRewrite, it
       notes: rule ? [] : [say("rewrite_missing")],
       edit: rule && describe(rule).editable ? () => onRewrite(rule) : undefined,
       items: [
-        { label: say("up"), disabled: place === 0, onSelect: () => change((list) => move(list, place, -1)) },
-        { label: say("down"), disabled: place === rewrites.length - 1, onSelect: () => change((list) => move(list, place, 1)) },
+        { icon: ArrowUp, label: say("up"), disabled: place === 0, onSelect: () => change((list) => move(list, place, -1)) },
+        { icon: ArrowDown, label: say("down"), disabled: place === rewrites.length - 1, onSelect: () => change((list) => move(list, place, 1)) },
         ...set.groups.flatMap((group, to) => (to === index ? [] : [{ label: say("move_to", { name: group.name || say("group_unnamed") }), onSelect: () => transfer(id, to) }])),
-        { label: say("set_leave"), danger: true, onSelect: () => change((list) => list.filter((item) => item !== id)) },
+        { icon: Unlink, label: say("set_leave"), danger: true, onSelect: () => change((list) => list.filter((item) => item !== id)) },
       ],
     }
   })
@@ -207,7 +207,7 @@ function Group({ set, index, name, document, edit, open, onToggle, onRewrite, it
           </span>
         </button>
         {conditions.size === 1 && <IconButton icon={Pencil} label={say("group_when", { name })} onClick={() => setConditioning(true)} />}
-        <Menu label={say("more_item", { id: name })} items={items} />
+        <Actions label={say("more_item", { id: name })} items={items} />
       </div>
       {conditioning && <ConditionForm document={document} rules={present} title={say("group_when", { name })} onClose={() => setConditioning(false)}
         onSave={(when) => edit((current) => withCondition(current, set.id, index, when))} />}
@@ -283,7 +283,7 @@ export function RuleSets({ document, edit, readOnly, views }: Props & { views: R
               <span className="truncate" title={users}>{users || say("unused")}</span>
             </span>}
             enabled={set.enabled} onEnable={(enabled) => editSet(edit, set.id, () => ({ enabled }))}
-            items={[{ label: say("delete"), danger: true, onSelect: () => setRemoving(set) }]}>
+            items={[{ icon: Trash2, label: say("delete"), danger: true, onSelect: () => setRemoving(set) }]}>
             <SetEditor set={set} document={document} edit={edit} onRewrite={openRewrite(set.id)}>
               <Users set={set.id} document={document} edit={edit} />
             </SetEditor>
@@ -368,9 +368,9 @@ export function ProviderSets({ document, edit, readOnly, provider }: Props & { p
                   </>}
                   enabled={binding.enabled} onEnable={(enabled) => change((list) => list.map((item) => (item.rule_set === id ? { ...item, enabled } : item)))}
                   items={[
-                    { label: say("up"), disabled: index === 0, onSelect: () => change((list) => move(list, index, -1)) },
-                    { label: say("down"), disabled: index === bindings.length - 1, onSelect: () => change((list) => move(list, index, 1)) },
-                    { label: say("set_unbind"), danger: true, onSelect: () => change((list) => list.filter((item) => item.rule_set !== id)) },
+                    { icon: ArrowUp, label: say("up"), disabled: index === 0, onSelect: () => change((list) => move(list, index, -1)) },
+                    { icon: ArrowDown, label: say("down"), disabled: index === bindings.length - 1, onSelect: () => change((list) => move(list, index, 1)) },
+                    { icon: Unlink, label: say("set_unbind"), danger: true, onSelect: () => change((list) => list.filter((item) => item.rule_set !== id)) },
                   ]}>
                   {set && <>
                     {users > 1 && <Notice>{say("set_shared", { count: users })}</Notice>}

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Activity, Plus } from "lucide-react"
+import { Activity, ArrowDown, ArrowUp, Plus, Power, PowerOff, RefreshCw, Trash2 } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { call } from "@/api/client"
@@ -11,7 +11,7 @@ import { useDraft, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
 import { navigate, to } from "@/lib/router"
 import { SetupNetwork } from "@/network"
-import { Button, CopyButton, Field, Link, Menu, TextField, Toggle, type MenuItem } from "@/ui/controls"
+import { Actions, Button, CopyButton, Field, Link, TextField, Toggle, type MenuItem } from "@/ui/controls"
 import { Confirm, Dialog, useSubmit } from "@/ui/dialog"
 import { FieldSet, PairEntries, RadioEntries, SecretField } from "@/ui/entries"
 import { Page, Section } from "@/ui/page"
@@ -173,7 +173,7 @@ export function McpServerPage({ id }: { id: string }) {
         <ButtonShape asChild variant="outline">
           <Link to={`/requests?provider=${encodeURIComponent(id)}`}><Activity aria-hidden data-icon="inline-start" />{t("mcp.calls")}</Link>
         </ButtonShape>
-        <Menu label={t("provider.actions")} items={[{ label: t("mcp.remove"), danger: true, disabled: readOnly, onSelect: () => setRemoving(true) }]} />
+        <Actions label={t("provider.actions")} items={[{ icon: Trash2, label: t("mcp.remove"), danger: true, disabled: readOnly, onSelect: () => setRemoving(true) }]} />
       </>}>
       {!document ? <Loaded result={config} permission="view_configuration" rows={8}>{() => null}</Loaded>
         : !server ? <Empty title={t("mcp.missing")}><Link to="/mcp">{t("nav.mcp")}</Link></Empty>
@@ -247,10 +247,11 @@ function Credentials({ document, edit, readOnly, server, change }: PartProps) {
   const items = (credential: McpCredential): MenuItem[] => {
     const index = credentials.indexOf(credential)
     return [
-      { label: t("mcp.replace"), onSelect: () => setDialog(credential) },
-      { label: t("mcp.earlier"), disabled: index === 0, onSelect: () => move(index, -1) },
-      { label: t("mcp.later"), disabled: index === credentials.length - 1, onSelect: () => move(index, 1) },
+      { icon: RefreshCw, label: t("mcp.replace"), onSelect: () => setDialog(credential) },
+      { icon: ArrowUp, label: t("mcp.earlier"), disabled: index === 0, onSelect: () => move(index, -1) },
+      { icon: ArrowDown, label: t("mcp.later"), disabled: index === credentials.length - 1, onSelect: () => move(index, 1) },
       {
+        icon: disabled(credential.id) ? Power : PowerOff,
         label: t(disabled(credential.id) ? "mcp.enable" : "mcp.disable"),
         onSelect: () => edit((current) => ({
           ...current,
@@ -263,7 +264,7 @@ function Credentials({ document, edit, readOnly, server, change }: PartProps) {
           },
         })),
       },
-      { label: t("mcp.removeCredential"), danger: true, onSelect: () => setRemoving(credential) },
+      { icon: Trash2, label: t("mcp.removeCredential"), danger: true, onSelect: () => setRemoving(credential) },
     ]
   }
   const columns: Column<McpCredential>[] = [
@@ -275,7 +276,7 @@ function Credentials({ document, edit, readOnly, server, change }: PartProps) {
     },
     ...(readOnly ? [] : [{
       id: "actions", label: t("table.actions"), aside: true,
-      cell: (credential: McpCredential) => <Menu label={t("mcp.actionsFor", { name: nameOf(credential) })} items={items(credential)} />,
+      cell: (credential: McpCredential) => <Actions label={t("mcp.actionsFor", { name: nameOf(credential) })} items={items(credential)} />,
     }]),
   ]
   return (

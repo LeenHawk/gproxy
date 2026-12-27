@@ -1,4 +1,4 @@
-import { Pencil, Plus } from "lucide-react"
+import { Pencil, Plus, Trash2 } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { JsonValue } from "@/api/types"
@@ -6,7 +6,7 @@ import { advanced } from "@/lib/advanced"
 import { useFormat } from "@/lib/format"
 import { spoken, useLabel } from "@/lib/label"
 import { useStore } from "@/lib/store"
-import { Button, Field, IconButton, Menu, SelectField, TextField, type MenuItem, type Option } from "@/ui/controls"
+import { Actions, Button, Field, IconButton, SelectField, TextField, type MenuItem, type Option } from "@/ui/controls"
 import { Confirm, Dialog, useSubmit } from "@/ui/dialog"
 import { FieldSet, focusProblem, ListEntries } from "@/ui/entries"
 import { Pager, usePaging } from "@/ui/pager"
@@ -296,8 +296,8 @@ export function Rows({ label, rows, numbered }: { label: string; rows: Row[]; nu
             </div>}
             <div className="policy-actions">
               {row.edit && <IconButton icon={Pencil} label={say("edit_item", { id: row.id })} onClick={row.edit} />}
-              {(row.items.length > 0 || row.remove) && <Menu label={say("more_item", { id: row.id })}
-                items={[...row.items, ...(row.remove ? [{ label: say("delete"), danger: true, onSelect: () => setRemoving(row) }] : [])]} />}
+              {(row.items.length > 0 || row.remove) && <Actions label={say("more_item", { id: row.id })}
+                items={[...row.items, ...(row.remove ? [{ icon: Trash2, label: say("delete"), danger: true, onSelect: () => setRemoving(row) }] : [])]} />}
             </div>
           </li>
         ))}

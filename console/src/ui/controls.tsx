@@ -127,6 +127,24 @@ export function Menu({ label, items, named = false, adds, defaultOpen }: {
   )
 }
 
+/** Actions with an icon are buttons, the others wait in a menu. A phone keeps a longer row in the menu. */
+export function Actions({ label, items }: { label: string; items: MenuItem[] }) {
+  const buttons = items.filter((item) => item.icon)
+  const rest = items.filter((item) => !item.icon)
+  const long = items.length > 3
+  return (
+    <div className="row-actions flex items-center justify-end">
+      <span className={cn("flex items-center", long && "max-sm:hidden")}>
+        {buttons.map(({ icon, label, onSelect, danger, disabled }) => (
+          <IconButton key={label} icon={icon!} label={label} disabled={disabled} className={cn("icon-button", danger && "remove")} onClick={onSelect} />
+        ))}
+        {rest.length > 0 && <Menu label={label} items={rest} />}
+      </span>
+      {long && <span className="flex sm:hidden"><Menu label={label} items={items} /></span>}
+    </div>
+  )
+}
+
 interface FieldProps {
   label: string
   hint?: ReactNode

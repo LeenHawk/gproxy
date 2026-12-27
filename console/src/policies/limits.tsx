@@ -1,3 +1,4 @@
+import { Power, PowerOff } from "lucide-react"
 import { useState } from "react"
 import type { BudgetWindow, ConfigDocument, Constraint, ConstraintKind, LimitSide, Measure, Provider, QuotaScope } from "@/api/types"
 import { EnforcementValues, QuotaScopeValues } from "@/api/generated"
@@ -141,6 +142,7 @@ export function useLimitRows({ document, edit, within: subject }: Props, open: (
         isNew: false, provider: within,
       }),
       items: !isEditable(rule, subject) ? [] : [{
+        icon: rule.disabled ? Power : PowerOff,
         label: say(rule.disabled ? "enable" : "disable"),
         onSelect: () => setRules((list) => put(list, { ...rule, disabled: !rule.disabled })),
       }],

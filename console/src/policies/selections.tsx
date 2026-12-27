@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, Power, PowerOff } from "lucide-react"
 import { useState } from "react"
 import type { Condition, ConfigDocument, OrganizationChoices } from "@/api/types"
 import type { Edit } from "@/lib/draft"
@@ -30,9 +31,9 @@ export function Selections({ document, edit, within }: Props) {
     disabled: rule.disabled,
     edit: () => setEditing({ rule, isNew: false }),
     items: [
-      { label: say("up"), disabled: index === 0, onSelect: () => change((rules) => move(rules, index, -1)) },
-      { label: say("down"), disabled: index === list.length - 1, onSelect: () => change((rules) => move(rules, index, 1)) },
-      { label: say(rule.disabled ? "enable" : "disable"), onSelect: () => change((rules) => put(rules, { ...rule, disabled: !rule.disabled })) },
+      { icon: ArrowUp, label: say("up"), disabled: index === 0, onSelect: () => change((rules) => move(rules, index, -1)) },
+      { icon: ArrowDown, label: say("down"), disabled: index === list.length - 1, onSelect: () => change((rules) => move(rules, index, 1)) },
+      { icon: rule.disabled ? Power : PowerOff, label: say(rule.disabled ? "enable" : "disable"), onSelect: () => change((rules) => put(rules, { ...rule, disabled: !rule.disabled })) },
     ],
     remove: { body: say("selection_delete"), run: () => change((rules) => rules.filter(({ id }) => id !== rule.id)) },
   }))

@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react"
+import { Ban, Eye, Pencil, Plus, UserMinus } from "lucide-react"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -8,7 +8,7 @@ import { ROLES, type ConsoleUser, type Key, type Membership, type Role } from "@
 import { useFormat } from "@/lib/format"
 import { to } from "@/lib/router"
 import { Budgets, CallableModels } from "@/ui/account-access"
-import { Button, Link, Menu, SelectField, TextField } from "@/ui/controls"
+import { Actions, Button, Link, SelectField, TextField } from "@/ui/controls"
 import { Confirm, Dialog, SecretDialog, useSubmit } from "@/ui/dialog"
 import { Page, Section } from "@/ui/page"
 import { Empty, ErrorText, Loaded, Loading } from "@/ui/states"
@@ -126,8 +126,8 @@ function Organizations({ id }: { id: string }) {
     },
     {
       id: "actions", label: t("table.actions"), aside: true,
-      cell: (item) => <Menu label={t("organizations.memberActions", { user: item.organization.name })} items={[
-        { label: t("organizations.remove"), danger: true, onSelect: () => setDialog(item) },
+      cell: (item) => <Actions label={t("organizations.memberActions", { user: item.organization.name })} items={[
+        { icon: UserMinus, label: t("organizations.remove"), danger: true, onSelect: () => setDialog(item) },
       ]} />,
     },
   ]
@@ -197,13 +197,13 @@ function Keys({ id }: { id: string }) {
     { id: "created", label: t("keys.created"), numeric: true, cell: (key) => format.minute(key.created_at_ms), sort: (key) => key.created_at_ms },
     {
       id: "actions", label: t("table.actions"), aside: true,
-      cell: (key) => !key.revoked && <Menu label={t("keys.actions", { name: key.name })} items={[
-        ...(key.kept ? [{ label: t("keys.reveal"), onSelect: () => reveal.mutate(key, {
+      cell: (key) => !key.revoked && <Actions label={t("keys.actions", { name: key.name })} items={[
+        ...(key.kept ? [{ icon: Eye, label: t("keys.reveal"), onSelect: () => reveal.mutate(key, {
           onSuccess: ({ secret }) => setAction({ kind: "secret", secret, title: key.name || t("keys.unnamed") }),
           onError: (error) => toast(error.message, "fault"),
         }) }] : []),
-        { label: t("keys.edit"), onSelect: () => setAction({ kind: "edit", key }) },
-        { label: t("keys.revoke"), danger: true, onSelect: () => setAction({ kind: "revoke", key }) },
+        { icon: Pencil, label: t("keys.edit"), onSelect: () => setAction({ kind: "edit", key }) },
+        { icon: Ban, label: t("keys.revoke"), danger: true, onSelect: () => setAction({ kind: "revoke", key }) },
       ]} />,
     },
   ]

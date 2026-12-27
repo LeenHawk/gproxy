@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
-import { Plus } from "lucide-react"
+import { Ban, KeyRound, Pencil, Plus, Power, PowerOff, Trash2 } from "lucide-react"
 import { Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import type { OAuthClient } from "@/api/generated"
 import { useAction } from "@/api/queries"
-import { Button, CopyButton, Menu } from "@/ui/controls"
+import { Actions, Button, CopyButton } from "@/ui/controls"
 import { Confirm, SecretDialog } from "@/ui/dialog"
 import { Facts, Section } from "@/ui/page"
 import { Empty, Loaded, Loading } from "@/ui/states"
@@ -76,19 +76,19 @@ function Apps() {
     },
     {
       id: "actions", label: t("table.actions"), aside: true,
-      cell: (app) => <Menu label={say("more", { name: app.settings.name })} items={[
-        { label: say("edit"), onSelect: () => setDialog({ kind: "edit", app }) },
-        ...(app.auth === "none" ? [] : [{ label: say("secret"), onSelect: () => setDialog({ kind: "secret", app }) }]),
+      cell: (app) => <Actions label={say("more", { name: app.settings.name })} items={[
+        { icon: Pencil, label: say("edit"), onSelect: () => setDialog({ kind: "edit", app }) },
+        ...(app.auth === "none" ? [] : [{ icon: KeyRound, label: say("secret"), onSelect: () => setDialog({ kind: "secret", app }) }]),
         app.enabled
-          ? { label: say("disable"), onSelect: () => setDialog({ kind: "disable", app }) }
+          ? { icon: PowerOff, label: say("disable"), onSelect: () => setDialog({ kind: "disable", app }) }
           : {
-              label: say("enable"),
+              icon: Power, label: say("enable"),
               onSelect: () => apply.mutate({ kind: "enable", app }, {
                 onError: (error) => toast(error instanceof ApiError && error.kind === "forbidden" ? t("error.forbidden") : error.message, "fault"),
               }),
             },
-        { label: say("revoke"), danger: true, onSelect: () => setDialog({ kind: "revoke", app }) },
-        { label: say("delete"), danger: true, onSelect: () => setDialog({ kind: "delete", app }) },
+        { icon: Ban, label: say("revoke"), danger: true, onSelect: () => setDialog({ kind: "revoke", app }) },
+        { icon: Trash2, label: say("delete"), danger: true, onSelect: () => setDialog({ kind: "delete", app }) },
       ]} />,
     },
   ]

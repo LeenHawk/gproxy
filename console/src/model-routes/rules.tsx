@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react"
+import { ArrowDown, ArrowUp, Copy, Plus, Power, PowerOff, Trash2 } from "lucide-react"
 import { useState } from "react"
 import type { ConfigDocument, SchedulingRule } from "@/api/types"
 import type { Edit } from "@/lib/draft"
@@ -44,15 +44,15 @@ export function RoutingRules({ document, edit }: { document: ConfigDocument; edi
               change((list) => insert(list, index, next))
               setAdding(null)
             }}
-            menu={isNew ? [{ label: text("rule_delete"), danger: true, onSelect: () => setAdding(null) }] : [
-              { label: text("move_up"), disabled: !index || adding !== null, onSelect: () => change((list) => move(list, index, -1)) },
-              { label: text("move_down"), disabled: index === rows.length - 1 || adding !== null, onSelect: () => change((list) => move(list, index, 1)) },
-              { label: text("duplicate"), disabled: adding !== null, onSelect: () => change((list) => insert(list, index + 1, rule)) },
-              { label: text(rule.disabled ? "enable" : "disable"), onSelect: () => {
+            menu={isNew ? [{ icon: Trash2, label: text("rule_delete"), danger: true, onSelect: () => setAdding(null) }] : [
+              { icon: ArrowUp, label: text("move_up"), disabled: !index || adding !== null, onSelect: () => change((list) => move(list, index, -1)) },
+              { icon: ArrowDown, label: text("move_down"), disabled: index === rows.length - 1 || adding !== null, onSelect: () => change((list) => move(list, index, 1)) },
+              { icon: Copy, label: text("duplicate"), disabled: adding !== null, onSelect: () => change((list) => insert(list, index + 1, rule)) },
+              { icon: rule.disabled ? Power : PowerOff, label: text(rule.disabled ? "enable" : "disable"), onSelect: () => {
                 const { disabled, ...rest } = rule
                 replace(disabled ? rest : { ...rest, disabled: true })
               } },
-              { label: text("rule_delete"), danger: true, apart: true, disabled: adding !== null, onSelect: () => remove(index, rule) },
+              { icon: Trash2, label: text("rule_delete"), danger: true, disabled: adding !== null, onSelect: () => remove(index, rule) },
             ]} />
         })}
       </ol>}

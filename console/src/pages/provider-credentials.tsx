@@ -1,4 +1,4 @@
-import { KeyRound, Link2, ListPlus, Plus } from "lucide-react"
+import { KeyRound, Link2, ListPlus, Play, Plus, RefreshCw, SlidersHorizontal, Unlink } from "lucide-react"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useCredentials, useUpstreams } from "@/api/queries"
@@ -9,7 +9,7 @@ import { credentialName } from "@/lib/credentials"
 import { useDraft } from "@/lib/draft"
 import { useProfiles } from "@/lib/profiles"
 import { useStore } from "@/lib/store"
-import { Button, Menu, type MenuItem } from "@/ui/controls"
+import { Actions, Button, type MenuItem } from "@/ui/controls"
 import { Confirm } from "@/ui/dialog"
 import { Pager, usePaging } from "@/ui/pager"
 import { Panel } from "@/ui/provider-parts"
@@ -56,27 +56,29 @@ export function ProviderCredentials({ provider, change }: { provider: Provider; 
               const known = stored.data?.find((credential) => credential.id === id) ?? { id, version: null, enabled: true, providers: [] }
               const missing = stored.data !== undefined && known.version === null
               const items: MenuItem[] = [
-                { label: t("routes.openCredential"), onSelect: () => setDetails(id) },
+                { icon: SlidersHorizontal, label: t("routes.openCredential"), onSelect: () => setDetails(id) },
                 ...(known.version !== null ? [
-                  { label: t("credentialTest.open"), onSelect: () => setTesting(id) },
-                  { label: t("credential.replace"), onSelect: () => setDialog({ stored: known }) },
+                  { icon: Play, label: t("credentialTest.open"), onSelect: () => setTesting(id) },
+                  { icon: RefreshCw, label: t("credential.replace"), onSelect: () => setDialog({ stored: known }) },
                 ] : []),
-                { label: t("provider.detach"), danger: true, onSelect: () => setDetaching(id) },
+                { icon: Unlink, label: t("provider.detach"), danger: true, onSelect: () => setDetaching(id) },
               ]
               return (
-                <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-border py-3">
-                  <KeyRound size={17} aria-hidden className="text-muted-foreground" />
+                <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 border-b border-border py-3">
+                  <KeyRound size={17} aria-hidden className="mt-0.5 text-muted-foreground" />
                   <div className="min-w-0">
                     <button type="button" className="link font-medium" onClick={() => setDetails(id)}>{credentialName(item)}</button>
                     {item.label && <small className="block text-muted-foreground">{id}</small>}
-                    {stored.data && <p className="mt-0.5 text-[13px] text-muted-foreground"><CredentialState item={known} upstream={states.get(id)} now={upstreams.dataUpdatedAt} /></p>}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 text-[13px] text-muted-foreground">{stored.data && <CredentialState item={known} upstream={states.get(id)} now={upstreams.dataUpdatedAt} />}</div>
+                      <Actions label={t("provider.actionsFor", { name: id })} items={items} />
+                    </div>
                     {missing && <Button className="mt-2" onClick={() => setDialog({ stored: known })}>{t("credential.add")}</Button>}
                     {shared && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
                       <Share label={t("providers.weight")} value={item.weight} onChange={(weight) => set(id, { weight })} />
                       <Share label={t("provider.slots")} value={item.slots} onChange={(slots) => set(id, { slots })} />
                     </div>}
                   </div>
-                  <Menu label={t("provider.actionsFor", { name: id })} items={items} />
                 </li>
               )
             })}

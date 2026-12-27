@@ -1,3 +1,4 @@
+import { Link2, Star, StarOff, Trash2 } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -8,7 +9,7 @@ import { Meter } from "@/charts/meter"
 import { equal } from "@/lib/document"
 import { useDraft, type Edit } from "@/lib/draft"
 import { useFormat } from "@/lib/format"
-import { Button, Menu, SelectField, TextField, Toggle } from "@/ui/controls"
+import { Actions, Button, SelectField, TextField, Toggle } from "@/ui/controls"
 import { Confirm, Dialog, useSubmit } from "@/ui/dialog"
 import { Section } from "@/ui/page"
 import { Empty, ErrorText, Loaded } from "@/ui/states"
@@ -107,14 +108,14 @@ export function TokenizerSettings({ document, edit }: { document: ConfigDocument
                     { id: "stored", label: t("tokenizers.stored"), sort: (row) => row.stored_at_ms, cell: (row) => format.minute(row.stored_at_ms) },
                     {
                       id: "actions", label: t("tokenizers.actions"), aside: true,
-                      cell: (row) => readOnly ? null : <Menu label={t("tokenizers.actions")} items={[
+                      cell: (row) => readOnly ? null : <Actions label={t("tokenizers.actions")} items={[
                         ...(row.source && row.current ? [
-                          { label: t("tokenizers.bind"), onSelect: () => setAsking({ kind: "bind", source: row.source }) },
+                          { icon: Link2, label: t("tokenizers.bind"), onSelect: () => setAsking({ kind: "bind", source: row.source }) },
                           same(row.source, tokenizers.default)
-                            ? { label: t("tokenizers.unsetDefault"), onSelect: () => set({ default: null }) }
-                            : { label: t("tokenizers.setDefault"), onSelect: () => set({ default: row.source }) },
+                            ? { icon: StarOff, label: t("tokenizers.unsetDefault"), onSelect: () => set({ default: null }) }
+                            : { icon: Star, label: t("tokenizers.setDefault"), onSelect: () => set({ default: row.source }) },
                         ] : []),
-                        { label: t("tokenizers.delete"), danger: true, onSelect: () => setAsking({ kind: "remove", row }) },
+                        { icon: Trash2, label: t("tokenizers.delete"), danger: true, onSelect: () => setAsking({ kind: "remove", row }) },
                       ]} />,
                     },
                   ]} />

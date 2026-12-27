@@ -1,3 +1,4 @@
+import { Power, PowerOff } from "lucide-react"
 import { useState } from "react"
 import type { ConfigDocument, McpServer } from "@/api/types"
 import type { Edit } from "@/lib/draft"
@@ -45,6 +46,7 @@ export function McpAccess({ document, edit, readOnly, server, tools }: McpAccess
     managedBy: rule.managed_by,
     edit: rule.managed_by ? undefined : () => setEditing({ rule, isNew: false }),
     items: rule.managed_by ? [] : [{
+      icon: rule.disabled ? Power : PowerOff,
       label: say(rule.disabled ? "enable" : "disable"),
       onSelect: () => editRules(edit, "permissions", (rules) => put(rules, { ...rule, disabled: !rule.disabled })),
     }],

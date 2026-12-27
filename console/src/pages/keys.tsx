@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react"
+import { Ban, Eye, Pencil, Plus, RefreshCw } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { call } from "@/api/client"
@@ -8,7 +8,7 @@ import { useFormat } from "@/lib/format"
 import { organization } from "@/lib/preferences"
 import { useStore } from "@/lib/store"
 import { AccountSelect } from "@/ui/account-select"
-import { Button, Field, Link, Menu, SelectField, TextField, Toggle } from "@/ui/controls"
+import { Actions, Button, Field, Link, SelectField, TextField, Toggle } from "@/ui/controls"
 import { Confirm, Dialog, SecretDialog, useSubmit } from "@/ui/dialog"
 import { Page } from "@/ui/page"
 import { Empty, ErrorText, Loaded } from "@/ui/states"
@@ -62,14 +62,14 @@ export function KeysPage() {
     { id: "use", label: t("nav.usage"), cell: (key) => <Link to={`/usage?key_id=${encodeURIComponent(key.id)}`}>{t("keys.showUsage")}</Link> },
     {
       id: "actions", label: t("table.actions"), aside: true,
-      cell: (key) => !key.revoked && <Menu label={t("keys.actions", { name: key.name })} items={[
-        ...(key.user_id === me && key.kept ? [{ label: t("keys.reveal"), onSelect: () => reveal.mutate(key, {
+      cell: (key) => !key.revoked && <Actions label={t("keys.actions", { name: key.name })} items={[
+        ...(key.user_id === me && key.kept ? [{ icon: Eye, label: t("keys.reveal"), onSelect: () => reveal.mutate(key, {
           onSuccess: ({ secret }) => setAction({ kind: "secret", secret, title: key.name || t("keys.unnamed") }),
           onError: (error) => toast(error.message, "fault"),
         }) }] : []),
-        { label: t("keys.edit"), onSelect: () => setAction({ kind: "edit", key }) },
-        ...(key.user_id === me ? [{ label: t("keys.rotate"), onSelect: () => setAction({ kind: "rotate", key }) }] : []),
-        { label: t("keys.revoke"), danger: true, onSelect: () => setAction({ kind: "revoke", key }) },
+        { icon: Pencil, label: t("keys.edit"), onSelect: () => setAction({ kind: "edit", key }) },
+        ...(key.user_id === me ? [{ icon: RefreshCw, label: t("keys.rotate"), onSelect: () => setAction({ kind: "rotate", key }) }] : []),
+        { icon: Ban, label: t("keys.revoke"), danger: true, onSelect: () => setAction({ kind: "revoke", key }) },
       ]} />,
     },
   ]
