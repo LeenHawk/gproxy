@@ -339,7 +339,7 @@ fn extract(package: &Path, binary: &Path) -> Result<()> {
         let mut archive = zip::ZipArchive::new(file)?;
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i)?;
-            if entry.is_file() && entry.name().ends_with("/gyrcora.exe") {
+            if entry.is_file() && entry.name()?.ends_with("/gyrcora.exe") {
                 io::copy(&mut entry, &mut out)?;
                 return Ok(());
             }
