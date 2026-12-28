@@ -101,7 +101,7 @@ const BILLING_PREFIX: &str = "x-anthropic-billing-header:";
 /// from the compacted transcript. CLI 2.1.353 adds the `cc_scheduled_run=true`
 /// flag of a host-scheduled run, kept when sent. Unknown keys and
 /// invalid values are dropped; they would only fingerprint the proxy. That
-/// includes `cc_expect_cached` and `cc_sidecar`, which CLI 2.1.354 names
+/// includes `cc_expect_cached` and `cc_sidecar`, which CLI 2.1.358 names
 /// but never sent in a capture, so their values are not known. Gateway
 /// attribution (`cc_gateway`) is also dropped: this channel impersonates the
 /// default direct OAuth client, not a gateway-configured CLI. Two
