@@ -3,6 +3,7 @@
 use super::common::{invalid_config, invalid_request};
 use super::headers::{Account, account, backend_headers, base_urls};
 use super::identity::{Identity, RequestKind};
+use super::sampling;
 use super::{
     CLI_HEADERS, Codex, CodexConfig, ID, default_connection, identity, models, realtime, shape, sse,
 };
@@ -13,7 +14,7 @@ use crate::channel::{
 };
 use crate::channels::shared::cache;
 use crate::channels::shared::services_common::unix_now_ms;
-use futures_util::{SinkExt, StreamExt, future};
+use futures_util::{SinkExt, StreamExt};
 use gproxy_client::ConnectionConfig;
 use gproxy_protocol::capability::{
     CapabilityError, CapabilityErrorKind, CapabilityErrorStage, StateWrite, UpstreamConnection,
@@ -123,7 +124,7 @@ fn client_header(headers: &HeaderMap, name: &'static str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn expires_in(ttl_ms: i64) -> std::time::SystemTime {
+pub(super) fn expires_in(ttl_ms: i64) -> std::time::SystemTime {
     std::time::SystemTime::UNIX_EPOCH
         + std::time::Duration::from_millis(u64::try_from(unix_now_ms() + ttl_ms).unwrap_or(0))
 }
@@ -334,7 +335,7 @@ impl Codex {
             Some((identity, _)) => identity.installation_id.clone(),
             None => self.installation_id(state.as_ref(), &account).await,
         };
-        let (prepared, aliases) = self.prepare_with(
+        let (mut prepared, aliases) = self.prepare_with(
             PrepareContext {
                 provider,
                 credential,
@@ -345,8 +346,24 @@ impl Codex {
             resolved.as_ref().map(|(identity, _)| identity),
             Some(&installation_id),
         )?;
+        let step = if request_kind(operation) == Some(RequestKind::Turn) {
+            sampling::request(
+                state.as_ref(),
+                &mut prepared,
+                resolved.as_ref().map(|(identity, _)| identity),
+                &config.originator,
+            )
+            .await
+        } else {
+            None
+        };
         let mut response = client.send(prepared).await?;
         super::retry::advise_http(&mut response).await;
+        if let Some(key) = step
+            && response.status.is_success()
+        {
+            response.body = sampling::remember(state.clone(), key, response.body).await;
+        }
         if let Some((identity, remembered)) = resolved
             && response.status.is_success()
         {
@@ -438,23 +455,32 @@ impl Codex {
         let request = builder
             .body(())
             .map_err(|error| invalid_config(error.to_string()))?;
+        let steps = sampling::Socket::new(state, request.uri());
         Ok(match client.connect(request).await? {
             UpstreamConnection::Connected { handshake, socket } => {
+                let sent = steps.clone();
                 let outgoing = socket.outgoing.with(move |frame| {
-                    future::ready(
-                        account_identity
-                            .frame(shape::priority_tier_frame(frame))
-                            .map_err(|error| Box::new(error) as TransportError),
-                    )
+                    let frame = account_identity.frame(shape::priority_tier_frame(frame));
+                    let sent = sent.clone();
+                    async move {
+                        match frame {
+                            Ok(frame) => Ok(sent.outgoing(frame).await),
+                            Err(error) => Err(Box::new(error) as TransportError),
+                        }
+                    }
                 });
                 UpstreamConnection::Connected {
                     handshake,
                     socket: WebSocket {
-                        incoming: Box::pin(
-                            socket
-                                .incoming
-                                .map(|result| result.map(super::retry::frame)),
-                        ),
+                        incoming: Box::pin(socket.incoming.then(move |result| {
+                            let steps = steps.clone();
+                            async move {
+                                if let Ok(frame) = &result {
+                                    steps.incoming(frame).await;
+                                }
+                                result.map(super::retry::frame)
+                            }
+                        })),
                         outgoing: Box::pin(outgoing),
                     },
                 }

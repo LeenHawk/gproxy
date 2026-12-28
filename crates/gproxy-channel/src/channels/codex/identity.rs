@@ -83,7 +83,7 @@ impl Identity {
 
 // ------------------------------------------------------------ derivation
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     let mut output = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -378,7 +378,7 @@ fn user_texts(body: &Value) -> Vec<&str> {
     }
 }
 
-fn user_text(item: &Value) -> Option<&str> {
+pub(super) fn user_text(item: &Value) -> Option<&str> {
     if item.get("role").and_then(Value::as_str) != Some("user") {
         return None;
     }
@@ -468,7 +468,7 @@ pub(super) fn turn_metadata(identity: &Identity) -> Option<String> {
         .map(|text| ascii(&text))
 }
 
-fn ascii(text: &str) -> String {
+pub(super) fn ascii(text: &str) -> String {
     if text.is_ascii() {
         return text.to_owned();
     }

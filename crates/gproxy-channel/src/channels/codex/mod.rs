@@ -32,6 +32,7 @@ mod quota;
 mod realtime;
 mod request;
 mod retry;
+mod sampling;
 mod services;
 mod shape;
 mod sse;
