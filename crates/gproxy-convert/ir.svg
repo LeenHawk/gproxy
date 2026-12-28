@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="832" viewBox="0 0 1080 832" role="img" aria-labelledby="title desc">
+<title id="title">gproxy v5 conversion interfaces</title>
+<desc id="desc">The scheduler selects an eligible target. Native exchanges bypass the IR. A single converter maps requests and replies for different protocols.</desc>
+<rect width="1080" height="832" rx="16" fill="#f6f8fa"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#183243">
+<text x="36" y="43" font-size="25" font-weight="700" fill="#183243">gproxy  /  Conversion interfaces</text>
+<text x="36" y="76" font-size="16" font-weight="700" fill="#306391">01    Select a target</text>
+<rect x="36" y="94" width="250" height="100" rx="10" fill="#ffffff" stroke="#c7d4dc"/>
+<text x="53" y="122" font-size="17" font-weight="700" fill="#183243">Client protocol</text>
+<text x="53" y="147" font-size="14" font-weight="400" fill="#385466">Read routing metadata</text>
+<text x="53" y="168" font-size="14" font-weight="400" fill="#385466">Keep native bytes</text>
+<rect x="329" y="94" width="387" height="100" rx="10" fill="#e2f5f0" stroke="#8ec8b9"/>
+<text x="346" y="122" font-size="17" font-weight="700" fill="#183243">Eligible targets</text>
+<text x="346" y="147" font-size="14" font-weight="400" fill="#385466">Enforce permissions and resource ownership</text>
+<text x="346" y="168" font-size="14" font-weight="400" fill="#385466">Resolve supported operations</text>
+<rect x="759" y="94" width="285" height="100" rx="10" fill="#ffffff" stroke="#c7d4dc"/>
+<text x="776" y="122" font-size="17" font-weight="700" fill="#183243">Scheduler</text>
+<text x="776" y="147" font-size="14" font-weight="400" fill="#385466">Policy and live metrics</text>
+<text x="776" y="168" font-size="14" font-weight="400" fill="#385466">Select a target, wait or stop</text>
+<path d="M286 144L327 144" stroke="#587283" stroke-width="2"/><polygon points="327,144 317,139 317,149" fill="#456070"/>
+<path d="M716 144L757 144" stroke="#587283" stroke-width="2"/><polygon points="757,144 747,139 747,149" fill="#456070"/>
+<rect x="759" y="226" width="285" height="97" rx="10" fill="#e8effe" stroke="#acc1e7"/>
+<text x="776" y="254" font-size="17" font-weight="700" fill="#183243">Selected operation</text>
+<text x="776" y="279" font-size="14" font-weight="400" fill="#385466">Same protocol → channel</text>
+<text x="776" y="300" font-size="14" font-weight="400" fill="#385466">Cross-protocol → converter</text>
+<path d="M902 194L902 224" stroke="#587283" stroke-width="2"/><polygon points="902,224 907,214 897,214" fill="#456070"/>
+<text x="36" y="235" font-size="16" font-weight="700" fill="#306391">02    Convert across protocols</text>
+<rect x="36" y="264" width="250" height="143" rx="10" fill="#ffffff" stroke="#c7d4dc"/>
+<text x="53" y="292" font-size="17" font-weight="700" fill="#183243">Scoped state</text>
+<text x="53" y="317" font-size="14" font-weight="400" fill="#385466">Request / attempt</text>
+<text x="53" y="338" font-size="14" font-weight="400" fill="#385466">Turn / connection</text>
+<text x="53" y="359" font-size="14" font-weight="400" fill="#385466">Caller / provider / credential</text>
+<text x="53" y="380" font-size="14" font-weight="400" fill="#385466">Missing, expired or failed</text>
+<rect x="329" y="264" width="387" height="143" rx="10" fill="#e2f5f0" stroke="#8ec8b9"/>
+<text x="346" y="292" font-size="17" font-weight="700" fill="#183243">Converter + Context</text>
+<text x="346" y="317" font-size="14" font-weight="400" fill="#385466">Decode into the generation IR</text>
+<text x="346" y="338" font-size="14" font-weight="400" fill="#385466">Restore compatible history</text>
+<text x="346" y="359" font-size="14" font-weight="400" fill="#385466">Encode the target request</text>
+<text x="346" y="380" font-size="14" font-weight="400" fill="#385466">Report applied mappings and effects</text>
+<path d="M902 323L902 352" stroke="#587283" stroke-width="2"/><polygon points="902,352 907,342 897,342" fill="#456070"/>
+<path d="M759 292L718 292" stroke="#587283" stroke-width="2"/><polygon points="718,292 728,297 728,287" fill="#456070"/>
+<path d="M289 334L326 334" stroke="#587283" stroke-width="2"/><polygon points="326,334 316,329 316,339" fill="#456070"/><polygon points="289,334 299,339 299,329" fill="#456070"/>
+<rect x="759" y="355" width="285" height="100" rx="10" fill="#ffffff" stroke="#c7d4dc"/>
+<text x="776" y="383" font-size="17" font-weight="700" fill="#183243">Channel</text>
+<text x="776" y="408" font-size="14" font-weight="400" fill="#385466">Provider-specific adjustments</text>
+<text x="776" y="429" font-size="14" font-weight="400" fill="#385466">HTTP or WebSocket</text>
+<path d="M719 382L756 382" stroke="#587283" stroke-width="2"/><polygon points="756,382 746,377 746,387" fill="#456070"/><polygon points="719,382 729,387 729,377" fill="#456070"/>
+<rect x="36" y="455" width="250" height="95" rx="10" fill="#ffffff" stroke="#c7d4dc"/>
+<text x="53" y="483" font-size="17" font-weight="700" fill="#183243">Client reply</text>
+<text x="53" y="508" font-size="14" font-weight="400" fill="#385466">Restore source semantics</text>
+<text x="53" y="529" font-size="14" font-weight="400" fill="#385466">Encode bytes or events</text>
+<rect x="329" y="455" width="387" height="95" rx="10" fill="#e2f5f0" stroke="#8ec8b9"/>
+<text x="346" y="483" font-size="17" font-weight="700" fill="#183243">Output IR</text>
+<text x="346" y="508" font-size="14" font-weight="400" fill="#385466">Complete response or event stream</text>
+<text x="346" y="529" font-size="14" font-weight="400" fill="#385466">Keep candidate and tool identities</text>
+<path d="M522 407L522 453" stroke="#587283" stroke-width="2"/><polygon points="522,453 527,443 517,443" fill="#456070"/>
+<path d="M329 502L288 502" stroke="#587283" stroke-width="2"/><polygon points="288,502 298,507 298,497" fill="#456070"/>
+<rect x="759" y="483" width="285" height="95" rx="10" fill="#e8effe" stroke="#acc1e7"/>
+<text x="776" y="511" font-size="17" font-weight="700" fill="#183243">Engine lifecycle</text>
+<text x="776" y="536" font-size="14" font-weight="400" fill="#385466">Commit at declared boundaries</text>
+<text x="776" y="557" font-size="14" font-weight="400" fill="#385466">Release permits and settle</text>
+<path d="M716 517L757 517" stroke="#587283" stroke-width="2"/><polygon points="757,517 747,512 747,522" fill="#456070"/>
+<text x="36" y="610" font-size="16" font-weight="700" fill="#306391">03    Responses WebSocket bridge</text>
+<rect x="36" y="628" width="250" height="96" rx="10" fill="#ffffff" stroke="#c7d4dc"/>
+<text x="53" y="656" font-size="17" font-weight="700" fill="#183243">Responses client</text>
+<text x="53" y="681" font-size="14" font-weight="400" fill="#385466">Client events in</text>
+<text x="53" y="702" font-size="14" font-weight="400" fill="#385466">Server events out</text>
+<rect x="329" y="628" width="387" height="96" rx="10" fill="#e2f5f0" stroke="#8ec8b9"/>
+<text x="346" y="656" font-size="17" font-weight="700" fill="#183243">Connection state</text>
+<text x="346" y="681" font-size="14" font-weight="400" fill="#385466">Queue and interrupt turns</text>
+<text x="346" y="702" font-size="14" font-weight="400" fill="#385466">Keep unsaved history on this socket</text>
+<rect x="759" y="628" width="285" height="96" rx="10" fill="#ffffff" stroke="#c7d4dc"/>
+<text x="776" y="656" font-size="17" font-weight="700" fill="#183243">HTTP generation</text>
+<text x="776" y="681" font-size="14" font-weight="400" fill="#385466">One call per response.create</text>
+<text x="776" y="702" font-size="14" font-weight="400" fill="#385466">Stream events to the client</text>
+<path d="M289 676L326 676" stroke="#587283" stroke-width="2"/><polygon points="326,676 316,671 316,681" fill="#456070"/><polygon points="289,676 299,681 299,671" fill="#456070"/>
+<path d="M719 676L756 676" stroke="#587283" stroke-width="2"/><polygon points="756,676 746,671 746,681" fill="#456070"/><polygon points="719,676 729,681 729,671" fill="#456070"/>
+<text x="36" y="769" font-size="16" font-weight="700" fill="#953b30">Conversion errors are terminal.</text>
+<text x="36" y="798" font-size="15" font-weight="400" fill="#385466">Only eligible upstream failures may return to scheduling, subject to delivery progress and replay safety.</text>
+</g></svg>

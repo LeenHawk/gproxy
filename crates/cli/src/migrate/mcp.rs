@@ -6,7 +6,7 @@ use super::{
     source::{ApiKey, Credential, MasterKey, Provider, Source},
 };
 use crate::Result;
-use gyrcora::{
+use gproxy::{
     billing::policy::{Condition, Effect, Permission, Rule, Selector, UpstreamModel},
     config::{McpCredential, McpServer},
     mcp::{self, Nature},

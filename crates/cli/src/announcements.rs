@@ -1,7 +1,7 @@
 //! Notices of the publisher: a signed feed next to the releases. Without it the
 //! console shows nothing, so a failed read is not an error.
 use crate::update;
-use gyrcora_axum::operator::maintenance::{Announcement, AnnouncementSeverity, AnnouncementText};
+use gproxy_axum::operator::maintenance::{Announcement, AnnouncementSeverity, AnnouncementText};
 use reqwest::Client;
 use semver::{Version, VersionReq};
 use serde::Deserialize;
@@ -13,8 +13,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::sync::Mutex;
 
 /// Feed and signature always come from the same place.
-const SOURCES: [&str; 4] = [
-    "https://github.com/aetherhan/gyrcora/releases/download/notifications",
+const SOURCES: [&str; 3] = [
     "https://github.com/LeenHawk/gproxy/releases/download/notifications",
     "https://cnb.cool/LeenHawk/gproxy/-/releases/download/notifications",
     "https://gitlab.com/leenhawk1/gproxy/-/releases/notifications/downloads",
@@ -69,7 +68,7 @@ impl Announcements {
 
 async fn fetch() -> Option<Feed> {
     let client = Client::builder()
-        .user_agent(concat!("gyrcora/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("gproxy/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .timeout(Duration::from_secs(10))
         .build()

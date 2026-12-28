@@ -41,7 +41,7 @@ probe-out/
 /tmp
 # Local Alpine release signing material
 
-# local gyrcora state and settings
-gyrcora-data/
-gyrcora.toml
-gyrcora.json
+# local gproxy state and settings
+gproxy-data/
+gproxy.toml
+gproxy.json

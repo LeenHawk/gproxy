@@ -1,4 +1,4 @@
-//! `gyrcora migrate`: build a v5 data directory from an offline v4 database or a v4
+//! `gproxy migrate`: build a v5 data directory from an offline v4 database or a v4
 //! configuration export.
 //!
 //! The source is only read. Everything is written to a staging directory that
@@ -28,7 +28,7 @@ use crate::{
 };
 use accounts::Accounts;
 use document::{Builder, Data};
-use gyrcora::{
+use gproxy::{
     TokenizerManager,
     cache::MemoryCache,
     channel::builtin::Material,
@@ -56,7 +56,7 @@ use std::{
 pub use upgrade::upgrade;
 
 const HELP: &str = "\
-Usage: gyrcora migrate --from SOURCE --to NEW_DIR [--database URL] [--dry-run]
+Usage: gproxy migrate --from SOURCE --to NEW_DIR [--database URL] [--dry-run]
 
 Build a new data directory from a gproxy v4 database, or from the JSON of
 `gproxy export`. An export has the configuration only, no users, keys,
@@ -67,16 +67,17 @@ Options:
                   It is only read
   --to DIR        Must not exist or must be empty
   --database URL  Write to this PostgreSQL database instead of SQLite in DIR. It
-                  must not contain gyrcora tables
+                  must not contain v5 tables
   --files DIR     The v4 files directory. By default `files` next to a v4 SQLite
                   file
   --dry-run       Do and check everything, then keep nothing
   -h, --help      Print help
 
 Environment:
-  GPROXY_MASTER_KEY   The v4 master key, if v4 encrypted its secrets
+  GPROXY_MASTER_KEY   The v4 master key, if v4 encrypted its secrets. If set, the
+                      new instance uses it too, and needs it at every start
   PGPASSWORD          The password of a PostgreSQL URL that has none
-  GYRCORA_MASTER_KEY, GYRCORA_ADMIN_TOKEN   Used instead of generated ones
+  GPROXY_ADMIN_TOKEN  Used instead of a generated one
 ";
 
 /// Tables without a v5 counterpart still hold rows someone may look for.
@@ -109,7 +110,7 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
             }
             Some("--files") => files = Some(args.next().ok_or("--files needs a directory")?.into()),
             Some("--dry-run") => dry_run = true,
-            _ => return Err("unknown argument, see gyrcora migrate --help".into()),
+            _ => return Err("unknown argument, see gproxy migrate --help".into()),
         }
     }
     let options = Options {
@@ -162,7 +163,7 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
         )
     })?;
     let dir = to.display();
-    println!("read {dir}/migration-report.json, then start: gyrcora serve -c {dir}/gyrcora.toml");
+    println!("read {dir}/migration-report.json, then start: gproxy serve -c {dir}/gproxy.toml");
     Ok(())
 }
 
@@ -219,7 +220,7 @@ async fn migrate(options: &Options, dir: &Path) -> Result<Report> {
         return build(options, dir, None).await;
     };
     let target =
-        postgres::Target::create(url, format!("gyrcora_migrating_{}", std::process::id())).await?;
+        postgres::Target::create(url, format!("gproxy_migrating_{}", std::process::id())).await?;
     match build(options, dir, Some(&target.url)).await {
         Ok(report) if !options.dry_run => {
             target.publish().await?;
@@ -258,7 +259,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     let url = match database {
         Some(url) => url.to_owned(),
         None => {
-            let file = dir.join("gyrcora.db");
+            let file = dir.join("gproxy.db");
             secrets::create(&file).map_err(context("create the new database"))?;
             source::sqlite_path(&file)?
         }
@@ -389,7 +390,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     if let Some(url) = &options.database {
         file["database_url"] = json!(url);
     }
-    let text = toml::to_string(&file).map_err(context("write gyrcora.toml"))?;
+    let text = toml::to_string(&file).map_err(context("write gproxy.toml"))?;
     publish(profiles, dir, store, vault.clone(), builder.document).await?;
     for id in ids {
         vault
@@ -397,7 +398,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
             .await
             .map_err(context("verify credential"))?;
     }
-    write(&dir.join("gyrcora.toml"), &text)?;
+    write(&dir.join("gproxy.toml"), &text)?;
 
     for table in report.tables.values_mut() {
         if table.migrated == 0 && table.skipped.is_empty() && table.rows > 0 {
@@ -429,7 +430,7 @@ fn configuration(data: &Data, report: &mut Report) -> Config {
         return config;
     };
     let url = without_version(url);
-    let plain = gyrcora::config::is_public_url(&url);
+    let plain = gproxy::config::is_public_url(&url);
     if plain {
         config.public_url = Some(url);
     } else if !url.is_empty() {
@@ -475,7 +476,7 @@ async fn credentials(
 /// The channel of the provider, if it has credentials to build it with.
 async fn usable(
     vault: &Credentials,
-    provider: &gyrcora::config::Provider,
+    provider: &gproxy::config::Provider,
     profile: &Value,
 ) -> std::result::Result<Option<Arc<dyn Endpoint>>, String> {
     let parsed: Profile = serde_json::from_value(profile.clone()).map_err(|e| e.to_string())?;
@@ -503,7 +504,7 @@ async fn publish(
     dir: &Path,
     store: Store,
     vault: Credentials,
-    document: gyrcora::config::Document,
+    document: gproxy::config::Document,
 ) -> Result<()> {
     let channels = Channels::new(vault, BTreeMap::new()).map_err(context("configure channels"))?;
     channels

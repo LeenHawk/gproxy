@@ -9,9 +9,9 @@ export const useInstance = () =>
     staleTime: 60_000,
   })
 
-export const useInstanceName = () => useInstance().data?.name || "gyrcora"
+export const useInstanceName = () => useInstance().data?.name || "GPROXY"
 
 export const isWebLink = (url: string) => /^https?:\/\//i.test(url)
 
-export const REPOSITORY = "https://github.com/aetherhan/gyrcora"
+export const REPOSITORY = "https://github.com/LeenHawk/gproxy"
 export const SPONSORS = "https://github.com/sponsors/LeenHawk"

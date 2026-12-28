@@ -1,7 +1,7 @@
 {
-  "productName": "gyrcora",
-  "mainBinaryName": "gyrcora-desktop",
-  "identifier": "com.aetherhan.gyrcora.desktop",
+  "productName": "GPROXY",
+  "mainBinaryName": "gproxy-desktop",
+  "identifier": "com.aetherhan.gproxy.desktop",
   "build": {
     "frontendDist": "../../console/dist-app",
     "features": ["desktop"]

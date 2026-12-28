@@ -8,15 +8,15 @@ repository.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "gyrcora"
+name = "gproxy"
 path = "src/main.rs"
 
 [features]
 console = []
 
 [dependencies]
-gyrcora-axum.workspace = true
-gyrcora = { workspace = true, features = ["redis", "s3"] }
+gproxy-axum.workspace = true
+gproxy = { workspace = true, features = ["redis", "s3"] }
 
 aes-gcm.workspace = true
 base64.workspace = true

@@ -3,7 +3,7 @@
 //! What v5 cannot do as told is disabled. The automatic route could send a
 //! request, and the credential with it, to a place the operator ruled out.
 use super::{document::Data, report::Report};
-use gyrcora::{
+use gproxy::{
     config::{self, OperationRoute},
     convert::Converter,
     engine::execution::Endpoint,

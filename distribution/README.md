@@ -5,9 +5,9 @@ they are built on; cross-compilation is not set up.
 
 | Package | Content |
 | --- | --- |
-| `gyrcora-VERSION-TARGET.tar.gz` | Server with the web console |
-| `gyrcora-headless-VERSION-TARGET.tar.gz` | Server without the web console |
-| `gyrcora-desktop-VERSION-TARGET.*` | Desktop installer |
+| `gproxy-VERSION-TARGET.tar.gz` | Server with the web console |
+| `gproxy-headless-VERSION-TARGET.tar.gz` | Server without the web console |
+| `gproxy-desktop-VERSION-TARGET.*` | Desktop installer |
 | container image | Server with the web console |
 
 On Windows the server archives are `.zip` files.
@@ -38,18 +38,18 @@ sudo apt-get install libwebkit2gtk-4.1-dev libdbus-1-dev libayatana-appindicator
 ```sh
 pnpm --dir console install --frozen-lockfile
 pnpm --dir console build
-python3 scripts/gyrcora-package.py console headless manifest
+python3 scripts/gproxy-package.py console headless manifest
 ```
 
 The headless server does not need the two pnpm commands. To build an
 executable without packaging it:
 
 ```sh
-cargo build --locked --release -p cli --features console --bin gyrcora
-cargo build --locked --release -p cli --bin gyrcora
+cargo build --locked --release -p cli --features console --bin gproxy
+cargo build --locked --release -p cli --bin gproxy
 ```
 
-Both commands write `target/release/gyrcora`. A Linux executable needs a glibc
+Both commands write `target/release/gproxy`. A Linux executable needs a glibc
 at least as new as the one it was built against.
 
 ## Desktop
@@ -57,7 +57,7 @@ at least as new as the one it was built against.
 ```sh
 pnpm --dir console install --frozen-lockfile
 pnpm --dir console build:app
-python3 scripts/gyrcora-package.py desktop manifest
+python3 scripts/gproxy-package.py desktop manifest
 ```
 
 | Platform | Installers |
@@ -70,7 +70,7 @@ The script downloads the Tauri bundler through pnpm. Tauri itself downloads the
 AppImage and NSIS tools on first use. To build the executable without them:
 
 ```sh
-cargo build --locked --release -p app --features desktop --bin gyrcora-desktop
+cargo build --locked --release -p app --features desktop --bin gproxy-desktop
 ```
 
 The installers are not signed with a developer certificate. The macOS
@@ -91,8 +91,8 @@ building another version. It writes:
 ## Container image
 
 ```sh
-docker build --tag gyrcora:local .
-scripts/gyrcora-container-smoke.sh gyrcora:local
+docker build --tag gproxy:local .
+scripts/gproxy-container-smoke.sh gproxy:local
 ```
 
 Podman works as well; set `ENGINE=podman` for the second command. The script
@@ -101,16 +101,16 @@ it. Add `--build-arg FEATURES=` for a headless image; the script does not
 apply to it.
 
 ```sh
-docker run --detach --name gyrcora --stop-timeout 40 \
-  --publish 127.0.0.1:8787:8787 --volume gyrcora:/var/lib/gyrcora \
-  --env GYRCORA_PUBLIC_URL=http://127.0.0.1:8787 gyrcora:local
-docker exec gyrcora cat /var/lib/gyrcora/admin.token
+docker run --detach --name gproxy --stop-timeout 40 \
+  --publish 127.0.0.1:8787:8787 --volume gproxy:/var/lib/gproxy \
+  --env GPROXY_PUBLIC_URL=http://127.0.0.1:8787 gproxy:local
+docker exec gproxy cat /var/lib/gproxy/admin.token
 ```
 
-`GYRCORA_PUBLIC_URL` is the address clients use. The server does not start
+`GPROXY_PUBLIC_URL` is the address clients use. The server does not start
 without it, because it listens on all container interfaces. The process runs as
 user 65532, which must be able to write to a mounted host directory. It reads
-`gyrcora.toml` from the volume if present. The volume holds the master key next to
+`gproxy.toml` from the volume if present. The volume holds the master key next to
 the database; back up both.
 
 `deploy/compose.yaml` contains the same settings for Docker Compose.
@@ -131,7 +131,7 @@ Windows or macOS is separate from this verification.
 | `vX.Y.Z-alpha.N` from `v5` | alpha | prerelease with that tag, and `alpha` |
 
 An alpha never changes the `latest`, `staging` or `nightly` release. gproxy 4
-reads only these, so it does not update to an alpha. A gyrcora build that finds a
+reads only these, so it does not update to an alpha. A gproxy build that finds a
 gproxy 4 manifest on a channel reports that there is no newer version.
 
 A tag run signs distinct manifests for release and beta. The version must
@@ -142,16 +142,16 @@ the workspace repository and the release channel.
 
 The `release` environment needs `UPDATE_SIGNING_PRIVATE_KEY_B64`, a
 base64-encoded Ed25519 PEM key matching the pinned public key. Only the
-publication job receives it. Running `python3 scripts/gyrcora-package.py manifest`
+publication job receives it. Running `python3 scripts/gproxy-package.py manifest`
 locally produces an unsigned inventory that clients cannot install. Keep
 private keys out of build artifacts.
 
 ## CI
 
-`.github/workflows/gyrcora.yml` checks pull requests. Pushes to `v5` and
+`.github/workflows/gproxy.yml` checks pull requests. Pushes to `v5` and
 manual runs build internal artifacts only. Packages cover Linux and macOS on
 x86-64 and arm64, and Windows on x86-64. The container images for Linux x86-64
 and arm64 can be loaded with `docker load`. The publish job also pushes them as
-one image to `ghcr.io/OWNER/gyrcora`, tagged with the version and the channel, and
+one image to `ghcr.io/OWNER/gproxy`, tagged with the version and the channel, and
 with `latest` for a stable version. The publish job uses the table above and uploads
 only packages, `manifest.json` and `SHA256SUMS`.

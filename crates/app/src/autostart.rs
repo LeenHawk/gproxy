@@ -87,7 +87,7 @@ fn entry(_: &str, executable: &str) -> String {
         .replace('%', "%%")
         .replace('\\', r"\\");
     format!(
-        "[Desktop Entry]\nType=Application\nName=gyrcora\nExec=\"{argument}\" {FLAG}\nTerminal=false\n"
+        "[Desktop Entry]\nType=Application\nName=GPROXY\nExec=\"{argument}\" {FLAG}\nTerminal=false\n"
     )
 }
 

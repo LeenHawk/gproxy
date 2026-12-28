@@ -8,7 +8,7 @@ use std::{
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!(
-        "cargo:rustc-env=GYRCORA_TARGET={}",
+        "cargo:rustc-env=GPROXY_TARGET={}",
         env::var("TARGET").unwrap()
     );
     if env::var_os("CARGO_FEATURE_CONSOLE").is_none() {
@@ -18,7 +18,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", root.display());
     let built = fs::read_to_string(root.join("index.html")).unwrap_or_default();
     assert!(
-        built.contains("<title>gyrcora</title>") && built.contains("/console/assets/"),
+        built.contains("<title>GPROXY</title>") && built.contains("/console/assets/"),
         "build the web console first with pnpm --dir console build"
     );
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("assets.rs");

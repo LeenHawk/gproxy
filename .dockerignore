@@ -10,9 +10,9 @@
 **/.*
 **/node_modules
 **/target
-**/gyrcora-data
-**/gyrcora.toml
-**/gyrcora.json
+**/gproxy-data
+**/gproxy.toml
+**/gproxy.json
 **/*.db
 **/*.db-*
 **/*.key

@@ -5,7 +5,7 @@
     "management": "管理"
   },
   "instance": {
-    "about": "关于 gyrcora",
+    "about": "关于 GPROXY",
     "components": "各组件的许可证见源码仓库。",
     "description": "开源、自托管的大模型 API 网关。",
     "font": "字体",
@@ -287,7 +287,7 @@
     "rotateRestart": "网关会生成新密钥并重启，把所有内容重新加密。旧密钥保存为 master.key.old，恢复旧备份时要用。",
     "rotateLater": "网关会生成新密钥，下次启动时把所有内容重新加密。旧密钥保存为 master.key.old，恢复旧备份时要用。",
     "several": "如果有其他网关共用此数据库，请先停止它们，它们仍在使用旧密钥。",
-    "env": "由 GYRCORA_MASTER_KEY 设置。更换时把它改成新密钥，把旧密钥放到 GYRCORA_MASTER_KEY_PREVIOUS，然后重启。",
+    "env": "由 GPROXY_MASTER_KEY 设置。更换时把它改成新密钥，把旧密钥放到 GPROXY_MASTER_KEY_PREVIOUS，然后重启。",
     "rotated": "新密钥在下次启动时生效"
   },
   "filter": { "active_other": "{{count}} 个筛选条件", "any": "不限", "clear": "清除筛选", "credential_id": "凭证", "key_id": "密钥 ID", "model": "模型", "more": "筛选", "operation": "操作", "provider": "供应商", "status": "HTTP 状态", "user_id": "用户" },

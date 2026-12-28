@@ -136,7 +136,7 @@ dependencies = [
  "axum",
  "cli",
  "flate2",
- "gyrcora-axum",
+ "gproxy-axum",
  "open",
  "serde",
  "serde_json",
@@ -1100,8 +1100,8 @@ dependencies = [
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
- "gyrcora",
- "gyrcora-axum",
+ "gproxy",
+ "gproxy-axum",
  "hex",
  "reqwest 0.13.5",
  "sea-orm",
@@ -2645,6 +2645,102 @@ dependencies = [
 ]
 
 [[package]]
+name = "gproxy"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "aes-gcm",
+ "arc-swap",
+ "base64 0.22.1",
+ "blake3",
+ "bytes",
+ "form_urlencoded",
+ "futures-util",
+ "getrandom 0.4.4",
+ "gproxy-billing",
+ "gproxy-cache",
+ "gproxy-channel 5.0.0-alpha.0",
+ "gproxy-client 5.0.0-alpha.0",
+ "gproxy-convert",
+ "gproxy-expression",
+ "gproxy-file",
+ "gproxy-ir",
+ "gproxy-mcp",
+ "gproxy-metering",
+ "gproxy-oauth",
+ "gproxy-observability",
+ "gproxy-protocol 5.0.0-alpha.0",
+ "gproxy-resource",
+ "gproxy-rewrite",
+ "gproxy-scheduler",
+ "gproxy-store",
+ "gproxy-tokenizer",
+ "http",
+ "multer",
+ "percent-encoding",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+ "web-time",
+]
+
+[[package]]
+name = "gproxy-axum"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "argon2",
+ "axum",
+ "base64 0.22.1",
+ "form_urlencoded",
+ "futures-util",
+ "getrandom 0.4.4",
+ "gproxy",
+ "multer",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tokio",
+ "tower",
+ "tracing",
+ "ts-rs",
+ "url",
+ "zip",
+]
+
+[[package]]
+name = "gproxy-billing"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "gproxy-metering",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+]
+
+[[package]]
+name = "gproxy-cache"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "getrandom 0.4.4",
+ "redis",
+ "thiserror 2.0.21",
+ "tokio",
+ "web-time",
+]
+
+[[package]]
 name = "gproxy-channel"
 version = "4.4.0"
 source = "git+https://github.com/LeenHawk/gproxy?rev=fcd921616a10528d06a2571f1ec84ed8ee3fa746#fcd921616a10528d06a2571f1ec84ed8ee3fa746"
@@ -2655,8 +2751,8 @@ dependencies = [
  "getrandom 0.2.17",
  "getrandom 0.4.4",
  "gloo-timers",
- "gproxy-client",
- "gproxy-protocol",
+ "gproxy-client 4.4.0",
+ "gproxy-protocol 4.4.0",
  "gproxy-upstream",
  "hmac",
  "http",
@@ -2682,12 +2778,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "gproxy-channel"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "futures-util",
+ "gproxy-cache",
+ "gproxy-channel 4.4.0",
+ "gproxy-client 4.4.0",
+ "gproxy-client 5.0.0-alpha.0",
+ "gproxy-metering",
+ "gproxy-protocol 4.4.0",
+ "gproxy-protocol 5.0.0-alpha.0",
+ "gproxy-upstream",
+ "http",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
 name = "gproxy-client"
 version = "4.4.0"
 source = "git+https://github.com/LeenHawk/gproxy?rev=fcd921616a10528d06a2571f1ec84ed8ee3fa746#fcd921616a10528d06a2571f1ec84ed8ee3fa746"
 dependencies = [
  "futures-util",
- "gproxy-protocol",
+ "gproxy-protocol 4.4.0",
  "http",
  "moka",
  "serde",
@@ -2695,6 +2811,153 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "gproxy-client"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "bytes",
+ "futures-channel",
+ "futures-util",
+ "gproxy-protocol 5.0.0-alpha.0",
+ "http",
+ "js-sys",
+ "moka",
+ "openssl-sys",
+ "reqwest 0.12.28",
+ "reqwest 0.13.5",
+ "reqwest-websocket",
+ "send_wrapper",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "ts-rs",
+ "url",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm-streams 0.5.0",
+ "web-sys",
+ "wreq",
+ "wreq-util",
+]
+
+[[package]]
+name = "gproxy-convert"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "async-stream",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "form_urlencoded",
+ "futures-util",
+ "gproxy-ir",
+ "gproxy-protocol 5.0.0-alpha.0",
+ "http",
+ "multer",
+ "percent-encoding",
+ "png",
+ "serde",
+ "serde_json",
+ "url",
+ "uuid",
+ "web-time",
+]
+
+[[package]]
+name = "gproxy-expression"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "fancy-regex",
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
+name = "gproxy-file"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "futures-util",
+ "opendal-core",
+ "opendal-executor-tokio",
+ "opendal-http-transport-reqwest",
+ "opendal-service-fs",
+ "opendal-service-s3",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
+name = "gproxy-ir"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "bytes",
+ "futures-core",
+]
+
+[[package]]
+name = "gproxy-mcp"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "form_urlencoded",
+ "futures-util",
+ "gproxy-client 5.0.0-alpha.0",
+ "gproxy-protocol 5.0.0-alpha.0",
+ "http",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
+name = "gproxy-metering"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "gproxy-protocol 5.0.0-alpha.0",
+ "http",
+ "memchr",
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
+name = "gproxy-oauth"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "jsonwebtoken",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "gproxy-observability"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "blake3",
+ "bytes",
+ "fastcdc",
+ "http",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+ "zstd",
 ]
 
 [[package]]
@@ -2719,6 +2982,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "gproxy-protocol"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gproxy-protocol-macros"
 version = "4.4.0"
 source = "git+https://github.com/LeenHawk/gproxy?rev=fcd921616a10528d06a2571f1ec84ed8ee3fa746#fcd921616a10528d06a2571f1ec84ed8ee3fa746"
@@ -2729,6 +3005,71 @@ dependencies = [
 ]
 
 [[package]]
+name = "gproxy-resource"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "blake3",
+ "bytes",
+ "futures-util",
+ "gproxy-file",
+ "gproxy-ir",
+]
+
+[[package]]
+name = "gproxy-rewrite"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "fancy-regex",
+ "form_urlencoded",
+ "gproxy-expression",
+ "http",
+ "jmespath",
+ "json-patch 6.0.0",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ts-rs",
+]
+
+[[package]]
+name = "gproxy-scheduler"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "gproxy-expression",
+ "serde",
+ "ts-rs",
+ "web-time",
+]
+
+[[package]]
+name = "gproxy-store"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "gproxy-billing",
+ "gproxy-file",
+ "gproxy-metering",
+ "gproxy-oauth",
+ "gproxy-observability",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
+name = "gproxy-tokenizer"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "tiktoken-rs",
+ "tokenizers",
+]
+
+[[package]]
 name = "gproxy-upstream"
 version = "4.4.0"
 source = "git+https://github.com/LeenHawk/gproxy?rev=fcd921616a10528d06a2571f1ec84ed8ee3fa746#fcd921616a10528d06a2571f1ec84ed8ee3fa746"
@@ -2736,8 +3077,8 @@ dependencies = [
  "base64 0.23.1",
  "form_urlencoded",
  "getrandom 0.4.4",
- "gproxy-client",
- "gproxy-protocol",
+ "gproxy-client 4.4.0",
+ "gproxy-protocol 4.4.0",
  "http",
  "serde",
  "serde_json",
@@ -2808,347 +3149,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "gyrcora"
-version = "5.0.0-alpha.0"
-dependencies = [
- "aes-gcm",
- "arc-swap",
- "base64 0.22.1",
- "blake3",
- "bytes",
- "form_urlencoded",
- "futures-util",
- "getrandom 0.4.4",
- "gyrcora-billing",
- "gyrcora-cache",
- "gyrcora-channel",
- "gyrcora-client",
- "gyrcora-convert",
- "gyrcora-expression",
- "gyrcora-file",
- "gyrcora-ir",
- "gyrcora-mcp",
- "gyrcora-metering",
- "gyrcora-oauth",
- "gyrcora-observability",
- "gyrcora-protocol",
- "gyrcora-resource",
- "gyrcora-rewrite",
- "gyrcora-scheduler",
- "gyrcora-store",
- "gyrcora-tokenizer",
- "http",
- "multer",
- "percent-encoding",
- "reqwest 0.13.5",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "ts-rs",
- "url",
- "web-time",
-]
-
-[[package]]
-name = "gyrcora-axum"
-version = "5.0.0-alpha.0"
-dependencies = [
- "argon2",
- "axum",
- "base64 0.22.1",
- "form_urlencoded",
- "futures-util",
- "getrandom 0.4.4",
- "gyrcora",
- "multer",
- "percent-encoding",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "tokio",
- "tower",
- "tracing",
- "ts-rs",
- "url",
- "zip",
-]
-
-[[package]]
-name = "gyrcora-billing"
-version = "5.0.0-alpha.0"
-dependencies = [
- "chrono",
- "chrono-tz",
- "gyrcora-metering",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
-]
-
-[[package]]
-name = "gyrcora-cache"
-version = "5.0.0-alpha.0"
-dependencies = [
- "async-trait",
- "futures-util",
- "getrandom 0.4.4",
- "redis",
- "thiserror 2.0.21",
- "tokio",
- "web-time",
-]
-
-[[package]]
-name = "gyrcora-channel"
-version = "5.0.0-alpha.0"
-dependencies = [
- "futures-util",
- "gproxy-channel",
- "gproxy-client",
- "gproxy-protocol",
- "gproxy-upstream",
- "gyrcora-cache",
- "gyrcora-client",
- "gyrcora-metering",
- "gyrcora-protocol",
- "http",
- "serde",
- "serde_json",
- "ts-rs",
- "url",
-]
-
-[[package]]
-name = "gyrcora-client"
-version = "5.0.0-alpha.0"
-dependencies = [
- "bytes",
- "futures-channel",
- "futures-util",
- "gyrcora-protocol",
- "http",
- "js-sys",
- "moka",
- "openssl-sys",
- "reqwest 0.12.28",
- "reqwest 0.13.5",
- "reqwest-websocket",
- "send_wrapper",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "ts-rs",
- "url",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "wasm-streams 0.5.0",
- "web-sys",
- "wreq",
- "wreq-util",
-]
-
-[[package]]
-name = "gyrcora-convert"
-version = "5.0.0-alpha.0"
-dependencies = [
- "async-stream",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "form_urlencoded",
- "futures-util",
- "gyrcora-ir",
- "gyrcora-protocol",
- "http",
- "multer",
- "percent-encoding",
- "png",
- "serde",
- "serde_json",
- "url",
- "uuid",
- "web-time",
-]
-
-[[package]]
-name = "gyrcora-expression"
-version = "5.0.0-alpha.0"
-dependencies = [
- "fancy-regex",
- "serde",
- "serde_json",
- "ts-rs",
-]
-
-[[package]]
-name = "gyrcora-file"
-version = "5.0.0-alpha.0"
-dependencies = [
- "futures-util",
- "opendal-core",
- "opendal-executor-tokio",
- "opendal-http-transport-reqwest",
- "opendal-service-fs",
- "opendal-service-s3",
- "wasm-bindgen-futures",
-]
-
-[[package]]
-name = "gyrcora-ir"
-version = "5.0.0-alpha.0"
-dependencies = [
- "bytes",
- "futures-core",
-]
-
-[[package]]
-name = "gyrcora-mcp"
-version = "5.0.0-alpha.0"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "form_urlencoded",
- "futures-util",
- "gyrcora-client",
- "gyrcora-protocol",
- "http",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
- "url",
-]
-
-[[package]]
-name = "gyrcora-metering"
-version = "5.0.0-alpha.0"
-dependencies = [
- "gyrcora-protocol",
- "http",
- "memchr",
- "serde",
- "serde_json",
- "ts-rs",
-]
-
-[[package]]
-name = "gyrcora-oauth"
-version = "5.0.0-alpha.0"
-dependencies = [
- "base64 0.22.1",
- "getrandom 0.4.4",
- "jsonwebtoken",
- "percent-encoding",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "thiserror 2.0.21",
- "url",
-]
-
-[[package]]
-name = "gyrcora-observability"
-version = "5.0.0-alpha.0"
-dependencies = [
- "base64 0.22.1",
- "blake3",
- "bytes",
- "fastcdc",
- "http",
- "percent-encoding",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
- "zstd",
-]
-
-[[package]]
-name = "gyrcora-protocol"
-version = "5.0.0-alpha.0"
-dependencies = [
- "bytes",
- "futures-core",
- "futures-sink",
- "http",
- "schemars 1.2.3",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "gyrcora-resource"
-version = "5.0.0-alpha.0"
-dependencies = [
- "blake3",
- "bytes",
- "futures-util",
- "gyrcora-file",
- "gyrcora-ir",
-]
-
-[[package]]
-name = "gyrcora-rewrite"
-version = "5.0.0-alpha.0"
-dependencies = [
- "fancy-regex",
- "form_urlencoded",
- "gyrcora-expression",
- "http",
- "jmespath",
- "json-patch 6.0.0",
- "serde",
- "serde_json",
- "sha2",
- "ts-rs",
-]
-
-[[package]]
-name = "gyrcora-scheduler"
-version = "5.0.0-alpha.0"
-dependencies = [
- "gyrcora-expression",
- "serde",
- "ts-rs",
- "web-time",
-]
-
-[[package]]
-name = "gyrcora-store"
-version = "5.0.0-alpha.0"
-dependencies = [
- "base64 0.22.1",
- "getrandom 0.4.4",
- "gyrcora-billing",
- "gyrcora-file",
- "gyrcora-metering",
- "gyrcora-oauth",
- "gyrcora-observability",
- "sea-orm",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "ts-rs",
- "url",
-]
-
-[[package]]
-name = "gyrcora-tokenizer"
-version = "5.0.0-alpha.0"
-dependencies = [
- "tiktoken-rs",
- "tokenizers",
 ]
 
 [[package]]

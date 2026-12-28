@@ -1,6 +1,6 @@
-//! Host settings: an optional TOML or JSON file, then `GYRCORA_*` variables.
+//! Host settings: an optional TOML or JSON file, then `GPROXY_*` variables.
 use crate::Result;
-use gyrcora::{
+use gproxy::{
     oauth::Client,
     standard::{OpenAiApi, Profile, Services},
 };
@@ -71,16 +71,16 @@ pub struct S3 {
 impl S3 {
     fn from_env(file: Option<Self>) -> Result<Option<Self>> {
         let mut s3 = file.unwrap_or_default();
-        if let Some(value) = var("GYRCORA_S3_BUCKET")? {
+        if let Some(value) = var("GPROXY_S3_BUCKET")? {
             s3.bucket = value;
         }
-        if let Some(value) = var("GYRCORA_S3_PREFIX")? {
+        if let Some(value) = var("GPROXY_S3_PREFIX")? {
             s3.prefix = value;
         }
-        s3.endpoint = var("GYRCORA_S3_ENDPOINT")?.or(s3.endpoint);
-        s3.region = var("GYRCORA_S3_REGION")?.or(s3.region);
-        s3.access_key_id = var("GYRCORA_S3_ACCESS_KEY_ID")?.or(s3.access_key_id);
-        s3.secret_access_key = var("GYRCORA_S3_SECRET_ACCESS_KEY")?.or(s3.secret_access_key);
+        s3.endpoint = var("GPROXY_S3_ENDPOINT")?.or(s3.endpoint);
+        s3.region = var("GPROXY_S3_REGION")?.or(s3.region);
+        s3.access_key_id = var("GPROXY_S3_ACCESS_KEY_ID")?.or(s3.access_key_id);
+        s3.secret_access_key = var("GPROXY_S3_SECRET_ACCESS_KEY")?.or(s3.secret_access_key);
         if s3.bucket.is_empty() {
             let set = s3.endpoint.is_some() || s3.access_key_id.is_some();
             return match set {
@@ -99,7 +99,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             listen: (Ipv4Addr::LOCALHOST, 8787).into(),
-            data_dir: "gyrcora-data".into(),
+            data_dir: "gproxy-data".into(),
             public_url: None,
             database_url: None,
             redis_url: None,
@@ -124,29 +124,29 @@ pub fn without_version(url: &str) -> String {
 }
 
 impl Config {
-    /// An explicit file must exist. `gyrcora.toml` is used only if present.
+    /// An explicit file must exist. `gproxy.toml` is used only if present.
     pub fn load(explicit: Option<PathBuf>) -> Result<Self> {
         let path = match explicit {
             Some(path) => Some(path),
-            None => var("GYRCORA_CONFIG")?.map(PathBuf::from).or_else(|| {
-                let default = PathBuf::from("gyrcora.toml");
+            None => var("GPROXY_CONFIG")?.map(PathBuf::from).or_else(|| {
+                let default = PathBuf::from("gproxy.toml");
                 default.exists().then_some(default)
             }),
         };
         Self::resolve(path, Self::default())
     }
 
-    /// Launching from a file manager must never pick up a gyrcora.toml from
+    /// Launching from a file manager must never pick up a gproxy.toml from
     /// its working directory. An explicit user configuration still wins.
     pub fn desktop(dir: &Path) -> Result<Self> {
-        let file = dir.join("gyrcora.toml");
-        let path = var("GYRCORA_CONFIG")?
+        let file = dir.join("gproxy.toml");
+        let path = var("GPROXY_CONFIG")?
             .map(PathBuf::from)
             .or_else(|| file.exists().then_some(file));
         Self::resolve(
             path,
             Self {
-                data_dir: dir.join("gyrcora-data"),
+                data_dir: dir.join("gproxy-data"),
                 ..Default::default()
             },
         )
@@ -157,19 +157,17 @@ impl Config {
             Some(path) => Self::read(path)?,
             None => defaults,
         };
-        if let Some(value) = var("GYRCORA_LISTEN")? {
-            config.listen = value
-                .parse()
-                .map_err(|_| "GYRCORA_LISTEN must be IP:port")?;
+        if let Some(value) = var("GPROXY_LISTEN")? {
+            config.listen = value.parse().map_err(|_| "GPROXY_LISTEN must be IP:port")?;
         }
-        if let Some(value) = var("GYRCORA_DATA_DIR")? {
+        if let Some(value) = var("GPROXY_DATA_DIR")? {
             config.data_dir = value.into();
         }
-        config.public_url = var("GYRCORA_PUBLIC_URL")?
+        config.public_url = var("GPROXY_PUBLIC_URL")?
             .or(config.public_url)
             .map(|url| without_version(&url));
-        config.database_url = var("GYRCORA_DATABASE_URL")?.or(config.database_url);
-        config.redis_url = var("GYRCORA_REDIS_URL")?.or(config.redis_url);
+        config.database_url = var("GPROXY_DATABASE_URL")?.or(config.database_url);
+        config.redis_url = var("GPROXY_REDIS_URL")?.or(config.redis_url);
         config.s3 = S3::from_env(config.s3)?;
         config.check()?;
         Ok(config)
@@ -209,8 +207,8 @@ impl Config {
                 return Err(format!("provider id {id:?} is empty or already used").into());
             }
 
-            if !gyrcora::channel::builtin::available(&provider.channel) {
-                return Err(format!("provider {id}: unknown channel, see gyrcora channels").into());
+            if !gproxy::channel::builtin::available(&provider.channel) {
+                return Err(format!("provider {id}: unknown channel, see gproxy channels").into());
             }
             if provider.models.is_empty() {
                 return Err(format!("provider {id}: models is empty").into());
@@ -228,7 +226,7 @@ impl Config {
         if self
             .public_url
             .as_deref()
-            .is_some_and(|url| !gyrcora::config::is_public_url(url))
+            .is_some_and(|url| !gproxy::config::is_public_url(url))
         {
             return Err("public_url must be a plain HTTP(S) URL".into());
         }

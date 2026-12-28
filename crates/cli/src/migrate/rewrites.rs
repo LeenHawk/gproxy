@@ -6,7 +6,7 @@ use super::{
     report::Report,
     source::RewriteRule,
 };
-use gyrcora::{
+use gproxy::{
     config::{Document, RewriteGroup, RuleSet, RuleSetBinding},
     expression::{Expression, Scalar},
     observability::is_secret_parameter,

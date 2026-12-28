@@ -1,6 +1,6 @@
 //! Channel settings that v4 kept in the provider's config but applied itself.
 use super::{report::Report, source::Provider};
-use gyrcora::{channel::builtin, config};
+use gproxy::{channel::builtin, config};
 use serde_json::Value;
 
 /// v4 resolved the Claude fallbacks of these channels, whose upstreams do not.

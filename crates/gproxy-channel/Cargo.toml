@@ -1,0 +1,111 @@
+[package]
+name = "gproxy-channel"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+gproxy-protocol.workspace = true
+
+http.workspace = true
+ts-rs = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Pin the standalone vendor implementations together with their transport contracts.
+v4-channel = { package = "gproxy-channel", git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
+v4-upstream = { package = "gproxy-upstream", git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
+v4-protocol = { package = "gproxy-protocol", git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
+v4-client = { package = "gproxy-client", git = "https://github.com/LeenHawk/gproxy", rev = "fcd921616a10528d06a2571f1ec84ed8ee3fa746", default-features = false }
+gproxy-client = { workspace = true, features = ["wreq"] }
+gproxy-cache.workspace = true
+gproxy-metering.workspace = true
+url.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# TypeScript declarations of the management API; see gproxy-axum/src/contract.rs.
+ts = ["dep:ts-rs", "v4-channel/ts"]
+default = ["channels"]
+channels = [
+    "aistudio",
+    "playground",
+    "antigravity",
+    "aws_bedrock",
+    "azure",
+    "claudeapi",
+    "claudecode",
+    "claudeweb",
+    "cline",
+    "cloudflare_ai_gateway",
+    "codex",
+    "commandcode",
+    "copilotcli",
+    "custom",
+    "dashscope",
+    "deepseek",
+    "glm",
+    "minimax",
+    "devin",
+    "factory",
+    "geminicli",
+    "google_ai_plan",
+    "grokbuild",
+    "kimi",
+    "kiro",
+    "nvidia",
+    "openai",
+    "opencode",
+    "opendesign",
+    "orcaterm",
+    "openrouter",
+    "vercel",
+    "volcengine",
+    "vertex",
+    "vertexexpress",
+    "trae",
+    "workbuddy",
+    "xai",
+]
+aistudio = ["v4-channel/aistudio"]
+playground = ["v4-channel/playground"]
+antigravity = ["v4-channel/antigravity"]
+aws_bedrock = ["v4-channel/aws_bedrock"]
+azure = ["v4-channel/azure"]
+claudeapi = ["v4-channel/claudeapi"]
+claudecode = ["v4-channel/claudecode"]
+claudeweb = ["v4-channel/claudeweb"]
+cline = ["v4-channel/cline"]
+cloudflare_ai_gateway = ["v4-channel/cloudflare_ai_gateway"]
+codex = ["v4-channel/codex"]
+commandcode = ["v4-channel/commandcode"]
+copilotcli = ["v4-channel/copilotcli"]
+custom = ["v4-channel/custom"]
+dashscope = ["v4-channel/dashscope"]
+deepseek = ["v4-channel/deepseek"]
+glm = ["v4-channel/glm"]
+minimax = ["v4-channel/minimax"]
+devin = ["v4-channel/devin"]
+factory = ["v4-channel/factory"]
+geminicli = ["v4-channel/geminicli"]
+google_ai_plan = ["v4-channel/google_ai_plan"]
+grokbuild = ["v4-channel/grokbuild"]
+kimi = ["v4-channel/kimi"]
+kiro = ["v4-channel/kiro"]
+nvidia = ["v4-channel/nvidia"]
+openai = ["v4-channel/openai"]
+opencode = ["v4-channel/opencode"]
+opendesign = ["v4-channel/opendesign"]
+orcaterm = ["v4-channel/orcaterm"]
+openrouter = ["v4-channel/openrouter"]
+vercel = ["v4-channel/vercel"]
+volcengine = ["v4-channel/volcengine"]
+vertex = ["v4-channel/vertex"]
+vertexexpress = ["v4-channel/vertexexpress"]
+trae = ["v4-channel/trae"]
+workbuddy = ["v4-channel/workbuddy"]
+xai = ["v4-channel/xai"]

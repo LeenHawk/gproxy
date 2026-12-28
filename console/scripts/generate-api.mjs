@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 const target = fileURLToPath(new URL("../src/api/generated.ts", import.meta.url))
 const cargo = spawnSync(
   "cargo",
-  ["run", "--quiet", "--locked", "-p", "gyrcora-axum", "--features", "ts", "--example", "export-api"],
+  ["run", "--quiet", "--locked", "-p", "gproxy-axum", "--features", "ts", "--example", "export-api"],
   {
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
     encoding: "utf8",

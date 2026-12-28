@@ -1,7 +1,7 @@
 //! First start: the initial document, the administrator, the upstream keys and
 //! one gateway key. Nothing here runs once a configuration is published.
 use crate::{Result, config::Config, context, secrets};
-use gyrcora::{
+use gproxy::{
     billing::{
         policy::{
             Condition, Effect, ManagementAction as Action, ManagementCondition, Permission,
@@ -152,7 +152,7 @@ pub async fn credentials(config: &Config, store: &Store, vault: &Credentials) ->
             .filter(|secret| !secret.is_empty())
             .ok_or_else(|| format!("set {name} to import the key of provider {id}"))?;
         let secret = if profiles[id].uses_vendor() {
-            let material = gyrcora::channel::builtin::Material::import(
+            let material = gproxy::channel::builtin::Material::import(
                 &provider.channel,
                 &secret,
                 config.public_url.as_deref(),

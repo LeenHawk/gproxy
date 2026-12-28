@@ -1,16 +1,16 @@
 # From the repository root: docker compose -f deploy/compose.yaml up --build
 services:
-  gyrcora:
+  gproxy:
     build: ..
-    image: gyrcora:local
+    image: gproxy:local
     environment:
       # The address clients use. Required because the container listens on 0.0.0.0.
-      GYRCORA_PUBLIC_URL: ${GYRCORA_PUBLIC_URL:-http://127.0.0.1:8787}
+      GPROXY_PUBLIC_URL: ${GPROXY_PUBLIC_URL:-http://127.0.0.1:8787}
     ports:
       # Plain HTTP; put a TLS proxy in front before publishing it more widely.
       - "127.0.0.1:8787:8787"
     volumes:
-      - data:/var/lib/gyrcora
+      - data:/var/lib/gproxy
     restart: unless-stopped
     # Requests in flight get 30 seconds to finish.
     stop_grace_period: 40s

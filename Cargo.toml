@@ -1,26 +1,26 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/gyrcora-protocol",
-    "crates/gyrcora-ir",
-    "crates/gyrcora-convert",
-    "crates/gyrcora-channel",
-    "crates/gyrcora-client",
-    "crates/gyrcora-expression",
-    "crates/gyrcora-rewrite",
-    "crates/gyrcora-scheduler",
-    "crates/gyrcora-cache",
-    "crates/gyrcora-store",
-    "crates/gyrcora-file",
-    "crates/gyrcora-resource",
-    "crates/gyrcora-tokenizer",
-    "crates/gyrcora-metering",
-    "crates/gyrcora-billing",
-    "crates/gyrcora-observability",
-    "crates/gyrcora-oauth",
-    "crates/gyrcora-mcp",
-    "crates/gyrcora",
-    "crates/gyrcora-axum",
+    "crates/gproxy-protocol",
+    "crates/gproxy-ir",
+    "crates/gproxy-convert",
+    "crates/gproxy-channel",
+    "crates/gproxy-client",
+    "crates/gproxy-expression",
+    "crates/gproxy-rewrite",
+    "crates/gproxy-scheduler",
+    "crates/gproxy-cache",
+    "crates/gproxy-store",
+    "crates/gproxy-file",
+    "crates/gproxy-resource",
+    "crates/gproxy-tokenizer",
+    "crates/gproxy-metering",
+    "crates/gproxy-billing",
+    "crates/gproxy-observability",
+    "crates/gproxy-oauth",
+    "crates/gproxy-mcp",
+    "crates/gproxy",
+    "crates/gproxy-axum",
     "crates/cli",
     "crates/app",
 ]
@@ -30,39 +30,39 @@ version = "5.0.0-alpha.0"
 authors = ["Leen Hawk <leenhawk@leenhawk.com>"]
 edition = "2024"
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/aetherhan/gyrcora"
+repository = "https://github.com/LeenHawk/gproxy"
 publish = false
 
 [workspace.dependencies]
 # Workspace crates: protocol and data model.
-gyrcora-protocol = { path = "crates/gyrcora-protocol" }
-gyrcora-ir = { path = "crates/gyrcora-ir" }
-gyrcora-convert = { path = "crates/gyrcora-convert" }
+gproxy-protocol = { path = "crates/gproxy-protocol" }
+gproxy-ir = { path = "crates/gproxy-ir" }
+gproxy-convert = { path = "crates/gproxy-convert" }
 
 # Workspace crates: channels and transport.
-gyrcora-channel = { path = "crates/gyrcora-channel" }
-gyrcora-client = { path = "crates/gyrcora-client", default-features = false }
+gproxy-channel = { path = "crates/gproxy-channel" }
+gproxy-client = { path = "crates/gproxy-client", default-features = false }
 
 # Workspace crates: routing and rewriting.
-gyrcora-expression = { path = "crates/gyrcora-expression" }
-gyrcora-rewrite = { path = "crates/gyrcora-rewrite" }
-gyrcora-scheduler = { path = "crates/gyrcora-scheduler" }
+gproxy-expression = { path = "crates/gproxy-expression" }
+gproxy-rewrite = { path = "crates/gproxy-rewrite" }
+gproxy-scheduler = { path = "crates/gproxy-scheduler" }
 
 # Workspace crates: storage and token counting.
-gyrcora-cache = { path = "crates/gyrcora-cache", default-features = false }
-gyrcora-store = { path = "crates/gyrcora-store" }
-gyrcora-file = { path = "crates/gyrcora-file" }
-gyrcora-resource = { path = "crates/gyrcora-resource" }
-gyrcora-tokenizer = { path = "crates/gyrcora-tokenizer" }
-gyrcora-billing = { path = "crates/gyrcora-billing" }
-gyrcora-metering = { path = "crates/gyrcora-metering" }
-gyrcora-observability = { path = "crates/gyrcora-observability", default-features = false }
+gproxy-cache = { path = "crates/gproxy-cache", default-features = false }
+gproxy-store = { path = "crates/gproxy-store" }
+gproxy-file = { path = "crates/gproxy-file" }
+gproxy-resource = { path = "crates/gproxy-resource" }
+gproxy-tokenizer = { path = "crates/gproxy-tokenizer" }
+gproxy-billing = { path = "crates/gproxy-billing" }
+gproxy-metering = { path = "crates/gproxy-metering" }
+gproxy-observability = { path = "crates/gproxy-observability", default-features = false }
 
 # Workspace crates: engine and hosts.
-gyrcora-oauth = { path = "crates/gyrcora-oauth" }
-gyrcora-mcp = { path = "crates/gyrcora-mcp" }
-gyrcora = { path = "crates/gyrcora" }
-gyrcora-axum = { path = "crates/gyrcora-axum" }
+gproxy-oauth = { path = "crates/gproxy-oauth" }
+gproxy-mcp = { path = "crates/gproxy-mcp" }
+gproxy = { path = "crates/gproxy" }
+gproxy-axum = { path = "crates/gproxy-axum" }
 
 # OAuth credentials, PKCE, workload assertions and random IDs.
 base64 = "0.22"

@@ -5,7 +5,7 @@
 //! metric. So every combination is evaluated here and listed, the largest
 //! prompt first.
 use super::source::{ATOMS, PriceRate, PriceTier};
-use gyrcora::{
+use gproxy::{
     billing::pricing::{Price, Rate, When},
     metering::Metric,
 };

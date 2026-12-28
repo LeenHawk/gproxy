@@ -86,7 +86,7 @@ for (const [endpoint, { properties: fields }] of Object.entries(Api.properties))
 
 const spec = {
   openapi: "3.1.0",
-  info: { title: "gyrcora management API", version: "5" },
+  info: { title: "GPROXY management API", version: "5" },
   security: [{ session: [] }, { bootstrap: [] }],
   paths,
   components: {

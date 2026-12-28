@@ -24,7 +24,7 @@ export function AboutPage() {
       </Section>
       <Section title={t("instance.licences")}>
         <Facts items={[
-          ["gyrcora", link(`${REPOSITORY}/blob/main/LICENSE`, "AGPL-3.0-or-later")],
+          ["GPROXY", link(`${REPOSITORY}/blob/main/LICENSE`, "AGPL-3.0-or-later")],
         ]} />
         <p className="hint">{t("instance.components")}</p>
       </Section>

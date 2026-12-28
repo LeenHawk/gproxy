@@ -12,7 +12,7 @@ use std::{
 };
 
 const UPGRADING: &str = "upgrading";
-const SCHEMA: &str = "gyrcora_upgrading";
+const SCHEMA: &str = "gproxy_upgrading";
 const V4_TABLES: &str = "('seaql_migrations', 'provider_models', 'rewrite_rule_sets')";
 
 /// The path in a `sqlite:` URL.
@@ -36,7 +36,7 @@ async fn is_v4(db: &DatabaseConnection) -> Result<bool> {
             backend,
             format!(
                 "SELECT COUNT(CASE WHEN name IN {V4_TABLES} THEN 1 END), \
-                 COUNT(CASE WHEN name = 'gyrcora_config' THEN 1 END) FROM {tables}"
+                 COUNT(CASE WHEN name = 'gproxy_config' THEN 1 END) FROM {tables}"
             ),
         ))
         .await
@@ -115,7 +115,7 @@ async fn run(options: &Options, db: &DatabaseConnection, to: &Path, staging: &Pa
             report
         }
         (Ok(report), None) => {
-            merge(db, &staging.join("gyrcora.db")).await?;
+            merge(db, &staging.join("gproxy.db")).await?;
             report
         }
         (Err(error), target) => {

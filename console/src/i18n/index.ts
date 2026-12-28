@@ -17,7 +17,7 @@ declare module "i18next" {
   }
 }
 
-const KEY = "gyrcora.language"
+const KEY = "gproxy.language"
 const loaders: Record<Exclude<Language, "en">, () => Promise<{ default: object }>> = {
   "zh-CN": () => import("./zh-CN.json"),
   "zh-TW": () => import("./zh-TW.json"),

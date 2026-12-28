@@ -1,5 +1,9 @@
 //! Generated host secrets live in owner-only files. They are never printed.
 use crate::Result;
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD},
+};
 use std::{
     env, fs,
     io::{self, Write},
@@ -51,8 +55,8 @@ fn load(name: &str, path: &Path, generate: bool) -> Result<String> {
     Ok(value)
 }
 
-const MASTER: &str = "GYRCORA_MASTER_KEY";
-const PREVIOUS: &str = "GYRCORA_MASTER_KEY_PREVIOUS";
+const MASTER: &str = "GPROXY_MASTER_KEY";
+const PREVIOUS: &str = "GPROXY_MASTER_KEY_PREVIOUS";
 
 const NEXT: &str = "master.key.next";
 const OLD: &str = "master.key.old";
@@ -67,16 +71,28 @@ pub struct MasterKey {
     next: Option<PathBuf>,
 }
 
-fn parse(text: &str) -> Result<Key> {
-    let invalid = "the master key must be 64 hexadecimal characters";
+pub fn hex(text: &str) -> Option<[u8; 32]> {
+    let mut bytes = [0; 32];
     if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(invalid.into());
+        return None;
     }
-    let mut key = [0; 32];
-    for (i, byte) in key.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).map_err(|_| invalid)?;
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
     }
-    Ok(key)
+    Some(bytes)
+}
+
+/// A key of 64 hexadecimal digits, or 32 bytes in any base64 alphabet, as in v4.
+pub fn parse(text: &str) -> Result<Key> {
+    hex(text)
+        .or_else(|| {
+            [STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD]
+                .iter()
+                .find_map(|alphabet| alphabet.decode(text).ok())?
+                .try_into()
+                .ok()
+        })
+        .ok_or_else(|| "the master key must be 32 bytes in hexadecimal or base64".into())
 }
 
 /// None if the file does not exist.
@@ -96,7 +112,7 @@ pub fn external() -> bool {
 pub fn master_key(data_dir: &Path, generate: bool) -> Result<MasterKey> {
     let file = data_dir.join("master.key");
     if external() {
-        let current = parse(&load(MASTER, &file, false)?)?;
+        let current = parse(load(MASTER, &file, false)?.trim())?;
         let previous = match env::var(PREVIOUS) {
             Ok(text) if !text.is_empty() => Some(parse(text.trim())?),
             _ => key_file(&file)?,
@@ -159,7 +175,7 @@ impl MasterKey {
 
 pub fn admin_token(data_dir: &Path, generate: bool) -> Result<String> {
     let token = load(
-        "GYRCORA_ADMIN_TOKEN",
+        "GPROXY_ADMIN_TOKEN",
         &data_dir.join("admin.token"),
         generate,
     )?;

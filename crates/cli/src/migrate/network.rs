@@ -8,7 +8,7 @@ use super::{
     source::{ConnectionProfile, Provider},
 };
 use crate::Result;
-use gyrcora::{
+use gproxy::{
     client::{Backend, ClientPool, ConnectionConfig, EmulationConfig, ProxyConfig, RetryPolicy},
     config::{ClientProfile, Document, NetworkBinding, NetworkSettings, carries_secret},
     management::ManagementError,

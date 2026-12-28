@@ -36,7 +36,7 @@ function Export() {
     setError(null)
     try {
       const text = await call("POST /operator/export", { body: { secrets } })
-      save(`gyrcora-configuration-${new Date().toISOString().slice(0, 10)}${secrets ? "-secrets" : ""}.json`, text)
+      save(`gproxy-configuration-${new Date().toISOString().slice(0, 10)}${secrets ? "-secrets" : ""}.json`, text)
       setSecrets(false)
     } catch (reason) {
       setError(reason)

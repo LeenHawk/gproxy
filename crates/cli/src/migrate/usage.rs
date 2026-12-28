@@ -7,7 +7,7 @@ use super::{
     source::{ATOMS, CredentialCycle, QuotaWindow, Source, Totals, Usage},
 };
 use crate::{Result, context};
-use gyrcora::{
+use gproxy::{
     billing::{Access, Identity, quota::Subject},
     metering::{Completeness, Metric, RequestFacts, Usage as Metered},
     observability::{self, Timing},
@@ -402,7 +402,7 @@ pub async fn reconcile(
         )
         .await?;
     let sql = "SELECT COUNT(*) AS units, CAST(COALESCE(SUM(nanos), 0) AS BIGINT) AS nanos \
-               FROM gyrcora_ledger_units";
+               FROM gproxy_ledger_units";
     let imported =
         Imported::find_by_statement(Statement::from_string(db.get_database_backend(), sql))
             .one(db)

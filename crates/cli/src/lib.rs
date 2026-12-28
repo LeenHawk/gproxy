@@ -15,7 +15,7 @@ pub mod transfer;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub mod update;
 
-use gyrcora_axum::{Api, CustomConsole, Listener, Management, Server};
+use gproxy_axum::{Api, CustomConsole, Listener, Management, Server};
 use std::{error::Error, fmt::Display, sync::Arc};
 
 #[cfg(feature = "console")]

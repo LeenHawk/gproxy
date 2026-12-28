@@ -2,10 +2,6 @@
 use super::{export, postgres, report::Report, schema};
 use crate::{Result, context, secrets};
 use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
-use base64::{
-    Engine,
-    engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD},
-};
 use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, FromQueryResult,
     Statement,
@@ -496,22 +492,13 @@ struct Count {
 pub struct MasterKey(Option<[u8; 32]>);
 
 impl MasterKey {
-    /// v4 took 64 hexadecimal digits or 32 bytes in any base64 alphabet.
     pub fn from_env() -> Result<Self> {
         let text = env::var("GPROXY_MASTER_KEY").unwrap_or_default();
         let text = text.trim();
         if text.is_empty() {
             return Ok(Self(None));
         }
-        let key = hex(text).or_else(|| {
-            [STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD]
-                .iter()
-                .find_map(|alphabet| alphabet.decode(text).ok())?
-                .try_into()
-                .ok()
-        });
-        key.map(|key| Self(Some(key)))
-            .ok_or_else(|| "GPROXY_MASTER_KEY must be 32 bytes in hexadecimal or base64".into())
+        secrets::parse(text).map(|key| Self(Some(key)))
     }
 
     /// Open a v4 envelope. `id` is the row it belongs to.
@@ -533,17 +520,6 @@ impl MasterKey {
         serde_json::from_slice(&plain)
             .map_err(|_| format!("the secret of {id:?} is not valid JSON").into())
     }
-}
-
-pub fn hex(text: &str) -> Option<[u8; 32]> {
-    let mut bytes = [0; 32];
-    if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    for (i, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
-    }
-    Some(bytes)
 }
 
 pub struct Source {

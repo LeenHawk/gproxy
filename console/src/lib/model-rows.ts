@@ -6,7 +6,7 @@ export type ModelRow = [name: string, native: string, route?: ModelRoute | null]
 
 /** A map cannot represent duplicate rows. Keep them until the operator
  * resolves the conflict instead of saving the first row silently. */
-export const invalidRows = createStore<Record<string, ModelRow[]>>({}, "gyrcora.invalidModels", sessionStorage)
+export const invalidRows = createStore<Record<string, ModelRow[]>>({}, "gproxy.invalidModels", sessionStorage)
 
 export function pendingRows(id: string, rows?: ModelRow[]) {
   const { [id]: _, ...others } = invalidRows.get()

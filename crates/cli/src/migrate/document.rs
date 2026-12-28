@@ -10,7 +10,7 @@ use super::{
     },
 };
 use crate::{Result, bootstrap, config::Config};
-use gyrcora::{
+use gproxy::{
     billing::{
         policy::{
             Audience, Ceiling, Condition, Effect, Group, ModelMember, Permission as Access, Rule,

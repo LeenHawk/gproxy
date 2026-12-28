@@ -1,6 +1,6 @@
-# gyrcora desktop
+# GPROXY desktop
 
-`gyrcora-desktop` runs the same gateway as the `gyrcora` command and shows the
+`gproxy-desktop` runs the same gateway as the `gproxy` command and shows the
 console in a native window. The gateway keeps running in the tray when the
 window is closed. Quitting waits for requests in progress, for at most 30 seconds.
 
@@ -8,7 +8,7 @@ window is closed. Quitting waits for requests in progress, for at most 30 second
 
 The native menu follows the system language and supports English, Russian,
 Simplified Chinese and Traditional Chinese. It shows the version and listener
-address. Use **Open gyrcora** to restore the window or **Quit gyrcora** to stop
+address. Use **Open GPROXY** to restore the window or **Quit GPROXY** to stop
 the gateway.
 
 - **Start at login** is off by default. Enabling it registers a hidden launch
@@ -55,12 +55,12 @@ Configuration and data are in the configuration directory of the user:
 
 | System | Directory |
 | --- | --- |
-| Linux | `~/.config/com.aetherhan.gyrcora.desktop` |
-| macOS | `~/Library/Application Support/com.aetherhan.gyrcora.desktop` |
-| Windows | `%APPDATA%\com.aetherhan.gyrcora.desktop` |
+| Linux | `~/.config/com.aetherhan.gproxy.desktop` |
+| macOS | `~/Library/Application Support/com.aetherhan.gproxy.desktop` |
+| Windows | `%APPDATA%\com.aetherhan.gproxy.desktop` |
 
-An optional `gyrcora.toml` there takes the same settings as the command, and the
-`GYRCORA_*` variables apply. The data directory is `gyrcora-data`. It holds the
+An optional `gproxy.toml` there takes the same settings as the command, and the
+`GPROXY_*` variables apply. The data directory is `gproxy-data`. It holds the
 gateway key for clients in `api.key`. The settings of the tray menu are in
 `desktop.json`. Start at login is an entry of the system instead.
 

@@ -5,7 +5,7 @@ use super::{
     source::{Settings, Source},
 };
 use crate::{Result, context};
-use gyrcora::{
+use gproxy::{
     TokenizerManager, UploadedVocabulary, VocabularySource,
     config::{Document, InstanceSettings},
 };

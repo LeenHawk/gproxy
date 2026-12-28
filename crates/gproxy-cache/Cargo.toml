@@ -1,0 +1,30 @@
+[package]
+name = "gproxy-cache"
+description = "TTL state, atomic coordination and invalidation notifications for gproxy"
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = ["memory"]
+memory = ["dep:getrandom", "dep:tokio", "dep:web-time"]
+# Native only; adds nothing on wasm32.
+redis = ["dep:futures-util", "dep:getrandom", "dep:redis", "dep:tokio", "tokio/rt", "tokio/time"]
+
+[dependencies]
+async-trait.workspace = true
+getrandom = { workspace = true, optional = true }
+thiserror.workspace = true
+tokio = { workspace = true, optional = true, features = ["sync"] }
+web-time = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures-util = { workspace = true, optional = true }
+redis = { workspace = true, optional = true, features = ["script"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { workspace = true, optional = true, features = ["wasm_js"] }
