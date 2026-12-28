@@ -219,8 +219,9 @@ fn prepares_messages_with_cli_identity_and_request_hygiene() {
     assert_eq!(h["authorization"], "Bearer at-1");
     assert_eq!(h["anthropic-version"], "2026-10-21");
     assert_eq!(
-        h["anthropic-beta"], "oauth-2025-04-20,feature-x,fast-mode-2026-02-01",
-        "oauth beta first, client betas kept, context-1m stripped, fast mode derived"
+        h["anthropic-beta"],
+        "oauth-2025-04-20,feature-x,fast-mode-2026-02-01,prompt-caching-scope-2026-01-05,tool-provenance-2026-10-26,claude-code-side-query-2026-09-29,cache-diagnosis-2026-04-07",
+        "oauth beta first, client betas kept, context-1m stripped, fast mode derived, first-party betas added"
     );
     assert_eq!(h["x-app"], "cli");
     assert_eq!(h["user-agent"], "claude-cli/2.1.358 (external, sdk-cli)");

@@ -18,6 +18,7 @@
 //! metadata.
 
 mod cch;
+mod first_party;
 mod hygiene;
 mod quota;
 mod reset;
@@ -42,7 +43,7 @@ use gproxy_upstream::{
     AcquiredCredential, AuthorizationCode, AuthorizationRequest, AuthorizationStart, ConfigKey,
     ConfigKeyKind, CredentialRefresh, CredentialUpdate, CredentialView, LoginContext, LoginMode,
     LoginVariant, OAuthAuthorizationCode, OAuthCredential, ProviderView, RefreshContext, RefreshReason,
-    UpstreamError, UpstreamFuture, UpstreamKind,
+    UpstreamError, UpstreamFuture, UpstreamKind, UpstreamState,
 };
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use serde::Deserialize;
@@ -67,6 +68,7 @@ pub const LOGIN_SCOPE: &str = concat!(
     "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload user:plugins user:privacy_consents:write org:desktop_config"
 );
 pub const OAUTH_BETA: &str = "oauth-2025-04-20";
+const AGENT_BETA: &str = "claude-code-20250219";
 /// The betas Claude Code 2.1.318 sends on a main-loop Messages call before
 /// its feature-specific ones (`samples/claude-code-2.1.318/captures`): the
 /// agent marker, then the OAuth beta, then the three every Messages call of
@@ -353,6 +355,10 @@ pub(super) fn derived_uuid(seed: &str) -> String {
     let digest = Sha256::digest(seed);
     let mut bytes = [0_u8; 16];
     bytes.copy_from_slice(&digest[..16]);
+    uuid_v4(bytes)
+}
+
+fn uuid_v4(mut bytes: [u8; 16]) -> String {
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     format!(
@@ -533,7 +539,8 @@ fn parse_cli_user_agent(value: &str) -> Option<CliUserAgent<'_>> {
     })
 }
 
-/// `oauth-2025-04-20` first, then every other beta already on the request.
+/// `oauth-2025-04-20` first, or second after the agent marker as the CLI has
+/// it, then every other beta already on the request.
 fn merge_beta(headers: &HeaderMap) -> String {
     let mut values = vec![OAUTH_BETA];
     let existing = headers
@@ -544,6 +551,9 @@ fn merge_beta(headers: &HeaderMap) -> String {
         if !values.contains(&value) {
             values.push(value);
         }
+    }
+    if values.get(1) == Some(&AGENT_BETA) {
+        values.swap(0, 1);
     }
     values.join(",")
 }
@@ -865,7 +875,7 @@ impl BaseChannel for Claudecode {
     }
 
     fn prepare(&self, ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, UpstreamError> {
-        self.prepare_with(ctx, None)
+        self.prepare_with(ctx, None, None)
     }
 
     /// Messages calls read and record the session's previous `request-id`
@@ -907,6 +917,7 @@ impl Claudecode {
         &self,
         ctx: PrepareContext<'_>,
         prev_req: Option<&str>,
+        prev_msg: Option<Option<&str>>,
     ) -> Result<http::Request<HttpBody>, UpstreamError> {
         let config = ClaudecodeConfig::from_view(ctx.provider)?;
         let account = account(&ctx.credential)?;
@@ -990,6 +1001,7 @@ impl Claudecode {
             HttpBody::Bytes(bytes) if is_messages(operation) => {
                 match hygiene::json_object(&bytes) {
                     Some(mut value) => {
+                        let caller = first_party::caller(&value, &source);
                         claude_images::fit(&mut value, false);
                         hygiene::messages(
                             &mut value,
@@ -1004,13 +1016,19 @@ impl Claudecode {
                         );
                         hygiene::inject_billing(
                             &mut value,
-                            &account.device_id,
-                            account.account_uuid.as_deref().unwrap_or_default(),
-                            &session,
+                            hygiene::UserId {
+                                device_id: &account.device_id,
+                                account_uuid: account.account_uuid.as_deref().unwrap_or_default(),
+                                session: &session,
+                            },
                             prev_req,
                             config.client_identity.forced_entrypoint(user_agent),
                             config.identity_system_block,
+                            caller,
                         );
+                        if first_party::is_host(&uri) {
+                            first_party::complete(&mut value, &mut headers, caller, prev_msg)?;
+                        }
                         HttpBody::Bytes(Bytes::from(cch::serialize(&value)))
                     }
                     None => HttpBody::Bytes(bytes),
@@ -1066,6 +1084,19 @@ impl Claudecode {
             .and_then(|entry| std::str::from_utf8(&entry.payload).ok())
             .filter(|value| hygiene::is_request_id(value))
             .map(str::to_owned);
+        let message_key = first_party::message_key(&session, &ctx.request.body, &ctx.request.headers);
+        let turn = first_party::is_turn(&ctx.request.body, &ctx.request.headers);
+        let prev_msg = match &message_key {
+            Some(key) => Some(
+                ctx.state
+                    .get(key)
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|entry| String::from_utf8(entry.payload.to_vec()).ok()),
+            ),
+            None => None,
+        };
         let request = self.prepare_with(
             PrepareContext {
                 provider: ctx.provider,
@@ -1078,20 +1109,17 @@ impl Claudecode {
                 endpoint_override: ctx.endpoint_override,
             },
             prev_req.as_deref(),
+            prev_msg.as_ref().map(Option::as_deref),
         )?;
-        let response = ctx.client.as_ref().send(request).await?;
+        let mut response = ctx.client.as_ref().send(request).await?;
         let request_id = response
             .headers
             .get("request-id")
             .and_then(|value| value.to_str().ok())
             .filter(|value| hygiene::is_request_id(value));
-        if let Some(request_id) = request_id
+        if let Some(request_id) = request_id.filter(|_| turn)
             && prev_req.as_deref() != Some(request_id)
         {
-            let expires_at = std::time::SystemTime::UNIX_EPOCH
-                + std::time::Duration::from_millis(
-                    u64::try_from(unix_now_ms() + hygiene::PREV_REQ_TTL_MS).unwrap_or(0),
-                );
             // Losing the race to a concurrent call in the same session, or a
             // host without state, only loses one `cc_prev_req`.
             let _ = ctx
@@ -1101,13 +1129,41 @@ impl Claudecode {
                     previous.map(|entry| entry.version),
                     Some(StateWrite {
                         payload: Bytes::copy_from_slice(request_id.as_bytes()),
-                        expires_at: Some(expires_at),
+                        expires_at: Some(prev_expires_at()),
                     }),
                 )
                 .await;
         }
+        if let Some(key) = message_key
+            && response.status.is_success()
+        {
+            response.body = first_party::remember(ctx.state.clone(), key, response.body).await;
+        }
         Ok(response)
     }
+}
+
+fn prev_expires_at() -> std::time::SystemTime {
+    std::time::SystemTime::UNIX_EPOCH
+        + std::time::Duration::from_millis(
+            u64::try_from(unix_now_ms() + hygiene::PREV_REQ_TTL_MS).unwrap_or(0),
+        )
+}
+
+async fn store(state: &dyn UpstreamState, key: &str, value: String) {
+    let Ok(entry) = state.get(key).await else {
+        return;
+    };
+    let _ = state
+        .compare_exchange(
+            key,
+            entry.map(|entry| entry.version),
+            Some(StateWrite {
+                payload: Bytes::from(value),
+                expires_at: Some(prev_expires_at()),
+            }),
+        )
+        .await;
 }
 
 // ---------------------------------------------------------------- tokens

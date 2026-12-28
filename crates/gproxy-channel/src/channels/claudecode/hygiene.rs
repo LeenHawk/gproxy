@@ -9,6 +9,7 @@
 //! canonicalize/empty-block pass lives in `channels::shared::cache`, where the
 //! magic cache strings that build on it live.
 
+use super::first_party::Caller;
 use crate::channels::shared::cache;
 use http::{HeaderMap, HeaderValue};
 use serde_json::{Map, Value, json};
@@ -84,6 +85,32 @@ pub(super) fn count_tokens(body: &Value, headers: &mut HeaderMap) {
 pub(super) const PREV_REQ_TTL_MS: i64 = 60 * 60 * 1000;
 
 const BILLING_PREFIX: &str = "x-anthropic-billing-header:";
+/// Context the CLI puts into user messages.
+const REMINDER: &str = "<system-reminder>";
+
+/// The billing block's text, when the body has one.
+pub(super) fn billing_text(body: &Value) -> Option<&str> {
+    body.get("system")?
+        .as_array()?
+        .iter()
+        .filter_map(|block| block.get("text")?.as_str())
+        .find(|text| text.starts_with(BILLING_PREFIX))
+}
+
+/// The prompt id the billing block names.
+pub(super) fn prompt_id(body: &Value) -> Option<&str> {
+    billing_fields(billing_text(body)?)
+        .into_iter()
+        .find(|(name, _)| *name == "cc_prompt_id")
+        .map(|(_, value)| value)
+}
+
+/// The ids `metadata.user_id` is made of.
+pub(super) struct UserId<'a> {
+    pub device_id: &'a str,
+    pub account_uuid: &'a str,
+    pub session: &'a str,
+}
 
 /// The CLI's `x-anthropic-billing-header` system block and the
 /// `metadata.user_id` JSON the backend correlates it with (v3 `cch.rs`;
@@ -123,16 +150,23 @@ const BILLING_PREFIX: &str = "x-anthropic-billing-header:";
 /// SDK one (`cc_turn_origin=sdk`, `cc_prompt_index=0`, `cc_turn_index` the
 /// client's or the count of user text turns, as in the `-p` captures).
 ///
+/// `caller` tells a main-loop turn of a CLI in gateway mode, whose block has
+/// no turn fields either but gets them, and the quota probe, which has no
+/// system prompt and gets none.
+///
 /// `identity_block` places the identity system block after the billing
 /// block, matching the entrypoint the billing block carries.
 pub(super) fn inject_billing(
     body: &mut Value,
-    device_id: &str,
-    account_uuid: &str,
-    session: &str,
+    UserId {
+        device_id,
+        account_uuid,
+        session,
+    }: UserId<'_>,
     prev_req: Option<&str>,
     sdk_entrypoint: Option<&str>,
     identity_block: bool,
+    caller: Option<Caller>,
 ) {
     if has_fallback_credit(body) {
         return;
@@ -156,6 +190,10 @@ pub(super) fn inject_billing(
     }
     if let Some(metadata) = metadata.as_object_mut() {
         metadata.insert("user_id".into(), Value::String(user_id));
+    }
+
+    if caller == Some(Caller::Probe) {
+        return;
     }
 
     // A continued thread inherits its system/tools from the create request.
@@ -221,7 +259,7 @@ pub(super) fn inject_billing(
     let sent_indices = field("cc_prompt_index")
         .and_then(|value| billing_index(value, 0))
         .zip(turn);
-    let gateway_client = existing.is_none();
+    let gateway_client = existing.is_none() || caller == Some(Caller::Main);
     let main_turn = gateway_client
         || sent_prev_req.is_some()
         || sent_prompt.is_some()
@@ -252,6 +290,7 @@ pub(super) fn inject_billing(
     let (origin, indices) = match sdk_entrypoint {
         Some(_) if main_turn => (Some("sdk"), Some((0, turn.unwrap_or(turns)))),
         Some(_) => (None, None),
+        None if gateway_client && sdk => (Some("sdk"), Some((0, turns))),
         None if gateway_client => (Some("human"), Some((turns, turns))),
         None => (sent_origin, sent_indices),
     };
@@ -430,7 +469,7 @@ pub(super) fn is_request_id(value: &str) -> bool {
 }
 
 /// `^msg_[A-Za-z0-9_]{1,64}$` (2.1.316 `Dns`).
-fn is_message_id(value: &str) -> bool {
+pub(super) fn is_message_id(value: &str) -> bool {
     value.strip_prefix("msg_").is_some_and(|rest| {
         (1..=64).contains(&rest.len())
             && rest
@@ -450,7 +489,8 @@ fn is_uuid(value: &str) -> bool {
 }
 
 /// How many user turns carry text (a string, or a `text` block) rather than
-/// only tool results: the ordinal of the prompt the request belongs to.
+/// only tool results or `<system-reminder>` context: the ordinal of the prompt
+/// the request belongs to.
 fn user_text_turns(body: &Value) -> usize {
     let Some(messages) = body.get("messages").and_then(Value::as_array) else {
         return 0;
@@ -459,10 +499,14 @@ fn user_text_turns(body: &Value) -> usize {
         .iter()
         .filter(|message| message.get("role").and_then(Value::as_str) == Some("user"))
         .filter(|message| match message.get("content") {
-            Some(Value::String(text)) => !text.is_empty(),
-            Some(Value::Array(blocks)) => blocks
-                .iter()
-                .any(|block| block.get("type").and_then(Value::as_str) == Some("text")),
+            Some(Value::String(text)) => !text.is_empty() && !text.starts_with(REMINDER),
+            Some(Value::Array(blocks)) => blocks.iter().any(|block| {
+                block.get("type").and_then(Value::as_str) == Some("text")
+                    && !block
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .is_some_and(|text| text.starts_with(REMINDER))
+            }),
             _ => false,
         })
         .count()
@@ -471,11 +515,11 @@ fn user_text_turns(body: &Value) -> usize {
 /// The CLI hashes its first non-meta user message (2.1.311 `dH`). Meta
 /// context reaches the wire as `<system-reminder>` text merged ahead of the
 /// prompt, so those blocks are skipped.
-fn first_user_text(body: &Value) -> &str {
+pub(super) fn first_user_text(body: &Value) -> &str {
     let Some(messages) = body.get("messages").and_then(Value::as_array) else {
         return "";
     };
-    let prompt = |text: &&str| !text.starts_with("<system-reminder>");
+    let prompt = |text: &&str| !text.starts_with(REMINDER);
     for message in messages {
         if message.get("role").and_then(Value::as_str) != Some("user") {
             continue;
@@ -613,7 +657,7 @@ fn strip_beta(headers: &mut HeaderMap, beta: &str) {
     write_beta(headers, values);
 }
 
-fn beta_values(headers: &HeaderMap) -> Vec<String> {
+pub(super) fn beta_values(headers: &HeaderMap) -> Vec<String> {
     headers
         .get("anthropic-beta")
         .and_then(|value| value.to_str().ok())
@@ -625,7 +669,7 @@ fn beta_values(headers: &HeaderMap) -> Vec<String> {
         .collect()
 }
 
-fn write_beta(headers: &mut HeaderMap, values: Vec<String>) {
+pub(super) fn write_beta(headers: &mut HeaderMap, values: Vec<String>) {
     if values.is_empty() {
         headers.remove("anthropic-beta");
     } else if let Ok(value) = HeaderValue::from_str(&values.join(",")) {
