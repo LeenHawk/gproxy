@@ -160,9 +160,18 @@ impl<'a> CycleSubject<'a> {
         self.dimensions.iter().copied().find(|d| d.id == id)
     }
 
+    /// The declared scope, which may have changed since the cycle opened, or
+    /// the observed one where the declaration leaves it unknown.
+    fn scope<'c>(&'c self, cycle: &'c OpenCycle) -> &'c QuotaScope {
+        self.dimension(cycle.dimension_id.as_deref())
+            .map(|d| &d.scope)
+            .filter(|scope| !matches!(scope, QuotaScope::Unknown))
+            .unwrap_or(&cycle.scope)
+    }
+
     /// Whether a charge for this operation and model lands in `cycle`.
     fn covers(&self, cycle: &OpenCycle, operation: Operation, model: Option<&str>) -> bool {
-        scope_covers(&cycle.scope, model)
+        scope_covers(self.scope(cycle), model)
             && self
                 .dimension(cycle.dimension_id.as_deref())
                 .and_then(|d| d.operations.as_ref())
@@ -933,7 +942,7 @@ fn charge_changes(
         changes.push(fresh(
             &cycle.window_id,
             dimension,
-            &cycle.scope,
+            subject.scope(cycle),
             CycleOpening::Rollover,
         ));
         live.insert(cycle.dimension_id.as_deref());

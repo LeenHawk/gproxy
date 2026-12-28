@@ -969,7 +969,7 @@ fn quota_model_declares_account_and_family_windows() {
     );
     assert_eq!(
         dims[2].scope,
-        QuotaScope::ModelPrefixes(vec!["claude-fable".into()])
+        QuotaScope::ModelPrefixes(vec!["claude-fable".into(), "claude-mythos".into()])
     );
     assert!(dims[2].scope.matches("claude-fable-5-1"));
     assert!(!dims[2].scope.matches("claude-opus-4-8"));
@@ -1229,7 +1229,7 @@ async fn the_fable_window_is_one_window_on_both_paths() {
     let (header_scope, header_used, header_end) = find(&headers);
     assert_eq!(
         query_scope,
-        QuotaScope::ModelPrefixes(vec!["claude-fable".into()])
+        QuotaScope::ModelPrefixes(vec!["claude-fable".into(), "claude-mythos".into()])
     );
     assert_eq!(header_scope, query_scope);
     assert_eq!(query_used, Some(0.into()));

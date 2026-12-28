@@ -60,6 +60,15 @@ const CLAIMS: &[Claim] = &[
     },
 ];
 
+/// The models that spend a family's limits. Mythos shares Fable's window.
+fn family_prefixes(family: &str) -> Vec<String> {
+    let mut prefixes = vec![format!("claude-{family}")];
+    if family == "fable" {
+        prefixes.push("claude-mythos".into());
+    }
+    prefixes
+}
+
 /// The window id of a family's weekly limit, the same on both paths.
 fn family_window_id(family: &str) -> String {
     format!("seven_day_{family}")
@@ -135,7 +144,7 @@ impl QuotaModel for Claudecode {
             dimensions.push(dimension(
                 &family_window_id(family),
                 format!("{plan} 7d {family} window"),
-                QuotaScope::ModelPrefixes(vec![format!("claude-{family}")]),
+                QuotaScope::ModelPrefixes(family_prefixes(family)),
                 SEVEN_DAYS,
                 true,
             ));
@@ -177,8 +186,8 @@ fn window_entry(
     }
 }
 
-/// `five_hour`/`seven_day` cover everything; `seven_day_<family>` is the
-/// `claude-<family>` prefix (v3 `shared/claude/quota_scope.rs`).
+/// `five_hour`/`seven_day` cover everything; `seven_day_<family>` covers
+/// the family's models (v3 `shared/claude/quota_scope.rs`).
 fn window_scope(key: &str) -> QuotaScope {
     match key {
         "five_hour" | "seven_day" => QuotaScope::All,
@@ -208,7 +217,7 @@ fn family_scope(value: &str) -> QuotaScope {
     if family.is_empty() || !family.bytes().all(|byte| byte.is_ascii_alphabetic()) {
         return QuotaScope::Unknown;
     }
-    QuotaScope::ModelPrefixes(vec![format!("claude-{family}")])
+    QuotaScope::ModelPrefixes(family_prefixes(family))
 }
 
 fn percent(value: Option<f64>) -> Option<Decimal> {
@@ -317,7 +326,7 @@ impl UsageLimit {
         if let Some(model) = &scope.model {
             if let QuotaScope::ModelPrefixes(prefixes) =
                 model_scope(model.id.as_deref(), model.display_name.as_deref())
-                && let [prefix] = prefixes.as_slice()
+                && let Some(prefix) = prefixes.first()
                 && let Some(family) = prefix.strip_prefix("claude-")
             {
                 return Some(family_window_id(family));
