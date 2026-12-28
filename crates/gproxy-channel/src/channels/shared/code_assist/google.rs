@@ -47,19 +47,8 @@ pub(crate) struct GoogleTool<'a> {
     /// and `client_id`. A tool that lists `code_challenge` uses PKCE, and its
     /// code exchange carries the verifier; one that does not sends neither.
     pub authorize_params: &'a [&'a str],
-    /// The google-auth-library banner its token calls carry as their whole
-    /// `User-Agent` (`google-api-nodejs-client/<version>`).
-    pub auth_library: &'a str,
-    /// The Node runtime google-auth-library reports in `x-goog-api-client`
-    /// (`gl-node/<version>`) on its token calls.
-    pub node_client: &'a str,
-    /// `x-goog-api-client` on `loadCodeAssist`/`onboardUser`, for a tool that
-    /// sends them through google-auth-library's `OAuth2Client.request`.
-    pub code_assist_api_client: Option<&'a str>,
-    /// `Accept` on `loadCodeAssist`/`onboardUser`: gaxios asks for
-    /// `application/json` only when the caller sets `responseType: 'json'`,
-    /// and node-fetch's `*/*` stands otherwise.
-    pub code_assist_accept: &'static str,
+    /// The HTTP stack its login calls come from.
+    pub http: ToolHttp<'a>,
     /// What the tool sends beside `Authorization` on its `userinfo` call.
     pub userinfo_headers: &'a [(&'static str, &'a str)],
     /// What the tool does when `loadCodeAssist` names no project: use the
@@ -80,6 +69,30 @@ pub(crate) struct GoogleTool<'a> {
     /// it); the two tools identify themselves differently.
     pub metadata: fn(Option<&str>) -> String,
 }
+
+/// What a tool's HTTP stack adds to its login calls, and how it encodes them.
+#[derive(Clone, Copy)]
+pub(crate) enum ToolHttp<'a> {
+    /// google-auth-library over node-fetch.
+    Node {
+        /// The banner token calls carry as their whole `User-Agent`
+        /// (`google-api-nodejs-client/<version>`).
+        auth_library: &'a str,
+        /// The runtime reported in `x-goog-api-client`
+        /// (`gl-node/<version>`).
+        api_client: &'a str,
+        /// `Accept` on `loadCodeAssist`/`onboardUser`: gaxios asks for
+        /// `application/json` only when the caller sets
+        /// `responseType: 'json'`, and node-fetch's `*/*` stands otherwise.
+        code_assist_accept: &'static str,
+    },
+    /// golang.org/x/oauth2 over net/http: `url.Values` forms (keys sorted,
+    /// a space as `+`) and no headers beyond the ones the call needs.
+    Go,
+}
+
+/// net/http's own user agent, on calls the Go tool does not name itself on.
+pub(crate) const GO_USER_AGENT: &str = "Go-http-client/1.1";
 
 /// A tool's answer to an account `loadCodeAssist` found without a project.
 pub(crate) enum Onboarding {
@@ -121,6 +134,12 @@ pub(crate) fn form_encode(pairs: &[(&str, &str)]) -> String {
         .join("&")
 }
 
+/// Go's `url.Values.Encode`, for pairs already sorted by key: only the space
+/// differs from `form_encode`.
+fn go_values(pairs: &[(&str, &str)]) -> String {
+    form_encode(pairs).replace("%20", "+")
+}
+
 /// The body google-auth-library posts: a `URLSearchParams`, whose
 /// serializer keeps `*-._` and alphanumerics, writes a space as `+` and
 /// escapes everything else, `~` included.
@@ -148,22 +167,37 @@ fn search_params(pairs: &[(&str, &str)]) -> String {
         .join("&")
 }
 
-/// What google-auth-library's token calls carry, in its order: node-fetch's
+/// What the tool's token calls carry. For google-auth-library, in its order: node-fetch's
 /// `Accept: */*`, the `URLSearchParams` content type, and the library's own
 /// banner and runtime (`authclient.js` `DEFAULT_REQUEST_INTERCEPTOR`).
 /// node-fetch also asks for `gzip, deflate, br`; the channel's connection
 /// decides what it can decode, so `Accept-Encoding` is left to it.
 fn form_headers(tool: &GoogleTool<'_>) -> Result<HeaderMap, UpstreamError> {
     let mut headers = HeaderMap::new();
+    let (auth_library, api_client) = match tool.http {
+        ToolHttp::Node {
+            auth_library,
+            api_client,
+            ..
+        } => (auth_library, api_client),
+        ToolHttp::Go => {
+            headers.insert(header::USER_AGENT, HeaderValue::from_static(GO_USER_AGENT));
+            headers.insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-www-form-urlencoded"),
+            );
+            return Ok(headers);
+        }
+    };
     headers.insert(header::ACCEPT, HeaderValue::from_static("*/*"));
     headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/x-www-form-urlencoded;charset=UTF-8"),
     );
-    headers.insert(header::USER_AGENT, header_value(tool.auth_library)?);
+    headers.insert(header::USER_AGENT, header_value(auth_library)?);
     headers.insert(
         HeaderName::from_static("x-goog-api-client"),
-        header_value(tool.node_client)?,
+        header_value(api_client)?,
     );
     Ok(headers)
 }
@@ -198,7 +232,10 @@ pub(crate) fn authorize(
             Some((name, value))
         })
         .collect::<Vec<_>>();
-    let query = form_encode(&pairs);
+    let query = match tool.http {
+        ToolHttp::Node { .. } => form_encode(&pairs),
+        ToolHttp::Go => go_values(&pairs),
+    };
     AuthorizationStart {
         authorize_url: format!("{}?{query}", authorize_url.trim_end_matches('?')),
         redirect_uri: redirect_uri.to_owned(),
@@ -238,12 +275,20 @@ async fn token_request(
     // failed attempt the operator repeats.
     renewing: bool,
 ) -> Result<Tokens, UpstreamError> {
+    let form = match tool.http {
+        ToolHttp::Node { .. } => search_params(pairs),
+        ToolHttp::Go => {
+            let mut sorted = pairs.to_vec();
+            sorted.sort_unstable();
+            go_values(&sorted)
+        }
+    };
     let (status, _, bytes) = send(
         client,
         Method::POST,
         tool.token_url,
         form_headers(tool)?,
-        Some(search_params(pairs).into_bytes()),
+        Some(form.into_bytes()),
     )
     .await?;
     if !status.is_success() {
@@ -436,20 +481,26 @@ async fn code_assist_call(
     body: Option<Vec<u8>>,
 ) -> Result<Value, UpstreamError> {
     let mut headers = HeaderMap::new();
-    headers.insert(
-        header::ACCEPT,
-        HeaderValue::from_static(tool.code_assist_accept),
-    );
+    if let ToolHttp::Node {
+        code_assist_accept, ..
+    } = tool.http
+    {
+        headers.insert(header::ACCEPT, HeaderValue::from_static(code_assist_accept));
+    }
     headers.insert(
         header::AUTHORIZATION,
         header_value(&format!("Bearer {access_token}"))?,
     );
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
+    // The Go client sets the content type only on a call with a body.
+    if body.is_some() || matches!(tool.http, ToolHttp::Node { .. }) {
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+    }
     headers.insert(header::USER_AGENT, header_value(tool.user_agent)?);
-    if let Some(api_client) = tool.code_assist_api_client {
+    // google-auth-library's `OAuth2Client.request` adds the runtime banner.
+    if let ToolHttp::Node { api_client, .. } = tool.http {
         headers.insert(
             HeaderName::from_static("x-goog-api-client"),
             header_value(api_client)?,
@@ -542,8 +593,8 @@ fn subscription_tier(loaded: &Value) -> Option<String> {
 /// `loadCodeAssist`, then, when the account has no project, whatever the
 /// tool's `onboarding` rule asks for. An `onboardUser` that answers with a
 /// running operation is polled (`GET {base}/v1internal/{name}`) the way both
-/// tools do (gemini-cli `setup.ts` every 5 s, the Antigravity IDE every
-/// 500 ms), within `ONBOARD_POLL_BUDGET`; an operation still running after
+/// tools do (gemini-cli `setup.ts` every 5 s, the Antigravity CLI every
+/// second), within `ONBOARD_POLL_BUDGET`; an operation still running after
 /// that fails the login, which the operator retries.
 async fn discover(
     client: &dyn OutboundClient,
@@ -556,7 +607,7 @@ async fn discover(
     let hint = hint.map(str::trim).filter(|hint| !hint.is_empty());
     let metadata = (tool.metadata)(hint);
     // `{cloudaicompanionProject?, metadata}`: gemini-cli's object literal and
-    // the IDE's `LoadCodeAssistRequest` field order agree.
+    // `LoadCodeAssistRequest`'s field order agree.
     let mut load = String::from("{");
     if let Some(project) = hint {
         load.push_str(&format!(
@@ -675,8 +726,8 @@ async fn enrich_email(
         };
         headers.insert(HeaderName::from_static(name), value);
     }
-    // Both tools read the v2 endpoint (gemini-cli `fetchAndCacheUserInfo`,
-    // the Antigravity IDE's `_profileDataUrl`).
+    // Both tools read the v2 endpoint (gemini-cli `fetchAndCacheUserInfo`;
+    // the Antigravity CLI, captured).
     let Ok((status, _, bytes)) = send(
         client,
         Method::GET,

@@ -43,7 +43,14 @@ export function CredentialLoginDialog({ provider, onClose }: { provider: Credent
     if (mode === "authorization_code") { setAuth(await startAuthCode({ ...request, redirectUri: null })); return }
     if (mode === "device_code") { setDevice(await startDevice(request)); setPolling(true); return }
   } })
-  const complete = useMutation({ mutationFn: async () => { await completeAuthCode({ loginSessionId: auth!.loginSessionId, callbackUrl: auth!.redirectUri ? callback.trim() : null, code: auth!.redirectUri ? null : callback.trim(), state: auth!.redirectUri ? null : new URL(auth!.authorizeUrl).searchParams.get("state") }); await finish() } })
+  // A provider's own callback page shows a code to copy; a loopback one leaves the result in the address bar.
+  const callbackUrl = auth?.redirectUri && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(auth.redirectUri)
+  const complete = useMutation({ mutationFn: async () => {
+    const text = callback.trim()
+    const bare = !auth!.redirectUri || !/[?=#]/.test(text)
+    await completeAuthCode({ loginSessionId: auth!.loginSessionId, callbackUrl: bare ? null : text, code: bare ? text : null, state: bare ? new URL(auth!.authorizeUrl).searchParams.get("state") : null })
+    await finish()
+  } })
   const poll = useMutation({ mutationFn: pollDevice })
   const performPoll = useEffectEvent((id: string) => poll.mutateAsync(id))
   const closeAfterDevice = useEffectEvent(() => onClose())
@@ -92,9 +99,9 @@ export function CredentialLoginDialog({ provider, onClose }: { provider: Credent
         </div>
       </Field> : null}
       {auth ? <>
-        <p className="text-sm text-muted-foreground">{t(traeCallback ? "management.traeCallbackHelp" : browserKey ? "management.commandCodeKeyHelp" : auth.redirectUri ? "management.callbackHelp" : "management.authorizationCodeHelp")}</p>
+        <p className="text-sm text-muted-foreground">{t(traeCallback ? "management.traeCallbackHelp" : browserKey ? "management.commandCodeKeyHelp" : callbackUrl ? "management.callbackHelp" : "management.authorizationCodeHelp")}</p>
         <Field>
-          <FieldLabel htmlFor="login-callback">{t(browserKey ? "management.authorizationKey" : (auth.redirectUri || traeCallback) ? "management.callbackUrl" : "management.authorizationCode")}</FieldLabel>
+          <FieldLabel htmlFor="login-callback">{t(browserKey ? "management.authorizationKey" : (callbackUrl || traeCallback) ? "management.callbackUrl" : "management.authorizationCode")}</FieldLabel>
           {browserKey ? <Input id="login-callback" type="password" autoComplete="off" value={callback} onChange={e => setCallback(e.target.value)} disabled={busy} /> : <Textarea id="login-callback" autoComplete="off" value={callback} onChange={e => setCallback(e.target.value)} disabled={busy} />}
         </Field>
         <Button disabled={busy || !callback.trim()} onClick={() => complete.mutate()}>{t("management.completeLogin")}</Button>

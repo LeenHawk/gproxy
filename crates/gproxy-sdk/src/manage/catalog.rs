@@ -586,7 +586,7 @@ fn tls_presets() -> Vec<TlsPresetDto> {
                 "psk_dhe_ke": false,
                 "headers": [[
                     "user-agent",
-                    "antigravity/hub/2.43.0 (aidev_client; os_type=linux; arch=amd64; cl=1051926885)"
+                    "antigravity/cli/1.6.4 (aidev_client; os_type=linux; arch=amd64; cl=1051926885; auth_method=consumer)"
                 ]],
             }),
         },

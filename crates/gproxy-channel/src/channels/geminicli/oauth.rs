@@ -11,7 +11,7 @@ use super::{
     DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET, DEFAULT_REDIRECT_URI, FALLBACK_TIER, GeminiCli,
     GeminiCliConfig, OAUTH_SCOPE, base_url,
 };
-use crate::channels::shared::code_assist::google::{self, GoogleTool, Onboarding};
+use crate::channels::shared::code_assist::google::{self, GoogleTool, Onboarding, ToolHttp};
 use gproxy_protocol::capability::CapabilityFuture;
 use gproxy_upstream::{
     AuthorizationCode, AuthorizationRequest, AuthorizationStart, CredentialRefresh,
@@ -96,13 +96,12 @@ fn tool(config: &GeminiCliConfig) -> GoogleTool<'_> {
             "response_type",
             "client_id",
         ],
-        auth_library: AUTH_LIBRARY,
-        node_client: super::GOOG_API_CLIENT,
-        // `setupUser` goes through `OAuth2Client.request`, whose interceptor
-        // adds the runtime banner (`authclient.js`).
-        code_assist_api_client: Some(super::GOOG_API_CLIENT),
-        // `CodeAssistServer.requestPost` sets `responseType: 'json'`.
-        code_assist_accept: "application/json",
+        http: ToolHttp::Node {
+            auth_library: AUTH_LIBRARY,
+            api_client: super::GOOG_API_CLIENT,
+            // `CodeAssistServer.requestPost` sets `responseType: 'json'`.
+            code_assist_accept: "application/json",
+        },
         userinfo_headers: USERINFO_HEADERS,
         onboarding,
         require_project: true,

@@ -1,4 +1,4 @@
-//! The request shape the hub's own Code Assist calls have, applied to the
+//! The request shape the CLI's own Code Assist calls have, applied to the
 //! client's Gemini body once it sits under `request`.
 //!
 //! Always on, because none of it changes what the model is asked:
@@ -6,12 +6,12 @@
 //! - Claude Code's `x-anthropic-billing-header:` line is dropped from the
 //!   system instruction (see [`strip_billing_line`]).
 //! - The system instruction is spelled `systemInstruction` with
-//!   `role: "user"`, one text part and no blank ones, as the hub's Go protojson
+//!   `role: "user"`, one text part and no blank ones, as the CLI's Go protojson
 //!   encoder writes it (CLI 1.5.4 capture,
 //!   `samples/antigravity-cli-1.5.4/capture-2026-11-10.jsonl`, for the agent
 //!   and the checkpoint calls alike).
 //! - A proto `parameters` schema names its types by the `Type` enum's
-//!   upper-case names (`OBJECT`, `STRING`), which is how the hub declares
+//!   upper-case names (`OBJECT`, `STRING`), which is how the CLI declares
 //!   every tool, for Gemini and Claude models alike. `parametersJsonSchema`
 //!   is JSON Schema and keeps its lower-case types.
 //!
@@ -21,19 +21,19 @@
 //! - A custom agent (`custom_agent`) sends its own prompt and nothing else as
 //!   the system instruction, enclosed in `<System Prompt>` tags; with
 //!   `excludeDefaultComponents` there is no Antigravity identity.
-//! - The built-in agent (`agent`) opens it with the hub's identity block. CLI 1.5.20 renders
+//! - The built-in agent (`agent`) opens it with the CLI's identity block. CLI 1.5.20 renders
 //!   it from the `antigravity_identity` template (the non-autonomous variant
 //!   without the `generic-system-prompt` experiment, which is what the
 //!   captured IDE agent sent); the template's lint link names the identity
 //!   the Code Assist prediction service's abuse configuration keeps under the
 //!   same key.
 //! - Both enclose each user turn that carries the user's own text in
-//!   `<USER_REQUEST>` tags. The hub's `<ADDITIONAL_METADATA>` local time is not added: it is
-//!   a fact about the hub's machine the client never sent.
+//!   `<USER_REQUEST>` tags. The CLI's `<ADDITIONAL_METADATA>` local time is not added: it is
+//!   a fact about the CLI's machine the client never sent.
 
 use serde_json::{Map, Value, json};
 
-/// `antigravity_identity` as the hub renders it for an interactive agent.
+/// `antigravity_identity` as the CLI renders it for an interactive agent.
 const IDENTITY: &str = concat!(
     "<identity>\n",
     "You are Antigravity, a powerful agentic AI coding assistant designed by the Google Deepmind team working on Advanced Agentic Coding.\n",
@@ -142,7 +142,7 @@ fn insert_identity(request: &mut Map<String, Value>) {
     {
         return;
     }
-    // The hub sends the whole prompt as one part, the identity first.
+    // The CLI sends the whole prompt as one part, the identity first.
     match parts.first_mut() {
         Some(first) if first.get("thought").is_none() && text(first).is_some() => {
             let rest = text(first).unwrap_or_default();
@@ -243,7 +243,7 @@ fn upper_schema(schema: &mut Value, depth: usize) {
     }
 }
 
-/// The hub sends its whole system prompt as one part; parts that are all
+/// The CLI sends its whole system prompt as one part; parts that are all
 /// plain text become one, a line apart. A part carrying anything besides
 /// text keeps the list as it is.
 fn join_text(parts: &mut Vec<Value>) {

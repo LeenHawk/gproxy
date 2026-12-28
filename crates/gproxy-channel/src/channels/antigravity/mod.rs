@@ -1,29 +1,26 @@
 //! Antigravity: a Google account used against the Code Assist host the
-//! Antigravity editor's agent talks to, rather than a Gemini API key.
+//! Antigravity agent talks to, rather than a Gemini API key.
 //!
-//! The channel presents itself as the Antigravity IDE (2.10.0, the official
-//! Linux x64 build), whose traffic leaves from two places:
+//! The channel presents itself as the standalone Antigravity CLI (1.6.4, the
+//! official Linux amd64 build) signed in with a consumer Google account:
 //!
-//! - The Electron main process (`resources/app/out/main.js`) logs in with
-//!   google-auth-library 10.3.0: the IDE's own installed-app client id and
-//!   secret, the loopback `/oauth-callback` redirect, its five scopes
-//!   (`cclog` and `experimentsandconfigs` beyond the Gemini CLI's),
-//!   `access_type=offline`, `prompt=consent` and no PKCE. It also runs the
+//! - It logs in with Antigravity's installed-app client id and secret, the
+//!   `antigravity.google/oauth-callback` redirect (a page that shows the
+//!   code), PKCE, `access_type=offline` and `prompt=consent`, and runs the
 //!   `loadCodeAssist`/`onboardUser` project discovery with
-//!   `{ideType: ANTIGRAVITY, ideVersion, ideName: "antigravity"}` and the
-//!   editor user agent (`oauth`). Project discovery follows CPA's management
+//!   `{ideType: ANTIGRAVITY}` (`oauth`). Project discovery follows CPA's management
 //!   login policy: no local eligibility gate, and a failed discovery does not
 //!   discard OAuth tokens (`samples/CLIProxyAPI/internal/auth/antigravity/auth.go`
 //!   and `internal/api/handlers/management/auth_files_provider_oauth.go`).
-//! - Since 2.6.0 the IDE ships no language server: its bundled `agy`
-//!   extension downloads the Antigravity CLI and runs it as
-//!   `antigravity --hub` (CLI 1.6.4, hub server 2.43.0), and that Go
-//!   process makes the model calls: `POST /v1internal:generateContent`,
+//! - Its Go process makes the model calls: `POST /v1internal:generateContent`,
 //!   `:streamGenerateContent?alt=sse` and `:countTokens` carrying the Code
 //!   Assist envelope, the catalogue from `POST /v1internal:fetchAvailableModels`
 //!   with the account's project, and the quota windows from
-//!   `:retrieveUserQuotaSummary` (see `quota`), all with the hub's user
-//!   agent.
+//!   `:retrieveUserQuotaSummary` (see `quota`), all with `USER_AGENT`.
+//!
+//! The IDE runs the same binary as `antigravity --hub`, which differs in the
+//! user agent and in the `trajectory_source` label. Some facts below were
+//! read from that mode.
 //!
 //! Every call goes to `daily-cloudcode-pa.googleapis.com` by default. The
 //! official client picks the host per account
@@ -51,9 +48,9 @@
 //! body under `request` unchanged, so a `sessionId` the client sent arrives
 //! at `request.sessionId`, and a client that already sent a whole envelope
 //! keeps its own. The field is never renamed, moved or dropped; a request
-//! without one gets the id the hub sends (below).
+//! without one gets the id the CLI sends (below).
 //!
-//! Envelope fields: the hub does not send the Gemini CLI's
+//! Envelope fields: the CLI does not send the Gemini CLI's
 //! `user_prompt_id`. It names itself (`userAgent: "antigravity"`) and the
 //! kind of call (`requestType`: `"agent"` for its built-in agent,
 //! `"custom_agent"` for a Markdown custom agent, `"image_gen"` for an image
@@ -69,10 +66,10 @@
 //! (`last_step_index` one less than the step, `request_id`
 //! `<trajectory>-<model turns so far>`), saying whether the model is
 //! Claude or not Gemini, and the caller surface `trajectory_source`
-//! (`CASCADE_CLIENT`, the editor driving the hub); and `request.sessionId`, the signed FNV-1a 64 of
+//! (`CLI`); and `request.sessionId`, the signed FNV-1a 64 of
 //! the conversation (cascade) id in decimal (CLI 1.5.18 `ccpa.BuildRequest`
 //! hashes `GenerateStreamRequest.ConversationID`; up to 1.5.12 it hashed an
-//! empty string, which gave the constant `-3750763034362895579`). Without the hub's
+//! empty string, which gave the constant `-3750763034362895579`). Without the CLI's
 //! conversation state, the cascade and trajectory ids are derived from the
 //! first user text, so every turn of a conversation shares them, and the
 //! `model_enum` label (the catalogue's internal model number) comes from a
@@ -85,7 +82,7 @@
 //! `toolConfig` inside `request`
 //! (`antigravity_executor_request.go::geminiToAntigravity`).
 //!
-//! Body: `hygiene` gives the nested request the hub's spelling (system
+//! Body: `hygiene` gives the nested request the CLI's spelling (system
 //! instruction role, upper-case proto schema types, no Claude Code billing
 //! line) and the prompt framing of the agent kind the call names: a custom
 //! agent's system prompt in `<System Prompt>` tags, or the built-in agent's
@@ -117,69 +114,37 @@ use serde::Deserialize;
 use serde_json::Value;
 
 pub const ID: &str = "antigravity";
-/// The `daily-` Code Assist host the IDE picks for consumer accounts (see the
+/// The `daily-` Code Assist host the CLI picks for consumer accounts (see the
 /// module docs; the production `cloudcode-pa` host is the one the Gemini CLI
 /// uses).
 pub const DEFAULT_BASE_URL: &str = "https://daily-cloudcode-pa.googleapis.com";
-pub const DEFAULT_AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+pub const DEFAULT_AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/auth";
 pub const DEFAULT_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// Antigravity's own installed-app client (v3 `login.rs`, `auth.rs`).
 pub const DEFAULT_CLIENT_ID: &str =
     "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
 /// Shipped inside the tool, so an identifier rather than a secret.
 pub const DEFAULT_CLIENT_SECRET: &str = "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";
-/// GPROXY's fixed loopback callback; IDE 2.10.0 uses an ephemeral port.
-pub const DEFAULT_REDIRECT_URI: &str = "http://localhost:51121/oauth-callback";
-/// The IDE's scope list, exactly (`main.js` `Ats=[…]`): the Gemini CLI's
-/// three plus `cclog` and `experimentsandconfigs`.
+/// Where the CLI sends the browser: a page that shows the code to paste back.
+pub const DEFAULT_REDIRECT_URI: &str = "https://antigravity.google/oauth-callback";
+/// The CLI's consumer scope list, in its order (CLI 1.5.20 capture).
 pub const OAUTH_SCOPE: &str = concat!(
     "https://www.googleapis.com/auth/cloud-platform ",
     "https://www.googleapis.com/auth/userinfo.email ",
     "https://www.googleapis.com/auth/userinfo.profile ",
     "https://www.googleapis.com/auth/cclog ",
-    "https://www.googleapis.com/auth/experimentsandconfigs"
+    "https://www.googleapis.com/auth/experimentsandconfigs ",
+    "https://www.googleapis.com/auth/aicode ",
+    "openid"
 );
 
-/// The Antigravity IDE release this channel impersonates: `product.json`
-/// `"ideVersion": "2.10.0"` of the official Linux x64 build
-/// (`antigravity/stable/2.10.0-5643617398816768`).
-macro_rules! ide_version {
-    () => {
-        "2.10.0"
-    };
-}
-pub const IDE_VERSION: &str = ide_version!();
-/// The google-auth-library the IDE bundles
-/// (`resources/app/node_modules/google-auth-library` 10.3.0), as the
-/// Electron side's requests name it.
-pub const AUTH_LIBRARY: &str = "google-api-nodejs-client/10.3.0";
-/// The Node inside the IDE's Electron 39.2.3 (the binary carries `v22.21.1`),
-/// as google-auth-library reports it in `x-goog-api-client`.
-pub const NODE_CLIENT: &str = "gl-node/22.21.1";
-/// The user agent of the IDE's Electron main process
-/// (`cloudCodeMainService.userAgent`: `` `${"antigravity"}/${ideVersion}
-/// ${platform}/${arch}` ``, `x64` written `amd64`), to which
-/// google-auth-library's request interceptor appends its banner. It carries
-/// the login's `loadCodeAssist`/`onboardUser` and the profile call.
-pub const EDITOR_USER_AGENT: &str = concat!(
-    "antigravity/",
-    ide_version!(),
-    " linux/amd64 google-api-nodejs-client/10.3.0"
-);
-/// The user agent of the hub the IDE runs (`antigravity --hub`, CLI
-/// 1.6.4), which makes the catalogue, quota and generation calls
+/// The user agent of every Code Assist call the CLI makes, login included
 /// (`codeassistclient.UserAgent`): `%s/%s/%s (%s)` of the agent name
-/// (`antigravity`), the subclient type (`hub` under `--hub`, `cli`
-/// otherwise), the hub server's version (2.43.0; the CLI's own version under
-/// `cli`), and `aidev_client`, `os_type=<GOOS>`, `arch=<GOARCH>` and the
-/// build's `cl=<changelist>` joined by `; `. The hub's sign-in records no
-/// `auth_method` (the standalone CLI's adds `auth_method=consumer`). Captured
-/// from the Linux amd64 build of CLI 1.5.12 on 2026-11-19; the version and
-/// changelist come from the CLI 1.6.4 binary (2026-12-28): `main.hubVersion`
-/// reads the first entry of the embedded hub release list (2.43.0), and the
-/// build stamp is changelist 1051926885.
-pub const USER_AGENT: &str =
-    "antigravity/hub/2.43.0 (aidev_client; os_type=linux; arch=amd64; cl=1051926885)";
+/// (`antigravity`), the subclient type (`cli`; `hub` under `--hub`), the
+/// version, and `aidev_client`, `os_type=<GOOS>`, `arch=<GOARCH>`, the
+/// build's `cl=<changelist>` and the sign-in's `auth_method` joined by `; `.
+/// Captured from the Linux amd64 build of CLI 1.6.4 on 2026-12-28.
+pub const USER_AGENT: &str = "antigravity/cli/1.6.4 (aidev_client; os_type=linux; arch=amd64; cl=1051926885; auth_method=consumer)";
 
 /// Provider `config` JSON understood by this channel. Unknown keys ignored.
 #[derive(Debug, Deserialize)]
@@ -189,11 +154,11 @@ pub struct AntigravityConfig {
     pub token_url: String,
     /// Static headers added to every Code Assist request.
     pub headers: std::collections::BTreeMap<String, String>,
-    /// Which of the hub's agents a generation call presents as.
+    /// Which of the CLI's agents a generation call presents as.
     pub agent_kind: AgentKind,
 }
 
-/// The hub agent a client's generation call presents as, when the client did
+/// The CLI agent a client's generation call presents as, when the client did
 /// not name a `requestType` itself. Captured from CLI 1.5.20 on 2026-12-01
 /// (`samples/antigravity-cli-1.5.20/capture-custom-agent-2026-12-01.jsonl`).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -206,7 +171,7 @@ pub enum AgentKind {
     /// as the prompt, so any client prompt fits it.
     #[default]
     CustomAgent,
-    /// The built-in agent: `requestType: "agent"` and the hub's identity
+    /// The built-in agent: `requestType: "agent"` and the CLI's identity
     /// block opening the system instruction.
     Antigravity,
 }
@@ -328,8 +293,8 @@ fn header_value(value: &str) -> Result<HeaderValue, UpstreamError> {
     HeaderValue::from_str(value).map_err(|_| UpstreamError::InvalidCredential)
 }
 
-/// Headers every hub Code Assist call carries (catalogue, quota,
-/// generation): the bearer token, the JSON content type and the hub's user
+/// Headers every CLI Code Assist call carries (catalogue, quota,
+/// generation): the bearer token, the JSON content type and the CLI's user
 /// agent (`CodeAssistClient.setHeaders`), and no `Accept` or
 /// `x-goog-api-client`. Go's transport adds `Accept-Encoding: gzip` itself,
 /// which the connection's `gzip` reproduces.
@@ -378,7 +343,7 @@ fn operation_path(operation: Operation) -> Result<&'static str, UpstreamError> {
     })
 }
 
-/// The hub's `request.sessionId` for a conversation (CLI 1.5.18
+/// The CLI's `request.sessionId` for a conversation (CLI 1.5.18
 /// `ccpa.HashSessionID`): FNV-1a 64 of the conversation id, written as a
 /// signed decimal integer.
 fn session_id(conversation: &str) -> String {
@@ -440,7 +405,7 @@ fn conversation_ids(request: &Value) -> Result<(String, String), UpstreamError> 
 }
 
 /// The catalogue's internal model numbers (`fetchAvailableModels`
-/// `models.<id>.model`) the hub repeats as the `model_enum` label, from a
+/// `models.<id>.model`) the CLI repeats as the `model_enum` label, from a
 /// Google AI Pro account's catalogue on 2026-10-30 (identical on the
 /// production and `daily-` hosts), checked again on the `daily-` host on
 /// 2026-11-11 when the `gemini-4-carbon-*` models appeared, and replaced
@@ -556,7 +521,7 @@ fn agent_labels(
         })
         .count();
     let step = contents.len();
-    // The hub keeps these for the whole conversation once a Claude or
+    // The CLI keeps these for the whole conversation once a Claude or
     // non-Gemini model has answered; without its state they follow the
     // model of this call.
     let claude = claude::is_claude(model);
@@ -574,15 +539,11 @@ fn agent_labels(
         ("request_id", format!("{trajectory}-{model_turns}")),
         ("root_cascade_id", cascade.clone()),
         ("trajectory_id", trajectory.clone()),
-        // The caller surface: the hub stamps every generation call with it,
-        // and the editor driving the hub this channel presents as sends
-        // `CASCADE_CLIENT` (IDE 2.10.0 `startCascade`: `source:F||CASCADE_CLIENT`;
-        // CLI 1.5.20 hub capture 2026-12-01). The standalone CLI's `CLI` and a
-        // script's `AGENT_API` ride their own user agents, which this channel
-        // does not send.
+        // The caller surface. The hub's is `CASCADE_CLIENT`, a script's
+        // `AGENT_API`.
         (
             "trajectory_source",
-            "CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT".to_owned(),
+            "CORTEX_TRAJECTORY_SOURCE_CLI".to_owned(),
         ),
         ("used_claude", claude.to_string()),
         ("used_claude_conservative", claude.to_string()),
@@ -597,7 +558,7 @@ fn agent_labels(
     ))
 }
 
-/// The envelope fields the hub sends in place of the Gemini CLI's; a value
+/// The envelope fields the CLI sends in place of the Gemini CLI's; a value
 /// the client already put in the envelope is kept.
 fn agent_envelope(
     envelope: &mut Value,
@@ -815,7 +776,7 @@ impl UpstreamKind for Antigravity {
 }
 
 impl BaseChannel for Antigravity {
-    /// A Google account through the Antigravity IDE: an authorization code
+    /// A Google account as the Antigravity CLI: an authorization code
     /// login that also discovers the Cloud project, a refreshable token, and the
     /// 5-hour and weekly quota windows each model family shares.
     fn descriptor(&self) -> ChannelDescriptor {
@@ -856,7 +817,7 @@ impl BaseChannel for Antigravity {
                 ConfigKey::optional(
                     "agent_kind",
                     ConfigKeyKind::String,
-                    "Hub agent to present as: custom_agent (default; the client's system prompt in <System Prompt> tags, no Antigravity identity) or antigravity (the built-in agent with Antigravity's identity block). User turns get <USER_REQUEST> tags either way.",
+                    "CLI agent to present as: custom_agent (default; the client's system prompt in <System Prompt> tags, no Antigravity identity) or antigravity (the built-in agent with Antigravity's identity block). User turns get <USER_REQUEST> tags either way.",
                 ),
                 crate::channels::shared::tool_delivery::config_key(),
             ]
@@ -926,9 +887,8 @@ impl BaseChannel for Antigravity {
     }
 }
 
-/// `fetchAvailableModels` names the account's project, as the IDE's
-/// `getAvailableModels` (`{project: this._cloudAiCompanionProject}`) and the
-/// Go client's captured request do; a credential without one sends `{}`,
+/// `fetchAvailableModels` names the account's project, as the
+/// CLI's captured request does; a credential without one sends `{}`,
 /// which the endpoint also answers.
 fn catalog_body(credential: &CredentialView<'_>) -> Bytes {
     match fact(credential, "project_id") {

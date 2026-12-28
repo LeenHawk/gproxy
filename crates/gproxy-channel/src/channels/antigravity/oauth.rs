@@ -1,12 +1,17 @@
 //! The Google login and token refresh, wired to Antigravity's own client.
 //!
-//! Everything here is what the Antigravity IDE's Electron main process does
-//! (`resources/app/out/main.js`, IDE 2.10.0): google-auth-library 10.3.0's
-//! `OAuth2Client` for the login and refresh, and its `request` for the Code
-//! Assist setup calls and the profile.
+//! Everything here is what the Antigravity CLI does for a consumer Google
+//! account: golang.org/x/oauth2 for the login and refresh, then its Code
+//! Assist client for the setup calls. The login, the exchange and the
+//! onboarding were captured offline from CLI 1.5.20, the last release whose
+//! "Continue with Google" signs in this way; the refresh and
+//! `loadCodeAssist` also from CLI 1.6.4 (2026-12-28), which keeps using such
+//! a login under `auth_method=consumer`. A new login in 1.5.30 and later
+//! goes through another client and the `flexible-api` scope; it is not
+//! reproduced here, and its refresh tokens belong to that other client.
 //!
-//! `authorize` builds the consent URL for the host's `state` (the IDE uses
-//! no PKCE, so the host's challenge is not sent); `exchange` turns the code
+//! `authorize` builds the consent URL for the host's `state` and PKCE
+//! challenge; `exchange` turns the code
 //! into tokens and then learns the Cloud project and the tier, which travel
 //! back in `provider_fields` for the host to persist. As in CPA's management
 //! login (`samples/CLIProxyAPI/internal/api/handlers/management/auth_files_provider_oauth.go`),
@@ -17,11 +22,12 @@
 //! (v3 `antigravity/{login,auth}.rs`, `shared/{google_login,google_oauth}.rs`).
 
 use super::{
-    AUTH_LIBRARY, Antigravity, AntigravityConfig, DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET,
-    DEFAULT_REDIRECT_URI, DEFAULT_TOKEN_URL, EDITOR_USER_AGENT, IDE_VERSION, NODE_CLIENT,
-    OAUTH_SCOPE, base_url,
+    Antigravity, AntigravityConfig, DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET, DEFAULT_REDIRECT_URI,
+    DEFAULT_TOKEN_URL, OAUTH_SCOPE, USER_AGENT, base_url,
 };
-use crate::channels::shared::code_assist::google::{self, GoogleTool, Onboarding};
+use crate::channels::shared::code_assist::google::{
+    self, GO_USER_AGENT, GoogleTool, Onboarding, ToolHttp,
+};
 use gproxy_protocol::capability::CapabilityFuture;
 use gproxy_upstream::{
     AuthorizationCode, AuthorizationRequest, AuthorizationStart, CredentialRefresh,
@@ -31,15 +37,9 @@ use gproxy_upstream::{
 use serde_json::Value;
 use std::time::Duration;
 
-/// `ClientMetadata` for `loadCodeAssist`/`onboardUser`: the IDE's
-/// `get clientMetadata()` is `{ideName:"antigravity", ideType:ANTIGRAVITY,
-/// ideVersion}` and nothing else (no platform, no plugin type, no
-/// `duetProject`). protobuf-es writes the fields in field-number order:
-/// `ideType` (1), `ideVersion` (2), `ideName` (8), per the
-/// `google.internal.cloud.code.v1internal.ClientMetadata` descriptor
-/// embedded in `main.js` (`FF=Uo("…onboarding.proto…")`).
+/// `ClientMetadata` for `loadCodeAssist`/`onboardUser`, all the CLI sends.
 fn metadata(_project: Option<&str>) -> String {
-    format!(r#"{{"ideType":"ANTIGRAVITY","ideVersion":"{IDE_VERSION}","ideName":"antigravity"}}"#)
+    r#"{"ideType":"ANTIGRAVITY"}"#.to_owned()
 }
 
 /// CPA's fallback when neither a default allowed tier nor a current tier exists.
@@ -70,38 +70,25 @@ fn tool(config: &AntigravityConfig) -> GoogleTool<'_> {
         token_url: non_empty(&config.token_url, DEFAULT_TOKEN_URL),
         redirect_uri: DEFAULT_REDIRECT_URI,
         scope: OAUTH_SCOPE,
-        // The IDE's `getLoginUrl`: `new OAuth2Client(id, secret, redirect)
-        // .generateAuthUrl({access_type:"offline", scope, state,
-        // prompt:"consent"})`; google-auth-library appends `response_type`,
-        // `client_id`, then the constructor's `redirect_uri`. No PKCE: the
-        // exchange is `getToken(code)` alone.
+        // `oauth2.Config.AuthCodeURL`, whose `url.Values` sorts the keys.
         authorize_params: &[
             "access_type",
+            "client_id",
+            "code_challenge",
+            "code_challenge_method",
+            "prompt",
+            "redirect_uri",
+            "response_type",
             "scope",
             "state",
-            "prompt",
-            "response_type",
-            "client_id",
-            "redirect_uri",
         ],
-        auth_library: AUTH_LIBRARY,
-        node_client: NODE_CLIENT,
-        // `makePostRequest` goes through `OAuth2Client.request`, whose
-        // interceptor adds the runtime banner; it sets no `responseType`, so
-        // node-fetch's `Accept: */*` stands.
-        code_assist_api_client: Some(NODE_CLIENT),
-        code_assist_accept: "*/*",
-        // `getProfileData`: the same `request` with only `User-Agent` set.
-        userinfo_headers: &[
-            ("accept", "*/*"),
-            ("user-agent", EDITOR_USER_AGENT),
-            ("x-goog-api-client", NODE_CLIENT),
-        ],
+        http: ToolHttp::Go,
+        userinfo_headers: &[("user-agent", GO_USER_AGENT)],
         onboarding,
         require_project: false,
-        // The IDE's `_ss=500` between polls of the onboarding operation.
-        onboard_poll: Duration::from_millis(500),
-        user_agent: EDITOR_USER_AGENT,
+        // Captured: one poll of the onboarding operation a second.
+        onboard_poll: Duration::from_secs(1),
+        user_agent: USER_AGENT,
         metadata,
     }
 }

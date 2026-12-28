@@ -7,8 +7,7 @@ use gproxy_channel::channel::{
     BaseChannel, OperationContext, PrepareContext, QuotaEntry, QuotaScope, QuotaValue, QuotaWindow,
 };
 use gproxy_channel::channels::antigravity::{
-    Antigravity, DEFAULT_CLIENT_ID, DEFAULT_REDIRECT_URI, EDITOR_USER_AGENT, IDE_VERSION,
-    USER_AGENT,
+    Antigravity, DEFAULT_CLIENT_ID, DEFAULT_REDIRECT_URI, USER_AGENT,
 };
 use gproxy_channel::{ChannelDescriptor, OutboundClient};
 use gproxy_protocol::{
@@ -632,10 +631,7 @@ fn the_envelope_carries_the_agent_fields_the_editor_sends() {
     assert_eq!(labels["last_step_index"], "0");
     assert_eq!(labels["request_id"], format!("{}-0", parts[3]));
     assert_eq!(labels["used_non_gemini_model"], "false");
-    assert_eq!(
-        labels["trajectory_source"],
-        "CORTEX_TRAJECTORY_SOURCE_CASCADE_CLIENT"
-    );
+    assert_eq!(labels["trajectory_source"], "CORTEX_TRAJECTORY_SOURCE_CLI");
     assert_eq!(labels["model_enum"], "MODEL_PLACEHOLDER_M18");
     let mut turn = body.clone();
     turn["contents"] = json!([
@@ -1225,18 +1221,21 @@ async fn authorize_uses_antigravitys_own_client_and_scopes() {
             .authorize_url
             .contains(&format!("client_id={DEFAULT_CLIENT_ID}"))
     );
-    // The IDE's two scopes beyond the Gemini CLI's, and nothing more.
-    for scope in ["cclog", "experimentsandconfigs"] {
+    // The CLI's scopes beyond the Gemini CLI's.
+    for scope in ["cclog", "experimentsandconfigs", "aicode+openid"] {
         assert!(start.authorize_url.contains(scope), "{scope} missing");
     }
-    assert!(!start.authorize_url.contains("aicode"));
-    // The IDE asks for consent and uses no PKCE.
+    // The CLI asks for consent and uses PKCE.
     assert!(start.authorize_url.contains("prompt=consent"));
-    assert!(!start.authorize_url.contains("code_challenge"));
+    assert!(
+        start
+            .authorize_url
+            .contains("code_challenge=ch-1&code_challenge_method=S256")
+    );
 }
 
 #[tokio::test]
-async fn the_exchange_discovers_the_project_and_reports_antigravity_as_the_ide() {
+async fn the_exchange_discovers_the_project_and_reports_antigravity() {
     let client = ScriptClient::new(vec![
         reply(
             StatusCode::OK,
@@ -1281,18 +1280,18 @@ async fn the_exchange_discovers_the_project_and_reports_antigravity_as_the_ide()
     // No onboarding call: the account already had a project.
     assert_eq!(sent.len(), 3);
     assert!(sent[1].1.ends_with("/v1internal:loadCodeAssist"));
-    let load: Value = serde_json::from_slice(&sent[1].3).unwrap();
-    assert_eq!(load["metadata"]["ideType"], "ANTIGRAVITY");
-    assert_eq!(load["metadata"]["ideVersion"], IDE_VERSION);
-    assert_eq!(load["metadata"]["ideName"], "antigravity");
-    assert!(load["metadata"].get("pluginType").is_none());
+    assert_eq!(sent[1].3, br#"{"metadata":{"ideType":"ANTIGRAVITY"}}"#);
     assert_eq!(
         sent[1].2["user-agent"],
-        HeaderValue::from_static(EDITOR_USER_AGENT)
+        HeaderValue::from_static(USER_AGENT)
     );
-    // The exchange carries no PKCE verifier.
+    assert_eq!(sent[0].2["user-agent"], "Go-http-client/1.1");
+    // The exchange carries the PKCE verifier, keys sorted.
     let form = String::from_utf8(sent[0].3.clone()).unwrap();
-    assert!(!form.contains("code_verifier"), "{form}");
+    assert!(
+        form.contains("&code=code-1&code_verifier=verifier-1&grant_type="),
+        "{form}"
+    );
 }
 
 #[tokio::test]
