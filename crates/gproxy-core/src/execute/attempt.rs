@@ -710,6 +710,7 @@ pub(crate) async fn run_http_attempts<C: BatchConnectionTrait + Send + Sync + 's
                         &credential.id,
                         upstream_model.as_deref(),
                         operation.operation,
+                        now,
                         finished_at,
                     )
                     .await?
@@ -870,6 +871,7 @@ pub(crate) async fn run_http_attempts<C: BatchConnectionTrait + Send + Sync + 's
                             operation.operation,
                             status,
                             None,
+                            now,
                             finished_at,
                         )
                         .await?;
@@ -899,6 +901,7 @@ pub(crate) async fn run_http_attempts<C: BatchConnectionTrait + Send + Sync + 's
                         operation.operation,
                         status,
                         block,
+                        now,
                         finished_at,
                     )
                     .await?;
@@ -983,6 +986,7 @@ async fn exclude<C: BatchConnectionTrait>(
     operation: gproxy_protocol::Operation,
     status: StatusCode,
     block: Option<CredentialBlock>,
+    started_at_ms: i64,
     now_ms: i64,
 ) -> CoreResult<()> {
     let outcome = AttemptOutcome::Rejected {
@@ -1007,6 +1011,7 @@ async fn exclude<C: BatchConnectionTrait>(
                 &credential.id,
                 upstream_model,
                 operation,
+                started_at_ms,
                 now_ms,
             )
             .await?;

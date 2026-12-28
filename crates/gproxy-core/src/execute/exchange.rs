@@ -385,6 +385,31 @@ impl ObservedClient {
     }
 }
 
+/// Log why no answer arrived, down to the operating system's code. The HTTP
+/// client's own error quotes the URL, whose query can carry a key, so URLs
+/// are left out.
+fn log_cause(error: &CapabilityError, attempt: &AttemptContext) {
+    let mut causes = vec![error.to_string()];
+    let mut cause = std::error::Error::source(error);
+    while let Some(found) = cause {
+        causes.push(without_urls(&found.to_string()));
+        cause = found.source();
+    }
+    tracing::warn!(
+        request_id = %attempt.request.request_id,
+        credential = %attempt.credential.id,
+        cause = causes.join(": "),
+        "upstream request failed"
+    );
+}
+
+fn without_urls(text: &str) -> String {
+    text.split_whitespace()
+        .map(|word| if word.contains("://") { "<url>" } else { word })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 impl OutboundClient for ObservedClient {
     fn send<'b>(
         &'b self,
@@ -426,6 +451,7 @@ impl OutboundClient for ObservedClient {
                 Ok(response) => response,
                 Err(error) => {
                     exchange.set_reason(ResponseReason::ConnectionError);
+                    log_cause(&error, &exchange.context.attempt);
                     exchange
                         .finish(
                             UsageStreamEnd::Interrupted,
@@ -468,6 +494,7 @@ impl OutboundClient for ObservedClient {
                 Ok(connection) => connection,
                 Err(error) => {
                     self.exchange.set_reason(ResponseReason::ConnectionError);
+                    log_cause(&error, &self.exchange.context.attempt);
                     self.exchange
                         .finish(
                             UsageStreamEnd::Interrupted,

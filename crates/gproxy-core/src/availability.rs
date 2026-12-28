@@ -119,12 +119,20 @@ impl<C: BatchConnectionTrait> Core<C> {
 
     /// Bump the streak for this scope; at the threshold write a cooldown block
     /// growing with the streak. Returns the block when one was written.
+    ///
+    /// Requests in flight together fail together when the connection or the
+    /// proxy under them goes, and that is one failure. An attempt that started
+    /// before the streak last grew says nothing the streak does not already
+    /// hold, so it does not count; `last_failure_at_ms` stays where it is, or
+    /// overlapping failures would hide an outage forever.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn record_failure(
         &self,
         provider_id: &str,
         credential_id: &str,
         upstream_model: Option<&str>,
         operation: Operation,
+        started_at_ms: i64,
         now_ms: i64,
     ) -> CoreResult<Option<CredentialBlock>> {
         let mut blocks = self.read_blocks(provider_id, credential_id).await?;
@@ -134,6 +142,18 @@ impl<C: BatchConnectionTrait> Core<C> {
             .iter_mut()
             .find(|s| s.scope == scope && s.operation == Some(operation))
         {
+            Some(streak) if started_at_ms < streak.last_failure_at_ms => {
+                return Ok(blocks
+                    .blocks
+                    .iter()
+                    .find(|block| {
+                        block.until_ms > now_ms
+                            && block.scope == scope
+                            && block.operation == Some(operation)
+                            && matches!(block.source, BlockSource::Failures { .. })
+                    })
+                    .cloned());
+            }
             Some(streak) => {
                 streak.consecutive += 1;
                 streak.last_failure_at_ms = now_ms;

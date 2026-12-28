@@ -379,6 +379,7 @@ async fn run_websocket_inner<C: BatchConnectionTrait + Send + Sync + 'static>(
                         &credential.id,
                         upstream_model.as_deref(),
                         operation.operation,
+                        now,
                         finished_at,
                     )
                     .await?
@@ -524,6 +525,7 @@ async fn run_websocket_inner<C: BatchConnectionTrait + Send + Sync + 'static>(
                             &credential.id,
                             upstream_model.as_deref(),
                             operation.operation,
+                            now,
                             finished_at,
                         )
                         .await?;
@@ -549,6 +551,7 @@ async fn run_websocket_inner<C: BatchConnectionTrait + Send + Sync + 'static>(
                         &credential.id,
                         upstream_model.as_deref(),
                         operation.operation,
+                        now,
                         finished_at,
                     )
                     .await?
