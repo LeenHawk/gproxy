@@ -31,6 +31,6 @@
 +                "This installation is managed by Termux; use `pkg upgrade gproxy`.".into(),
 +            ));
 +        }
-         // The renamed project's manifest first. Whatever goes wrong with it —
-         // nothing published there yet, a host that is down, a document that
-         // does not verify — the old address is still the answer.
+         let url = self.options.manifest_url(channel, source);
+         let manifest = download::manifest(
+             &self.client,

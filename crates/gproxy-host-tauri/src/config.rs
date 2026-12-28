@@ -55,23 +55,6 @@ pub const DATABASE_FILE: &str = "gproxy.db";
 /// The optional configuration file, read from the data directory.
 pub const CONFIG_FILE: &str = "gproxy.toml";
 
-/// The configuration file under the renamed project's name.
-const SUCCESSOR_CONFIG_FILE: &str = "gpmux.toml";
-
-/// Where `data_dir`'s configuration file is: [`CONFIG_FILE`], or the renamed
-/// project's when that is the only one there. Its releases rename the file,
-/// and an installation that comes back to this build keeps reading and
-/// writing the one file it has.
-pub fn config_path(data_dir: &Path) -> PathBuf {
-    let own = data_dir.join(CONFIG_FILE);
-    let successor = data_dir.join(SUCCESSOR_CONFIG_FILE);
-    if !own.exists() && successor.is_file() {
-        successor
-    } else {
-        own
-    }
-}
-
 /// The local storage root for published bodies and downloaded vocabularies.
 ///
 /// Enabled by default, unlike the server's, because there is no operator here
@@ -91,7 +74,6 @@ pub fn settings(data_dir: &Path, master_key: MasterKeyOutcome) -> StartResult<Se
     let mut config = read_file(data_dir)?;
 
     config.data_dir = Some(data_dir.to_string_lossy().into_owned());
-    gproxy::config::adopt_successor_database(&mut config);
     config.console = ConsoleConfig {
         enabled: false,
         path: None,
@@ -139,7 +121,7 @@ pub fn settings(data_dir: &Path, master_key: MasterKeyOutcome) -> StartResult<Se
 /// alternative is an application that silently ignores the port somebody just
 /// set and binds somewhere else.
 pub(crate) fn read_file(data_dir: &Path) -> StartResult<AppConfig> {
-    let path = config_path(data_dir);
+    let path = data_dir.join(CONFIG_FILE);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -171,17 +153,8 @@ pub fn database_path(data_dir: &Path) -> PathBuf {
 }
 
 /// SQLite paths may be relative to the instance directory or absolute.
-///
-/// Follows the file to the renamed project's name the way the instance does;
-/// see [`gproxy::config::adopt_successor_database`].
 pub fn database_file(data_dir: &Path, store: &StoreBackendConfig) -> Option<PathBuf> {
-    let mut config = AppConfig {
-        data_dir: Some(data_dir.to_string_lossy().into_owned()),
-        store: store.clone(),
-        ..AppConfig::default()
-    };
-    gproxy::config::adopt_successor_database(&mut config);
-    match &config.store {
+    match store {
         StoreBackendConfig::Sqlite { path } => Some(data_dir.join(path)),
         _ => None,
     }

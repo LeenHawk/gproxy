@@ -799,7 +799,9 @@ pub async fn desktop_instance_status(
             secrets_are_sealed: desktop.secrets().secrets_are_sealed(),
             secrets: desktop.secrets(),
             data_dir: desktop.data_dir().display().to_string(),
-            config_file: crate::config::config_path(desktop.data_dir())
+            config_file: desktop
+                .data_dir()
+                .join(crate::config::CONFIG_FILE)
                 .display()
                 .to_string(),
         }))

@@ -38,10 +38,6 @@ pub use fingerprint::fingerprint;
 /// `x-gproxy-session0id` spelling is a typo and gets no alias.
 pub const GATEWAY_SESSION_HEADER: &str = "x-gproxy-session-id";
 
-/// The same header under the project's next name. Read alongside
-/// [`GATEWAY_SESSION_HEADER`], and used when a request carries both.
-const SUCCESSOR_SESSION_HEADER: &str = "x-gpmux-session-id";
-
 /// Native client session headers, in the order they are consulted.
 ///
 /// Codex's thread comes before its session because affinity is per
@@ -80,10 +76,8 @@ pub fn extract(
 /// The gateway header, then the native client headers. Our own id wins over a
 /// client's: the two are never concatenated.
 pub fn from_headers(headers: &HeaderMap) -> Option<SessionIdentity> {
-    for name in [SUCCESSOR_SESSION_HEADER, GATEWAY_SESSION_HEADER] {
-        if let Some(id) = header(headers, name) {
-            return Some(identity(id, SessionSource::Gateway, name));
-        }
+    if let Some(id) = header(headers, GATEWAY_SESSION_HEADER) {
+        return Some(identity(id, SessionSource::Gateway, GATEWAY_SESSION_HEADER));
     }
     NATIVE_HEADERS
         .iter()
@@ -148,7 +142,6 @@ pub fn from_body(dialect: Dialect, body: &Value) -> Option<SessionIdentity> {
 /// native session fields a channel needs are the outbound adapter's business.
 pub fn strip_gateway_header(headers: &mut HeaderMap) {
     headers.remove(GATEWAY_SESSION_HEADER);
-    headers.remove(SUCCESSOR_SESSION_HEADER);
 }
 
 /// A present, decodable, non-blank header value. Header names are

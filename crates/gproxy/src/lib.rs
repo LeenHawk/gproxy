@@ -101,13 +101,7 @@ pub fn main_with(
     // restart on Windows waits for its predecessor to exit.
     update::wait_for_predecessor();
     // Before the runtime, before `clap`: see the module note.
-    let ambient = env::adopt_successor_names(None);
-    if let Err(error) = env::load_default() {
-        eprintln!("gproxy: {error}");
-        return std::process::ExitCode::FAILURE;
-    }
-    env::adopt_successor_names(Some(&ambient));
-    if let Err(error) = env::adopt_platform() {
+    if let Err(error) = env::load_default().and_then(|()| env::adopt_platform()) {
         eprintln!("gproxy: {error}");
         return std::process::ExitCode::FAILURE;
     }
