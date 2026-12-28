@@ -9,8 +9,9 @@ use std::{sync::Arc, time::Duration};
 /// one-minute maintenance tick that handles age-based pruning.
 const CAPTURE_BUDGET_INTERVAL: Duration = Duration::from_secs(15 * 60);
 
-/// How often idle credentials are checked for a due keepalive refresh. The
-/// channel sets the refresh schedule itself; this is only how late one can run.
+/// How often credentials are checked for a due keepalive refresh or quota
+/// recheck. The channel and the engine set those schedules; this is only how
+/// late one can run.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(60);
 
 pub struct RuntimeTask([tokio::task::JoinHandle<()>; 2]);
@@ -22,10 +23,11 @@ impl Drop for RuntimeTask {
     }
 }
 
-/// Renew idle sessions on a timer until the instance is dropped. A refresh
-/// waits on the upstream, so it runs apart from the settings loop. Every host
-/// that stays running starts this; without it a session is renewed only when a
-/// request uses it, and one left idle is ended by its upstream.
+/// Renew idle sessions, and ask again about exhausted quotas, on a timer until
+/// the instance is dropped. Both wait on the upstream, so they run apart from
+/// the settings loop. Every host that stays running starts this; without it a
+/// session is renewed only when a request uses it, one left idle is ended by
+/// its upstream, and a quota reset early stays unnoticed until its old end.
 pub fn keepalive(app: std::sync::Weak<App<DatabaseConnection>>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
@@ -33,7 +35,9 @@ pub fn keepalive(app: std::sync::Weak<App<DatabaseConnection>>) -> tokio::task::
             let Some(app) = app.upgrade() else {
                 return;
             };
-            app.gproxy().core().refresh_keepalive().await;
+            let core = app.gproxy().core();
+            core.refresh_keepalive().await;
+            core.recheck_exhausted_quotas().await;
         }
     })
 }

@@ -38,6 +38,10 @@ use std::{
 };
 use time::{Duration as TimeDuration, OffsetDateTime};
 
+/// How often an exhausted credential is asked whether its quota came back
+/// before the reset it was given.
+const EXHAUSTED_RECHECK: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
 pub(crate) mod cycles;
 mod dedupe;
 mod diagnostics;
@@ -706,6 +710,67 @@ impl<C: BatchConnectionTrait> Core<C> {
         self.clear_recovered_quota_blocks(&credential, &observed.entries, queried_at_ms)
             .await?;
         Ok(observed)
+    }
+
+    /// Query the credentials blocked by an exhausted quota again, so one whose
+    /// upstream reset it early returns to selection without waiting for the
+    /// reset it was first given. Hosts with a background runtime call this on
+    /// a timer; each credential is asked once per `EXHAUSTED_RECHECK` however
+    /// often that is, and by one instance only.
+    pub async fn recheck_exhausted_quotas(&self)
+    where
+        C: Send + Sync,
+    {
+        let snapshot = self.snapshot();
+        for credential in snapshot.credentials.values() {
+            let queryable = credential.enabled
+                && !credential.state.is_retired()
+                && credential.state.load().status == crate::CredentialStatus::Active
+                && snapshot
+                    .providers
+                    .get(&credential.provider_id)
+                    .is_some_and(|provider| {
+                        provider.entity.enabled
+                            && provider
+                                .channel()
+                                .is_some_and(|channel| channel.quota_query().is_some())
+                    });
+            if !queryable {
+                continue;
+            }
+            if let Err(error) = self.recheck_exhausted_quota(credential).await {
+                tracing::warn!(%error, credential = %credential.id, "exhausted quota was not rechecked");
+            }
+        }
+    }
+
+    async fn recheck_exhausted_quota(&self, credential: &CredentialData) -> CoreResult<()>
+    where
+        C: Send + Sync,
+    {
+        let (provider_id, id) = (&credential.provider_id, &credential.id);
+        let now = now_ms();
+        let interval_ms = EXHAUSTED_RECHECK.as_millis() as i64;
+        let blocks = self.read_blocks(provider_id, id).await?.blocks;
+        // A block just observed is current, and one about to end needs no help.
+        let due = blocks.iter().any(|block| {
+            matches!(block.source, BlockSource::QuotaExhausted { .. })
+                && block.observed_at_ms <= now - interval_ms
+                && block.until_ms > now + interval_ms
+        });
+        if !due {
+            return Ok(());
+        }
+        let key = crate::keys::quota_recheck(provider_id, id);
+        if self
+            .cache()
+            .acquire_lease(&key, EXHAUSTED_RECHECK)
+            .await?
+            .is_some()
+        {
+            self.query_credential_quota(provider_id, id).await?;
+        }
+        Ok(())
     }
 
     /// Judge this credential's quota exhaustion blocks again under its
