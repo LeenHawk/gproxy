@@ -396,6 +396,24 @@ fn extension_types(ids: &[u16]) -> Result<Vec<wreq::tls::ExtensionType>, Error> 
         .collect()
 }
 
+/// `list` without the NIST ML-KEM hybrids when the linked BoringSSL lacks
+/// them: only this workspace's btls-sys fork has them, and a crate built from
+/// crates.io would otherwise refuse the whole profile.
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+fn linked_groups(list: &str) -> String {
+    use btls::ssl::{SslContext, SslMethod};
+    let known = |group: &str| {
+        SslContext::builder(SslMethod::tls())
+            .is_ok_and(|mut context| context.set_curves_list(group).is_ok())
+    };
+    list.split(':')
+        .filter(|group| {
+            !matches!(*group, "SecP256r1MLKEM768" | "SecP384r1MLKEM1024") || known(group)
+        })
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
 impl Fingerprint {
     fn apply(&self, mut builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, Error> {
@@ -445,7 +463,7 @@ impl Fingerprint {
             tls = tls.cipher_list(list.clone());
         }
         if let Some(list) = &self.curves_list {
-            tls = tls.curves_list(list.clone());
+            tls = tls.curves_list(linked_groups(list));
         }
         if let Some(list) = &self.sigalgs_list {
             tls = tls.sigalgs_list(list.clone());

@@ -539,9 +539,6 @@ fn tls_presets() -> Vec<TlsPresetDto> {
             // The Code Assist transport captured from CLI 1.5.12 / hub 2.33.0
             // on 2026-11-19: no GREASE, TLS 1.2 floor, Go's cipher order with
             // the TLS 1.3 suites last, and the captured extension order.
-            // BoringSSL cannot send the captured SecP256r1MLKEM768 and
-            // SecP384r1MLKEM1024 groups or the signature_algorithms_cert
-            // extension, so this is the supported subset, not an exact copy.
             // `newCloudCodeTransport` now disables HTTP/2 and strips `h2`
             // from ALPN; telemetry still uses Go's separate HTTP/2 transport.
             // CLI 1.5.18 (hub 2.35.2) and 1.5.20 (hub 2.36.0) have the same
@@ -570,7 +567,7 @@ fn tls_presets() -> Vec<TlsPresetDto> {
                     "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:",
                     "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
                 ),
-                "curves_list": "X25519MLKEM768:P-384:P-521:X25519:P-256",
+                "curves_list": "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:P-384:P-521:X25519:P-256",
                 "sigalgs_list": concat!(
                     "mldsa44:mldsa65:mldsa87:",
                     "rsa_pss_rsae_sha256:ecdsa_secp256r1_sha256:ed25519:",

@@ -229,6 +229,7 @@ web-time = "1"
 windows = "0.101"
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_System_Threading"] }
 wreq = { version = "0.16", features = ["stream", "ws", "gzip", "brotli", "zstd", "deflate", "socks"] }
+btls = "0.5.6"
 wreq-util = { version = "0.2", features = ["emulation"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 zeroize = "1"
@@ -254,5 +255,8 @@ sqlx-macros-core = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60
 sqlx-mysql = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
 sqlx-postgres = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
 sqlx-sqlite = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
-# Native BoringSSL prefixing fixes macOS/Windows and cross-compiled archive layouts.
-btls-sys = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
+# Branch `gproxy-0.5.6` of the fork: upstream 609f955 (native BoringSSL symbol prefixing,
+# for macOS, Windows and cross-compiled archive layouts) plus what the Antigravity CLI's
+# ClientHello needs: the SecP256r1MLKEM768 and SecP384r1MLKEM1024 groups, and TLS 1.3 suites
+# after the older ones with Go's ECH GREASE. Drop it once a btls release has them.
+btls-sys = { git = "https://github.com/LeenHawk/btls", rev = "bb360016d56a30aef052ac7e180b336b7e17259c" }

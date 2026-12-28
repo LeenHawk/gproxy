@@ -1032,7 +1032,7 @@ dependencies = [
 [[package]]
 name = "btls-sys"
 version = "0.5.6"
-source = "git+https://github.com/0x676e67/btls?rev=609f955e6de4df4a215ee9b273d327af1c0771db#609f955e6de4df4a215ee9b273d327af1c0771db"
+source = "git+https://github.com/LeenHawk/btls?rev=bb360016d56a30aef052ac7e180b336b7e17259c#bb360016d56a30aef052ac7e180b336b7e17259c"
 dependencies = [
  "bindgen",
  "cmake",
@@ -3114,6 +3114,7 @@ dependencies = [
 name = "gproxy-client"
 version = "4.4.0"
 dependencies = [
+ "btls",
  "futures-util",
  "gproxy-protocol",
  "gproxy-seaorm",
