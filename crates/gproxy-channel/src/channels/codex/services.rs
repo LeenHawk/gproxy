@@ -230,6 +230,15 @@ const ROUTE_TABLE: &[(&str, &str, ServiceTransport, bool, ServiceClass)] = &[
         false,
         Telemetry,
     ),
+    // `/feedback` sharing the report's threads with OpenAI (0.180,
+    // `backend-client/src/client.rs`), as the account's owner.
+    (
+        "POST",
+        "/backend-api/wham/feedback/share",
+        Http,
+        false,
+        Restricted,
+    ),
     // Cloud tasks and environments (`cloud-tasks`, `cloud-tasks-client`).
     (
         "GET",

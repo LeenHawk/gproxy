@@ -360,6 +360,8 @@ pub struct ModelMessages {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persistent_turn_budget: Option<PersistentTurnBudget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persistent_cost_budget: Option<PersistentCostBudget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apps: Option<AppsMessages>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugins: Option<PluginMessages>,
@@ -426,6 +428,23 @@ pub struct PersistentTurnBudget {
     pub instructions: String,
     pub deadline_template: String,
     pub budget_seconds: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_interval_seconds: Option<u32>,
+    #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub rest: Rest,
+}
+
+/// Cost budget for one root Persistent turn, in place of a deadline
+/// (`openai_models.rs` `PersistentCostBudget`).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, gproxy_protocol_macros::DeclaredFields,
+)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PersistentCostBudget {
+    pub initial_budget: serde_json::Number,
+    pub cost_per_second: serde_json::Number,
+    pub cost_per_prefill_token: serde_json::Number,
+    pub cost_per_decode_token: serde_json::Number,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_interval_seconds: Option<u32>,
     #[serde(default, flatten, skip_serializing_if = "serde_json::Map::is_empty")]
@@ -645,6 +664,10 @@ pub struct ModelTokenBudgetConfig {
     pub enabled: bool,
     #[serde(default)]
     pub use_history_notes_extension: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub history_notes_tools_in_code_mode: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history_notes_api_version: Option<String>,
     pub reminder_threshold_tokens: i64,
     pub reminder_message_template: String,
     pub guidance_message: String,
