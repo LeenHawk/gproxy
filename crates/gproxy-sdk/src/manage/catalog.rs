@@ -453,7 +453,7 @@ fn tier_model(rule_id: &str, tier: &DefaultModelTierDto) -> SdkResult<price_tier
 // TLS presets.
 // ---------------------------------------------------------------------------
 
-/// The legacy CLI fingerprints, followed by the named emulations supported
+/// The channel CLI fingerprints, followed by the named emulations supported
 /// by the compiled wreq backend. Browser profiles come from wreq-util itself
 /// rather than a separate version list that can drift from the client.
 fn tls_presets() -> Vec<TlsPresetDto> {
@@ -462,10 +462,19 @@ fn tls_presets() -> Vec<TlsPresetDto> {
     let mut presets: Vec<_> = [
         ("claude", "Claude CLI", cli::claude()),
         ("codex", "Codex CLI", cli::codex()),
-        ("gemini", "Gemini CLI", cli::gemini()),
+        ("gemini", "Gemini CLI / WorkBuddy", cli::gemini()),
         ("antigravity", "Antigravity", cli::antigravity()),
         ("kiro", "Kiro CLI", cli::kiro()),
         ("copilot", "GitHub Copilot CLI", cli::copilot()),
+        ("droid", "Factory Droid / OpenCode", cli::droid_opencode()),
+        ("cline", "Cline CLI", cli::cline()),
+        ("devin", "Devin CLI / Grok Build", cli::devin_grok()),
+        (
+            "commandcode",
+            "Command Code / OpenClaw",
+            cli::command_openclaw(),
+        ),
+        ("kimi", "Kimi Code CLI", cli::kimi_code()),
     ]
     .into_iter()
     .map(|(id, label, config)| TlsPresetDto {

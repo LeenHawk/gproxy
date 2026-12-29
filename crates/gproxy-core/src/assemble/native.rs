@@ -9,7 +9,7 @@ use crate::{
 use gproxy_channel::ChannelRegistry;
 use gproxy_protocol::{Dialect, Operation, OperationKey};
 use gproxy_store::{ControlData, entity::config::connection_profile};
-use gproxy_upstream::{CredentialView, UpstreamRegistry};
+use gproxy_upstream::UpstreamRegistry;
 use std::{collections::HashMap, sync::Arc};
 
 /// The implementations a provider row may name.
@@ -197,6 +197,13 @@ pub async fn assemble(
         let Some(provider) = providers.get_mut(&row.provider_id) else {
             continue;
         };
+        let secret = codec
+            .open(&row.id, &row.secret)
+            .map_err(|source| AssemblyError::Secret {
+                credential_id: row.id.clone(),
+                source,
+            })?;
+        let credential = super::credential_view(row, &secret);
         // Credential profile → provider profile → Setting default profile →
         // channel default client → built-in defaults.
         let resolve = |id: &str| {
@@ -215,7 +222,7 @@ pub async fn assemble(
             Some(id) => resolve(id)?,
             None => provider
                 .upstream()
-                .default_connection_for(gproxy_upstream::ConnectionPurpose::Request)
+                .credential_connection(provider.view(), credential)
                 .unwrap_or_default(),
         };
         config.proxy = super::resolve_proxy(
@@ -230,29 +237,10 @@ pub async fn assemble(
         };
         let client = clients.get(&config).await.map_err(client_error)?;
         let websocket_client = clients.get_websocket(&config).await.map_err(client_error)?;
-        let secret = codec
-            .open(&row.id, &row.secret)
-            .map_err(|source| AssemblyError::Secret {
-                credential_id: row.id.clone(),
-                source,
-            })?;
         let mut quota = provider
             .channel()
             .and_then(|channel| channel.quota_model())
-            .map(|model| {
-                model.dimensions(
-                    provider.view(),
-                    CredentialView {
-                        id: &row.id,
-                        provider_id: &row.provider_id,
-                        auth_kind: &row.auth_kind,
-                        secret: &secret,
-                        metadata: &row.metadata,
-                        version: row.version,
-                        expires_at_ms: row.expires_at_ms,
-                    },
-                )
-            })
+            .map(|model| model.dimensions(provider.view(), credential))
             .unwrap_or_default();
         // Operator limits follow the channel's own dimensions.
         let limits =

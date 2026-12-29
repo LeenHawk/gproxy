@@ -604,9 +604,9 @@ fn only_zen_offers_the_account_login() {
     assert!(go.config_key("tier").is_none() && zen.config_key("tier").is_none());
 
     for channel in [OpenCode::ZEN, OpenCode::GO] {
-        assert!(
-            channel.default_connection().is_none(),
-            "v3 captured no client identity for OpenCode"
+        assert_eq!(
+            channel.default_connection(),
+            Some(gproxy_client::cli::droid_opencode())
         );
         assert_eq!(
             channel.native_dialects(

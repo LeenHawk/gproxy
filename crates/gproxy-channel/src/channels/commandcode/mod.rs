@@ -36,6 +36,10 @@ impl UpstreamKind for CommandCode {
         ID
     }
 
+    fn default_connection(&self) -> Option<gproxy_client::ConnectionConfig> {
+        Some(gproxy_client::cli::command_openclaw())
+    }
+
     fn oauth_authorization_code(&self) -> Option<&dyn OAuthAuthorizationCode> {
         Some(self)
     }

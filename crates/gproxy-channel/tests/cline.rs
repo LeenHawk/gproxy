@@ -720,8 +720,8 @@ fn the_descriptor_offers_both_ways_in() {
     for key in ["base_url", "token_url", "headers"] {
         assert!(descriptor.config_key(key).is_some(), "{key}");
     }
-    assert!(
-        Cline.default_connection().is_none(),
-        "v3 captured no client identity for Cline"
+    assert_eq!(
+        Cline.default_connection(),
+        Some(gproxy_client::cli::cline())
     );
 }

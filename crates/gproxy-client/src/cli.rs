@@ -84,6 +84,54 @@ pub fn antigravity() -> ConnectionConfig {
     })
 }
 
+/// Factory Droid 1.38.0 and OpenCode (Zen, Go and Google AI Plan).
+pub fn droid_opencode() -> ConnectionConfig {
+    bun(false)
+}
+
+/// Cline 3.0.51 uses a different group list and ECH GREASE.
+pub fn cline() -> ConnectionConfig {
+    bun(true)
+}
+
+fn bun(cline: bool) -> ConnectionConfig {
+    let mut extensions = vec![0, 23, 65281, 10, 11, 35, 16, 5, 13, 18, 51, 45, 43];
+    let (groups, signatures) = if cline {
+        extensions.insert(1, 65037);
+        ("X25519:P-256:P-384", "rsa_pkcs1_sha1")
+    } else {
+        (
+            "X25519MLKEM768:X25519:P-256:P-384",
+            "ed25519:ecdsa_secp521r1_sha512:rsa_pkcs1_sha1",
+        )
+    };
+    wreq(Fingerprint {
+        cipher_list: Some(concat!(
+            "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:",
+            "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:",
+            "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:",
+            "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
+            "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:",
+            "AES128-GCM-SHA256:AES256-GCM-SHA384:AES128-SHA:AES256-SHA"
+        ).into()),
+        curves_list: Some(groups.into()),
+        sigalgs_list: Some(format!(
+            "ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:rsa_pkcs1_sha256:\
+             ecdsa_secp384r1_sha384:rsa_pss_rsae_sha384:rsa_pkcs1_sha384:\
+             rsa_pss_rsae_sha512:rsa_pkcs1_sha512:{signatures}"
+        )),
+        extension_permutation: Some(extensions),
+        ech_grease: Some(cline),
+        signed_cert_timestamps: Some(true),
+        ocsp_stapling: Some(true),
+        ..http1()
+    })
+}
+
+pub fn devin_grok() -> ConnectionConfig {
+    profile(CliProfile::DevinGrok)
+}
+
 /// Match the two Codex transports with separate wreq profiles.
 pub fn codex() -> ConnectionConfig {
     ConnectionConfig {
@@ -113,6 +161,7 @@ pub enum CliProfile {
     Codex,
     Kiro,
     Copilot,
+    DevinGrok,
 }
 
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
@@ -152,11 +201,16 @@ impl CliProfile {
             "ed25519:rsa_pss_rsae_sha512:rsa_pss_rsae_sha384:rsa_pss_rsae_sha256:",
             "rsa_pkcs1_sha512:rsa_pkcs1_sha384:rsa_pkcs1_sha256"
         ));
-        if !copilot {
+        if matches!(self, Self::Codex | Self::Kiro) {
             sigs.push_str(":mldsa44:mldsa65:mldsa87");
         }
         Fingerprint {
-            disable_alpn: Some(!copilot),
+            alpn: match self {
+                Self::DevinGrok => vec![Alpn::Http2, Alpn::Http1],
+                Self::Copilot => vec![Alpn::Http1],
+                _ => vec![],
+            },
+            disable_alpn: Some(matches!(self, Self::Codex | Self::Kiro)),
             ocsp_stapling: Some(true),
             curves_list: Some(
                 if copilot {
@@ -185,6 +239,25 @@ impl CliProfile {
 /// Gemini CLI 0.58.0 on Node 22, OAuth transport. BoringSSL implements a
 /// subset of the OpenSSL cipher suites, groups and signature algorithms.
 pub fn gemini() -> ConnectionConfig {
+    node(vec![])
+}
+
+/// Command Code 1.88.2 and OpenClaw 2026.12.1 advertise HTTP/1.1 first.
+pub fn command_openclaw() -> ConnectionConfig {
+    node(vec![Alpn::Http1, Alpn::Http2])
+}
+
+pub fn kimi_code() -> ConnectionConfig {
+    node(vec![Alpn::Http1])
+}
+
+fn node(alpn: Vec<Alpn>) -> ConnectionConfig {
+    let mut fp = openssl_profile();
+    if !alpn.is_empty() {
+        fp.disable_alpn = None;
+        fp.alpn = alpn;
+        fp.extension_permutation = Some(vec![65281, 0, 11, 10, 35, 16, 23, 13, 43, 45, 51]);
+    }
     wreq(Fingerprint {
         cipher_list: Some(concat!(
             "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:",
@@ -198,7 +271,7 @@ pub fn gemini() -> ConnectionConfig {
             "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:DHE-RSA-AES128-SHA:",
             "AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA"
         ).into()),
-        ..openssl_profile()
+        ..fp
     })
 }
 

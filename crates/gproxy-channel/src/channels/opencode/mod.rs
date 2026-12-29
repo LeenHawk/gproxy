@@ -32,9 +32,6 @@
 //! declared `SESSION_HEADERS`; v4 forwards every client header but the fixed
 //! drops, and an operator who wants v3's narrower set writes
 //! `allowed_headers`.
-//!
-//! **No `default_connection()`**: v3 had no `opencode/profile.rs`, so there
-//! is no captured client identity to reproduce.
 
 mod config;
 mod oauth;
@@ -80,6 +77,10 @@ impl OpenCode {
 impl UpstreamKind for OpenCode {
     fn id(&self) -> &'static str {
         self.tier.id()
+    }
+
+    fn default_connection(&self) -> Option<gproxy_client::ConnectionConfig> {
+        Some(gproxy_client::cli::droid_opencode())
     }
 
     fn oauth_device_code(&self) -> Option<&dyn OAuthDeviceCode> {

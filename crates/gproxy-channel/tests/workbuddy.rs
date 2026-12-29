@@ -916,6 +916,9 @@ fn the_descriptor_names_the_one_way_in_and_the_keys_a_form_needs() {
 }
 
 #[test]
-fn there_is_no_plugin_fingerprint_to_reproduce() {
-    assert!(WorkBuddy.default_connection().is_none());
+fn workbuddy_uses_its_cli_fingerprint() {
+    assert_eq!(
+        WorkBuddy.default_connection(),
+        Some(gproxy_client::cli::gemini())
+    );
 }

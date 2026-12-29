@@ -61,6 +61,10 @@ impl UpstreamKind for Factory {
         ID
     }
 
+    fn default_connection(&self) -> Option<gproxy_client::ConnectionConfig> {
+        Some(gproxy_client::cli::droid_opencode())
+    }
+
     fn oauth_device_code(&self) -> Option<&dyn OAuthDeviceCode> {
         Some(self)
     }

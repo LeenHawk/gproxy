@@ -24,10 +24,6 @@
 //! `ChannelTrafficPolicy` (which forwarded no client header at all) has no v4
 //! counterpart. Request headers use the union of global, provider and channel
 //! allow-lists; omitted lists add no entries.
-//!
-//! **No `default_connection()`**: v3 had no `cline/profile.rs`, so there is no
-//! captured client identity to reproduce and the operator's connection
-//! profile is the only thing that decides the outbound stack.
 
 mod auth;
 mod config;
@@ -59,6 +55,10 @@ pub struct Cline;
 impl UpstreamKind for Cline {
     fn id(&self) -> &'static str {
         ID
+    }
+
+    fn default_connection(&self) -> Option<gproxy_client::ConnectionConfig> {
+        Some(gproxy_client::cli::cline())
     }
 
     fn oauth_device_code(&self) -> Option<&dyn OAuthDeviceCode> {

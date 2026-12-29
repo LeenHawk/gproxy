@@ -839,6 +839,9 @@ fn the_descriptor_names_the_one_way_in_and_the_keys_a_form_needs() {
 }
 
 #[test]
-fn there_is_no_cli_fingerprint_to_reproduce() {
-    assert!(GrokBuild.default_connection().is_none());
+fn grokbuild_uses_its_cli_fingerprint() {
+    assert_eq!(
+        GrokBuild.default_connection(),
+        Some(gproxy_client::cli::devin_grok())
+    );
 }

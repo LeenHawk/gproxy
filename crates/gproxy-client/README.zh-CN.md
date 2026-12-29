@@ -139,6 +139,23 @@ wreq-util 的 serde 名称，未知名称在构造 wreq Client 时报错。
 
 以上结果只覆盖本地首次握手，未验证会话恢复、HTTP/2 设置或上游业务响应。
 
+### 追加的客户端对照（2026-12-29）
+
+在仅有回环网卡的 Linux 命名空间内运行客户端和独立的 gproxy 实例。使用虚拟凭证与本地响应。从网关下游 API 触发生成，记录出站 CONNECT 中的首个 ClientHello，比较上文七项字段。
+
+| 参考客户端 | 默认预设 | 实测差异 |
+| --- | --- | --- |
+| Factory Droid 1.38.0、OpenCode Zen 和 Go 1.19.6、Google AI Plan 的 OpenCode 2.6.7 | `droid` | 七项一致 |
+| Cline 3.0.51 | `cline` | 两端均观察到有、无填充扩展 21 的握手，同一形式下七项一致 |
+| Devin 3000.17.20、Grok Build 1.0.45 | `devin` | 参考端用 SCSV，wreq 用重协商扩展，扩展顺序随机 |
+| Command Code 1.88.2、Google AI Plan 的 OpenClaw 2026.12.1 模型适配器 | `commandcode` | 先 HTTP/1.1 后 h2 |
+| Kimi Code 0.36.1 订阅 | `kimi` | 仅 HTTP/1.1 |
+| WorkBuddy 4.22.16 随附的 CLI，在 Node 22 上运行 | `gemini` | 不发送 ALPN |
+
+Grok Build 使用测试 API Key 并把地址指向本地聊天入口，Kimi CLI 通过环境变量指定订阅地址。OpenClaw 使用官方模型适配器。以上均未验证真实账号。
+
+最后三行的 ALPN、版本和密钥共享组一致。wreq 支持 52 个参考套件中的 29 个，扩展、支持组和签名算法也有差异。普通 Kimi API Key 和 Google AI Plan 的其他客户端身份保留通用默认值。Trae 启动流量存在多种握手，OrcaTerm 的 WebView 经原生插件发请求，两者均未取得可确认的推理握手。
+
 ## 缓存与生命周期
 
 缓存 key 包含全部有效连接参数及 WS 的 HTTP/1.1 覆盖，不含配置 ID、名称、version、目标 URL 或 API Key。

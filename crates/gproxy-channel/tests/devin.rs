@@ -1630,7 +1630,10 @@ fn the_descriptor_declares_oauth_and_a_quota_query() {
         connection.gzip && !connection.brotli && !connection.zstd && !connection.deflate,
         "the CLI decodes gzip only, so it advertises gzip only"
     );
-    assert!(connection.emulation.is_none());
+    assert_eq!(
+        connection.emulation,
+        gproxy_client::cli::devin_grok().emulation
+    );
     assert_eq!(
         Devin.native_dialects(
             provider(&Value::Null),

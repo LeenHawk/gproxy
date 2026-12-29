@@ -231,11 +231,8 @@ impl UpstreamKind for GrokBuild {
         ID
     }
 
-    /// v3 sent no connection profile for Grok Build and there is no capture of
-    /// the CLI's ClientHello to reproduce, so the operator's own profile is
-    /// the only thing that decides the outbound stack.
     fn default_connection(&self) -> Option<gproxy_client::ConnectionConfig> {
-        None
+        Some(gproxy_client::cli::devin_grok())
     }
 
     fn credential_refresh(&self) -> Option<&dyn CredentialRefresh> {

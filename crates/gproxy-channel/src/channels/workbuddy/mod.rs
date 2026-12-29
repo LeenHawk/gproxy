@@ -289,11 +289,8 @@ impl UpstreamKind for WorkBuddy {
         ID
     }
 
-    /// v3 sent no connection profile for WorkBuddy and there is no capture of
-    /// the plugin's ClientHello to reproduce, so the operator's own profile is
-    /// the only thing that decides the outbound stack.
     fn default_connection(&self) -> Option<gproxy_client::ConnectionConfig> {
-        None
+        Some(gproxy_client::cli::gemini())
     }
 
     fn credential_refresh(&self) -> Option<&dyn CredentialRefresh> {

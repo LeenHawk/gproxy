@@ -342,6 +342,30 @@ impl UpstreamKind for GoogleAiPlan {
         ID
     }
 
+    fn credential_connection(
+        &self,
+        provider: ProviderView<'_>,
+        credential: gproxy_upstream::CredentialView<'_>,
+    ) -> Option<gproxy_client::ConnectionConfig> {
+        let config = GoogleAiPlanConfig::from_view(provider).ok()?;
+        let stored = credential
+            .secret
+            .pointer("/provider_secrets/user_agent")
+            .and_then(Value::as_str);
+        let agent = config
+            .headers
+            .iter()
+            .rev()
+            .find(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+            .map(|(_, value)| value.as_str())
+            .unwrap_or_else(|| config.request_user_agent(stored));
+        match agent.split_once('/')?.0 {
+            "opencode" => Some(gproxy_client::cli::droid_opencode()),
+            "openclaw" => Some(gproxy_client::cli::command_openclaw()),
+            _ => None,
+        }
+    }
+
     /// One choice per approved tool whose client the sign-in presents. A
     /// provider that configures a `client_id` of its own overrides whichever
     /// is chosen.

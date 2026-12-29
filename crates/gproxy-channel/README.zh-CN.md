@@ -85,8 +85,7 @@ user agent、主机和目录方法。
 `cline`、`copilotcli`、`opencode` 是三个有自己账号体系的编码工具，不是厂商。它们各自把
 很多模型挡在一条自己没有发明的 wire 后面，所以渠道存在的理由全在请求周围：一个从 A 处
 开始却在 B 处结束的设备登录、一份推理端点根本不收的凭证、一层包着回答的信封、一个不是
-模型列表的目录、一个和流量不在同一台主机上的账号面。三者里只有 `copilotcli` 有值得复现的
-客户端身份（v3 只给它写了 `profile.rs`），所以也只有它返回 `default_connection`。
+模型列表的目录、一个和流量不在同一台主机上的账号面。这些渠道均有默认 TLS 配置。OpenCode Zen 和 Go 与 Factory Droid 共用握手参数，Cline 使用独立配置。
 
 `copilotcli` 是唯一"拿到的凭证不能直接用"的渠道。GitHub 设备登录给出的是长期 GitHub OAuth
 令牌，而 Chat Completions 只收由它换来的、有效期以分钟计的 Copilot 令牌。这次交换被建模成

@@ -544,13 +544,26 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Connectivity<'_, C> {
                 .and_then(|s| s.connection_profile_id.as_deref()));
         let mut config = match profile {
             Some(id) => self.profile_config(id).await?,
-            None => provider
-                .as_ref()
-                .and_then(|p| self.writer.core().upstream_kind(&p.channel))
-                .and_then(|channel| {
-                    channel.default_connection_for(gproxy_upstream::ConnectionPurpose::Request)
-                })
-                .unwrap_or_default(),
+            None => {
+                let core = self.writer.core();
+                let snapshot = core.snapshot();
+                provider
+                    .as_ref()
+                    .and_then(|provider| {
+                        let channel = core.upstream_kind(&provider.channel)?;
+                        if let Some(row) = &credential
+                            && let Some(active) = snapshot.credentials.get(&row.id)
+                        {
+                            let version = active.state.load();
+                            return channel.credential_connection(
+                                gproxy_core::assemble::provider_view(provider),
+                                gproxy_core::assemble::credential_view(row, &version.secret),
+                            );
+                        }
+                        channel.default_connection_for(gproxy_upstream::ConnectionPurpose::Request)
+                    })
+                    .unwrap_or_default()
+            }
         };
         let draft = request.proxy.clone().map(crud::proxy).transpose()?;
         let mut credential_proxy = credential.as_ref().and_then(|c| c.proxy.as_ref());

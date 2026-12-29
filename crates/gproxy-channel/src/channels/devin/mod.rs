@@ -265,10 +265,6 @@
 //! * **The `CheckUserMessageRateLimit` pre-flight**, a free capacity probe
 //!   returning `retryAfterMs`. A pre-flight on every request doubles the round
 //!   trips for a signal the error taxonomy already recovers after the fact.
-//! * **A `default_connection`.** The reference dials `server.codeium.com` with
-//!   Node's stock TLS and succeeds, so `connect-es` over plain HTTPS has no
-//!   fingerprint to reproduce and the channel names no client profile
-//!   (*inferred*: neither mirror tested a fingerprinted client).
 //!
 //! # Open questions a live account would settle
 //!
@@ -509,7 +505,7 @@ impl UpstreamKind for Devin {
     fn default_connection(&self) -> Option<gproxy_client::ConnectionConfig> {
         Some(gproxy_client::ConnectionConfig {
             gzip: true,
-            ..gproxy_client::ConnectionConfig::default()
+            ..gproxy_client::cli::devin_grok()
         })
     }
 

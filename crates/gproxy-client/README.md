@@ -169,6 +169,31 @@ signature schemes, ALPN, TLS versions and key share groups.
 
 These checks did not cover resumption, HTTP/2 settings or upstream acceptance.
 
+### Additional CLI captures (2026-12-29)
+
+The reference clients and a separate Linux gateway ran in network namespaces
+with only loopback, synthetic credentials and local responses. Downstream
+generation requests triggered gateway ClientHellos through a CONNECT listener.
+
+| Reference | Preset | First handshake |
+| --- | --- | --- |
+| Factory Droid 1.38.0, OpenCode Zen and Go 1.19.6, OpenCode 2.6.7 for Google AI Plan | `droid` | All seven fields matched |
+| Cline 3.0.51 | `cline` | Both sides sent hellos with and without padding (21). All seven fields matched for the same variant |
+| Devin 3000.17.20 and Grok Build 1.0.45 | `devin` | SCSV in the reference, renegotiation extension in wreq, randomized extension order |
+| Command Code 1.88.2 and the OpenClaw 2026.12.1 Google AI Plan adapter | `commandcode` | HTTP/1.1 then h2 |
+| Kimi Code 0.36.1 subscription | `kimi` | HTTP/1.1 only |
+| CLI bundled with WorkBuddy 4.22.16, run on Node 22 | `gemini` | No ALPN |
+
+Grok Build used a test API key and a local chat endpoint override. Kimi
+used its environment model with the coding endpoint. OpenClaw used the
+official model adapter. No live account was tested.
+
+The last three rows matched ALPN, versions and key shares. wreq offered 29
+of 52 suites and differed in extensions, groups and signature schemes. Kimi
+platform keys and other Google AI Plan user agents keep the generic default.
+Trae startup used multiple TLS stacks. OrcaTerm delegates to a native plugin.
+Neither had a confirmed inference handshake.
+
 ## Reuse and lifetime
 
 The cache key contains all effective connection parameters plus the WS HTTP/1.1

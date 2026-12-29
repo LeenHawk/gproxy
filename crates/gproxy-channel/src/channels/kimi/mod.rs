@@ -56,6 +56,14 @@ impl UpstreamKind for Kimi {
         ID
     }
 
+    fn credential_connection(
+        &self,
+        _: ProviderView<'_>,
+        credential: gproxy_upstream::CredentialView<'_>,
+    ) -> Option<gproxy_client::ConnectionConfig> {
+        (auth::mode(&credential) == auth::Mode::Subscription).then(gproxy_client::cli::kimi_code)
+    }
+
     fn oauth_device_code(&self) -> Option<&dyn OAuthDeviceCode> {
         Some(self)
     }

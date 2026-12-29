@@ -159,11 +159,8 @@ pub trait UpstreamKind: Send + Sync {
         None
     }
 
-    /// The outbound client this upstream expects when nothing names one: the
-    /// host resolves credential profile → provider profile → Setting default →
-    /// this → `ConnectionConfig::default()`. Kinds whose upstream fingerprints
-    /// its clients return the captured client identity; any explicit host
-    /// profile on the credential or provider still wins.
+    /// The channel default when no explicit credential, provider or instance
+    /// profile applies. Credential-specific defaults can refine it below.
     fn default_connection(&self) -> Option<ConnectionConfig> {
         None
     }
@@ -172,6 +169,16 @@ pub trait UpstreamKind: Send + Sync {
     fn default_connection_for(&self, purpose: ConnectionPurpose) -> Option<ConnectionConfig> {
         let _ = purpose;
         self.default_connection()
+    }
+
+    /// Resolved once at assembly for credentials sharing a channel but using
+    /// different clients. Explicit connection profiles take precedence.
+    fn credential_connection(
+        &self,
+        _provider: crate::ProviderView<'_>,
+        _credential: crate::CredentialView<'_>,
+    ) -> Option<ConnectionConfig> {
+        self.default_connection_for(ConnectionPurpose::Request)
     }
 
     /// The credential row a finished login becomes. `variant` is the one the

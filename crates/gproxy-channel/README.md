@@ -125,9 +125,8 @@ invent, so what the channel exists for is everything around the request: a
 device login that ends somewhere other than where it started, a credential
 that is not what the inference endpoint accepts, a reply that arrives wrapped,
 a catalogue that is not a model list, and an account surface on a different
-host from the traffic. Only `copilotcli` has a client identity worth
-reproducing (v3 recorded a `profile.rs` for it and for neither of the others),
-so only it returns a `default_connection`.
+host from the traffic. All three have TLS defaults. OpenCode Zen and Go share
+the Factory Droid profile. Cline has its own handshake settings.
 
 `copilotcli` is the one channel whose credential cannot be used as it is
 acquired. A GitHub device login yields a long-lived GitHub OAuth token; Chat
