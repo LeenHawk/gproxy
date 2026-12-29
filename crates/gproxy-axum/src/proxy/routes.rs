@@ -8,7 +8,7 @@ use axum::{
 use gproxy::{
     Gateway,
     protocol::{
-        Dialect, DuplexOperation, HttpOperation, Operation,
+        Dialect, DuplexOperation, HttpOperation, Operation, Transport,
         operation::{claude as c, gemini as g, openai as o},
     },
 };
@@ -184,6 +184,13 @@ pub(super) fn router<G: Gateway + Send + Sync + 'static>(limits: Limits) -> Rout
                             request: Request| async move {
             let operation = binding.resolve(&request);
             dispatch(gateway, limits, operation, request).await
+        };
+        // Over HTTP/2 a WebSocket is opened with CONNECT.
+        let method = match binding {
+            Native(operation) if operation.transport() == Transport::WebSocket => {
+                method.or(MethodFilter::CONNECT)
+            }
+            _ => method,
         };
         router = router.route(path, on(method, handler));
     }

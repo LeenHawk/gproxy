@@ -3,6 +3,7 @@ use crate::{
     Result, bootstrap,
     config::{Config, without_version},
     context, migrate, secrets, storage,
+    tls::Tls,
 };
 use gproxy::{
     cache::{Cache, MemoryCache, RedisCache, RedisOptions},
@@ -144,7 +145,8 @@ async fn open(config: &Config) -> Result<Opened> {
         .await
         .map_err(context("read configuration"))?
         == 0;
-    if fresh && config.public_base_url.is_none() && !config.host.is_loopback() {
+    let public = config.public_base_url.is_some() || config.tls_url().is_some();
+    if fresh && !public && !config.host.is_loopback() {
         return Err(NO_PUBLIC_URL.into());
     }
     let key = secrets::master_key(&data_dir, config.master_key, fresh)?;
@@ -291,7 +293,8 @@ fn base_url(config: &Config, stored: Option<&str>, address: SocketAddr) -> Resul
     let url = config
         .public_base_url
         .clone()
-        .or(stored.map(without_version));
+        .or(stored.map(without_version))
+        .or(config.tls_url());
     if url.is_none() && !address.ip().is_loopback() {
         return Err(NO_PUBLIC_URL.into());
     }
@@ -622,6 +625,7 @@ pub struct Instance {
     manager: Manager,
     memory: Option<MemoryCache>,
     log_writer: JoinHandle<()>,
+    tls: Option<Tls>,
 }
 
 pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) -> Result<Instance> {
@@ -640,6 +644,18 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
     } = open(&config).await?;
     let stored = manager.snapshot().document.instance.public_url.clone();
     let base = base_url(&config, stored.as_deref(), address)?;
+    let tls = match config.tls.clone() {
+        Some(settings) => {
+            // Behind a port mapping only the public address has the right port.
+            let port = url::Url::parse(&base)
+                .ok()
+                .filter(|url| url.scheme() == "https");
+            let port = port.and_then(|url| url.port_or_known_default());
+            let port = port.unwrap_or(address.port());
+            Some(Tls::open(settings, &config.data_dir, config.host, port).await?)
+        }
+        None => None,
+    };
 
     let console = CustomConsole::open(config.data_dir.join("console"));
     let authorization = format!("Bearer {admin_token}");
@@ -652,7 +668,10 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
     .with_channels(channels.clone())
     .with_logs(logs);
     operator = operator
-        .with_public_url(config.public_base_url.clone())
+        .with_public_url(match (&config.public_base_url, stored) {
+            (None, None) => config.tls_url(),
+            (url, _) => url.clone(),
+        })
         .with_console(console.clone());
     if let Some(hook) = maintenance {
         operator = operator.with_maintenance(hook);
@@ -670,16 +689,24 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         .with_mounts(manager.clone());
     let store = manager.store().clone();
     let management = operator.management();
-    let server = crate::server(listener, api, management.clone(), console, config.console)
-        .with_health(move || {
-            let store = store.clone();
-            async move {
-                matches!(
-                    time::timeout(Duration::from_secs(2), store.config_revision()).await,
-                    Ok(Ok(_))
-                )
-            }
-        });
+    let certificate = tls.as_ref().map(Tls::certificate);
+    let server = crate::server(
+        listener,
+        api,
+        management.clone(),
+        console,
+        config.console,
+        certificate,
+    )
+    .with_health(move || {
+        let store = store.clone();
+        async move {
+            matches!(
+                time::timeout(Duration::from_secs(2), store.config_revision()).await,
+                Ok(Ok(_))
+            )
+        }
+    });
     announce(&config);
     Ok(Instance {
         server,
@@ -690,6 +717,7 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         manager,
         memory,
         log_writer,
+        tls,
     })
 }
 
@@ -713,6 +741,7 @@ impl Instance {
             manager,
             memory,
             log_writer,
+            tls,
         } = self;
         drop((management, authorization));
         let (stop, stopped) = oneshot::channel::<()>();
@@ -727,6 +756,12 @@ impl Instance {
         tracing::info!(%address, "gproxy is serving");
         let (halt, halted) = oneshot::channel();
         let mut refresher = tokio::spawn(refresh(manager.clone(), channels.clone(), halted));
+        let certificates = async {
+            match tls {
+                Some(tls) => tls.run().await,
+                None => std::future::pending().await,
+            }
+        };
         let result = tokio::select! {
             result = serving => result.map_err(context("serve")),
             () = shutdown => {
@@ -734,6 +769,7 @@ impl Instance {
                 Ok(())
             }
             () = upkeep(manager.store().clone(), memory) => Ok(()),
+            result = certificates => result,
             () = recheck(&manager, &channels) => Ok(()),
             () = sync_models(&manager, &channels) => Ok(()),
         };

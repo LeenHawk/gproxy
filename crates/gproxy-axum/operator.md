@@ -62,7 +62,7 @@ let management = operator.management();
   gateway keys. Reading a key of another user takes the rights to issue one for
   them. Reading an upstream credential takes `manage_configuration` as well. No
   response contains the master key.
-- The gateway does not terminate TLS. Listen on loopback or put TLS in front.
+- Listen on loopback, [serve HTTPS](../cli/README.md#https) or put TLS in front.
 
 ## Requests
 

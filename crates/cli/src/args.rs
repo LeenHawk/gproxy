@@ -273,6 +273,53 @@ pub struct Options {
     pub update_check_interval: Option<String>,
     #[command(flatten)]
     pub s3: S3,
+    #[command(flatten)]
+    pub tls: Tls,
+}
+
+#[derive(Args)]
+pub struct Tls {
+    /// Serve HTTPS with a certificate of Let's Encrypt for these domains and
+    /// public IP addresses, separated by commas. This accepts its terms of
+    /// service
+    #[arg(long, global = true, env = "GPROXY_TLS_NAMES", value_name = "NAMES")]
+    pub tls_names: Option<String>,
+    /// `http` proves control of the names on port 80, `tls` on port 443
+    /// [default: http]
+    #[arg(long, global = true, env = "GPROXY_TLS_CHALLENGE", value_name = "KIND")]
+    pub tls_challenge: Option<String>,
+    /// Port 80 of every name must lead to this one [default: 80]
+    #[arg(long, global = true, env = "GPROXY_TLS_HTTP_PORT", value_name = "PORT")]
+    pub tls_http_port: Option<String>,
+    /// Prove control of domains with DNS records at Cloudflare instead
+    #[arg(
+        long,
+        global = true,
+        env = "GPROXY_TLS_CLOUDFLARE_TOKEN",
+        value_name = "TOKEN",
+        hide_env_values = true
+    )]
+    pub tls_cloudflare_token: Option<String>,
+    /// The same for other DNS services. Called with `add` or `remove`, the name
+    /// of a TXT record and its value
+    #[arg(
+        long,
+        global = true,
+        env = "GPROXY_TLS_DNS_COMMAND",
+        value_name = "PATH"
+    )]
+    pub tls_dns_command: Option<String>,
+    /// Seconds until new DNS records are visible [default: 30]
+    #[arg(
+        long,
+        global = true,
+        env = "GPROXY_TLS_DNS_WAIT",
+        value_name = "SECONDS"
+    )]
+    pub tls_dns_wait: Option<String>,
+    /// Test with certificates that no client trusts
+    #[arg(long, global = true, env = "GPROXY_TLS_STAGING", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true")]
+    pub tls_staging: Option<String>,
 }
 
 #[derive(Args)]

@@ -397,6 +397,13 @@ variable counts as unset. `gproxy --help` lists all flags.
 | `[s3]` `prefix` | `GPROXY_S3_PREFIX` | the root of the bucket |
 | `[s3]` `access_key_id` | `GPROXY_S3_ACCESS_KEY_ID` | the usual AWS variables, files and roles |
 | `[s3]` `secret_access_key` | `GPROXY_S3_SECRET_ACCESS_KEY` | as above |
+| `[tls]` `names` | `GPROXY_TLS_NAMES` | plain HTTP; separated by commas in the variable |
+| `[tls]` `challenge` | `GPROXY_TLS_CHALLENGE` | `http`; or `tls` |
+| `[tls]` `http_port` | `GPROXY_TLS_HTTP_PORT` | `80` |
+| `[tls]` `cloudflare_token` | `GPROXY_TLS_CLOUDFLARE_TOKEN` | none |
+| `[tls]` `dns_command` | `GPROXY_TLS_DNS_COMMAND` | none |
+| `[tls]` `dns_wait_secs` | `GPROXY_TLS_DNS_WAIT` | `30` |
+| `[tls]` `staging` | `GPROXY_TLS_STAGING` | `false` |
 | | `GPROXY_MASTER_KEY` | `master.key`, 64 hex characters or base64 |
 | | `GPROXY_MASTER_KEY_NEXT` | none; the key to change to |
 | | `GPROXY_MASTER_KEY_ROTATE` | `false` |
@@ -439,8 +446,46 @@ which can be deleted. Going back to `data_dir` copies nothing.
 
 Instances sharing PostgreSQL need the same master key, admin token, Redis and
 bucket. Without a bucket they need the same `data_dir` content. Initialize a new database with
-one instance before starting others. The listener speaks plain HTTP;
-put a TLS proxy in front before exposing it.
+one instance before starting others. Put a TLS proxy in front
+of them. A single instance can serve HTTPS itself.
+
+## HTTPS
+
+With `[tls]` the listener speaks HTTPS only. The certificate comes from Let's
+Encrypt, whose terms of service you accept by this, and is renewed without a restart:
+
+    host = "0.0.0.0"
+    port = 443
+
+    [tls]
+    names = ["gateway.example.com", "203.0.113.7"]
+
+`names` takes domains and public IP addresses. They share one certificate, so one
+name that fails holds up all of them. Certificates with an IP address are valid for
+six days, others for months. If no public URL is set, the first name is used.
+
+Let's Encrypt connects to port 80 of every name, which has to lead to `http_port`.
+Other requests there are redirected to HTTPS. On Linux a user other than root needs
+`CAP_NET_BIND_SERVICE` for ports below 1024.
+
+With `challenge = "tls"` Let's Encrypt connects to port 443 of every name instead,
+which has to lead to `port`. Port 80 is not used then, and nothing redirects from it.
+This works for domains and IP addresses, but not behind a proxy or CDN that
+terminates TLS.
+
+DNS records can prove control of the domains instead. This needs no open port and
+allows wildcards such as `*.example.com`. IP addresses still use `challenge`. For
+Cloudflare set `cloudflare_token` to an API token with the permissions Zone Read and
+DNS Edit. For other services set `dns_command` to a program. It is called with
+`add` or `remove`, the name of the TXT record and its value, and must exit with 0.
+Two records of the same name can be needed at once. Validation starts
+`dns_wait_secs` after the last one was added.
+
+Until the first certificate arrives, HTTPS connections fail. The log has the reason, and
+the next attempt follows after 15 minutes, later after up to 6 hours. A restart tries
+at once, but Let's Encrypt limits failed attempts. Try a new setup with `staging`
+first. The account, the certificate and its key are kept in `tls.json` of
+`data_dir`.
 
 ## Custom console
 

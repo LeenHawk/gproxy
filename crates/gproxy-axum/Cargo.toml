@@ -32,6 +32,8 @@ subtle.workspace = true
 url.workspace = true
 tower.workspace = true
 tower-http.workspace = true
+tokio-rustls.workspace = true
+arc-swap.workspace = true
 ts-rs = { workspace = true, optional = true }
 
 [[example]]

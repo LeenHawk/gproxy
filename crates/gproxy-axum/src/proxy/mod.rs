@@ -169,7 +169,10 @@ async fn serve<G: Gateway + Sync>(
         None
     };
     let mut head = transport::Request {
-        method: parts.method,
+        method: match ws {
+            Some(_) => Method::GET,
+            None => parts.method,
+        },
         path: parts.uri.path().into(),
         query: parts.uri.query().map(str::to_owned),
         headers: parts.headers,
