@@ -6,9 +6,8 @@
 //! which also implements the [`OutboundClient`] transport contract that channels
 //! and core call. On wasm32 the same [`Client`] and [`ClientPool`] exist, organised
 //! by feature: `fetch` drives the JS host's global fetch through web-sys with
-//! streaming bodies, `workers` adds Cloudflare Workers WebSocket upgrades, the
-//! `reqwest` feature is a buffered HTTP-only fallback, and a host can inject its
-//! own transport with `ClientPool::with_client`/`with_factory`. Proxies, TLS
+//! streaming bodies, `workers` adds Cloudflare Workers WebSocket upgrades, and
+//! a host can inject its own transport with `ClientPool::with_client`/`with_factory`. Proxies, TLS
 //! emulation and socket pools are native concerns and do not apply there.
 
 // wasm32-unknown-unknown is single-threaded and JS handles are thread-bound;
@@ -42,10 +41,6 @@ pub use fetch::workers::accept as accept_workers_websocket;
 pub use pool::ClientFactory;
 pub use pool::ClientPool;
 
-#[cfg(all(feature = "reqwest-native", not(target_arch = "wasm32")))]
-pub use reqwest_native;
-#[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-pub use {reqwest, reqwest_websocket};
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
 pub use {wreq, wreq_util};
 

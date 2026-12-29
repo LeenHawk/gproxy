@@ -600,8 +600,6 @@
   "clientProfile": {
     "name": "名称",
     "backend": "HTTP 客户端实现",
-    "reqwest": "reqwest（Rustls）",
-    "reqwest_native": "reqwest（原生 TLS）",
     "wreq": "wreq",
     "retry": "传输重试",
     "never": "关闭",

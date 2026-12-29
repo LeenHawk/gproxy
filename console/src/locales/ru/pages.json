@@ -604,8 +604,6 @@
   "clientProfile": {
     "name": "Название",
     "backend": "Реализация HTTP-клиента",
-    "reqwest": "reqwest (Rustls)",
-    "reqwest_native": "reqwest (системный TLS)",
     "wreq": "wreq",
     "retry": "Повтор при ошибке транспорта",
     "never": "Отключено",

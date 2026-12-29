@@ -508,7 +508,7 @@ where
         .map_err(|error| back(lang, error))?;
     let pasted = pasted.trim().to_owned();
     let request = if started.redirect_uri.is_empty() {
-        let state = reqwest::Url::parse(&started.authorize_url)
+        let state = url::Url::parse(&started.authorize_url)
             .ok()
             .and_then(|url| {
                 url.query_pairs()

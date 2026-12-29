@@ -149,7 +149,8 @@ impl FontCache {
         }
         *self.progress.lock().unwrap() = Some((0, package.files.len()));
         let progress = Download(&self.progress);
-        let client = reqwest::Client::builder()
+        let client = wreq::Client::builder()
+            .redirect(wreq::redirect::Policy::limited(10))
             .user_agent(concat!("gproxy-fonts/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(30))
@@ -186,7 +187,7 @@ impl FontCache {
 
 /// The first mirror that returns the right bytes. A mirror that is down, slow
 /// or serves something else is skipped; the last failure is what is reported.
-async fn fetch(client: &reqwest::Client, file: &FontFile, version: &str) -> io::Result<Vec<u8>> {
+async fn fetch(client: &wreq::Client, file: &FontFile, version: &str) -> io::Result<Vec<u8>> {
     let mut failure = io::Error::other("no font mirror configured");
     for mirror in MIRRORS {
         let url = mirror(&file.package, version, &file.path);
@@ -194,7 +195,7 @@ async fn fetch(client: &reqwest::Client, file: &FontFile, version: &str) -> io::
             .get(&url)
             .send()
             .await
-            .and_then(reqwest::Response::error_for_status);
+            .and_then(wreq::Response::error_for_status);
         let bytes = match response {
             Ok(response) => response.bytes().await,
             Err(error) => Err(error),

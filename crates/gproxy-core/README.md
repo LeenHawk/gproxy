@@ -65,9 +65,7 @@ provider's → the Setting's default profile → the channel's
 `ConnectionConfig::default()`. A referenced profile that is missing or invalid
 fails the whole assembly.
 
-Codex defaults to reqwest; Claude Code API calls use wreq without emulation.
-Claude Code cookie initialization (including cookie-based token recovery) and Claude Web
-use browser-emulated wreq. Explicit credential/provider/global profiles still win.
+Native channels share wreq and select their own TLS profiles.
 
 Availability is one `CredentialBlocks` cache payload per credential, rebuilt
 from `credential_blocks` rows on load. Each block names a channel `QuotaScope`,

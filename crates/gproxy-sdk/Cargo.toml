@@ -15,17 +15,17 @@ default = ["memory", "fs", "bundled-vocabulary"]
 # the builder unless `without_default_channels()` is called.
 aistudio = ["gproxy-channel/aistudio"]
 playground = ["gproxy-channel/playground"]
-antigravity = ["gproxy-channel/antigravity", "gproxy-client/wreq"]
+antigravity = ["gproxy-channel/antigravity"]
 aws_bedrock = ["gproxy-channel/aws_bedrock"]
 azure = ["gproxy-channel/azure"]
 claudeapi = ["gproxy-channel/claudeapi"]
-claudecode = ["gproxy-channel/claudecode", "gproxy-client/wreq"]
-claudeweb = ["gproxy-channel/claudeweb", "gproxy-client/wreq"]
+claudecode = ["gproxy-channel/claudecode"]
+claudeweb = ["gproxy-channel/claudeweb"]
 cline = ["gproxy-channel/cline"]
 cloudflare_ai_gateway = ["gproxy-channel/cloudflare_ai_gateway"]
-codex = ["gproxy-channel/codex", "gproxy-client/reqwest-native"]
+codex = ["gproxy-channel/codex"]
 commandcode = ["gproxy-channel/commandcode"]
-copilotcli = ["gproxy-channel/copilotcli", "gproxy-client/wreq"]
+copilotcli = ["gproxy-channel/copilotcli"]
 custom = ["gproxy-channel/custom"]
 dashscope = ["gproxy-channel/dashscope"]
 deepseek = ["gproxy-channel/deepseek"]
@@ -33,11 +33,11 @@ glm = ["gproxy-channel/glm"]
 minimax = ["gproxy-channel/minimax"]
 devin = ["gproxy-channel/devin"]
 factory = ["gproxy-channel/factory"]
-geminicli = ["gproxy-channel/geminicli", "gproxy-client/wreq"]
+geminicli = ["gproxy-channel/geminicli"]
 google_ai_plan = ["gproxy-channel/google_ai_plan"]
 grokbuild = ["gproxy-channel/grokbuild"]
 kimi = ["gproxy-channel/kimi"]
-kiro = ["gproxy-channel/kiro", "gproxy-client/wreq"]
+kiro = ["gproxy-channel/kiro"]
 nvidia = ["gproxy-channel/nvidia"]
 openai = ["gproxy-channel/openai"]
 opencode = ["gproxy-channel/opencode"]
@@ -132,7 +132,7 @@ getrandom = { workspace = true }
 gproxy-cache = { workspace = true }
 gproxy-channel = { workspace = true }
 gproxy-upstream = { workspace = true }
-gproxy-client = { workspace = true, features = ["reqwest"] }
+gproxy-client = { workspace = true, features = ["wreq"] }
 gproxy-client-sdk = { workspace = true, optional = true, features = ["realtime"] }
 gproxy-core = { workspace = true }
 gproxy-file = { workspace = true }

@@ -19,14 +19,17 @@ pub fn filesystem(root: &str) -> Result<Operator> {
     Operator::new(Fs::default().root(root))
 }
 
-/// Open S3-compatible storage with the default reqwest transport.
-/// Native targets use rustls; WASM uses the host Fetch API.
+#[cfg(all(feature = "s3", not(target_arch = "wasm32")))]
+mod transport;
+
+/// Native S3 uses wreq. WebAssembly delegates networking to the host's Fetch API.
 #[cfg(feature = "s3")]
 pub fn s3(builder: S3) -> Result<Operator> {
-    s3_with_transport(
-        builder,
-        opendal::HttpTransporter::new(opendal_http_transport_reqwest::ReqwestTransport::default()),
-    )
+    #[cfg(target_arch = "wasm32")]
+    let transport = opendal_http_transport_reqwest::ReqwestTransport::default();
+    #[cfg(not(target_arch = "wasm32"))]
+    let transport = transport::S3Transport::new()?;
+    s3_with_transport(builder, opendal::HttpTransporter::new(transport))
 }
 
 /// Open S3-compatible storage with a caller-supplied HTTP transport.

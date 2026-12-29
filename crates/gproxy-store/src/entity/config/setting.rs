@@ -33,7 +33,7 @@ pub struct Model {
     /// provider's allow-list and the channel's built-in headers.
     #[sea_orm(default_expr = "sea_orm::sea_query::Expr::cust(\"('[]')\")")]
     pub allowed_headers: Json,
-    /// Global connection profile. None uses the built-in reqwest/direct defaults.
+    /// Global connection profile. None uses the built-in wreq/direct defaults.
     /// Credential then Provider selections override this entire profile.
     #[sea_orm(indexed)]
     pub connection_profile_id: Option<String>,

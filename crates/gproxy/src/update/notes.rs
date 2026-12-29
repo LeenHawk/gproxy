@@ -40,7 +40,7 @@ struct Release {
 /// the right answer for it.
 const MAX_BYTES: usize = 64 * 1024;
 
-pub(super) async fn fetch(client: &reqwest::Client, url: &str) -> Option<String> {
+pub(super) async fn fetch(client: &wreq::Client, url: &str) -> Option<String> {
     // Only over HTTP(S): a signed `file:///` notes URL would still be the
     // release publisher's, but reading a local path because a remote document
     // said to is not a thing this process should learn how to do.

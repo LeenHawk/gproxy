@@ -17,7 +17,14 @@ use crate::{
     },
 };
 
-const BACKENDS: [&str; 3] = ["reqwest", "wreq", "reqwest_native"];
+// Imports and older consoles may still send one of the retired backends.
+pub(super) fn backend(name: &str) -> SdkResult<profile::Backend> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "wreq" | "reqwest" | "reqwest_native" => Ok(profile::Backend::Wreq),
+        _ => Err(SdkError::invalid("backend must be wreq")),
+    }
+}
+
 const RETRIES: [&str; 2] = ["never", "default"];
 
 pub struct ConnectionProfiles<'a, C> {
@@ -113,11 +120,7 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for ConnectionPro
         let row = profile::ActiveModel {
             id: Set(id.clone()),
             name: Set(self.name(&write.name, None).await?),
-            backend: Set(crud::enumerated(
-                write.backend.as_deref().unwrap_or("reqwest"),
-                "backend",
-                &BACKENDS,
-            )?),
+            backend: Set(backend(write.backend.as_deref().unwrap_or("wreq"))?),
             emulation: Set(emulation(write.emulation)?),
             gzip: Set(write.gzip.unwrap_or(false)),
             brotli: Set(write.brotli.unwrap_or(false)),
@@ -149,8 +152,8 @@ impl<C: BatchConnectionTrait + Send + Sync + 'static> Shape<C> for ConnectionPro
         if let Some(name) = patch.name {
             row.name = Set(self.name(&name, Some(&current.id)).await?);
         }
-        if let Some(backend) = patch.backend {
-            row.backend = Set(crud::enumerated(&backend, "backend", &BACKENDS)?);
+        if let Some(name) = patch.backend {
+            row.backend = Set(backend(&name)?);
         }
         if let Some(value) = patch.emulation {
             row.emulation = Set(emulation(value)?);

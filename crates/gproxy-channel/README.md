@@ -438,7 +438,7 @@ behind its own feature. The steps, using `custom` (API key) and `codex`
    `allowed_headers` cannot strip the CLI's own headers. Pass the channel's
    identity headers in `forwardable`'s `also_drop` so a client cannot spoof
    them. Return a `default_connection()` when the upstream fingerprints its
-   clients (`codex` uses reqwest over native TLS, `claudeweb` a browser
+   clients (`codex` uses separate HTTP and WebSocket profiles, `claudeweb` a browser
    preset); an explicit host profile on the credential or provider still
    wins.
 

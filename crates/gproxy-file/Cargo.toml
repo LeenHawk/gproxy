@@ -10,19 +10,21 @@ repository.workspace = true
 [features]
 default = []
 fs = ["dep:opendal-service-fs"]
-s3 = ["dep:opendal-service-s3", "opendal-core/reqsign-rustcrypto", "dep:opendal-http-transport-reqwest", "dep:wasm-bindgen-futures"]
+s3 = ["dep:opendal-service-s3", "opendal-core/reqsign-rustcrypto", "dep:opendal-http-transport-reqwest", "dep:wreq", "dep:http", "dep:futures-util", "dep:wasm-bindgen-futures"]
 
 [dependencies]
 opendal-core = { workspace = true }
 opendal-service-s3 = { workspace = true, optional = true }
-opendal-http-transport-reqwest = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 opendal-executor-tokio = { workspace = true }
 opendal-service-fs = { workspace = true, optional = true }
-opendal-http-transport-reqwest = { workspace = true, optional = true, features = ["rustls"] }
+wreq = { workspace = true, optional = true, features = ["system-proxy"] }
+http = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+opendal-http-transport-reqwest = { workspace = true, optional = true }
 wasm-bindgen-futures = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

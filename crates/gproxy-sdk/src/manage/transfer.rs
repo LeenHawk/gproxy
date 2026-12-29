@@ -63,7 +63,6 @@ use crate::{
     },
 };
 
-const BACKENDS: [&str; 3] = ["reqwest", "wreq", "reqwest_native"];
 const RETRIES: [&str; 2] = ["never", "default"];
 const STATUSES: [&str; 2] = ["active", "dead"];
 const STRATEGIES: [&str; 3] = ["round_robin", "weighted", "failover"];
@@ -919,7 +918,7 @@ mod rows {
         Ok(profile::ActiveModel {
             id: Set(dto.id.clone()),
             name: Set(dto.name.clone()),
-            backend: Set(crud::enumerated(&dto.backend, "backend", &BACKENDS)?),
+            backend: Set(crate::manage::profiles::backend(&dto.backend)?),
             emulation: Set(dto.emulation.clone()),
             gzip: Set(dto.gzip),
             brotli: Set(dto.brotli),

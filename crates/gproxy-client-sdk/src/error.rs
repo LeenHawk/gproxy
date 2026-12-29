@@ -97,7 +97,7 @@ impl Error {
             #[cfg(all(feature = "remote", not(target_arch = "wasm32")))]
             let timed_out = timed_out
                 || error
-                    .downcast_ref::<gproxy_client::reqwest::Error>()
+                    .downcast_ref::<gproxy_client::wreq::Error>()
                     .is_some_and(|error| error.is_timeout());
             if timed_out {
                 value.kind = ErrorKind::Timeout;

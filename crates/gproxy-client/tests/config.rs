@@ -17,22 +17,10 @@ fn rejects_unknown_fields() {
 #[tokio::test]
 async fn unavailable_backend_never_falls_back() {
     let pool = ClientPool::default();
-    for (backend, available) in [
-        (
-            Backend::Reqwest,
-            cfg!(all(feature = "reqwest", not(target_arch = "wasm32"))),
-        ),
-        (
-            Backend::Wreq,
-            cfg!(all(feature = "wreq", not(target_arch = "wasm32"))),
-        ),
-    ] {
-        let config = ConnectionConfig {
-            backend,
-            ..Default::default()
-        };
-        assert_eq!(pool.get(&config).await.is_ok(), available);
-    }
+    assert_eq!(
+        pool.get(&ConnectionConfig::default()).await.is_ok(),
+        cfg!(feature = "wreq")
+    );
 }
 
 #[test]
@@ -242,65 +230,14 @@ async fn custom_fingerprints_build_on_wreq() {
     ));
 }
 
-#[cfg(all(feature = "reqwest-native", not(target_arch = "wasm32")))]
-#[tokio::test]
-async fn reqwest_native_builds_with_the_supported_profile_options() {
-    let pool = ClientPool::default();
-    let config = ConnectionConfig {
-        backend: Backend::ReqwestNative,
-        ..Default::default()
-    };
-    assert!(matches!(
-        pool.get(&config).await.unwrap().as_ref(),
-        gproxy_client::Client::ReqwestNative(_)
-    ));
-    assert!(
-        matches!(
-            pool.get_websocket(&config).await.unwrap().as_ref(),
-            gproxy_client::Client::Reqwest(_)
-        ),
-        "WebSocket profiles of this backend are the rustls client"
-    );
-    for bad in [
-        ConnectionConfig {
-            gzip: true,
-            ..config.clone()
-        },
-        ConnectionConfig {
-            retry: gproxy_client::RetryPolicy::Default,
-            ..config.clone()
-        },
-        ConnectionConfig {
-            emulation: Some(custom_fingerprint()),
-            ..config.clone()
-        },
-    ] {
-        assert!(pool.get(&bad).await.is_ok());
-    }
-    assert_eq!(
-        serde_json::to_value(Backend::ReqwestNative).unwrap(),
-        "reqwest_native"
-    );
-}
-
-#[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-#[tokio::test]
-async fn reqwest_accepts_the_supported_part_of_emulation() {
-    let pool = ClientPool::default();
-    for emulation in [
-        custom_fingerprint(),
-        EmulationConfig::Preset {
-            profile: "chrome_133".into(),
-            platform: "linux".into(),
-            http2: true,
-            headers: false,
-        },
-    ] {
-        let config = ConnectionConfig {
-            backend: Backend::Reqwest,
-            emulation: Some(emulation),
-            ..Default::default()
-        };
-        assert!(pool.get(&config).await.is_ok());
+#[test]
+fn legacy_connection_profiles_use_wreq() {
+    for backend in ["reqwest", "reqwest_native"] {
+        let config: ConnectionConfig = serde_json::from_value(serde_json::json!({
+            "backend": backend, "emulation": {"kind":"rustls", "profile":"codex"}
+        }))
+        .unwrap();
+        assert_eq!(config.backend, gproxy_client::Backend::Wreq);
+        assert_eq!(config.emulation, gproxy_client::cli::codex().emulation);
     }
 }

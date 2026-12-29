@@ -61,7 +61,7 @@ files.write("example.txt", "hello").await?;
 
 For AWS S3, use the bucket's AWS region and the appropriate endpoint. Authentication,
 request signing, object paths, multipart operations, and errors follow OpenDAL.
-The default HTTP transport uses reqwest with rustls on native targets and the host
+The default HTTP transport uses wreq on native targets and the host
 Fetch API on WASM. Concurrent multipart tasks use Tokio on native targets and
 the WASM microtask executor on Workers.
 

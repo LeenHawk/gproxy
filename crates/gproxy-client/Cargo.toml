@@ -1,6 +1,6 @@
 [package]
 name = "gproxy-client"
-description = "Reusable outbound reqwest and wreq clients for GPROXY"
+description = "Pooled wreq and host transports for GPROXY"
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
@@ -8,24 +8,8 @@ license = "MIT"
 repository.workspace = true
 
 [features]
-default = ["reqwest"]
-# Native reqwest backend. Native only: on wasm32 the transport is `fetch`, and
-# reqwest's own wasm build would bring a second wasm-streams whose JS exports
-# collide with the first when wasm-bindgen links them.
-reqwest = ["dep:reqwest", "dep:reqwest-websocket", "dep:rustls", "dep:rustls-platform-verifier"]
+default = ["wreq"]
 wreq = ["dep:wreq", "dep:wreq-util", "dep:btls"]
-# Native only: reqwest 0.12 over the platform's native TLS (OpenSSL on Linux,
-# Secure Transport on macOS, SChannel on Windows), the Codex CLI's HTTP stack.
-# WebSocket upgrades for this backend go through the rustls `reqwest` client,
-# as the CLI's own WebSocket does. On Linux OpenSSL is built from source and
-# wreq's BoringSSL gets prefixed symbols, the only way both TLS libraries link
-# into one binary (their archives share names and symbols; the system
-# libssl.so cannot be picked over BoringSSL's static libssl.a).
-reqwest-native = [
-    "dep:reqwest_native",
-    "dep:openssl-sys",
-    "reqwest",
-]
 # wasm32: the JS host's global `fetch` through web-sys, with streaming bodies
 # in both directions. Works wherever a JS runtime exposes fetch: Cloudflare
 # Workers, Netlify Edge, browsers.
@@ -52,26 +36,15 @@ thiserror = { workspace = true }
 url = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-tungstenite = { workspace = true, optional = true }
 futures-util = { workspace = true, features = ["sink"] }
 moka = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time", "rt"] }
-reqwest = { workspace = true, optional = true, features = ["rustls", "http2", "socks", "system-proxy", "gzip", "brotli", "deflate", "zstd", "multipart"] }
-rustls = { workspace = true, optional = true }
-rustls-platform-verifier = { workspace = true, optional = true }
-reqwest-websocket = { workspace = true, optional = true }
 wreq = { workspace = true, optional = true, features = ["system-proxy", "multipart", "ws"] }
 wreq-util = { workspace = true, optional = true, features = ["emulation-serde"] }
 btls = { workspace = true, optional = true }
-reqwest_native = { workspace = true, optional = true }
 
-# The Codex CLI links the system OpenSSL on glibc targets and builds it from
-# source on musl; here it is always built from source on Linux so it can share
-# a binary with wreq's BoringSSL (see the `reqwest-native` feature).
+# Prefix symbols when another library in the final executable uses OpenSSL.
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
-openssl-sys = { workspace = true, optional = true, features = ["vendored"] }
-# Only these platforms link OpenSSL alongside BoringSSL. Windows and macOS
-# use platform TLS and do not need BoringSSL symbol prefixing.
 wreq = { workspace = true, optional = true, features = ["prefix-symbols"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

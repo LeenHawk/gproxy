@@ -115,7 +115,9 @@ getrandom = { workspace = true }
 # The two update downloads: a signed manifest and one release archive. It
 # follows redirects, which a GitHub release asset URL is; that is safe here
 # because the signature and the sha256 are checked after the bytes arrive.
-reqwest = { workspace = true, features = ["rustls", "http2", "socks", "system-proxy"] }
+wreq = { workspace = true, features = ["system-proxy"] }
+url.workspace = true
+futures-util.workspace = true
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio"] }
 # Ordering a release against the running build, on every channel but `staging`.
 semver = { workspace = true }

@@ -600,8 +600,6 @@
   "clientProfile": {
     "name": "Name",
     "backend": "HTTP client implementation",
-    "reqwest": "reqwest (Rustls)",
-    "reqwest_native": "reqwest (native TLS)",
     "wreq": "wreq",
     "retry": "Transport retry",
     "never": "Disabled",

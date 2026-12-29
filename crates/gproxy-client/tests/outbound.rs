@@ -1,4 +1,4 @@
-#![cfg(all(not(target_arch = "wasm32"), feature = "reqwest"))]
+#![cfg(all(not(target_arch = "wasm32"), feature = "wreq"))]
 
 use futures_util::{SinkExt, StreamExt};
 use gproxy_client::{ClientPool, ConnectionConfig, OutboundClient};

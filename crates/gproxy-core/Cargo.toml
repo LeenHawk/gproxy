@@ -22,8 +22,8 @@ gproxy-channel = { workspace = true }
 gproxy-convert = { workspace = true }
 gproxy-upstream = { workspace = true }
 # URL resource fetches pin the addresses the fetch policy vetted, which needs
-# the native reqwest backend's DNS overrides.
-gproxy-client = { workspace = true, features = ["reqwest"] }
+# the native wreq backend's DNS overrides.
+gproxy-client = { workspace = true, features = ["wreq"] }
 gproxy-protocol = { workspace = true }
 gproxy-seaorm = { workspace = true }
 gproxy-store = { workspace = true }
@@ -59,7 +59,7 @@ bundled-vocabulary = ["gproxy-tokenizer/bundled-deepseek"]
 [dev-dependencies]
 gproxy-channel = { workspace = true, features = ["codex", "openai", "azure", "vercel", "cline"] }
 gproxy-cache = { workspace = true, features = ["memory"] }
-gproxy-client = { workspace = true, features = ["reqwest"] }
+gproxy-client = { workspace = true, features = ["wreq"] }
 gproxy-file = { workspace = true, features = ["fs"] }
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio"] }
 tempfile = { workspace = true }

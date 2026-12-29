@@ -2,12 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Reusable native outbound clients for GPROXY v4. The `reqwest` feature is enabled
-by default; enable `wreq` for TLS/HTTP emulation and `reqwest-native` for reqwest
-0.12 over the platform's native TLS (OpenSSL on Linux, Secure Transport on macOS,
-SChannel on Windows: the Codex CLI's HTTP stack, `Backend::ReqwestNative`). All
-three can coexist. This crate does not depend on store or protocol, and does not
-route requests or select credentials.
+GPROXY uses wreq for native HTTP, streaming uploads and WebSockets.
+The `wreq` feature is enabled by default. A host can inject its own transport.
 
 ```rust,no_run
 use gproxy_client::{Client, ClientPool, ConnectionConfig};
@@ -15,7 +11,7 @@ use gproxy_client::{Client, ClientPool, ConnectionConfig};
 # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 let pool = ClientPool::default(); // keep one pool for the host lifetime
 let client = pool.get(&ConnectionConfig::default()).await?;
-if let Client::Reqwest(http) = client.as_ref() {
+if let Client::Wreq(http) = client.as_ref() {
     let response = http.get("https://example.com").send().await?;
     // Native response API: inspect status/headers, consume bytes or stream chunks.
     println!("{}", response.status());
@@ -30,13 +26,9 @@ response with a streaming body (non-2xx included); `connect` performs the WebSoc
 upgrade and returns either the duplex socket or the rejected handshake response.
 The upgrade layer owns the handshake headers, so caller-supplied `Upgrade`,
 `Connection`, `Sec-WebSocket-Key/Version/Extensions` are dropped and
-`Sec-WebSocket-Protocol` is turned into the protocol list. With the wreq backend a
-rejected handshake keeps status and headers but not its body. The trait itself is
-available on every target; only the implementation is native.
+`Sec-WebSocket-Protocol` is turned into the protocol list. Rejected handshakes retain the
+HTTP status, headers and streaming body.
 
-`Client` exposes the native backend handles, including streaming multipart APIs.
-Reqwest WebSockets use the re-exported `reqwest_websocket` extension; wreq provides
-its native WebSocket API. There is no second buffering or wire-protocol abstraction here.
 ## wasm32
 
 The same `Client`, `ClientPool` and `OutboundClient` exist on wasm32, organised
@@ -46,9 +38,8 @@ by feature rather than by platform crate:
 |---|---|---|---|
 | `fetch` | The JS host's global `fetch` through web-sys (Cloudflare Workers, Netlify Edge, browsers) | Streams both ways (`duplex: half`) | Needs `workers` or a host client |
 | `workers` (implies `fetch`) | Same, plus Cloudflare Workers upgrades: `fetch` with `Upgrade: websocket`, then `response.webSocket` is accepted and exposed as the protocol socket | Streams | Yes, with upstream authentication headers |
-| `reqwest` (default) | reqwest's own Fetch fallback | Request bodies are buffered | No |
 
-When more than one is enabled `fetch` wins. Profiles still select clients, but
+Profiles still select clients, but
 custom fingerprint headers are applied where the host accepts them. Native
 proxy, TLS and socket settings are skipped. Fetch maps zero redirect hops to
 manual redirects and positive values to host-managed following; the host sets
@@ -63,7 +54,7 @@ libSQL/Turso connection, so the database shares the outbound transport.
 
 ## Multipart and WebSocket
 
-Both backends enable `multipart` and `stream`. Use their `multipart::Form` and
+wreq enables `multipart` and `stream`. Use its `multipart::Form` and
 `multipart::Part::stream(Body::wrap_stream(...))` APIs through the cached handle;
 this supports uploads without a known content length or buffering the whole file.
 
@@ -72,11 +63,9 @@ proxy, TLS/emulation and policy settings, but forces HTTP/1.1 (including TLS ALP
 and caches that transport separately from regular HTTP. This prevents an HTTP/2
 TLS negotiation from breaking the HTTP/1.1 Upgrade handshake.
 
-- Reqwest: import `gproxy_client::reqwest_websocket::Upgrade`, then call
-  `http.get(url).bearer_auth(token).upgrade().protocols(["protocol"]).send().await?`.
 - Wreq: call `http.websocket(url).bearer_auth(token).protocols(["protocol"]).send().await?`.
 
-Inspect the upgrade response, then call `into_websocket().await?`. Both return
+Inspect the upgrade response, then call `into_websocket().await?`. The socket supports
 bidirectional text/binary streams with close support. An upgraded socket belongs
 to that WS session; caching Clients does not reuse an existing logical WS session.
 Clearing the Client cache does not interrupt an already upgraded stream.
@@ -86,16 +75,16 @@ Clearing the Client cache does not interrupt an already upgraded stream.
 Store persists named `ConnectionProfile` rows. The host selects the first explicit
 `connection_profile_id` from Credential → Provider → Setting. Without a profile,
 the host uses the channel's `default_connection()`, falling back to
-`ConnectionConfig::default()` (reqwest, direct). A missing referenced row is
+`ConnectionConfig::default()` (wreq, direct). A missing referenced row is
 an error, never a reason to fall back.
 No per-field merging or profile-to-profile inheritance is performed.
 
 | Store fields | Client configuration |
 |---|---|
-| `backend` | `Backend::Reqwest` / `Backend::Wreq` / `Backend::ReqwestNative` (`reqwest_native`) |
+| `backend` | `Backend::Wreq` |
 | `proxy_mode = direct/system` | `ProxyConfig::Direct` / `System`; `proxy_url` must be null |
 | `proxy_mode = explicit`, `proxy_url` | `ProxyConfig::Explicit { url }`; URL required |
-| `emulation` JSON / null | Deserialize `EmulationConfig` (`kind: preset`, `kind: custom` or `kind: rustls`; the flat preset object of earlier releases still loads) / `None` |
+| `emulation` JSON / null | Deserialize `EmulationConfig` (`kind: preset`, `kind: custom` or `kind: cli`; the flat preset object of earlier releases still loads) / `None` |
 | `gzip`, `brotli`, `deflate`, `zstd` | Independent automatic decompression switches, default false |
 | `redirect_max_hops` | 0 disables following; positive values limit redirect hops |
 | `retry` | `never` (default) or `default` (native backend retry policy) |
@@ -158,59 +147,27 @@ ordered list of `[name, value]` default headers sent with their original casing.
 }
 ```
 
-wreq applies the complete emulation. reqwest applies custom default headers,
-supported TLS versions, HTTP/1-only or HTTP/2-only selection, stream/connection
-window sizes, maximum frame size and maximum header-list size. Cipher lists,
-GREASE, TLS extension order and HTTP/2 ordering are skipped outside wreq. Named
-wreq-util presets are wreq-only; portable presets use `kind: custom`. Explicit
-request headers override fingerprint default headers. Unknown fields and
-disabled backends fail explicitly. Normal certificate verification
-remains enabled. Configuration is not pre-validated; backend construction errors
-are returned to the caller.
-
-`Backend::ReqwestNative` builds reqwest 0.12 exactly as the Codex CLI does: native
-TLS, h2's stock SETTINGS, no decompression and no retry layer, so a profile
-asking for a decoder or `retry: default` skips those unavailable options.
-The native TLS API also has no TLS 1.3 min/max selector; those selectors are skipped. Its WebSocket variant (the
-pool's `get_websocket`) is the rustls `reqwest` client, as the CLI's own
-WebSocket is rustls; the feature therefore implies `reqwest`. On Linux OpenSSL
-is built from source (`openssl-src`, so `perl` and `make` are build
-requirements) and, when `wreq` is also enabled, BoringSSL is built with
-prefixed symbols (`nm`/`objcopy`): the two TLS libraries share archive and
-symbol names, and the system `libssl.so` cannot be linked next to wreq's
-static BoringSSL. The ClientHello depends on the linked OpenSSL version.
-The feature is native only.
-
-The CLI presets pair a backend with an emulation. Claude Code, Antigravity
-and Gemini CLI use custom wreq fingerprints. Kiro and Copilot use rustls
-with the platform certificate verifier. The Codex rustls profile applies
-only to WebSocket upgrades on the native backend.
+Legacy `reqwest` and `reqwest_native` profiles resolve to wreq. The old
+`kind: rustls` name is accepted as an alias for `kind: cli`. Codex uses
+distinct TLS options for HTTP and WebSocket connections. On WebAssembly,
+the host controls TLS.
 
 ### CLI ClientHello checks (2026-12-29)
 
-A temporary Linux gateway received downstream requests for all six channels,
-including a Codex WebSocket upgrade. An HTTP CONNECT listener recorded the
-outbound ClientHello and closed the tunnel before authentication. Selecting
-the Claude profile on the Antigravity provider changed the observed handshake
-to Claude's. The checks covered cipher suites, extension IDs, supported
-groups, signature algorithms, ALPN, supported versions and key share groups.
-For rustls, compare extension sets because it randomizes their order.
+Three initial handshakes per profile were captured with a local CONNECT
+listener on Linux. Comparisons covered cipher suites, extensions, groups,
+signature schemes, ALPN, TLS versions and key share groups.
 
-| Official client and reference traffic | Comparison with Linux gateway |
-| --- | --- |
-| Claude Code 2.1.358, Linux and Windows x64, Messages | All seven fields matched in order |
-| Antigravity 1.6.4, Linux x64, recorded Code Assist request | All seven fields matched in order |
-| Kiro 3.7.0, Linux x64, OIDC login | Seven fields matched allowing for extension order |
-| Codex 0.180.0, Linux and Windows x64, Responses WebSocket | Seven fields matched allowing for extension order |
-| Codex 0.180.0, Linux x64, ChatGPT HTTP | Group and signature lists and extension order differed with the linked OpenSSL version |
-| Gemini CLI 0.58.0, Node 22 on Linux x64, Code Assist | ALPN, versions and key share groups matched. The cipher, extension, group and signature lists differed |
-| Copilot 1.0.77, Linux x64, GitHub account request | The gateway offered additional signature schemes and a second key share |
+- Claude Code 2.1.358 and Antigravity 1.6.4 matched all seven fields in order.
+- Codex 0.180.0 HTTP and Gemini CLI 0.58.0 retained 29 of 30 and 29 of 52
+  reference suites respectively. X448, extension 22 and some signature
+  schemes were absent.
+- Kiro 3.7.0, Copilot 1.0.77 and Codex WebSocket use SCSV where wreq uses
+  the renegotiation extension. Copilot may add padding. WebSocket upgrades
+  force HTTP/1.1 ALPN. Kiro and Copilot reference traffic came from login
+  and account requests respectively.
 
-These checks cover initial handshake fields only. They do not establish
-identical bytes, HTTP/2 settings, session resumption or acceptance by the
-upstream. Windows Codex HTTP used a different platform TLS stack. The macOS
-Antigravity samples covered updates and telemetry only. Neither Windows nor
-macOS ran the gateway in this comparison.
+These checks did not cover resumption, HTTP/2 settings or upstream acceptance.
 
 ## Reuse and lifetime
 
@@ -235,7 +192,7 @@ only cache ownership: existing handles and response streams remain usable.
 System proxy discovery occurs in the backend at construction; treat environment/OS
 proxy configuration as stable during pool use and clear the cache after changes.
 
-Both backends default to no redirects, retries or automatic decompression; each
+The client defaults to no redirects, retries or automatic decompression; each
 is configurable. `gzip`, `brotli`, `deflate` and `zstd` independently enable the
 backend decoder and automatic Accept-Encoding negotiation. A preset or explicit
 Accept-Encoding header takes precedence over automatic header generation. Decoding
@@ -244,7 +201,7 @@ false preserves encoded bytes/headers. With emulation, the explicit decoder flag
 are applied after the preset.
 
 `redirect_max_hops > 0` follows redirects up to that limit, then reports an error.
-`retry = "default"` restores each backend's safe protocol-NACK retry policy
+`retry = "default"` restores wreq's safe protocol-NACK retry policy
 (currently at most two retries); it does not retry arbitrary HTTP errors or add a
 status-code classifier. `never` disables these native retries. Application routing
 attempts are a separate host policy. HTTP error status codes remain responses. There is a connect timeout (30 s by default) but no whole-response timeout,

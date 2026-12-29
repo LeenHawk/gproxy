@@ -11,7 +11,7 @@ pub struct Model {
     pub id: String,
     #[sea_orm(unique)]
     pub name: String,
-    #[sea_orm(default_value = "reqwest")]
+    #[sea_orm(default_value = "wreq")]
     pub backend: Backend,
     /// Optional gproxy-client EmulationConfig object: profile, platform,
     /// http2, headers. Only valid with Wreq; None uses the backend's normal TLS.
@@ -66,8 +66,7 @@ pub enum Backend {
     Reqwest,
     #[sea_orm(string_value = "wreq")]
     Wreq,
-    /// reqwest 0.12 over the platform's native TLS (gproxy-client feature
-    /// `reqwest-native`); the Codex CLI's HTTP stack.
+    /// Stored by older releases. The host maps all legacy backends to wreq.
     #[sea_orm(string_value = "reqwest_native")]
     ReqwestNative,
 }

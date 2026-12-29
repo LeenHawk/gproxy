@@ -152,7 +152,6 @@ opendal-service-s3 = { version = "0.60", default-features = false }
 opendal-http-transport-reqwest = { version = "0.60", default-features = false }
 opendal-executor-tokio = { version = "0.60", default-features = false }
 mysql_async = { version = "0.37", default-features = false, features = ["default-rustls"] }
-openssl-sys = "0.9"
 p256 = { version = "0.14", features = ["ecdsa", "pem"] }
 percent-encoding = "2"
 paste = "1"
@@ -162,13 +161,6 @@ redis = { version = "1.8", default-features = false, features = ["connection-man
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 regex = "1"
 fancy-regex = "0.22"
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "stream", "socks", "cookies"] }
-# reqwest 0.12 over the platform's native TLS (OpenSSL on Linux): what the
-# Codex CLI's HTTP client is built on.
-reqwest_native = { package = "reqwest", version = "0.12", default-features = false, features = ["native-tls", "http2", "stream", "socks", "cookies"] }
-reqwest-websocket = { version = "0.6", default-features = false }
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
-rustls-platform-verifier = "0.7"
 rust_decimal = { version = "1", features = ["serde"] }
 ruzstd = "0.9"
 semver = "1"
@@ -206,9 +198,6 @@ time = { version = "0.3", features = ["parsing"] }
 tiktoken-rs = "0.12"
 tokio = { version = "1", default-features = false }
 tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
-# Held at the line `reqwest-websocket` 0.6 builds on: gproxy-client hands it a
-# `WebSocketConfig`, which has to be that crate's type.
-tungstenite = { version = "0.28", default-features = false }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 tokio-postgres = "0.7"
 tower = { version = "0.5", default-features = false }

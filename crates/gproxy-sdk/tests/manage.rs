@@ -113,7 +113,7 @@ async fn every_family_round_trips() {
             .await
             .unwrap()
             .backend,
-        "reqwest"
+        "wreq"
     );
     manage
         .connection_profiles()

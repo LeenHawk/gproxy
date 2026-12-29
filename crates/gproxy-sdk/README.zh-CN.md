@@ -49,9 +49,7 @@ settings 行、装配引擎、载入首个快照，并在 `SyncMode::Background`
 | `ts` | 为每个 DTO 与渠道描述符生成 `ts-rs` 声明，并带导出测试——见[类型导出](#类型导出) |
 | `client-sdk` | `ClientBackend`：在进程内用这个句柄驱动 `gproxy-client-sdk` 的 `Client` |
 
-构建使用 `reqwest` 传输。想要别的后端（`wreq` 做 TLS 指纹、`reqwest-native`
-对齐 Codex CLI 的栈）的宿主自行在 `gproxy-client` 上打开该 feature，或把自己的
-`ClientPool` 交给 builder。
+原生构建使用 wreq，宿主可以注入自己的 `ClientPool`。
 
 ## 同步
 

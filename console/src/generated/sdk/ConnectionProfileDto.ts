@@ -5,11 +5,11 @@
  */
 export type ConnectionProfileDto = { id: string, name: string,
 /**
- * `reqwest`, `wreq` or `reqwest_native`.
+ * Native HTTP transport. Legacy backend names resolve to `wreq`.
  */
 backend: string,
 /**
- * A `gproxy-client` emulation object, or null. wreq applies the full identity; other clients apply supported custom fields.
+ * A `gproxy-client` emulation object, or null.
  */
 emulation: unknown | null, gzip: boolean, brotli: boolean, deflate: boolean, zstd: boolean, redirectMaxHops: number,
 /**

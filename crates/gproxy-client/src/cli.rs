@@ -84,62 +84,101 @@ pub fn antigravity() -> ConnectionConfig {
     })
 }
 
-/// Codex uses platform TLS for HTTP and rustls for WebSocket upgrades.
+/// Match the two Codex transports with separate wreq profiles.
 pub fn codex() -> ConnectionConfig {
     ConnectionConfig {
-        backend: Backend::ReqwestNative,
         redirect_max_hops: 10,
-        ..rustls_client(RustlsProfile::Codex)
+        ..profile(CliProfile::Codex)
     }
 }
 
-/// Kiro CLI 3.7.0, Linux x64.
 pub fn kiro() -> ConnectionConfig {
-    rustls_client(RustlsProfile::Kiro)
+    profile(CliProfile::Kiro)
 }
 
-/// Copilot CLI 1.0.77, Linux x64.
 pub fn copilot() -> ConnectionConfig {
-    rustls_client(RustlsProfile::Copilot)
+    profile(CliProfile::Copilot)
 }
 
-fn rustls_client(profile: RustlsProfile) -> ConnectionConfig {
+fn profile(profile: CliProfile) -> ConnectionConfig {
     ConnectionConfig {
-        backend: Backend::Reqwest,
-        emulation: Some(EmulationConfig::Rustls { profile }),
+        emulation: Some(EmulationConfig::Cli { profile }),
         ..Default::default()
     }
 }
 
-/// The profile applies to the rustls leg of the selected transport.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum RustlsProfile {
+pub enum CliProfile {
     Codex,
     Kiro,
     Copilot,
 }
 
-#[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-impl RustlsProfile {
-    pub(crate) fn tls(self) -> Result<rustls::ClientConfig, rustls::Error> {
-        use rustls::crypto::aws_lc_rs::{default_provider, kx_group::*};
-        use rustls_platform_verifier::BuilderVerifierExt;
-
-        let mut provider = default_provider();
-        provider.kx_groups = match self {
-            Self::Codex | Self::Kiro => vec![X25519MLKEM768, X25519, SECP256R1, SECP384R1],
-            Self::Copilot => vec![X25519, SECP256R1, SECP384R1, X25519MLKEM768],
-        };
-        let mut tls = rustls::ClientConfig::builder_with_provider(provider.into())
-            .with_safe_default_protocol_versions()?
-            .with_platform_verifier()?
-            .with_no_client_auth();
-        // http1_only alone still advertises HTTP/1.1. Kiro and Codex WS omit ALPN.
-        if self == Self::Copilot {
-            tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+impl CliProfile {
+    pub(crate) fn apply(
+        self,
+        builder: wreq::ClientBuilder,
+        websocket: bool,
+    ) -> Result<wreq::ClientBuilder, crate::Error> {
+        use wreq::tls::{KeyShare, TlsOptions};
+        let mut tls = TlsOptions::builder();
+        if self == Self::Codex && !websocket {
+            let mut fp = openssl_profile();
+            fp.cipher_list = Some(concat!(
+                "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:",
+                "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384:",
+                "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
+                "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES128-GCM-SHA256:",
+                "ECDHE-ECDSA-AES256-SHA384:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA256:",
+                "ECDHE-ECDSA-AES128-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:",
+                "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:DHE-RSA-AES256-SHA:",
+                "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:DHE-RSA-AES128-SHA:",
+                "AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA"
+            ).into());
+            return fp.apply(builder, tls);
         }
-        Ok(tls)
+
+        // The rustls clients randomize extension order. BoringSSL cannot
+        // reproduce their SCSV, so keep its secure renegotiation indication.
+        tls = tls.permute_extensions(true);
+        let copilot = self == Self::Copilot;
+        if copilot {
+            tls = tls.key_shares(vec![KeyShare::X25519]);
+        }
+        let mut sigs = String::from(concat!(
+            "ecdsa_secp384r1_sha384:ecdsa_secp256r1_sha256:ecdsa_secp521r1_sha512:",
+            "ed25519:rsa_pss_rsae_sha512:rsa_pss_rsae_sha384:rsa_pss_rsae_sha256:",
+            "rsa_pkcs1_sha512:rsa_pkcs1_sha384:rsa_pkcs1_sha256"
+        ));
+        if !copilot {
+            sigs.push_str(":mldsa44:mldsa65:mldsa87");
+        }
+        Fingerprint {
+            disable_alpn: Some(!copilot),
+            ocsp_stapling: Some(true),
+            curves_list: Some(
+                if copilot {
+                    "X25519:P-256:P-384:X25519MLKEM768"
+                } else {
+                    "X25519MLKEM768:X25519:P-256:P-384"
+                }
+                .into(),
+            ),
+            sigalgs_list: Some(sigs),
+            cipher_list: Some(
+                concat!(
+                    "TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256:",
+                    "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:",
+                    "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-AES256-GCM-SHA384:",
+                    "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305"
+                )
+                .into(),
+            ),
+            ..http1()
+        }
+        .apply(builder, tls)
     }
 }
 
@@ -147,23 +186,36 @@ impl RustlsProfile {
 /// subset of the OpenSSL cipher suites, groups and signature algorithms.
 pub fn gemini() -> ConnectionConfig {
     wreq(Fingerprint {
-        alpn: vec![],
-        disable_alpn: Some(true),
         cipher_list: Some(concat!(
             "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:",
             "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:",
-            "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-SHA256:",
+            "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:",
+            "ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:",
+            "DHE-RSA-AES256-SHA256:DHE-RSA-AES256-GCM-SHA384:",
             "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
-            "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:",
-            "AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA:AES128-SHA"
+            "ECDHE-ECDSA-AES256-SHA384:ECDHE-ECDSA-AES128-SHA256:",
+            "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:DHE-RSA-AES256-SHA:",
+            "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:DHE-RSA-AES128-SHA:",
+            "AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA"
         ).into()),
-        curves_list: Some("X25519MLKEM768:X25519:P-256:P-384:P-521".into()),
-        sigalgs_list: Some(concat!(
-            "mldsa65:mldsa87:mldsa44:ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:",
-            "ecdsa_secp521r1_sha512:ed25519:rsa_pss_rsae_sha256:rsa_pss_rsae_sha384:",
-            "rsa_pss_rsae_sha512:rsa_pkcs1_sha256:rsa_pkcs1_sha384:rsa_pkcs1_sha512"
-        ).into()),
-        extension_permutation: Some(vec![65281,0,11,10,35,23,13,43,45,51]),
-        ..http1()
+        ..openssl_profile()
     })
+}
+
+fn openssl_profile() -> Fingerprint {
+    Fingerprint {
+        alpn: vec![],
+        disable_alpn: Some(true),
+        curves_list: Some("X25519MLKEM768:X25519:P-256:P-384:P-521:ffdhe2048:ffdhe3072".into()),
+        sigalgs_list: Some(
+            concat!(
+                "mldsa65:mldsa87:mldsa44:ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:",
+                "ecdsa_secp521r1_sha512:ed25519:rsa_pss_rsae_sha256:rsa_pss_rsae_sha384:",
+                "rsa_pss_rsae_sha512:rsa_pkcs1_sha256:rsa_pkcs1_sha384:rsa_pkcs1_sha512"
+            )
+            .into(),
+        ),
+        extension_permutation: Some(vec![65281, 0, 11, 10, 35, 23, 13, 43, 45, 51]),
+        ..http1()
+    }
 }

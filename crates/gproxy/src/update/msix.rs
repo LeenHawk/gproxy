@@ -103,15 +103,15 @@ fn architecture() -> &'static str {
 
 /// Download the package, bounded by [`MAX_PACKAGE_BYTES`].
 pub(super) async fn download(
-    client: &reqwest::Client,
+    client: &wreq::Client,
     url: &str,
     progress: impl Fn(&str, u64) + Send + Sync,
 ) -> Result<Vec<u8>, UpdateError> {
-    let mut response = client
+    let response = client
         .get(url)
         .send()
         .await
-        .map_err(|error| UpdateError::Download(error.without_url().to_string()))?;
+        .map_err(|error| UpdateError::Download(error.without_uri().to_string()))?;
     if !response.status().is_success() {
         return Err(UpdateError::Download(format!(
             "MSIX package returned HTTP {}",
@@ -119,10 +119,12 @@ pub(super) async fn download(
         )));
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+    use futures_util::TryStreamExt;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream
+        .try_next()
         .await
-        .map_err(|error| UpdateError::Download(error.without_url().to_string()))?
+        .map_err(|error| UpdateError::Download(error.without_uri().to_string()))?
     {
         if (bytes.len() as u64).saturating_add(chunk.len() as u64) > MAX_PACKAGE_BYTES {
             return Err(UpdateError::Integrity);
@@ -246,7 +248,7 @@ fn deploy_blocking(path: &std::path::Path) -> Result<bool, UpdateError> {
     let failed = |error: windows::core::Error| {
         UpdateError::Configuration(format!("the MSIX package could not be installed: {error}"))
     };
-    let url = reqwest::Url::from_file_path(path).map_err(|()| {
+    let url = url::Url::from_file_path(path).map_err(|()| {
         UpdateError::Configuration(format!("{} is not an absolute path", path.display()))
     })?;
     let uri = Uri::CreateUri(&HSTRING::from(url.as_str())).map_err(failed)?;

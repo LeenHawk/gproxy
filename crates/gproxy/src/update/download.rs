@@ -31,9 +31,10 @@ pub(super) const USER_AGENT: &str = concat!("gproxy-update/", env!("CARGO_PKG_VE
 /// is a 302 to object storage, so an updater that did not follow one could
 /// never download anything. Signatures normally authenticate the manifest;
 /// when verification is disabled, the operator trusts the selected source.
-pub(super) fn client() -> Result<reqwest::Client, UpdateError> {
-    reqwest::Client::builder()
+pub(super) fn client() -> Result<wreq::Client, UpdateError> {
+    wreq::Client::builder()
         .user_agent(USER_AGENT)
+        .redirect(wreq::redirect::Policy::limited(10))
         // A manifest is a few kilobytes and an artifact is tens of megabytes;
         // the timeout is generous enough for the second on a slow link and
         // still bounded, so a scheduled check cannot wedge on a hung socket
@@ -45,7 +46,7 @@ pub(super) fn client() -> Result<reqwest::Client, UpdateError> {
 }
 
 pub(super) async fn manifest(
-    client: &reqwest::Client,
+    client: &wreq::Client,
     url: &str,
     key: Option<&str>,
     verify_signature: bool,
@@ -70,11 +71,11 @@ pub(super) async fn manifest(
 }
 
 pub(super) async fn artifact(
-    client: &reqwest::Client,
+    client: &wreq::Client,
     artifact: &Artifact,
     progress: impl Fn(&str, u64) + Send + Sync,
 ) -> Result<Vec<u8>, UpdateError> {
-    let mut response = client
+    let response = client
         .get(&artifact.url)
         .send()
         .await
@@ -86,7 +87,9 @@ pub(super) async fn artifact(
         )));
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(download_error)? {
+    use futures_util::TryStreamExt;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.try_next().await.map_err(download_error)? {
         if (bytes.len() as u64).saturating_add(chunk.len() as u64) > artifact.size {
             return Err(UpdateError::Integrity);
         }
@@ -119,13 +122,13 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     output
 }
 
-fn download_error(error: reqwest::Error) -> UpdateError {
+fn download_error(error: wreq::Error) -> UpdateError {
     UpdateError::Download(if error.is_timeout() {
         "request timed out; check the network or system proxy".into()
     } else if error.is_connect() {
         "could not connect to the update source; check the network or system proxy".into()
     } else {
-        error.without_url().to_string()
+        error.without_uri().to_string()
     })
 }
 

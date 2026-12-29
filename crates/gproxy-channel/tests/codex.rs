@@ -231,7 +231,7 @@ fn credential<'a>(secret: &'a Value, metadata: &'a Value) -> CredentialView<'a> 
 fn default_connection_is_the_cli_transport_identity() {
     use gproxy_client::{Backend, RetryPolicy};
     let config = Codex.default_connection().expect("channel default");
-    assert_eq!(config.backend, Backend::ReqwestNative);
+    assert_eq!(config.backend, Backend::Wreq);
     assert_eq!(config.emulation, gproxy_client::cli::codex().emulation);
     assert!(
         !(config.gzip || config.brotli || config.deflate || config.zstd),
@@ -240,7 +240,7 @@ fn default_connection_is_the_cli_transport_identity() {
     assert_eq!(config.retry, RetryPolicy::Never);
     assert_eq!(
         config.redirect_max_hops, 10,
-        "reqwest's default redirect limit"
+        "Codex CLI redirect limit"
     );
 }
 

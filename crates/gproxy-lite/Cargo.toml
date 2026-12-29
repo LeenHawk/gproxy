@@ -82,5 +82,5 @@ web-sys = { workspace = true, features = ["Headers", "ReadableStream", "Request"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 gproxy-channel = { workspace = true, features = ["claudeapi", "codex", "custom", "openai"] }
-gproxy-client = { workspace = true, features = ["reqwest"] }
+gproxy-client = { workspace = true, features = ["wreq"] }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time", "io-util"] }

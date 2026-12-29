@@ -59,7 +59,7 @@ files.write("example.txt", "hello").await?;
 ```
 
 AWS S3 使用 bucket 所在 region 和对应 endpoint。认证、签名、对象路径、multipart 操作
-及错误处理沿用 OpenDAL。默认 HTTP transport 在原生使用 reqwest + rustls，在 WASM
+及错误处理沿用 OpenDAL。默认 HTTP transport 在原生使用 wreq，在 WASM
 使用宿主 Fetch API。并发 multipart 任务在原生使用 Tokio，在 Workers 使用 WASM
 microtask 执行器。
 

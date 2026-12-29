@@ -103,7 +103,7 @@ const STAGING_DIR: &str = ".update";
 /// One instance's updater: the configuration, an HTTP client, and the last
 /// thing the schedule found.
 pub struct Updater {
-    client: reqwest::Client,
+    client: wreq::Client,
     /// Where an artifact is staged before it is renamed into place. Under the
     /// data directory rather than `/tmp`, for two reasons: a rename across
     /// filesystems is a copy and cannot be atomic, and a small `/tmp` is the

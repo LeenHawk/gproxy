@@ -302,7 +302,7 @@ async fn upstream_errors_reach_http_clients_and_close_without_upstream_eof() {
                 }
                 // Keep the sender alive. The real HTTP client must receive clean
                 // EOF before either its five-second deadline or the upstream idle timeout.
-                let client = reqwest::Client::builder()
+                let client = wreq::Client::builder()
                     .no_proxy()
                     .timeout(Duration::from_secs(5))
                     .build()

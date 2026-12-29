@@ -119,7 +119,7 @@ impl Cache {
 /// The notices that apply to `version` on `channel`, from cache or the wire.
 pub(super) async fn applicable(
     cache: &Cache,
-    client: &reqwest::Client,
+    client: &wreq::Client,
     key: Option<&str>,
     preferred: Source,
     version: &str,
@@ -138,7 +138,7 @@ pub(super) async fn applicable(
     notices
 }
 
-async fn fetch(client: &reqwest::Client, key: Option<&str>, preferred: Source) -> Option<Feed> {
+async fn fetch(client: &wreq::Client, key: Option<&str>, preferred: Source) -> Option<Feed> {
     for source in hosts(preferred) {
         let base = release(source);
         let Some(bytes) = get(client, &format!("{base}/{FEED}")).await else {
@@ -161,7 +161,7 @@ async fn fetch(client: &reqwest::Client, key: Option<&str>, preferred: Source) -
     None
 }
 
-async fn get(client: &reqwest::Client, url: &str) -> Option<Vec<u8>> {
+async fn get(client: &wreq::Client, url: &str) -> Option<Vec<u8>> {
     let response = client
         .get(url)
         // Short: a host that hangs, as GitHub can from some networks, should

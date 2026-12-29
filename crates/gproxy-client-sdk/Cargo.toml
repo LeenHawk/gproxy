@@ -8,7 +8,7 @@ repository.workspace = true
 
 [features]
 default = ["remote", "claude", "openai", "chat", "gemini", "count-tokens", "compact", "models", "embeddings", "rerank", "audio", "images", "speech", "transcription", "video"]
-remote = ["dep:gproxy-client", "gproxy-client/reqwest", "gproxy-client/fetch"]
+remote = ["dep:gproxy-client", "gproxy-client/wreq", "gproxy-client/fetch"]
 claude = []
 openai = []
 gemini = []

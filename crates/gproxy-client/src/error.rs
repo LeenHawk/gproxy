@@ -8,18 +8,9 @@ pub enum Error {
     InvalidProxy(#[source] url::ParseError),
     #[error("backend {0:?} is not available in this build")]
     BackendUnavailable(Backend),
-    #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-    #[error("rustls client construction failed")]
-    Rustls(#[from] rustls::Error),
-    #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-    #[error("reqwest client construction failed")]
-    Reqwest(#[source] reqwest::Error),
     #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
     #[error("wreq client construction failed")]
     Wreq(#[source] wreq::Error),
-    #[cfg(all(feature = "reqwest-native", not(target_arch = "wasm32")))]
-    #[error("reqwest (native TLS) client construction failed")]
-    ReqwestNative(#[source] reqwest_native::Error),
     #[cfg(not(target_arch = "wasm32"))]
     #[error("client construction task failed")]
     BuildTask(#[source] tokio::task::JoinError),

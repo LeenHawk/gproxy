@@ -54,10 +54,7 @@ opt-out, and a build with neither is refused.
 | `ts` | `ts-rs` declarations for every DTO and for the channel descriptors, plus the export test — see [Type export](#type-export) |
 | `client-sdk` | `ClientBackend`: serve a `gproxy-client-sdk` `Client` from this handle in process |
 
-Builds use the `reqwest` transport. A host that wants another backend
-(`wreq` for TLS emulation, `reqwest-native` for the Codex CLI's stack) enables
-that feature on `gproxy-client` itself, or hands the builder a `ClientPool` of
-its own.
+Native builds use wreq. Hosts can supply their own `ClientPool`.
 
 ## Synchronization
 

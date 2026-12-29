@@ -1,7 +1,4 @@
-#![cfg(all(
-    not(target_arch = "wasm32"),
-    any(feature = "reqwest", feature = "wreq")
-))]
+#![cfg(all(not(target_arch = "wasm32"), feature = "wreq"))]
 
 use gproxy_client::{Backend, Client, ClientPool, ConnectionConfig, ProxyConfig, RetryPolicy};
 
@@ -21,21 +18,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-fn backends() -> Vec<Backend> {
-    vec![
-        #[cfg(feature = "reqwest")]
-        Backend::Reqwest,
-        #[cfg(feature = "wreq")]
-        Backend::Wreq,
-    ]
-}
-
-enum Response {
-    #[cfg(feature = "reqwest")]
-    Reqwest(gproxy_client::reqwest::Response),
-    #[cfg(feature = "wreq")]
-    Wreq(gproxy_client::wreq::Response),
-}
+struct Response(gproxy_client::wreq::Response);
 
 async fn get(client: &Client, url: &str) -> Response {
     try_get(client, url).await.unwrap()
@@ -46,43 +29,23 @@ async fn try_get(
     url: &str,
 ) -> Result<Response, Box<dyn std::error::Error + Send + Sync>> {
     Ok(match client {
-        #[cfg(feature = "reqwest")]
-        Client::Reqwest(client) => Response::Reqwest(client.get(url).send().await?),
-        #[cfg(feature = "wreq")]
-        Client::Wreq(client) => Response::Wreq(client.get(url).send().await?),
-        #[cfg(feature = "reqwest-native")]
-        Client::ReqwestNative(_) => unreachable!("not exercised here"),
+        Client::Wreq(client) => Response(client.get(url).send().await?),
         Client::Host(_) => unreachable!("this pool builds its own clients"),
     })
 }
 
 impl Response {
     fn content_encoding(&self) -> Option<&str> {
-        let headers = match self {
-            #[cfg(feature = "reqwest")]
-            Self::Reqwest(response) => response.headers(),
-            #[cfg(feature = "wreq")]
-            Self::Wreq(response) => response.headers(),
-        };
-        headers
+        self.0
+            .headers()
             .get("content-encoding")
             .map(|value| value.to_str().unwrap())
     }
     fn status(&self) -> u16 {
-        match self {
-            #[cfg(feature = "reqwest")]
-            Self::Reqwest(response) => response.status().as_u16(),
-            #[cfg(feature = "wreq")]
-            Self::Wreq(response) => response.status().as_u16(),
-        }
+        self.0.status().as_u16()
     }
     async fn body(self) -> Vec<u8> {
-        match self {
-            #[cfg(feature = "reqwest")]
-            Self::Reqwest(response) => response.bytes().await.unwrap().to_vec(),
-            #[cfg(feature = "wreq")]
-            Self::Wreq(response) => response.bytes().await.unwrap().to_vec(),
-        }
+        self.0.bytes().await.unwrap().to_vec()
     }
 }
 
@@ -177,13 +140,10 @@ impl Server {
 #[tokio::test]
 async fn clients_reuse_sockets_and_preserve_transport_responses() {
     tokio::time::timeout(Duration::from_secs(15), async {
-        for backend in backends() {
+        {
             let mut server = Server::start().await;
             let pool = ClientPool::default();
-            let config = ConnectionConfig {
-                backend,
-                ..Default::default()
-            };
+            let config = ConnectionConfig::default();
             let first = pool.get(&config).await.unwrap();
             for _ in 0..2 {
                 let next = pool.get(&config).await.unwrap();
@@ -223,12 +183,11 @@ async fn clients_reuse_sockets_and_preserve_transport_responses() {
 #[tokio::test]
 async fn explicit_proxy_routes_and_authenticates_without_resolving_origin() {
     tokio::time::timeout(Duration::from_secs(15), async {
-        for backend in backends() {
+        {
             let mut proxy = Server::start().await;
             let pool = ClientPool::default();
             let proxy_url = proxy.url.replacen("http://", "http://alice:secret@", 1);
             let config = ConnectionConfig {
-                backend,
                 proxy: ProxyConfig::Explicit {
                     url: proxy_url.clone(),
                 },
@@ -282,12 +241,9 @@ async fn explicit_proxy_routes_and_authenticates_without_resolving_origin() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_misses_share_a_client_and_parameter_changes_replace_it() {
-    for backend in backends() {
+    {
         let pool = ClientPool::default();
-        let config = ConnectionConfig {
-            backend,
-            ..Default::default()
-        };
+        let config = ConnectionConfig::default();
         let mut tasks = Vec::new();
         let barrier = Arc::new(tokio::sync::Barrier::new(16));
         for _ in 0..16 {
@@ -311,10 +267,9 @@ async fn concurrent_misses_share_a_client_and_parameter_changes_replace_it() {
 
 #[tokio::test]
 async fn equivalent_proxy_spelling_and_disabled_idle_pools_share_clients() {
-    for backend in backends() {
+    {
         let pool = ClientPool::default();
         let config = ConnectionConfig {
-            backend,
             proxy: ProxyConfig::Explicit {
                 url: "http://EXAMPLE.com:80/".into(),
             },
@@ -323,7 +278,6 @@ async fn equivalent_proxy_spelling_and_disabled_idle_pools_share_clients() {
         };
         let client = pool.get(&config).await.unwrap();
         let mut equivalent = ConnectionConfig {
-            backend,
             proxy: ProxyConfig::Explicit {
                 url: "http://example.com".into(),
             },
@@ -350,19 +304,16 @@ async fn equivalent_proxy_spelling_and_disabled_idle_pools_share_clients() {
 #[tokio::test]
 async fn each_decompression_option_controls_bytes_headers_and_client_identity() {
     tokio::time::timeout(Duration::from_secs(15), async {
-        for backend in backends() {
+        {
             let mut server = Server::start().await;
             let pool = ClientPool::default();
             let base = ConnectionConfig {
-                backend,
                 // Exercise decompression together with wreq's emulation path.
-                emulation: (backend == Backend::Wreq).then(|| {
-                    gproxy_client::EmulationConfig::Preset {
-                        profile: "chrome_133".into(),
-                        platform: "linux".into(),
-                        http2: true,
-                        headers: false,
-                    }
+                emulation: Some(gproxy_client::EmulationConfig::Preset {
+                    profile: "chrome_133".into(),
+                    platform: "linux".into(),
+                    http2: true,
+                    headers: false,
                 }),
                 ..Default::default()
             };
@@ -403,13 +354,10 @@ async fn each_decompression_option_controls_bytes_headers_and_client_identity() 
 #[tokio::test]
 async fn redirects_follow_the_configured_limit_and_retries_do_not_replay_503() {
     tokio::time::timeout(Duration::from_secs(15), async {
-        for backend in backends() {
+        {
             let mut server = Server::start().await;
             let pool = ClientPool::default();
-            let base = ConnectionConfig {
-                backend,
-                ..Default::default()
-            };
+            let base = ConnectionConfig::default();
             let original = pool.get(&base).await.unwrap();
             let config = ConnectionConfig {
                 redirect_max_hops: 1,
@@ -556,19 +504,6 @@ async fn tunneled_client_hello(mut config: ConnectionConfig, websocket: bool) ->
         pool.get(&config).await.unwrap()
     };
     let failed = match client.as_ref() {
-        #[cfg(feature = "reqwest")]
-        Client::Reqwest(client) => client
-            .get("https://origin.invalid/test")
-            .send()
-            .await
-            .is_err(),
-        #[cfg(feature = "reqwest-native")]
-        Client::ReqwestNative(client) => client
-            .get("https://origin.invalid/test")
-            .send()
-            .await
-            .is_err(),
-        #[cfg(feature = "wreq")]
         Client::Wreq(client) => client
             .get("https://origin.invalid/test")
             .send()
@@ -583,17 +518,9 @@ async fn tunneled_client_hello(mut config: ConnectionConfig, websocket: bool) ->
 #[tokio::test]
 async fn https_uses_authenticated_connect_and_wreq_changes_the_tls_handshake() {
     tokio::time::timeout(Duration::from_secs(15), async {
-        for backend in backends() {
-            tunneled_client_hello(
-                ConnectionConfig {
-                    backend,
-                    ..Default::default()
-                },
-                false,
-            )
-            .await;
+        {
+            tunneled_client_hello(ConnectionConfig::default(), false).await;
         }
-        #[cfg(feature = "wreq")]
         {
             // Compare stable cipher suites, excluding GREASE and random/session
             // bytes. This proves the selected profiles reach TLS construction;
@@ -638,17 +565,14 @@ async fn https_uses_authenticated_connect_and_wreq_changes_the_tls_handshake() {
 #[tokio::test]
 async fn websocket_tls_alpn_is_http1_even_with_emulation() {
     tokio::time::timeout(Duration::from_secs(15), async {
-        for backend in backends() {
+        {
             let hello = tunneled_client_hello(
                 ConnectionConfig {
-                    backend,
-                    emulation: (backend == Backend::Wreq).then(|| {
-                        gproxy_client::EmulationConfig::Preset {
-                            profile: "chrome_133".into(),
-                            platform: "linux".into(),
-                            http2: true,
-                            headers: false,
-                        }
+                    emulation: Some(gproxy_client::EmulationConfig::Preset {
+                        profile: "chrome_133".into(),
+                        platform: "linux".into(),
+                        http2: true,
+                        headers: false,
                     }),
                     ..Default::default()
                 },

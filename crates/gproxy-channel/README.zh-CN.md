@@ -369,7 +369,7 @@ Kimi 的订阅与 Moonshot API、OpenCode Go 与 Zen 是独立产品，没有用
    `HeaderAllowlist::from_view_for(provider, HEADERS)` 构造允许列表，这样供应商的
    `allowed_headers` 不会剥掉 CLI 自己的头。把渠道的身份头传给 `forwardable` 的
    `also_drop`，客户端就无法伪造。上游会对客户端做指纹识别时返回
-   `default_connection()`（`codex` 用原生 TLS 的 reqwest，`claudeweb` 用浏览器
+   `default_connection()`（`codex` 区分 HTTP 和 WebSocket 指纹，`claudeweb` 用浏览器
    preset）；credential 或供应商上显式指定的宿主 profile 仍然优先。
 
 6. 把能力做成独立类型，从访问器返回。遵守各 trait 的规则：refresh 返回完整替换而

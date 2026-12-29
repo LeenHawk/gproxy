@@ -2,13 +2,8 @@
 
 [English](README.md) | 简体中文
 
-GPROXY v4 原生出站 Client 复用库。默认启用 `reqwest` feature；`wreq` feature
-提供 TLS／HTTP 指纹模拟；`reqwest-native` feature 提供走平台原生 TLS 的 reqwest 0.12
-（Linux 上为 OpenSSL、macOS 为 Secure Transport、Windows 为 SChannel，即 Codex CLI 的
-HTTP 栈，`Backend::ReqwestNative`），三者可同时启用。该 crate 依赖 protocol 只为定义传输契约
-`OutboundClient`（`Client` 已实现：send 返回流式响应，connect 返回双向连接或被拒的握手响应；
-wreq 后端被拒时不保留 body），不依赖 store，
-不负责选路、凭证选择或数据库读取。
+GPROXY 的原生出站 HTTP、流式上传和 WebSocket 共用 wreq。默认启用 `wreq`。
+宿主也可注入自己的传输。握手被拒时保留状态码、响应头和流式响应体。
 
 ```rust,no_run
 use gproxy_client::{Client, ClientPool, ConnectionConfig};
@@ -16,7 +11,7 @@ use gproxy_client::{Client, ClientPool, ConnectionConfig};
 # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 let pool = ClientPool::default(); // 宿主长期保留
 let client = pool.get(&ConnectionConfig::default()).await?;
-if let Client::Reqwest(http) = client.as_ref() {
+if let Client::Wreq(http) = client.as_ref() {
     let response = http.get("https://example.com").send().await?;
     println!("{}", response.status());
 }
@@ -24,9 +19,7 @@ if let Client::Reqwest(http) = client.as_ref() {
 # }
 ```
 
-`Client` 暴露对应后端的原生请求／流式 multipart API。reqwest 的 WS 使用重导出的
-`reqwest_websocket` 扩展，wreq 使用原生 WebSocket API。
-这里不另造缓冲或协议适配层。
+`Client` 暴露 wreq 的原生流式上传与 WebSocket API。
 
 ## wasm32
 
@@ -37,9 +30,8 @@ crate 组织：
 |---|---|---|---|
 | `fetch` | 经 web-sys 调用 JS 宿主的全局 `fetch`（Cloudflare Workers、Netlify Edge、浏览器） | 双向流式（`duplex: half`） | 需要 `workers` 或宿主 client |
 | `workers`（隐含 `fetch`） | 同上，加 Cloudflare Workers 升级：带 `Upgrade: websocket` 的 `fetch`，取 `response.webSocket` 后 `accept()` 暴露为协议 socket | 流式 | 支持，且带上游鉴权头 |
-| `reqwest`（默认） | reqwest 自带的 Fetch 兜底 | 请求体先缓冲 | 不支持 |
 
-同时启用时 `fetch` 优先。profile 仍用于选择 client，但代理、TLS 指纹和连接池
+profile 仍用于选择 client，但代理、TLS 指纹和连接池
 是原生概念，这里忽略，由 JS 宿主决定。宿主自己有传输时（Workers 的 `Fetch` 带 service
 binding 与 `cf` 选项、其他目标上的 `wasi:http`
 封装）实现 `OutboundClient`，用 `ClientPool::with_client` 或按 profile 的
@@ -51,15 +43,13 @@ feature `libsql`（任意目标）让 `Client` 充当 gproxy-seaorm 的 libSQL�
 
 ## Multipart 与 WebSocket
 
-两种后端都开启 `multipart`／`stream`。通过缓存的句柄使用对应的 `multipart::Form`
+wreq 开启 `multipart`／`stream`。通过缓存的句柄使用对应的 `multipart::Form`
 和 `multipart::Part::stream(Body::wrap_stream(...))`，支持长度未知的流式文件上传。
 
 RFC 6455 WS／WSS 使用 `pool.get_websocket(&config).await?` 获取句柄。保留相同的
 代理、TLS／emulation 和其他策略，但强制 HTTP/1.1（包括 TLS ALPN），与普通 HTTP
 分别缓存，避免 WSS 协商到 HTTP/2 后无法完成 HTTP/1.1 Upgrade 握手。
 
-- reqwest：导入 `gproxy_client::reqwest_websocket::Upgrade`，调用
-  `http.get(url).bearer_auth(token).upgrade().protocols(["protocol"]).send().await?`。
 - wreq：调用 `http.websocket(url).bearer_auth(token).protocols(["protocol"]).send().await?`。
 
 检查握手响应后，通过 `into_websocket().await?` 获得双向文本／二进制流，并支持关闭帧。
@@ -70,15 +60,15 @@ RFC 6455 WS／WSS 使用 `pool.get_websocket(&config).await?` 获取句柄。保
 
 宿主按凭证 → 供应商 → 实例设置的顺序选择第一个非空 `connection_profile_id`，
 都没有时使用渠道自带的 `default_connection()`。
-全部未选时使用默认 reqwest／直连；引用的记录不存在时报错，不回退。
+全部未选时使用默认 wreq／直连；引用的记录不存在时报错，不回退。
 整份替换，不按字段合并，连接配置之间没有继承。
 
 | store 字段 | client 配置 |
 |---|---|
-| `backend` | `Backend::Reqwest`／`Backend::Wreq`／`Backend::ReqwestNative`（`reqwest_native`） |
+| `backend` | `Backend::Wreq` |
 | `proxy_mode = direct/system` | `ProxyConfig::Direct`／`System`，`proxy_url` 必须为空 |
 | `proxy_mode = explicit`、`proxy_url` | `ProxyConfig::Explicit { url }`，必须提供 URL |
-| `emulation` JSON／空 | 反序列化成 `EmulationConfig`（`kind: preset`、`kind: custom` 或 `kind: rustls`；旧版本的扁平预设对象仍可加载）／`None` |
+| `emulation` JSON／空 | 反序列化成 `EmulationConfig`（`kind: preset`、`kind: custom` 或 `kind: cli`；旧版本的扁平预设对象仍可加载）／`None` |
 | `gzip`、`brotli`、`deflate`、`zstd` | 独立自动解压开关，默认 false |
 | `redirect_max_hops` | 0 不跟随；正数限制最大重定向跳数 |
 | `retry` | `never`（默认）或 `default`（后端原生重试策略） |
@@ -137,39 +127,17 @@ wreq-util 的 serde 名称，未知名称在构造 wreq Client 时报错。
 }
 ```
 
-wreq 应用完整伪装。reqwest 应用自定义指纹中的默认请求头、支持的 TLS 版本、
-HTTP/1 或 HTTP/2 选择、流与连接窗口大小、帧大小和请求头列表大小。密码套件、GREASE、
-TLS 扩展顺序及 HTTP/2 顺序等不支持的项跳过。具名 wreq-util 预设仅在 wreq 上可用；
-跨后端预设使用 `kind: custom`。显式请求头优先于指纹默认请求头。
-edge/Fetch 应用宿主允许的默认请求头，重定向次数为 0 时不跟随，大于 0 时交给宿主跟随；
-实际跳转上限由宿主决定。未知字段或未编译的后端仍明确报错。正常证书校验始终开启。
-配置不做预校验；底层构造错误返回给调用方。
-
-`Backend::ReqwestNative` 按 Codex CLI 的方式构造 reqwest 0.12：原生 TLS、h2 默认
-SETTINGS、不解压、没有重试层，因此跳过解压开关和 `retry: default`；原生 TLS API 不支持的 TLS 1.3 版本选择也会跳过。它的
-WebSocket 变体（池的 `get_websocket`）是 rustls 的 `reqwest` client，与 CLI 自己的
-WebSocket 走 rustls 一致，所以该 feature 隐含 `reqwest`。Linux 上 OpenSSL 从源码构建
-（`openssl-src`，构建需要 `perl` 与 `make`），同时启用 `wreq` 时 BoringSSL 以符号前缀方式
-构建（需要 `nm`／`objcopy`）：两套 TLS 库的归档名与符号名相同，系统 `libssl.so` 无法与
-wreq 的静态 BoringSSL 一起链接。ClientHello 可能随链接的 OpenSSL 版本变化。该 feature 仅原生目标可用。
+旧配置中的 `reqwest` 和 `reqwest_native` 均映射到 wreq。`kind: rustls` 可作为 `kind: cli` 的旧名称读取。Codex 的 HTTP 与 WebSocket 分别选用不同的 TLS 参数。WebAssembly 由宿主控制 TLS。
 
 ### CLI 握手核对（2026-12-29）
 
-实际启动 Linux 版 gproxy，从下游请求六个渠道，包括 Codex WebSocket 升级。在本地 CONNECT 代理中记录出站 ClientHello，随即断开。给 Antigravity 供应商指定 Claude 连接配置后，出站握手也切换为 Claude 的配置。
+在 Linux 本地 CONNECT 代理中对每种配置采集了三次首次 ClientHello。比较密码套件、扩展、支持组、签名算法、ALPN、TLS 版本和密钥共享组。均未发往模型服务。
 
-核对了密码套件、扩展 ID、支持组、签名算法、ALPN、TLS 版本和密钥共享组。rustls 会随机排列扩展，所以按集合比较扩展 ID。
+- Claude Code 2.1.358 和 Antigravity 1.6.4 与参考样本的七项及顺序一致。
+- Codex 0.180.0 HTTP 和 Gemini CLI 0.58.0 分别保留参考列表中的 29/30 和 29/52 个密码套件。依然缺少 X448、扩展 22 和部分签名算法。
+- Kiro 3.7.0、Copilot 1.0.77 和 Codex WebSocket 的原始客户端使用 SCSV，wreq 使用重协商扩展。Copilot 可能增加填充，WebSocket 强制 HTTP/1.1 ALPN。Kiro 和 Copilot 的参考流量分别来自登录和账号请求。
 
-| 官方客户端与样本 | 对比 Linux 版 gproxy 的结果 |
-| --- | --- |
-| Claude Code 2.1.358，Linux 和 Windows x64，Messages | 七项及顺序一致 |
-| Antigravity 1.6.4，Linux x64，已有 Code Assist 抓包 | 七项及顺序一致 |
-| Kiro 3.7.0，Linux x64，OIDC 登录 | 忽略扩展顺序后七项一致 |
-| Codex 0.180.0，Linux 和 Windows x64，Responses WebSocket | 忽略扩展顺序后七项一致 |
-| Codex 0.180.0，Linux x64，ChatGPT HTTP | 支持组、签名算法列表和扩展顺序有差异 |
-| Gemini CLI 0.58.0，Linux x64 的 Node 22，Code Assist | ALPN、版本和密钥共享组一致，其余四项有差异 |
-| Copilot 1.0.77，Linux x64，GitHub 账号请求 | 网关多发了签名算法和第二个密钥共享组 |
-
-这里只核对首次握手的七项字段，未验证逐字节一致、HTTP/2 设置、会话恢复或上游业务请求。Windows 上的 Codex HTTP 使用系统 TLS。现有 macOS 的 Antigravity 样本只覆盖更新和遥测。Windows 和 macOS 均未运行网关。
+以上结果只覆盖本地首次握手，未验证会话恢复、HTTP/2 设置或上游业务响应。
 
 ## 缓存与生命周期
 
@@ -188,7 +156,7 @@ wreq 的静态 BoringSSL 一起链接。ClientHello 可能随链接的 OpenSSL �
 Client／响应流。系统代理由后端构造时读取；运行期间应保持环境／系统代理稳定，
 变更后清理缓存再获取 Client。
 
-两个后端默认关闭自动重定向、重试、解压，均可通过连接配置开启。
+默认关闭自动重定向、重试、解压，均可通过连接配置开启。
 `gzip`／`brotli`／`deflate`／`zstd` 独立控制自动解压与 Accept-Encoding 自动协商；
 模拟预设或请求中已有的 Accept-Encoding 优先于自动生成。开启解压后，后端同时移除
 Content-Encoding／Content-Length；关闭时保留编码 bytes／headers。wreq 先应用

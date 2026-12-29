@@ -15,9 +15,9 @@ use gproxy_store::entity::config::connection_profile as profile;
 pub struct ConnectionProfileDto {
     pub id: String,
     pub name: String,
-    /// `reqwest`, `wreq` or `reqwest_native`.
+    /// Native HTTP transport. Legacy backend names resolve to `wreq`.
     pub backend: String,
-    /// A `gproxy-client` emulation object, or null. wreq applies the full identity; other clients apply supported custom fields.
+    /// A `gproxy-client` emulation object, or null.
     #[cfg_attr(feature = "ts", ts(type = "unknown | null"))]
     pub emulation: Option<Value>,
     pub gzip: bool,
@@ -38,7 +38,7 @@ impl From<profile::Model> for ConnectionProfileDto {
         Self {
             id: row.id,
             name: row.name,
-            backend: backend_name(row.backend).to_owned(),
+            backend: "wreq".to_owned(),
             emulation: row.emulation,
             gzip: row.gzip,
             brotli: row.brotli,
@@ -51,14 +51,6 @@ impl From<profile::Model> for ConnectionProfileDto {
             pool_max_idle_per_host: row.pool_max_idle_per_host,
             created_at_ms: row.created_at_ms,
         }
-    }
-}
-
-pub(crate) fn backend_name(backend: profile::Backend) -> &'static str {
-    match backend {
-        profile::Backend::Reqwest => "reqwest",
-        profile::Backend::Wreq => "wreq",
-        profile::Backend::ReqwestNative => "reqwest_native",
     }
 }
 

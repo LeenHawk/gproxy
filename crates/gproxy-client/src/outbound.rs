@@ -54,14 +54,14 @@ pub trait OutboundClient: ClientBounds {
 mod native {
     use super::*;
     use crate::Client;
-    #[cfg(any(feature = "reqwest", feature = "wreq"))]
+    #[cfg(feature = "wreq")]
     use futures_util::{SinkExt, StreamExt};
-    #[cfg(any(feature = "reqwest", feature = "wreq"))]
+    #[cfg(feature = "wreq")]
     use gproxy_protocol::connection::{TransportError, WebSocket, WsClose, WsFrame};
-    #[cfg(any(feature = "reqwest", feature = "wreq"))]
+    #[cfg(feature = "wreq")]
     use http::{HeaderMap, HeaderValue, StatusCode, header};
 
-    #[cfg(any(feature = "reqwest", feature = "wreq"))]
+    #[cfg(feature = "wreq")]
     fn start_error(source: impl std::error::Error + Send + Sync + 'static) -> CapabilityError {
         CapabilityError::with_source(
             CapabilityErrorKind::Transport,
@@ -70,14 +70,14 @@ mod native {
             source,
         )
     }
-    #[cfg(any(feature = "reqwest", feature = "wreq"))]
+    #[cfg(feature = "wreq")]
     fn boxed(source: impl std::error::Error + Send + Sync + 'static) -> TransportError {
         Box::new(source)
     }
 
     /// The upgrade layers own the handshake headers; a caller-supplied copy would
     /// be duplicated or contradict the generated key.
-    #[cfg(any(feature = "reqwest", feature = "wreq"))]
+    #[cfg(feature = "wreq")]
     fn split_handshake_headers(headers: &mut HeaderMap) -> Vec<String> {
         let protocols = headers
             .get_all(header::SEC_WEBSOCKET_PROTOCOL)
@@ -100,7 +100,7 @@ mod native {
         protocols
     }
 
-    #[cfg(any(feature = "reqwest", feature = "wreq"))]
+    #[cfg(feature = "wreq")]
     fn handshake(status: StatusCode, headers: &HeaderMap<HeaderValue>) -> WireResponse<()> {
         WireResponse {
             status,
@@ -109,207 +109,31 @@ mod native {
         }
     }
 
-    #[cfg(not(any(feature = "reqwest", feature = "wreq")))]
-    fn no_backend() -> CapabilityError {
-        CapabilityError::new(
-            CapabilityErrorKind::Unsupported,
-            CapabilityErrorStage::Start,
-            "gproxy-client was built without a transport backend feature",
-        )
-    }
-
     impl OutboundClient for Client {
         fn send<'a>(
             &'a self,
             request: http::Request<HttpBody>,
         ) -> CapabilityFuture<'a, Result<WireResponse<HttpBody>, CapabilityError>> {
-            Box::pin(async move {
-                // A host transport is already complete; no backend feature is
-                // involved in serving it. With no backend compiled in it is the
-                // only variant, so the match is irrefutable by construction.
-                #[allow(irrefutable_let_patterns)]
-                if let Client::Host(client) = self {
-                    return client.send(request).await;
-                }
-                #[cfg(any(feature = "reqwest", feature = "wreq"))]
-                {
+            match self {
+                Client::Host(client) => client.send(request),
+                #[cfg(feature = "wreq")]
+                Client::Wreq(client) => {
                     let (parts, body) = request.into_parts();
-                    match self {
-                        #[cfg(feature = "reqwest")]
-                        Client::Reqwest(client) => reqwest_send(client, parts, body).await,
-                        #[cfg(feature = "wreq")]
-                        Client::Wreq(client) => wreq_send(client, parts, body).await,
-                        #[cfg(feature = "reqwest-native")]
-                        Client::ReqwestNative(client) => {
-                            reqwest_native_send(client, parts, body).await
-                        }
-                        Client::Host(_) => unreachable!("handled above"),
-                    }
+                    Box::pin(wreq_send(client, parts, body))
                 }
-                #[cfg(not(any(feature = "reqwest", feature = "wreq")))]
-                {
-                    let _ = request;
-                    Err(no_backend())
-                }
-            })
+            }
         }
 
         fn connect<'a>(
             &'a self,
             request: http::Request<()>,
         ) -> CapabilityFuture<'a, Result<UpstreamConnection, CapabilityError>> {
-            Box::pin(async move {
-                #[allow(irrefutable_let_patterns)]
-                if let Client::Host(client) = self {
-                    return client.connect(request).await;
-                }
-                #[cfg(any(feature = "reqwest", feature = "wreq"))]
-                {
-                    let (parts, ()) = request.into_parts();
-                    match self {
-                        #[cfg(feature = "reqwest")]
-                        Client::Reqwest(client) => reqwest_connect(client, parts).await,
-                        #[cfg(feature = "wreq")]
-                        Client::Wreq(client) => wreq_connect(client, parts).await,
-                        // The pool hands out the rustls reqwest client for
-                        // WebSocket profiles of this backend; a direct call
-                        // on the HTTP client has no upgrade layer.
-                        #[cfg(feature = "reqwest-native")]
-                        Client::ReqwestNative(_) => {
-                            let _ = parts;
-                            Err(CapabilityError::new(
-                                CapabilityErrorKind::Unsupported,
-                                CapabilityErrorStage::Start,
-                                "the reqwest_native client does not upgrade to WebSocket; use the pool's WebSocket client",
-                            ))
-                        }
-                        Client::Host(_) => unreachable!("handled above"),
-                    }
-                }
-                #[cfg(not(any(feature = "reqwest", feature = "wreq")))]
-                {
-                    let _ = request;
-                    Err(no_backend())
-                }
-            })
+            match self {
+                Client::Host(client) => client.connect(request),
+                #[cfg(feature = "wreq")]
+                Client::Wreq(client) => Box::pin(wreq_connect(client, request.into_parts().0)),
+            }
         }
-    }
-
-    #[cfg(feature = "reqwest")]
-    async fn reqwest_send(
-        client: &reqwest::Client,
-        parts: http::request::Parts,
-        body: HttpBody,
-    ) -> Result<WireResponse<HttpBody>, CapabilityError> {
-        let body = match body {
-            HttpBody::Bytes(bytes) => reqwest::Body::from(bytes),
-            HttpBody::Stream(stream) => reqwest::Body::wrap_stream(stream),
-        };
-        let response = client
-            .request(parts.method, parts.uri.to_string())
-            .headers(parts.headers)
-            .body(body)
-            .send()
-            .await
-            .map_err(start_error)?;
-        Ok(WireResponse {
-            status: response.status(),
-            headers: response.headers().clone(),
-            body: HttpBody::Stream(Box::pin(
-                response.bytes_stream().map(|chunk| chunk.map_err(boxed)),
-            )),
-        })
-    }
-
-    #[cfg(feature = "reqwest")]
-    async fn reqwest_connect(
-        client: &reqwest::Client,
-        mut parts: http::request::Parts,
-    ) -> Result<UpstreamConnection, CapabilityError> {
-        use reqwest_websocket::{CloseCode, Message, Upgrade};
-        let protocols = split_handshake_headers(&mut parts.headers);
-        let response = client
-            .request(parts.method, parts.uri.to_string())
-            .headers(parts.headers)
-            .upgrade()
-            .protocols(protocols)
-            .send()
-            .await
-            .map_err(start_error)?;
-        if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-            let response = response.into_inner();
-            return Ok(UpstreamConnection::Rejected(WireResponse {
-                status: response.status(),
-                headers: response.headers().clone(),
-                body: HttpBody::Stream(Box::pin(
-                    response.bytes_stream().map(|chunk| chunk.map_err(boxed)),
-                )),
-            }));
-        }
-        let head = handshake(response.status(), response.headers());
-        let socket = response.into_websocket().await.map_err(start_error)?;
-        let (sink, stream) = socket.split();
-        let incoming = stream.map(|message| {
-            message.map_err(boxed).map(|message| match message {
-                Message::Text(text) => WsFrame::Text(text),
-                Message::Binary(bytes) => WsFrame::Binary(bytes),
-                Message::Ping(bytes) => WsFrame::Ping(bytes),
-                Message::Pong(bytes) => WsFrame::Pong(bytes),
-                Message::Close { code, reason } => WsFrame::Close(Some(WsClose {
-                    code: u16::from(code),
-                    reason,
-                })),
-            })
-        });
-        let outgoing = sink.with(|frame: WsFrame| async move {
-            Ok::<_, TransportError>(match frame {
-                WsFrame::Text(text) => Message::Text(text),
-                WsFrame::Binary(bytes) => Message::Binary(bytes),
-                WsFrame::Ping(bytes) => Message::Ping(bytes),
-                WsFrame::Pong(bytes) => Message::Pong(bytes),
-                WsFrame::Close(Some(close)) => Message::Close {
-                    code: CloseCode::from(close.code),
-                    reason: close.reason,
-                },
-                WsFrame::Close(None) => Message::Close {
-                    code: CloseCode::Normal,
-                    reason: String::new(),
-                },
-            })
-        });
-        Ok(UpstreamConnection::Connected {
-            handshake: head,
-            socket: WebSocket {
-                incoming: Box::pin(incoming),
-                outgoing: Box::pin(outgoing),
-            },
-        })
-    }
-
-    #[cfg(feature = "reqwest-native")]
-    async fn reqwest_native_send(
-        client: &reqwest_native::Client,
-        parts: http::request::Parts,
-        body: HttpBody,
-    ) -> Result<WireResponse<HttpBody>, CapabilityError> {
-        let body = match body {
-            HttpBody::Bytes(bytes) => reqwest_native::Body::from(bytes),
-            HttpBody::Stream(stream) => reqwest_native::Body::wrap_stream(stream),
-        };
-        let response = client
-            .request(parts.method, parts.uri.to_string())
-            .headers(parts.headers)
-            .body(body)
-            .send()
-            .await
-            .map_err(start_error)?;
-        Ok(WireResponse {
-            status: response.status(),
-            headers: response.headers().clone(),
-            body: HttpBody::Stream(Box::pin(
-                response.bytes_stream().map(|chunk| chunk.map_err(boxed)),
-            )),
-        })
     }
 
     #[cfg(feature = "wreq")]
@@ -329,13 +153,18 @@ mod native {
             .send()
             .await
             .map_err(start_error)?;
-        Ok(WireResponse {
+        Ok(wire_response(response))
+    }
+
+    #[cfg(feature = "wreq")]
+    fn wire_response(response: wreq::Response) -> WireResponse<HttpBody> {
+        WireResponse {
             status: response.status(),
             headers: response.headers().clone(),
             body: HttpBody::Stream(Box::pin(
                 response.bytes_stream().map(|chunk| chunk.map_err(boxed)),
             )),
-        })
+        }
     }
 
     #[cfg(feature = "wreq")]
@@ -345,7 +174,7 @@ mod native {
     ) -> Result<UpstreamConnection, CapabilityError> {
         use wreq::ws::message::{CloseCode, CloseFrame, Message};
         let protocols = split_handshake_headers(&mut parts.headers);
-        let response = client
+        let mut response = client
             .websocket(parts.uri.to_string())
             .headers(parts.headers)
             .protocols(protocols)
@@ -353,14 +182,13 @@ mod native {
             .await
             .map_err(start_error)?;
         if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-            // wreq's WebSocketResponse never releases the underlying Response, so
-            // a rejected handshake keeps its status and headers but not its body.
-            // Prefer the reqwest backend where the vendor error body matters.
-            return Ok(UpstreamConnection::Rejected(WireResponse {
-                status: response.status(),
-                headers: response.headers().clone(),
-                body: HttpBody::Bytes(gproxy_protocol::connection::Bytes::new()),
-            }));
+            // WebSocketResponse exposes the HTTP response via DerefMut.
+            // Move it out to preserve the refusal body as an upstream stream.
+            let inner = std::mem::replace(
+                &mut *response,
+                http::Response::new(wreq::Body::from(Vec::new())).into(),
+            );
+            return Ok(UpstreamConnection::Rejected(wire_response(inner)));
         }
         let head = handshake(response.status(), response.headers());
         let socket = response.into_websocket().await.map_err(start_error)?;

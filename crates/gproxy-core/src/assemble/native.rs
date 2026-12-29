@@ -391,18 +391,14 @@ pub async fn assemble(
 pub fn connection_config(
     profile: &connection_profile::Model,
 ) -> Result<gproxy_client::ConnectionConfig, AssemblyError> {
-    use connection_profile::{Backend, RetryPolicy};
+    use connection_profile::RetryPolicy;
     use gproxy_client as client;
     let invalid = |reason: &str| AssemblyError::InvalidConnectionProfile {
         id: profile.id.clone(),
         reason: reason.to_owned(),
     };
     Ok(client::ConnectionConfig {
-        backend: match profile.backend {
-            Backend::Reqwest => client::Backend::Reqwest,
-            Backend::Wreq => client::Backend::Wreq,
-            Backend::ReqwestNative => client::Backend::ReqwestNative,
-        },
+        backend: client::Backend::Wreq,
         proxy: client::ProxyConfig::Direct,
         emulation: profile
             .emulation

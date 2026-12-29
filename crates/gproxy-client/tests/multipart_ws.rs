@@ -1,25 +1,13 @@
-#![cfg(all(
-    not(target_arch = "wasm32"),
-    any(feature = "reqwest", feature = "wreq")
-))]
+#![cfg(all(not(target_arch = "wasm32"), feature = "wreq"))]
 
 use std::{sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt, stream};
-use gproxy_client::{Backend, Client, ClientPool, ConnectionConfig, ProxyConfig};
+use gproxy_client::{Client, ClientPool, ConnectionConfig, ProxyConfig};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
 };
-
-fn backends() -> Vec<Backend> {
-    vec![
-        #[cfg(feature = "reqwest")]
-        Backend::Reqwest,
-        #[cfg(feature = "wreq")]
-        Backend::Wreq,
-    ]
-}
 
 async fn read_until(stream: &mut TcpStream, suffix: &[u8]) -> Vec<u8> {
     let mut result = Vec::new();
@@ -60,7 +48,7 @@ async fn read_body(stream: &mut TcpStream, headers: &str) -> Vec<u8> {
 #[tokio::test]
 async fn multipart_stream_uploads_work_through_the_configured_proxy() {
     tokio::time::timeout(Duration::from_secs(15), async {
-        for backend in backends() {
+        {
             let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let proxy_url = format!("http://{}", proxy.local_addr().unwrap());
             let server = tokio::spawn(async move {
@@ -94,7 +82,6 @@ async fn multipart_stream_uploads_work_through_the_configured_proxy() {
             let pool = ClientPool::default();
             let client = pool
                 .get(&ConnectionConfig {
-                    backend,
                     proxy: ProxyConfig::Explicit { url: proxy_url },
                     ..Default::default()
                 })
@@ -103,26 +90,7 @@ async fn multipart_stream_uploads_work_through_the_configured_proxy() {
             let chunks =
                 stream::iter([Ok::<_, std::io::Error>(&b"first-"[..]), Ok(&b"second"[..])]);
             match client.as_ref() {
-                #[cfg(feature = "reqwest-native")]
-                Client::ReqwestNative(_) => unreachable!("not exercised here"),
                 Client::Host(_) => unreachable!("this pool builds its own clients"),
-                #[cfg(feature = "reqwest")]
-                Client::Reqwest(client) => {
-                    use gproxy_client::reqwest::{
-                        Body,
-                        multipart::{Form, Part},
-                    };
-                    let part = Part::stream(Body::wrap_stream(chunks)).file_name("sample.bin");
-                    let form = Form::new().text("purpose", "test").part("file", part);
-                    let response = client
-                        .post("http://upload.invalid/files")
-                        .multipart(form)
-                        .send()
-                        .await
-                        .unwrap();
-                    assert_eq!(response.bytes().await.unwrap().as_ref(), b"ok");
-                }
-                #[cfg(feature = "wreq")]
                 Client::Wreq(client) => {
                     use gproxy_client::wreq::{
                         Body,
@@ -149,7 +117,7 @@ async fn multipart_stream_uploads_work_through_the_configured_proxy() {
 #[tokio::test]
 async fn websocket_upgrade_and_duplex_frames_use_the_profile_and_survive_cache_clear() {
     tokio::time::timeout(Duration::from_secs(15), async {
-        for backend in backends() {
+        {
             for proxied in [false, true] {
                 let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
                 let address = listener.local_addr().unwrap();
@@ -179,9 +147,8 @@ async fn websocket_upgrade_and_duplex_frames_use_the_profile_and_survive_cache_c
                 });
                 let pool = ClientPool::default();
                 let config = ConnectionConfig {
-                    backend,
                     proxy: if proxied { ProxyConfig::Explicit { url: format!("http://alice:secret@{address}") } } else { ProxyConfig::Direct },
-                    emulation: (backend == Backend::Wreq).then(|| gproxy_client::EmulationConfig::Preset {
+                    emulation: Some(gproxy_client::EmulationConfig::Preset {
                         profile: "chrome_133".into(), platform: "linux".into(), http2: true, headers: false,
                     }),
                     ..Default::default()
@@ -191,24 +158,7 @@ async fn websocket_upgrade_and_duplex_frames_use_the_profile_and_survive_cache_c
                 assert!(!Arc::ptr_eq(&client, &pool.get(&config).await.unwrap()));
                 let url = if proxied { "ws://origin.invalid/chat".to_owned() } else { format!("ws://{address}/chat") };
                 match client.as_ref() {
-                    #[cfg(feature = "reqwest-native")]
-                    Client::ReqwestNative(_) => unreachable!("not exercised here"),
                     Client::Host(_) => unreachable!("this pool builds its own clients"),
-                    #[cfg(feature = "reqwest")]
-                    Client::Reqwest(client) => {
-                        use gproxy_client::reqwest_websocket::{Upgrade, Message, CloseCode};
-                        let response = client.get(&url).bearer_auth("upstream-token").upgrade().protocols(["gproxy-test"]).send().await.unwrap();
-                        assert_eq!(response.status(), 101);
-                        let mut ws = response.into_websocket().await.unwrap();
-                        assert_eq!(ws.protocol(), Some("gproxy-test"));
-                        pool.clear();
-                        ws.send(Message::Text("hello".into())).await.unwrap();
-                        assert!(matches!(ws.next().await.unwrap().unwrap(), Message::Text(text) if text == "hello"));
-                        ws.send(Message::Binary(vec![1, 2, 3].into())).await.unwrap();
-                        assert!(matches!(ws.next().await.unwrap().unwrap(), Message::Binary(bytes) if bytes.as_ref() == [1, 2, 3]));
-                        ws.close(CloseCode::Normal, None).await.unwrap();
-                    }
-                    #[cfg(feature = "wreq")]
                     Client::Wreq(client) => {
                         use gproxy_client::wreq::ws::message::Message;
                         let response = client.websocket(url.as_str()).bearer_auth("upstream-token").protocols(["gproxy-test"]).send().await.unwrap();
