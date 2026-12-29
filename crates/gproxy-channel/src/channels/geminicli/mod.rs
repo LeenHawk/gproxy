@@ -362,10 +362,10 @@ impl GeminiCli {
         }
         response.headers.remove(header::CONTENT_LENGTH);
         if operation == Operation::StreamGenerateContent {
-            response.body = code_assist::stream::unwrap_sse(response.body);
+            response.body = code_assist::stream::unwrap_sse(response.body, None);
         } else {
             let bytes = code_assist::read_body(response.body).await?;
-            response.body = HttpBody::Bytes(code_assist::unwrap_body(&bytes)?);
+            response.body = HttpBody::Bytes(code_assist::unwrap_body(&bytes, None)?);
         }
         // The unwrapped body is a bare Gemini response again.
         if delivered {

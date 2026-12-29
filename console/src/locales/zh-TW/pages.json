@@ -187,6 +187,7 @@
     "locale": "語言區域",
     "client_identity": "用戶端身分",
     "identity_system_block": "身分 system 區塊",
+    "inject_manage_task": "注入 manage_task 並隱藏其呼叫",
     "agent_kind": "Agent 類型",
     "location": "部署位置",
     "login_provider": "登入服務",

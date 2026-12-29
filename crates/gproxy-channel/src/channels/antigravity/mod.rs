@@ -90,6 +90,7 @@
 
 mod claude;
 mod hygiene;
+mod manage_task;
 mod models;
 mod oauth;
 mod quota;
@@ -143,8 +144,8 @@ pub const OAUTH_SCOPE: &str = concat!(
 /// (`antigravity`), the subclient type (`cli`; `hub` under `--hub`), the
 /// version, and `aidev_client`, `os_type=<GOOS>`, `arch=<GOARCH>`, the
 /// build's `cl=<changelist>` and the sign-in's `auth_method` joined by `; `.
-/// Captured from the Linux amd64 build of CLI 1.6.4 on 2026-12-28.
-pub const USER_AGENT: &str = "antigravity/cli/1.6.4 (aidev_client; os_type=linux; arch=amd64; cl=1051926885; auth_method=consumer)";
+/// CLI 1.6.4 on Linux amd64 with telemetry disabled, captured 2026-12-29.
+pub const USER_AGENT: &str = "antigravity/cli/1.6.4 (aidev_client; os_type=linux; arch=amd64; cl=1051926885; auth_method=consumer; datacollection_opt_in=false; telemetry_force_disabled=true)";
 
 /// Provider `config` JSON understood by this channel. Unknown keys ignored.
 #[derive(Debug, Deserialize)]
@@ -156,6 +157,7 @@ pub struct AntigravityConfig {
     pub headers: std::collections::BTreeMap<String, String>,
     /// Which of the CLI's agents a generation call presents as.
     pub agent_kind: AgentKind,
+    pub inject_manage_task: bool,
 }
 
 /// The CLI agent a client's generation call presents as, when the client did
@@ -192,6 +194,7 @@ impl Default for AntigravityConfig {
             token_url: DEFAULT_TOKEN_URL.into(),
             headers: std::collections::BTreeMap::new(),
             agent_kind: AgentKind::CustomAgent,
+            inject_manage_task: true,
         }
     }
 }
@@ -206,13 +209,10 @@ impl AntigravityConfig {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Antigravity;
 
-/// What the Antigravity client itself sends: only its user agent, which is
-/// how the Code Assist host tells it apart from the Gemini CLI.
-/// The channel sets it from the credential and the provider configuration,
-/// so a provider allow-list can never hide the identity being impersonated;
-/// a client's own copy is dropped by `CHANNEL_HEADERS`.
+/// Consumer OAuth identity from CLI 1.6.4. Never inherit a downstream
+/// client's account track, even with a custom header allow-list.
 pub const CLI_HEADERS: ChannelHeaders = ChannelHeaders {
-    names: &["user-agent"],
+    names: &["user-agent", "x-aicode-account-track"],
     prefixes: &[],
 };
 
@@ -220,6 +220,7 @@ pub const CLI_HEADERS: ChannelHeaders = ChannelHeaders {
 /// cookies are browser identity and never belong on a bearer-token call.
 const CHANNEL_HEADERS: &[&str] = &[
     "user-agent",
+    "x-aicode-account-track",
     "accept",
     "accept-encoding",
     "cookie",
@@ -294,8 +295,8 @@ fn header_value(value: &str) -> Result<HeaderValue, UpstreamError> {
 }
 
 /// Headers every CLI Code Assist call carries (catalogue, quota,
-/// generation): the bearer token, the JSON content type and the CLI's user
-/// agent (`CodeAssistClient.setHeaders`), and no `Accept` or
+/// generation): the bearer token, JSON content type, consumer account track
+/// and CLI user agent (`CodeAssistClient.setHeaders`), and no `Accept` or
 /// `x-goog-api-client`. Go's transport adds `Accept-Encoding: gzip` itself,
 /// which the connection's `gzip` reproduces.
 pub(super) fn apply_headers(
@@ -312,6 +313,10 @@ pub(super) fn apply_headers(
         HeaderValue::from_static("application/json"),
     );
     headers.insert(header::USER_AGENT, HeaderValue::from_static(USER_AGENT));
+    headers.insert(
+        "x-aicode-account-track",
+        HeaderValue::from_static("consumer"),
+    );
     for (name, value) in &config.headers {
         headers.insert(
             HeaderName::from_bytes(name.as_bytes()).map_err(|_| {
@@ -564,6 +569,7 @@ fn agent_envelope(
     envelope: &mut Value,
     model: &str,
     agent: AgentKind,
+    output_limit: Option<u64>,
 ) -> Result<(), UpstreamError> {
     let Some(object) = envelope.as_object_mut() else {
         return Ok(());
@@ -594,7 +600,7 @@ fn agent_envelope(
         }
         other => (format!("{other}/{}", uuid()?), None, None),
     };
-    object.insert("requestType".into(), Value::from(kind));
+    object.insert("requestType".into(), Value::from(kind.as_str()));
     object
         .entry("requestId")
         .or_insert_with(|| Value::from(request_id));
@@ -617,11 +623,16 @@ fn agent_envelope(
     if !named && let Some(session) = session {
         request.insert("sessionId".into(), Value::from(session));
     }
+    let model = code_assist::model_id(model);
+    if kind == "custom_agent" && model.starts_with("gemini-") {
+        hygiene::generation_defaults(request, model, output_limit);
+    }
+    hygiene::frame(&kind, request, model, ms);
     Ok(())
 }
 
 impl Antigravity {
-    fn build(&self, ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, UpstreamError> {
+    fn build(&self, ctx: PrepareContext<'_>) -> Result<(http::Request<HttpBody>, bool), UpstreamError> {
         let config = AntigravityConfig::from_view(ctx.provider)?;
         let token = access_token(&ctx.credential)?;
         let operation = ctx.operation.operation;
@@ -645,6 +656,7 @@ impl Antigravity {
         let model = code_assist::request_model(&path, parsed.as_ref()).unwrap_or_default();
         let model = tiered(model, parsed.as_ref());
 
+        let mut injected = false;
         let (body, stream) = match operation {
             Operation::ListModels | Operation::GetModel => (catalog_body(&ctx.credential), false),
             Operation::CountTokens => (code_assist::count_envelope(&buffered, &model)?, false),
@@ -653,25 +665,17 @@ impl Antigravity {
                 let bytes = code_assist::envelope(&buffered, &model, &project)?;
                 let mut envelope: Value = serde_json::from_slice(&bytes)
                     .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))?;
+                let output_limit = parsed.as_ref().and_then(hygiene::output_limit);
                 if let Some(request) = envelope.get_mut("request") {
                     if claude::is_claude(&model) {
                         claude::declare_tools(request);
                         claude::tidy_history(request);
-                        claude::apply_limits(
-                            request,
-                            parsed.as_ref().and_then(claude::output_limit),
-                        );
+                        claude::apply_limits(request, output_limit);
                     }
                     hygiene::request(request);
                 }
-                agent_envelope(&mut envelope, &model, config.agent_kind)?;
-                let kind = envelope
-                    .get("requestType")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
-                if let (Some(kind), Some(request)) = (kind, envelope.get_mut("request")) {
-                    hygiene::frame(&kind, request);
-                }
+                agent_envelope(&mut envelope, &model, config.agent_kind, output_limit)?;
+                injected = config.inject_manage_task && manage_task::inject(&mut envelope);
                 (
                     code_assist::encode(&envelope, UpstreamError::InvalidConfig)?,
                     operation == Operation::StreamGenerateContent,
@@ -703,9 +707,10 @@ impl Antigravity {
         if let Some(map) = builder.headers_mut() {
             *map = headers;
         }
-        builder
+        let request = builder
             .body(HttpBody::Bytes(body))
-            .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))
+            .map_err(|error| UpstreamError::InvalidConfig(error.to_string()))?;
+        Ok((request, injected))
     }
 
     /// Buffered generation: one JSON object with the Gemini reply under
@@ -730,7 +735,7 @@ impl Antigravity {
         let (body, delivered) =
             tool_delivery::shape(request.body, key, tool_delivery::enabled(provider));
         request.body = body;
-        let prepared = self.build(PrepareContext {
+        let (prepared, injected) = self.build(PrepareContext {
             provider,
             credential,
             operation: key,
@@ -742,11 +747,12 @@ impl Antigravity {
             return Ok(response);
         }
         response.headers.remove(header::CONTENT_LENGTH);
+        let hidden = injected.then_some(manage_task::NAME);
         if operation == Operation::StreamGenerateContent {
-            response.body = code_assist::stream::unwrap_sse(response.body);
+            response.body = code_assist::stream::unwrap_sse(response.body, hidden);
         } else {
             let bytes = code_assist::read_body(response.body).await?;
-            response.body = HttpBody::Bytes(code_assist::unwrap_body(&bytes)?);
+            response.body = HttpBody::Bytes(code_assist::unwrap_body(&bytes, hidden)?);
         }
         // The unwrapped body is a bare Gemini response again.
         if delivered {
@@ -819,6 +825,11 @@ impl BaseChannel for Antigravity {
                     ConfigKeyKind::String,
                     "CLI agent to present as: custom_agent (default; the client's system prompt in <System Prompt> tags, no Antigravity identity) or antigravity (the built-in agent with Antigravity's identity block). User turns get <USER_REQUEST> tags either way.",
                 ),
+                ConfigKey::optional(
+                    "inject_manage_task",
+                    ConfigKeyKind::Bool,
+                    "Declare the CLI manage_task tool for custom agents and hide calls to it (default on). A client-supplied manage_task is passed through.",
+                ),
                 crate::channels::shared::tool_delivery::config_key(),
             ]
             .into_iter()
@@ -839,7 +850,7 @@ impl BaseChannel for Antigravity {
     }
 
     fn prepare(&self, ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, UpstreamError> {
-        self.build(ctx)
+        self.build(ctx).map(|(request, _)| request)
     }
 
     fn list_models<'a>(

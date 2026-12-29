@@ -310,8 +310,14 @@ fn the_gemini_body_is_wrapped_in_the_envelope() {
     // Read from the host-persisted metadata, never rediscovered.
     assert_eq!(body["project"], "proj-metadata");
     assert!(body["request"].get("store").is_none());
-    // No thinking budget the client did not ask for.
-    assert!(body["request"].get("generationConfig").is_none());
+    assert_eq!(prepared.headers()["x-aicode-account-track"], "consumer");
+    assert_eq!(
+        body["request"]["generationConfig"],
+        json!({
+            "maxOutputTokens": 65535,
+            "thinkingConfig": {"includeThoughts": true, "thinkingBudget": 1024}
+        })
+    );
 }
 
 #[test]
@@ -499,7 +505,7 @@ fn claude_keeps_its_output_limit_and_takes_one_thinking_budget() {
 }
 
 #[test]
-fn gemini_models_still_lose_the_output_limit() {
+fn custom_agent_keeps_the_requested_gemini_output_limit() {
     let config = json!({});
     let secret = secret();
     let metadata = Value::Null;
@@ -514,17 +520,16 @@ fn gemini_models_still_lose_the_output_limit() {
         ),
     )
     .expect("prepared");
-    assert!(
-        body_json(&prepared)["request"]["generationConfig"]
-            .get("maxOutputTokens")
-            .is_none()
+    assert_eq!(
+        body_json(&prepared)["request"]["generationConfig"]["maxOutputTokens"],
+        100
     );
 }
 
 #[test]
 fn claude_history_is_reshaped_into_what_anthropic_accepts() {
     let call = json!({"functionCall": {"name": "f", "args": {}, "id": "toolu_1"}});
-    let request = claude_request(json!({"contents": [
+    let mut request = claude_request(json!({"contents": [
         {"role": "user", "parts": [{"text": ""}, {"text": "go"}]},
         // Streamed pieces: thought text, then the signature on an empty part.
         {"role": "model", "parts": [
@@ -543,6 +548,14 @@ fn claude_history_is_reshaped_into_what_anthropic_accepts() {
         // A prefill is refused, so the trailing model turn is cut.
         {"role": "model", "parts": [{"text": "Sure "}]},
     ]}));
+    let current = &mut request["contents"][5]["parts"][0]["text"];
+    let (text, metadata) = current
+        .as_str()
+        .unwrap()
+        .split_once("\n<ADDITIONAL_METADATA>\n")
+        .unwrap();
+    assert!(metadata.ends_with("Z.\n</ADDITIONAL_METADATA>"));
+    *current = Value::from(text);
     assert_eq!(
         request["contents"],
         json!([

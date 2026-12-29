@@ -18,13 +18,15 @@ use serde_json::Value;
 use std::collections::VecDeque;
 
 struct Codec {
+    hidden: Option<&'static str>,
     decoder: SseDecoder,
     encoder: SseEncoder,
 }
 
 impl Codec {
-    fn new() -> Self {
+    fn new(hidden: Option<&'static str>) -> Self {
         Self {
+            hidden,
             decoder: SseDecoder::new(crate::channel::UNBOUNDED),
             encoder: SseEncoder::new(crate::channel::UNBOUNDED),
         }
@@ -40,7 +42,7 @@ impl Codec {
                         invalid_response(format!("Code Assist SSE payload JSON: {error}"))
                     })?;
                     let mut inner = unwrap_value(&value).clone();
-                    normalize_content(&mut inner);
+                    normalize_content(&mut inner, self.hidden);
                     let data = serde_json::to_string(&inner)
                         .map_err(|error| invalid_response(error.to_string()))?;
                     self.encoder.event(&SseEvent { data, ..event })
@@ -72,14 +74,14 @@ impl Codec {
 /// Re-emit an SSE body with every payload unwrapped. A buffered body is
 /// treated as a single chunk, so a stream the host already collected keeps
 /// working.
-pub(crate) fn unwrap_sse(body: HttpBody) -> HttpBody {
+pub(crate) fn unwrap_sse(body: HttpBody, hidden: Option<&'static str>) -> HttpBody {
     let upstream: ByteStream = match body {
         HttpBody::Stream(stream) => stream,
         HttpBody::Bytes(bytes) => Box::pin(stream::once(async move { Ok(bytes) })),
     };
     let state = (
         upstream,
-        Codec::new(),
+        Codec::new(hidden),
         VecDeque::<Result<Bytes, TransportError>>::new(),
         false,
     );

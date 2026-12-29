@@ -50,18 +50,6 @@ const MIN_THINKING_BUDGET: u64 = 1024;
 /// The budget a dynamic (`-1`) or unleveled request gets.
 const DEFAULT_THINKING_BUDGET: u64 = 16_384;
 
-/// The output limit a Gemini body (or a whole envelope) asks for, read
-/// before the shared sanitizer strips it.
-pub(super) fn output_limit(body: &Value) -> Option<u64> {
-    let config = body
-        .get("generationConfig")
-        .or_else(|| body.pointer("/request/generationConfig"))?;
-    ["maxOutputTokens", "max_output_tokens"]
-        .iter()
-        .find_map(|name| config.get(*name))
-        .and_then(Value::as_u64)
-}
-
 /// The budget a thinking configuration asks for, if it asks for thinking.
 fn thinking_budget(thinking: &Map<String, Value>) -> Option<u64> {
     let budget = thinking

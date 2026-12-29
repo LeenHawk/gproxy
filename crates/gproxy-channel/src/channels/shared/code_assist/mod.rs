@@ -219,17 +219,24 @@ pub(crate) fn unwrap_value(value: &Value) -> &Value {
 /// `citationMetadata.citations` is the Vertex spelling of `citationSources`,
 /// and `BLOCKED_REASON_UNSPECIFIED` is the Vertex spelling of
 /// `BLOCK_REASON_UNSPECIFIED`.
-pub(crate) fn unwrap_body(body: &[u8]) -> Result<Bytes, UpstreamError> {
+pub(crate) fn unwrap_body(body: &[u8], hidden: Option<&str>) -> Result<Bytes, UpstreamError> {
     let parsed: Value = serde_json::from_slice(body)
         .map_err(|error| invalid_response(format!("Code Assist response JSON: {error}")))?;
     let mut value = unwrap_value(&parsed).clone();
-    normalize_content(&mut value);
+    normalize_content(&mut value, hidden);
     encode(&value, invalid_response)
 }
 
-pub(crate) fn normalize_content(value: &mut Value) {
+pub(crate) fn normalize_content(value: &mut Value, hidden: Option<&str>) {
     if let Some(candidates) = value.get_mut("candidates").and_then(Value::as_array_mut) {
         for candidate in candidates {
+            if let Some(name) = hidden
+                && let Some(parts) = candidate
+                    .pointer_mut("/content/parts")
+                    .and_then(Value::as_array_mut)
+            {
+                parts.retain(|part| part["functionCall"]["name"] != name);
+            }
             let Some(metadata) = candidate
                 .get_mut("citationMetadata")
                 .and_then(Value::as_object_mut)

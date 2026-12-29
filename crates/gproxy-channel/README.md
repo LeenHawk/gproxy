@@ -110,6 +110,15 @@ the Code Assist request envelope, the Google login and the one-time project
 and tier discovery, and differ in their client id, scopes, user agent, host
 and catalogue method.
 
+Antigravity uses the CLI consumer account track and defaults to
+`custom_agent`. It wraps the caller's system prompt and user turns, adds
+the current UTC time to the latest user message, and keeps the caller's
+tool declarations. By default, `inject_manage_task` adds the CLI's
+`manage_task` declaration and removes its calls from replies without running
+them. Client-declared functions of that name pass through. Built-in tools
+that cannot be mixed with functions skip injection. Carbon Medium and Flash 3.8 Medium use captured
+CLI generation defaults when the caller omits them.
+
 `cline`, `copilotcli` and `opencode` are coding tools with accounts of their
 own rather than vendors. Each fronts many models behind one wire it did not
 invent, so what the channel exists for is everything around the request: a

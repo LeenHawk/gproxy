@@ -187,6 +187,7 @@
     "locale": "Locale",
     "client_identity": "Client identity",
     "identity_system_block": "Identity system block",
+    "inject_manage_task": "Inject manage_task and hide its calls",
     "agent_kind": "Agent kind",
     "location": "Location",
     "login_provider": "Login provider",

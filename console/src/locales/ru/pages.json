@@ -187,6 +187,7 @@
     "locale": "Локаль",
     "client_identity": "Идентификация клиента",
     "identity_system_block": "Системный блок идентификации",
+    "inject_manage_task": "Добавлять manage_task и скрывать его вызовы",
     "agent_kind": "Тип агента",
     "location": "Расположение",
     "login_provider": "Провайдер входа",

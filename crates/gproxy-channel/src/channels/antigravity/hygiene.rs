@@ -28,8 +28,8 @@
 //!   the Code Assist prediction service's abuse configuration keeps under the
 //!   same key.
 //! - Both enclose each user turn that carries the user's own text in
-//!   `<USER_REQUEST>` tags. The CLI's `<ADDITIONAL_METADATA>` local time is not added: it is
-//!   a fact about the CLI's machine the client never sent.
+//!   `<USER_REQUEST>` tags. Only the current custom-agent turn gets a
+//!   timestamp. The gateway knows UTC, not the caller's time zone.
 
 use serde_json::{Map, Value, json};
 
@@ -97,11 +97,56 @@ pub(super) fn request(request: &mut Value) {
     upper_parameter_types(object);
 }
 
-/// The prompt framing of an agent call; any other kind is left as sent.
-pub(super) fn frame(kind: &str, request: &mut Value) {
-    let Some(object) = request.as_object_mut() else {
+/// The output limit a Gemini body (or a whole envelope) asks for, read
+/// before the shared sanitizer strips it.
+pub(super) fn output_limit(body: &Value) -> Option<u64> {
+    let config = body
+        .get("generationConfig")
+        .or_else(|| body.pointer("/request/generationConfig"))?;
+    ["maxOutputTokens", "max_output_tokens"]
+        .iter()
+        .find_map(|name| config.get(*name))
+        .and_then(Value::as_u64)
+}
+
+/// Captured custom agents (CLI 1.6.4 Carbon and 1.5.20 Flash). Other
+/// models keep their own settings. Never replace an explicit thinking policy.
+pub(super) fn generation_defaults(
+    request: &mut Map<String, Value>,
+    model: &str,
+    limit: Option<u64>,
+) {
+    let output = match model {
+        "gemini-4-carbon-medium" => limit.unwrap_or(262_144),
+        "gemini-3.8-flash-medium" => limit.unwrap_or(65_535),
+        _ => match limit {
+            Some(limit) => limit,
+            None => return,
+        },
+    };
+    let Some(config) = request
+        .entry("generationConfig")
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+    else {
         return;
     };
+    config.insert("maxOutputTokens".into(), Value::from(output));
+    if config.contains_key("thinkingConfig") {
+        return;
+    }
+    let thinking = match model {
+        "gemini-4-carbon-medium" => json!({"includeThoughts": true, "thinkingLevel": "MEDIUM"}),
+        "gemini-3.8-flash-medium" if output > 1024 => {
+            json!({"includeThoughts": true, "thinkingBudget": 1024})
+        }
+        _ => return,
+    };
+    config.insert("thinkingConfig".into(), thinking);
+}
+
+/// The prompt framing of an agent call; any other kind is left as sent.
+pub(super) fn frame(kind: &str, object: &mut Map<String, Value>, model: &str, ms: i64) {
     match kind {
         "agent" => insert_identity(object),
         "custom_agent" => {
@@ -116,7 +161,14 @@ pub(super) fn frame(kind: &str, request: &mut Value) {
         _ => return,
     }
     if let Some(contents) = object.get_mut("contents").and_then(Value::as_array_mut) {
-        contents.iter_mut().for_each(wrap_user_request);
+        let first_turn = contents.len() == 1;
+        if let Some((current, history)) = contents.split_last_mut() {
+            for turn in history {
+                wrap_user_request(turn, None);
+            }
+            let metadata = (kind == "custom_agent").then_some((ms, first_turn, model));
+            wrap_user_request(current, metadata);
+        }
     }
 }
 
@@ -157,17 +209,38 @@ fn insert_identity(request: &mut Map<String, Value>) {
 
 /// Encloses the text of a user turn the user wrote: a turn that answers a
 /// tool call is the tool's.
-fn wrap_user_request(content: &mut Value) {
+fn wrap_user_request(content: &mut Value, metadata: Option<(i64, bool, &str)>) {
     if content.get("role").and_then(Value::as_str) != Some("user") {
         return;
     }
     let Some(parts) = content.get_mut("parts").and_then(Value::as_array_mut) else {
         return;
     };
-    if parts.iter().any(|part| part.get("functionResponse").is_some()) {
+    if parts
+        .iter()
+        .any(|part| part.get("functionResponse").is_some())
+    {
         return;
     }
-    enclose(parts, REQUEST_OPEN, REQUEST_CLOSE);
+    let Some((ms, first_turn, model)) = metadata else {
+        return enclose(parts, REQUEST_OPEN, REQUEST_CLOSE);
+    };
+    let mut close = REQUEST_CLOSE.to_owned();
+    if let Ok(now) = time::OffsetDateTime::from_unix_timestamp(ms / 1000) {
+        use std::fmt::Write;
+        let _ = write!(
+            close,
+            "\n<ADDITIONAL_METADATA>\nThe current local time is: {}T{:02}:{:02}:{:02}Z.\n</ADDITIONAL_METADATA>",
+            now.date(),
+            now.hour(),
+            now.minute(),
+            now.second()
+        );
+    }
+    if first_turn && model == "gemini-4-carbon-medium" {
+        close.push_str("\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Gemini Carbon (Medium). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>");
+    }
+    enclose(parts, REQUEST_OPEN, &close);
 }
 
 /// Puts `open` before the first text part and `close` after the last, unless
