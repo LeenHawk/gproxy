@@ -225,6 +225,10 @@ impl Manager {
             .map(|caller| SignIn::key(self.clone(), caller)))
     }
 
+    pub async fn admit(&self, entrance: &Entrance) -> std::result::Result<(), Error> {
+        entrance.verify(self.store()).await.map(drop)
+    }
+
     pub fn session(&self, entrance: Entrance) -> Session {
         Session {
             manager: self.clone(),

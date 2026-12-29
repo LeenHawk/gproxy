@@ -171,8 +171,8 @@ impl Default for Execution {
             attempts: value(3),
             max_exchanges: value(16),
             event_limit: value(32 << 20),
-            document_limit: value(50 << 20),
-            upload_limit: value(512 << 20),
+            document_limit: value(500 << 20),
+            upload_limit: value(500 << 20),
             response_limit: value(256 << 20),
         }
     }

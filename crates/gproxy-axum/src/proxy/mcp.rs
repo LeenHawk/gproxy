@@ -2,7 +2,7 @@ use super::{Limits, client_ip, credential, errors::Failure};
 use crate::{Api, oauth::OAuth, wire};
 use axum::{
     Extension, Router,
-    body::Body,
+    body::{Body, HttpBody},
     extract::{Path, Request, State},
     http::header,
     response::Response,
@@ -96,6 +96,7 @@ impl Endpoint {
             let (_, list) = pairs.find(|(name, _)| name == "servers")?;
             Some(list.split(',').map(|id| id.trim().to_owned()).collect())
         });
+        super::admit(&self.manager, entrance, body.size_hint().upper()).await?;
         let (limit, _, deadline) = Limits(Some(self.manager.clone())).current();
         let body = tokio::time::timeout(deadline, collect(wire::incoming(body), limit))
             .await

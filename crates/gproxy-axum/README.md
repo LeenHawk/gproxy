@@ -138,7 +138,7 @@ decoded bytes.
 
 File uploads enter the gateway as streams. Other POST bodies are read up to
 `execution.document_limit` within `execution.deadline_secs` for model selection.
-The default limits are 32 MiB and 120 seconds. Multipart model fields and
+The default limits are 500 MiB and 120 seconds. Multipart model fields and
 WebRTC session JSON are read without rewriting the upload. HTTP response
 bodies stream through the [wire adapter](src/wire.rs).
 

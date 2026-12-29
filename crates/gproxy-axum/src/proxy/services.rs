@@ -4,6 +4,7 @@ use super::{Limits, credential, errors::Failure, remove_connection_headers};
 use crate::{oauth::OAuth, wire};
 use axum::{
     Extension, Router,
+    body::HttpBody,
     extract::{Path, Request, State},
     http::{Method, StatusCode, header},
     response::{IntoResponse, Response},
@@ -100,6 +101,7 @@ impl Services {
         request: Request,
     ) -> Result<Response, Failure> {
         let (parts, body) = request.into_parts();
+        super::admit(&self.manager, entrance, body.size_hint().upper()).await?;
         let (limit, _, deadline) = Limits(Some(self.manager.clone())).current();
         let body = tokio::time::timeout(deadline, collect(wire::incoming(body), limit))
             .await

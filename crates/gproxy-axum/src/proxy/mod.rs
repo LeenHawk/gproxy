@@ -8,6 +8,7 @@ mod services;
 
 use crate::{Api, Authenticate, client_ip, oauth::OAuth, wire};
 use axum::{
+    body::HttpBody,
     extract::{FromRequestParts, Request, State, ws::WebSocketUpgrade},
     http::{HeaderMap, Method, StatusCode, header},
     middleware::{self, Next},
@@ -23,6 +24,8 @@ use gproxy::{
 };
 use std::{sync::Arc, time::Duration};
 use tower::ServiceExt;
+
+const UNVERIFIED_BODY: u64 = 1 << 20;
 
 impl Api {
     /// Standard paths with a host-supplied authenticator and default body limits.
@@ -63,11 +66,22 @@ async fn key_session(State(manager): State<Manager>, mut request: Request, next:
         Some(oauth) if bearer => oauth.entrance(key),
         _ => Entrance::Key(key),
     };
+    if let Err(error) = admit(&manager, &entrance, request.body().size_hint().upper()).await {
+        return error.response(routes::dialect(&request));
+    }
     let mount = request.extensions().get::<Arc<Mount>>().cloned();
     let address = client_ip(&manager.snapshot().document.clients, &request);
     let session = manager.session(entrance).from_client(address).at(mount);
     request.extensions_mut().insert(Arc::new(session));
     next.run(request).await
+}
+
+/// The engine verifies every key, but only once it has the whole body.
+async fn admit(manager: &Manager, entrance: &Entrance, size: Option<u64>) -> Result<(), Failure> {
+    if size.is_none_or(|size| size > UNVERIFIED_BODY) {
+        manager.admit(entrance).await?;
+    }
+    Ok(())
 }
 
 fn credential(headers: &HeaderMap, query: Option<&str>) -> Option<String> {

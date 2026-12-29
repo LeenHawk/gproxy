@@ -118,8 +118,8 @@ impl Config {
             provider_limits: HashMap::new(),
             max_exchanges: NonZeroU32::new(16).unwrap(),
             event_limit: 32 * 1024 * 1024,
-            document_limit: 50 * 1024 * 1024,
-            upload_limit: 512 * 1024 * 1024,
+            document_limit: 500 * 1024 * 1024,
+            upload_limit: 500 * 1024 * 1024,
             response_limit: 256 * 1024 * 1024,
             stream_idle: Duration::from_secs(120),
         }

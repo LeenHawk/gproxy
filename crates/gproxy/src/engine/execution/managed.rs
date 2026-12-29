@@ -32,6 +32,8 @@ const FOLDER: &str = "managed/";
 const HOUR: i64 = 3_600_000;
 const LOOKUPS: usize = 8;
 const RACES: usize = 8;
+/// Larger uploads are not copied, so that they never have to fit in memory.
+const COPY_LIMIT: usize = 50 * 1024 * 1024;
 
 #[derive(Clone)]
 pub(super) struct Files {
@@ -98,7 +100,7 @@ impl Files {
     /// Mirror bounded native uploads while the channel consumes them.
     /// Exceeding the retention budget never interrupts an upstream upload.
     pub(super) fn capture(&self, operation: Operation, request: &mut Request) -> Option<Upload> {
-        let limit = self.records.limit;
+        let limit = self.records.limit.min(COPY_LIMIT);
         let mut streamed = None;
         let length = request
             .headers
