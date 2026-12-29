@@ -994,8 +994,7 @@ dependencies = [
 [[package]]
 name = "btls"
 version = "0.5.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c5e60b8c8d282c86360cab651ded04ab0335a7b5390c8d34145cbeab8cacf5f"
+source = "git+https://github.com/LeenHawk/btls?rev=43624bd729aa4ecba9902603ad498df2e8a9a47d#43624bd729aa4ecba9902603ad498df2e8a9a47d"
 dependencies = [
  "bitflags",
  "btls-sys",
@@ -1007,7 +1006,7 @@ dependencies = [
 [[package]]
 name = "btls-sys"
 version = "0.5.6"
-source = "git+https://github.com/LeenHawk/btls?rev=bb360016d56a30aef052ac7e180b336b7e17259c#bb360016d56a30aef052ac7e180b336b7e17259c"
+source = "git+https://github.com/LeenHawk/btls?rev=43624bd729aa4ecba9902603ad498df2e8a9a47d#43624bd729aa4ecba9902603ad498df2e8a9a47d"
 dependencies = [
  "bindgen",
  "cmake",
@@ -9653,7 +9652,7 @@ dependencies = [
 [[package]]
 name = "wreq"
 version = "0.16.5"
-source = "git+https://github.com/LeenHawk/wreq?rev=186d1f15027b0ca7124c85fc6be8f4c8b464efcc#186d1f15027b0ca7124c85fc6be8f4c8b464efcc"
+source = "git+https://github.com/LeenHawk/wreq?rev=5179fb8ec9acbd1997339c697abca464e66c6f16#5179fb8ec9acbd1997339c697abca464e66c6f16"
 dependencies = [
  "btls",
  "btls-sys",

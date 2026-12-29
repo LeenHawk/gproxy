@@ -169,10 +169,11 @@ signature schemes, ALPN, TLS versions and key share groups.
 - The original BoringSSL profiles for Codex 0.180.0 HTTP and Gemini CLI 0.58.0 retained 29 of 30 and 29 of 52
   reference suites respectively. X448, extension 22 and some signature
   schemes were absent.
-- Kiro 3.7.0, Copilot 1.0.77 and Codex WebSocket use SCSV where wreq uses
-  the renegotiation extension. Copilot may add padding. WebSocket upgrades
-  force HTTP/1.1 ALPN. Kiro and Copilot reference traffic came from login
-  and account requests respectively.
+- Kiro 3.7.0, Copilot 1.0.77 and Codex WebSocket send SCSV instead of the
+  renegotiation extension, and so do their profiles. Copilot may add padding.
+  WebSocket upgrades force HTTP/1.1 ALPN, except for Codex and Kiro, which
+  send none. Kiro and Copilot reference traffic came from login and account
+  requests respectively.
 
 These checks did not cover resumption, HTTP/2 settings or upstream acceptance.
 
@@ -186,7 +187,7 @@ generation requests triggered gateway ClientHellos through a CONNECT listener.
 | --- | --- | --- |
 | Factory Droid 1.38.0, OpenCode Zen and Go 1.19.6, OpenCode 2.6.7 for Google AI Plan | `droid` | All seven fields matched |
 | Cline 3.0.51 | `cline` | Both sides sent hellos with and without padding (21). All seven fields matched for the same variant |
-| Devin 3000.17.20 and Grok Build 1.0.45 | `devin` | SCSV in the reference, renegotiation extension in wreq, randomized extension order |
+| Devin 3000.17.20 and Grok Build 1.0.45 | `devin` | SCSV on both sides, randomized extension order |
 | Command Code 1.88.2 and the OpenClaw 2026.12.1 Google AI Plan adapter | `commandcode` | HTTP/1.1 then h2 |
 | Kimi Code 0.36.1 subscription | `kimi` | HTTP/1.1 only |
 | CLI bundled with WorkBuddy 4.22.16, run on Node 22 | `gemini` | No ALPN |

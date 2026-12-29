@@ -137,7 +137,7 @@ Linux 上的 `gemini`、`commandcode` 和 `kimi` 预设使用 wreq 的 OpenSSL �
 
 - Claude Code 2.1.358 和 Antigravity 1.6.4 与参考样本的七项及顺序一致。
 - 原先的 BoringSSL 配置下，Codex 0.180.0 HTTP 和 Gemini CLI 0.58.0 分别保留参考列表中的 29/30 和 29/52 个密码套件。依然缺少 X448、扩展 22 和部分签名算法。
-- Kiro 3.7.0、Copilot 1.0.77 和 Codex WebSocket 的原始客户端使用 SCSV，wreq 使用重协商扩展。Copilot 可能增加填充，WebSocket 强制 HTTP/1.1 ALPN。Kiro 和 Copilot 的参考流量分别来自登录和账号请求。
+- Kiro 3.7.0、Copilot 1.0.77 和 Codex WebSocket 的原始客户端使用 SCSV 而不是重协商扩展，对应预设与之一致。Copilot 可能增加填充。WebSocket 强制 HTTP/1.1 ALPN，Codex 和 Kiro 除外，两者不发送 ALPN。Kiro 和 Copilot 的参考流量分别来自登录和账号请求。
 
 以上结果只覆盖本地首次握手，未验证会话恢复、HTTP/2 设置或上游业务响应。
 
@@ -149,7 +149,7 @@ Linux 上的 `gemini`、`commandcode` 和 `kimi` 预设使用 wreq 的 OpenSSL �
 | --- | --- | --- |
 | Factory Droid 1.38.0、OpenCode Zen 和 Go 1.19.6、Google AI Plan 的 OpenCode 2.6.7 | `droid` | 七项一致 |
 | Cline 3.0.51 | `cline` | 两端均观察到有、无填充扩展 21 的握手，同一形式下七项一致 |
-| Devin 3000.17.20、Grok Build 1.0.45 | `devin` | 参考端用 SCSV，wreq 用重协商扩展，扩展顺序随机 |
+| Devin 3000.17.20、Grok Build 1.0.45 | `devin` | 两端均用 SCSV，扩展顺序随机 |
 | Command Code 1.88.2、Google AI Plan 的 OpenClaw 2026.12.1 模型适配器 | `commandcode` | 先 HTTP/1.1 后 h2 |
 | Kimi Code 0.36.1 订阅 | `kimi` | 仅 HTTP/1.1 |
 | WorkBuddy 4.22.16 随附的 CLI，在 Node 22 上运行 | `gemini` | 不发送 ALPN |

@@ -233,8 +233,9 @@ panic = "abort"
 strip = "symbols"
 
 [patch.crates-io]
-# wreq 0.16.5 with an optional OpenSSL backend for Linux Node.js profiles.
-wreq = { git = "https://github.com/LeenHawk/wreq", rev = "186d1f15027b0ca7124c85fc6be8f4c8b464efcc" }
+# Branch `gproxy` of the fork: wreq 0.16.5 with an optional OpenSSL backend for Linux Node.js
+# profiles, WebSocket handshakes that respect a disabled ALPN, and the SCSV of rustls clients.
+wreq = { git = "https://github.com/LeenHawk/wreq", rev = "5179fb8ec9acbd1997339c697abca464e66c6f16" }
 # SQLx 0.9.1 plus `SqliteConnection::execute_batch` (one SQLite worker command per
 # batch, with per-statement cache reuse), proposed upstream in
 # https://github.com/transact-rs/sqlx/pull/4511. Branch `gproxy-0.9.1` of the fork is
@@ -248,8 +249,9 @@ sqlx-macros-core = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60
 sqlx-mysql = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
 sqlx-postgres = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
 sqlx-sqlite = { git = "https://github.com/LeenHawk/sqlx", rev = "f1a2734d60ffc5632ec8d607b7fc6dff62df7edd" }
-# Branch `gproxy-0.5.6` of the fork: upstream 609f955 (native BoringSSL symbol prefixing,
+# Branch `gproxy` of the fork: upstream 609f955 (native BoringSSL symbol prefixing,
 # for macOS, Windows and cross-compiled archive layouts) plus what the Antigravity CLI's
 # ClientHello needs: the SecP256r1MLKEM768 and SecP384r1MLKEM1024 groups, and TLS 1.3 suites
 # after the older ones with Go's ECH GREASE. Drop it once a btls release has them.
-btls-sys = { git = "https://github.com/LeenHawk/btls", rev = "bb360016d56a30aef052ac7e180b336b7e17259c" }
+btls = { git = "https://github.com/LeenHawk/btls", rev = "43624bd729aa4ecba9902603ad498df2e8a9a47d" }
+btls-sys = { git = "https://github.com/LeenHawk/btls", rev = "43624bd729aa4ecba9902603ad498df2e8a9a47d" }
