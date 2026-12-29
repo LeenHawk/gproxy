@@ -21,8 +21,8 @@ them before it serves requests, and starts normally from then on:
 2. Start `gproxy`, with `GPROXY_MASTER_KEY` if v4 encrypted its secrets.
 3. Read `migration-report.json` in the data directory.
 
-Unlike v4, v5 needs an administrator password of at least 8 characters. Beyond loopback
-OAuth is off without `--public-base-url` or the public URL in the settings. v5 has no
+An administrator password of fewer than 8 characters works as in v4, with a warning in
+the log. The console asks for 8 when a password is changed there. Beyond loopback OAuth is off without `--public-base-url` or the public URL in the settings. v5 has no
 `--console-path`, `--instance-id`, `--audit-enabled`, `--update-source` and
 `--update-verify-signature`: remove these flags, or it does not start. It ignores their
 variables. It does not read the configuration file of v4 where it has `[store]`,

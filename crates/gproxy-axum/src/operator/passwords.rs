@@ -34,6 +34,10 @@ pub(super) async fn hash(password: String) -> Result<String, StatusCode> {
     if password.trim().is_empty() || !(8..=1024).contains(&password.chars().count()) {
         return Err(StatusCode::BAD_REQUEST);
     }
+    digest(password).await
+}
+
+async fn digest(password: String) -> Result<String, StatusCode> {
     work(move || {
         let mut salt = [0; 16];
         getrandom::fill(&mut salt).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
@@ -69,7 +73,8 @@ pub(super) async fn verify(
 }
 
 /// Give the user with this name the password, or `administrator` both.
-/// Changing the password signs the user out.
+/// Changing the password signs the user out. The operator of the server may
+/// choose a short one.
 pub async fn set_password(
     store: &Store,
     administrator: &str,
@@ -81,9 +86,12 @@ pub async fn set_password(
     if known.is_some() && verify(password.to_owned(), known.clone()).await.is_ok() {
         return Ok(());
     }
-    let hash = hash(password.to_owned())
+    if password.chars().count() > 1024 {
+        return Err("use at most 1024 characters".into());
+    }
+    let hash = digest(password.to_owned())
         .await
-        .map_err(|_| "use 8 to 1024 characters")?;
+        .map_err(|_| "cannot hash it")?;
     let id = match &known {
         Some((id, _)) => {
             let set = store.set_console_password(id, hash, false).await;

@@ -178,6 +178,9 @@ pub async fn password(config: &Config, store: &Store) -> Result<()> {
     let Some(password) = &config.admin.password else {
         return Ok(());
     };
+    if password.chars().count() < 8 {
+        tracing::warn!("the administrator password has fewer than 8 characters");
+    }
     let name = config.admin.user.as_deref().unwrap_or(ADMIN);
     gproxy_axum::operator::set_password(store, ADMIN, name, password)
         .await
