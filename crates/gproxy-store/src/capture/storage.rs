@@ -62,7 +62,7 @@ fn header_statement(backend: DbBackend, value: &Value) -> (String, Statement) {
     })
     .on_conflict(
         OnConflict::column(header_set::Column::Hash)
-            .do_nothing()
+            .do_nothing_on([header_set::Column::Hash])
             .to_owned(),
     )
     .build(backend);
@@ -217,7 +217,7 @@ impl<C: BatchConnectionTrait> Store<C> {
             })
             .on_conflict(
                 OnConflict::column(capture_body::Column::Id)
-                    .do_nothing()
+                    .do_nothing_on([capture_body::Column::Id])
                     .to_owned(),
             )
             .build(backend),
@@ -235,7 +235,7 @@ impl<C: BatchConnectionTrait> Store<C> {
                 })
                 .on_conflict(
                     OnConflict::column(capture_blob::Column::Id)
-                        .do_nothing()
+                        .do_nothing_on([capture_blob::Column::Id])
                         .to_owned(),
                 )
                 .build(backend),
@@ -253,7 +253,10 @@ impl<C: BatchConnectionTrait> Store<C> {
                         capture_body_blob::Column::BodyId,
                         capture_body_blob::Column::Ordinal,
                     ])
-                    .do_nothing()
+                    .do_nothing_on([
+                        capture_body_blob::Column::BodyId,
+                        capture_body_blob::Column::Ordinal,
+                    ])
                     .to_owned(),
                 )
                 .build(backend),

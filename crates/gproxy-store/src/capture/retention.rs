@@ -57,6 +57,12 @@ impl<C: BatchConnectionTrait> Store<C> {
         } else {
             "length"
         };
+        // MySQL has no BIGINT in CAST; SIGNED is its 64-bit integer.
+        let integer = if backend == DbBackend::MySql {
+            "SIGNED"
+        } else {
+            "BIGINT"
+        };
         let mut counts = Vec::new();
         let mut terms = vec![
             format!("(SELECT COALESCE(SUM({length}(payload)), 0) FROM capture_blobs)"),
@@ -73,7 +79,7 @@ impl<C: BatchConnectionTrait> Store<C> {
                 Statement::from_string(
                     backend,
                     format!(
-                        "SELECT CAST({} AS BIGINT) AS bytes, CAST({} AS BIGINT) AS captures",
+                        "SELECT CAST({} AS {integer}) AS bytes, CAST({} AS {integer}) AS captures",
                         terms.join(" + "),
                         counts.join(" + ")
                     ),

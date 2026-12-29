@@ -148,7 +148,7 @@ impl MigrationTrait for Migration {
                                 })
                                 .on_conflict(
                                     OnConflict::column(header_set::Column::Hash)
-                                        .do_nothing()
+                                        .do_nothing_on([header_set::Column::Hash])
                                         .to_owned(),
                                 )
                                 .try_insert()

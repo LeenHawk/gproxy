@@ -742,7 +742,10 @@ fn link_statement(
             capture_link::Column::DownstreamId,
             capture_link::Column::UpstreamId,
         ])
-        .do_nothing()
+        .do_nothing_on([
+            capture_link::Column::DownstreamId,
+            capture_link::Column::UpstreamId,
+        ])
         .to_owned(),
     )
     .build(backend)
