@@ -162,6 +162,9 @@ pub enum CliProfile {
     Kiro,
     Copilot,
     DevinGrok,
+    Gemini,
+    CommandCode,
+    KimiCode,
 }
 
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
@@ -172,6 +175,12 @@ impl CliProfile {
         websocket: bool,
     ) -> Result<wreq::ClientBuilder, crate::Error> {
         use wreq::tls::{KeyShare, TlsOptions};
+        match self {
+            Self::Gemini => return node(builder, &[]),
+            Self::CommandCode => return node(builder, &[Alpn::Http1, Alpn::Http2]),
+            Self::KimiCode => return node(builder, &[Alpn::Http1]),
+            _ => {}
+        }
         let mut tls = TlsOptions::builder();
         if self == Self::Codex && !websocket {
             let mut fp = openssl_profile();
@@ -236,29 +245,58 @@ impl CliProfile {
     }
 }
 
-/// Gemini CLI 0.58.0 on Node 22, OAuth transport. BoringSSL implements a
-/// subset of the OpenSSL cipher suites, groups and signature algorithms.
+/// Gemini CLI 0.58.0 and WorkBuddy on Node 22 omit ALPN.
 pub fn gemini() -> ConnectionConfig {
-    node(vec![])
+    profile(CliProfile::Gemini)
 }
 
 /// Command Code 1.88.2 and OpenClaw 2026.12.1 advertise HTTP/1.1 first.
 pub fn command_openclaw() -> ConnectionConfig {
-    node(vec![Alpn::Http1, Alpn::Http2])
+    profile(CliProfile::CommandCode)
 }
 
 pub fn kimi_code() -> ConnectionConfig {
-    node(vec![Alpn::Http1])
+    profile(CliProfile::KimiCode)
 }
 
-fn node(alpn: Vec<Alpn>) -> ConnectionConfig {
+#[cfg(all(feature = "wreq", target_os = "linux"))]
+fn node(builder: wreq::ClientBuilder, alpn: &[Alpn]) -> Result<wreq::ClientBuilder, crate::Error> {
+    use wreq::tls::{TlsBackend, TlsOptions};
+
+    // Node's DEFAULT_CIPHERS, omitting two names OpenSSL silently ignores.
+    // An empty compressor list suppresses extension 27 on OpenSSL 3.2+.
+    let tls = TlsOptions::builder()
+        .certificate_compressors(vec![])
+        .pre_shared_key(true)
+        .cipher_list(concat!(
+            "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:",
+            "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:",
+            "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:",
+            "ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:",
+            "DHE-RSA-AES256-SHA256:HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA"
+        ));
+    Fingerprint {
+        alpn: alpn.to_vec(),
+        disable_alpn: Some(alpn.is_empty()),
+        min_tls: Some(TlsVersion::Tls12),
+        max_tls: Some(TlsVersion::Tls13),
+        ..Default::default()
+    }
+    .apply(builder.tls_backend(TlsBackend::OpenSsl), tls)
+}
+
+#[cfg(all(
+    feature = "wreq",
+    not(any(target_os = "linux", target_arch = "wasm32"))
+))]
+fn node(builder: wreq::ClientBuilder, alpn: &[Alpn]) -> Result<wreq::ClientBuilder, crate::Error> {
     let mut fp = openssl_profile();
     if !alpn.is_empty() {
         fp.disable_alpn = None;
-        fp.alpn = alpn;
+        fp.alpn = alpn.to_vec();
         fp.extension_permutation = Some(vec![65281, 0, 11, 10, 35, 16, 23, 13, 43, 45, 51]);
     }
-    wreq(Fingerprint {
+    Fingerprint {
         cipher_list: Some(concat!(
             "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:",
             "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:",
@@ -272,9 +310,10 @@ fn node(alpn: Vec<Alpn>) -> ConnectionConfig {
             "AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA"
         ).into()),
         ..fp
-    })
+    }.apply(builder, wreq::tls::TlsOptions::builder())
 }
 
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
 fn openssl_profile() -> Fingerprint {
     Fingerprint {
         alpn: vec![],

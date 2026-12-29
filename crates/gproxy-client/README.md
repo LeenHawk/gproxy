@@ -152,6 +152,13 @@ Legacy `reqwest` and `reqwest_native` profiles resolve to wreq. The old
 distinct TLS options for HTTP and WebSocket connections. On WebAssembly,
 the host controls TLS.
 
+On Linux the `gemini`, `commandcode` and `kimi` presets use the OpenSSL
+backend of wreq with session resumption enabled. Linux builds compile
+OpenSSL from source. Other native targets use the existing BoringSSL
+approximation. Saved custom fingerprints keep their explicit settings.
+To opt into the new backend on Linux, select the corresponding CLI preset
+again if a profile was saved as a custom fingerprint.
+
 ### CLI ClientHello checks (2026-12-29)
 
 Three initial handshakes per profile were captured with a local CONNECT
@@ -159,7 +166,7 @@ listener on Linux. Comparisons covered cipher suites, extensions, groups,
 signature schemes, ALPN, TLS versions and key share groups.
 
 - Claude Code 2.1.358 and Antigravity 1.6.4 matched all seven fields in order.
-- Codex 0.180.0 HTTP and Gemini CLI 0.58.0 retained 29 of 30 and 29 of 52
+- The original BoringSSL profiles for Codex 0.180.0 HTTP and Gemini CLI 0.58.0 retained 29 of 30 and 29 of 52
   reference suites respectively. X448, extension 22 and some signature
   schemes were absent.
 - Kiro 3.7.0, Copilot 1.0.77 and Codex WebSocket use SCSV where wreq uses
@@ -188,9 +195,15 @@ Grok Build used a test API key and a local chat endpoint override. Kimi
 used its environment model with the coding endpoint. OpenClaw used the
 official model adapter. No live account was tested.
 
-The last three rows matched ALPN, versions and key shares. wreq offered 29
-of 52 suites and differed in extensions, groups and signature schemes. Kimi
-platform keys and other Google AI Plan user agents keep the generic default.
+With the Linux OpenSSL backend, the last three rows matched all seven
+ordered fields, including 52 cipher suites, eight groups and 26 signature
+schemes. The Gemini CLI route matched the same no-ALPN Node.js reference
+as WorkBuddy. Kimi platform keys and other Google AI Plan user agents keep
+the generic default. In separate loopback tests the Command Code preset
+resumed TLS 1.2 and 1.3 sessions on new TCP connections and rejected both an
+untrusted issuer and a hostname mismatch. Resumed ClientHello fields were
+not compared with Node.js.
+
 Trae startup used multiple TLS stacks. OrcaTerm delegates to a native plugin.
 Neither had a confirmed inference handshake.
 

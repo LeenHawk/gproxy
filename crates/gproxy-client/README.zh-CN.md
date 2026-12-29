@@ -129,12 +129,14 @@ wreq-util 的 serde 名称，未知名称在构造 wreq Client 时报错。
 
 旧配置中的 `reqwest` 和 `reqwest_native` 均映射到 wreq。`kind: rustls` 可作为 `kind: cli` 的旧名称读取。Codex 的 HTTP 与 WebSocket 分别选用不同的 TLS 参数。WebAssembly 由宿主控制 TLS。
 
+Linux 上的 `gemini`、`commandcode` 和 `kimi` 预设使用 wreq 的 OpenSSL 后端并启用会话恢复。构建时从源码编译 OpenSSL。其他原生平台沿用 BoringSSL 近似配置。已保存的自定义指纹保持原配置。如果之前把预设保存为自定义指纹，可重新选择对应 CLI 预设来启用 Linux 上的 OpenSSL 后端。
+
 ### CLI 握手核对（2026-12-29）
 
 在 Linux 本地 CONNECT 代理中对每种配置采集了三次首次 ClientHello。比较密码套件、扩展、支持组、签名算法、ALPN、TLS 版本和密钥共享组。均未发往模型服务。
 
 - Claude Code 2.1.358 和 Antigravity 1.6.4 与参考样本的七项及顺序一致。
-- Codex 0.180.0 HTTP 和 Gemini CLI 0.58.0 分别保留参考列表中的 29/30 和 29/52 个密码套件。依然缺少 X448、扩展 22 和部分签名算法。
+- 原先的 BoringSSL 配置下，Codex 0.180.0 HTTP 和 Gemini CLI 0.58.0 分别保留参考列表中的 29/30 和 29/52 个密码套件。依然缺少 X448、扩展 22 和部分签名算法。
 - Kiro 3.7.0、Copilot 1.0.77 和 Codex WebSocket 的原始客户端使用 SCSV，wreq 使用重协商扩展。Copilot 可能增加填充，WebSocket 强制 HTTP/1.1 ALPN。Kiro 和 Copilot 的参考流量分别来自登录和账号请求。
 
 以上结果只覆盖本地首次握手，未验证会话恢复、HTTP/2 设置或上游业务响应。
@@ -154,7 +156,9 @@ wreq-util 的 serde 名称，未知名称在构造 wreq Client 时报错。
 
 Grok Build 使用测试 API Key 并把地址指向本地聊天入口，Kimi CLI 通过环境变量指定订阅地址。OpenClaw 使用官方模型适配器。以上均未验证真实账号。
 
-最后三行的 ALPN、版本和密钥共享组一致。wreq 支持 52 个参考套件中的 29 个，扩展、支持组和签名算法也有差异。普通 Kimi API Key 和 Google AI Plan 的其他客户端身份保留通用默认值。Trae 启动流量存在多种握手，OrcaTerm 的 WebView 经原生插件发请求，两者均未取得可确认的推理握手。
+接入 OpenSSL 后，Linux 反代实测最后三行七项及顺序全部匹配，包括 52 个套件、8 个支持组和 26 个签名算法。Gemini CLI 路径也匹配 WorkBuddy 对应的无 ALPN 的 Node.js 参考样本。单独的回环测试确认 Command Code 预设在新 TCP 连接上能恢复 TLS 1.2 和 1.3 会话，并拒绝不受信任的证书和错误主机名。未比对恢复会话时的 Node.js 握手指纹。
+
+普通 Kimi API Key 和 Google AI Plan 的其他客户端身份保留通用默认值。Trae 启动流量存在多种握手，OrcaTerm 的 WebView 经原生插件发请求，两者均未取得可确认的推理握手。
 
 ## 缓存与生命周期
 

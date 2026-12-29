@@ -43,6 +43,9 @@ wreq = { workspace = true, optional = true, features = ["system-proxy", "multipa
 wreq-util = { workspace = true, optional = true, features = ["emulation-serde"] }
 btls = { workspace = true, optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+wreq = { workspace = true, optional = true, features = ["openssl-vendored"] }
+
 # Prefix symbols when another library in the final executable uses OpenSSL.
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 wreq = { workspace = true, optional = true, features = ["prefix-symbols"] }
