@@ -1,6 +1,6 @@
 use super::{
     Account, Error, Member, Operator, Organization, Result, Role, access,
-    entity::{client_account, key, member, organization},
+    entity::{client_account, key, member, organization, session},
     grant::revoke_grants,
 };
 use crate::{Store, database, entity::user, insert_new};
@@ -14,7 +14,7 @@ use sea_orm::{
 /// and administrators manage members within [`Role::manages`]. Their rights are
 /// checked in the same transaction as the change.
 impl Store {
-    /// The ID is permanent and cannot be reused.
+    /// The ID is permanent.
     pub async fn create_organization(&self, id: &str, name: &str, owner_id: &str) -> Result<()> {
         let tx = self.begin().await?;
         find_user(&tx, owner_id).await?;
@@ -88,6 +88,102 @@ impl Store {
             .await
             .map_err(database)?;
         Ok(updated.rows_affected == 1)
+    }
+
+    /// Delete an organization for good. Its keys and grants are revoked, its
+    /// usage stays.
+    pub async fn delete_organization(&self, id: &str) -> Result<()> {
+        let tx = self.begin().await?;
+        manager(&tx, Operator::Platform, id).await?;
+        // Waits for keys and bindings being added, so the statements below see them.
+        member::Entity::delete_many()
+            .filter(member::Column::OrganizationId.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        key::Entity::update_many()
+            .col_expr(key::Column::Revoked, Expr::value(true))
+            .col_expr(key::Column::Sealed, Expr::value(None::<Vec<u8>>))
+            .filter(key::Column::OrganizationId.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        client_account::Entity::delete_many()
+            .filter(client_account::Column::OrganizationId.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        revoke_grants(
+            &tx,
+            "SELECT grant_id FROM gproxy_grant_bindings WHERE organization_id = $1",
+            [id.into()],
+        )
+        .await?;
+        organization::Entity::delete_by_id(id)
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        tx.commit().await.map_err(database)?;
+        Ok(())
+    }
+
+    /// Delete a user for good, unless an organization would lose its only
+    /// owner. Keys, grants and sessions end, the usage stays.
+    pub async fn delete_user(&self, id: &str) -> Result<()> {
+        let tx = self.begin().await?;
+        user::Entity::find_by_id(id)
+            .lock_exclusive()
+            .one(&tx)
+            .await
+            .map_err(database)?
+            .ok_or(Error::NotFound)?;
+        let owned = member::Entity::find()
+            .filter(member::Column::UserId.eq(id))
+            .filter(member::Column::Role.eq(Role::Owner))
+            .order_by_asc(member::Column::OrganizationId)
+            .all(&tx)
+            .await
+            .map_err(database)?;
+        for row in owned {
+            manager(&tx, Operator::Platform, &row.organization_id).await?;
+            keep_owner(&tx, &row.organization_id, id).await?;
+        }
+        member::Entity::delete_many()
+            .filter(member::Column::UserId.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        key::Entity::update_many()
+            .col_expr(key::Column::Revoked, Expr::value(true))
+            .col_expr(key::Column::Sealed, Expr::value(None::<Vec<u8>>))
+            .filter(key::Column::UserId.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        client_account::Entity::delete_many()
+            .filter(client_account::Column::UserId.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        revoke_grants(
+            &tx,
+            "SELECT grant_id FROM gproxy_grant_bindings WHERE user_id = $1
+             UNION SELECT grant_id FROM gproxy_oauth_entries
+             WHERE user_id = $1 AND grant_id IS NOT NULL",
+            [id.into()],
+        )
+        .await?;
+        session::Entity::delete_many()
+            .filter(session::Column::UserId.eq(id))
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        user::Entity::delete_by_id(id)
+            .exec(&tx)
+            .await
+            .map_err(database)?;
+        tx.commit().await.map_err(database)?;
+        Ok(())
     }
 
     pub async fn members(&self, organization_id: &str) -> crate::Result<Vec<Member>> {

@@ -201,6 +201,8 @@
     "partial_other": "最近 {{value}} 筆紀錄，始於 {{since}}，不含更早的紀錄。"
   },
   "credential": {
+    "refresh": "重新整理權杖",
+    "refreshed": "{{id}} 的權杖已更新",
     "show": "檢視內容",
     "unblock": "恢復使用",
     "unblocked": "{{id}} 已恢復使用",
@@ -371,6 +373,10 @@
     "code_interpreter_sessions": "程式碼解譯器工作階段", "file_searches": "檔案搜尋", "search_units": "搜尋單元", "tool_calls": "工具呼叫（全部）"
   },
   "users": {
+    "delete": "刪除",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteBody": "該使用者的金鑰、授權和工作階段會永久失效。用量紀錄和提到該使用者的規則會保留，之後建立同名使用者會沿用這些規則。",
+    "deleted": "{{name}} 已刪除",
     "missing": "沒有此使用者",
     "endSessions": "登出所有工作階段",
     "endSessionsTitle": "登出 {{name}} 的所有工作階段？",
@@ -440,6 +446,10 @@
     "product_platform": "開放平台"
   },
   "organizations": {
+    "delete": "刪除",
+    "deleteTitle": "刪除 {{name}}？",
+    "deleteBody": "該組織的金鑰和授權會永久失效，成員的帳戶不受影響。用量紀錄和提到該組織的規則會保留。",
+    "deleted": "{{name}} 已刪除",
     "add": "新增成員",
     "create": "建立組織",
     "created": "{{name}} 已建立",
@@ -864,6 +874,9 @@
     "added_other": "已新增 {{count}} 個價格"
   },
   "audit": {
+    "op_userDelete": "刪除使用者",
+    "op_orgDelete": "刪除組織",
+    "op_credentialRefresh": "重新整理憑證權杖",
     "op_keySecret": "檢視金鑰",
     "op_userKeySecret": "檢視使用者的金鑰",
     "op_credentialSecret": "檢視憑證金鑰",

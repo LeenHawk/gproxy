@@ -201,6 +201,8 @@
     "partial_other": "最近 {{value}} 条记录，始于 {{since}}，不含更早的记录。"
   },
   "credential": {
+    "refresh": "刷新令牌",
+    "refreshed": "{{id}} 的令牌已刷新",
     "show": "查看内容",
     "unblock": "恢复使用",
     "unblocked": "{{id}} 已恢复使用",
@@ -371,6 +373,10 @@
     "code_interpreter_sessions": "代码解释器会话", "file_searches": "文件搜索", "search_units": "搜索单元", "tool_calls": "工具调用（全部）"
   },
   "users": {
+    "delete": "删除",
+    "deleteTitle": "删除 {{name}}？",
+    "deleteBody": "该用户的密钥、授权和会话会永久失效。用量记录和提到该用户的规则会保留，以后创建同名用户会沿用这些规则。",
+    "deleted": "{{name}} 已删除",
     "missing": "没有此用户",
     "endSessions": "退出所有会话",
     "endSessionsTitle": "退出 {{name}} 的所有会话？",
@@ -440,6 +446,10 @@
     "product_platform": "开放平台"
   },
   "organizations": {
+    "delete": "删除",
+    "deleteTitle": "删除 {{name}}？",
+    "deleteBody": "该组织的密钥和授权会永久失效，成员的账户不受影响。用量记录和提到该组织的规则会保留。",
+    "deleted": "{{name}} 已删除",
     "add": "添加成员",
     "create": "创建组织",
     "created": "{{name}} 已创建",
@@ -873,6 +883,9 @@
     "added_other": "已添加 {{count}} 个价格"
   },
   "audit": {
+    "op_userDelete": "删除用户",
+    "op_orgDelete": "删除组织",
+    "op_credentialRefresh": "刷新凭证令牌",
     "op_keySecret": "查看密钥",
     "op_userKeySecret": "查看用户的密钥",
     "op_credentialSecret": "查看凭证密钥",

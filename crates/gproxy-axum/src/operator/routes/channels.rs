@@ -12,6 +12,7 @@ routes! {
     pub(super) fn routes() -> Router<Operator>;
     get "/admin/api/operator/channels" => catalog;
     post "/admin/api/operator/profiles/{name}/credentials/{id}/quota" => quota;
+    post "/admin/api/operator/profiles/{name}/credentials/{id}/refresh" => refresh;
     get "/admin/api/operator/profiles/{name}/credentials/{id}/resets" => resets;
     post "/admin/api/operator/profiles/{name}/credentials/{id}/resets" => reset;
     put "/admin/api/operator/profiles/{name}/credentials/{id}/paid-usage" => paid_usage;
@@ -58,6 +59,18 @@ async fn quota(
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
     Ok(Json(channels.quota(&op.manager, &name, &id).await?))
+}
+
+/// Renews the sign-in at the vendor now, even if it has not expired.
+async fn refresh(
+    State(op): State<Operator>,
+    user: User,
+    Path((name, id)): Path<(String, String)>,
+) -> Done {
+    user.authorize(Action::ManageCredentials, Some(&id))?;
+    let channels = op.channels.as_ref().ok_or(ManagementError::Unavailable)?;
+    channels.refresh(&op.manager, &name, &id).await?;
+    Ok(NoContent)
 }
 
 async fn resets(

@@ -430,6 +430,11 @@ impl Session {
         found.then_some(()).ok_or(ManagementError::NotFound)
     }
 
+    pub async fn delete_organization(&self, id: &str) -> Result<()> {
+        self.require_platform(id)?;
+        Ok(self.store.delete_organization(id).await?)
+    }
+
     pub async fn members(&self, organization_id: &str) -> Result<Vec<Member>> {
         self.organization_operator(Action::ManageMembers, organization_id, None)?;
         Ok(self.store.members(organization_id).await?)

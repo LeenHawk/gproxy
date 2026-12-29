@@ -112,6 +112,14 @@ impl Secret {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Renewal {
+    Due,
+    /// The vendor refused this version.
+    Refused(i64),
+    Forced,
+}
+
 struct Inner {
     store: Store,
     cipher: Aes256Gcm,
@@ -187,7 +195,7 @@ impl Credentials {
         if provider.due(&account, now_ms() as i64).is_none() {
             return Ok(Arc::new(account));
         }
-        self.renew(id, provider, None).await
+        self.renew(id, provider, Renewal::Due).await
     }
 
     /// Replace the version that the vendor refused. Of concurrent callers only
@@ -198,14 +206,22 @@ impl Credentials {
         provider: &Arc<Provider>,
         refused: i64,
     ) -> Result<()> {
-        self.renew(id, provider, Some(refused)).await.map(drop)
+        let renewal = Renewal::Refused(refused);
+        self.renew(id, provider, renewal).await.map(drop)
+    }
+
+    pub(super) async fn refresh(&self, id: &str, provider: &Arc<Provider>) -> Result<()> {
+        if !provider.renewable(&self.account(id).await?) {
+            return Err(CredentialError::Unrefreshable);
+        }
+        self.renew(id, provider, Renewal::Forced).await.map(drop)
     }
 
     async fn renew(
         &self,
         id: &str,
         provider: &Arc<Provider>,
-        refused: Option<i64>,
+        renewal: Renewal,
     ) -> Result<Arc<Account>> {
         // A cancelled request must not lose a rotated login.
         let (this, provider, id) = (self.clone(), provider.clone(), id.to_owned());
@@ -213,21 +229,22 @@ impl Credentials {
             let stripe = usize::from(blake3::hash(id.as_bytes()).as_bytes()[0]) % STRIPES;
             let _guard = this.0.refreshes[stripe].lock().await;
             let account = this.account(&id).await?;
-            let reason = match refused {
-                Some(version) if version != account.version => None,
-                Some(_) => Some(RefreshReason::UnauthorizedRecovery),
-                None => provider.due(&account, now_ms() as i64),
+            let reason = match renewal {
+                Renewal::Refused(version) if version != account.version => None,
+                Renewal::Refused(_) => Some(RefreshReason::UnauthorizedRecovery),
+                Renewal::Forced => Some(RefreshReason::Forced),
+                Renewal::Due => provider.due(&account, now_ms() as i64),
             };
             let Some(reason) = reason else {
                 return Ok(Arc::new(account));
             };
             // Whoever held the lock before may have been rejected for good.
             let supply = this.0.store.supply(&[id.as_str()]).await?;
-            if supply
+            let invalid = supply
                 .credentials
                 .get(&id)
-                .is_some_and(|state| state.invalid.is_some())
-            {
+                .is_some_and(|state| state.invalid.is_some());
+            if invalid && renewal != Renewal::Forced {
                 return Err(CredentialError::Rejected);
             }
             let error = match provider.renew(&account, reason).await {
@@ -235,17 +252,21 @@ impl Credentials {
                 Err(error) => error,
             };
             let current = this.account(&id).await?;
-            let usable = refused.is_none()
+            let usable = !matches!(renewal, Renewal::Refused(_))
                 && current
                     .material
                     .expires_at_ms
                     .is_some_and(|at| at > now_ms() as i64);
-            if current.version != account.version || usable {
+            if current.version != account.version || usable && renewal == Renewal::Due {
                 return Ok(Arc::new(current));
             }
             let RenewError::Rejected(why) = error else {
                 return Err(CredentialError::Refresh);
             };
+            // The access token still works.
+            if usable {
+                return Err(CredentialError::Rejected);
+            }
             this.0
                 .store
                 .invalidate_credential(&id, account.version, public_reason(&why))

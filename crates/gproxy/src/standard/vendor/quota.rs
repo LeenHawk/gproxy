@@ -7,7 +7,7 @@ use crate::{
     },
     config::Manager,
     management::ManagementError,
-    standard::Channels,
+    standard::{Channels, CredentialError},
     store::supply::Source,
 };
 use futures_util::StreamExt;
@@ -78,6 +78,29 @@ impl Channels {
             .await
             .map_err(|_| ManagementError::Unavailable)?;
         Ok((provider, account))
+    }
+
+    pub async fn refresh(
+        &self,
+        manager: &Manager,
+        name: &str,
+        id: &str,
+    ) -> Result<(), ManagementError> {
+        let provider = Arc::new(self.account_provider(&manager.snapshot(), name, id).await?);
+        self.credentials
+            .refresh(id, &provider)
+            .await
+            .map_err(|error| match error {
+                CredentialError::NotFound => ManagementError::NotFound,
+                CredentialError::Unrefreshable => ManagementError::InvalidField {
+                    field: "credential".into(),
+                    reason: "the credential cannot be refreshed".into(),
+                },
+                CredentialError::Rejected => ManagementError::Conflict {
+                    reason: "the vendor refused the refresh, sign in again".into(),
+                },
+                _ => ManagementError::Unavailable,
+            })
     }
 
     pub async fn quota(

@@ -84,6 +84,7 @@ export interface Api {
   "GET /operator/profiles/{name}/credentials/{id}/models": { path: { name: string; id: string }; query: VendorModelsPage; status: 200; response: VendorModels }
   "PUT /operator/profiles/{name}/credentials/{id}/paid-usage": { path: { name: string; id: string }; body: SetPaidUsage; status: 204; response: void }
   "POST /operator/profiles/{name}/credentials/{id}/quota": { path: { name: string; id: string }; status: 200; response: QuotaSnapshot }
+  "POST /operator/profiles/{name}/credentials/{id}/refresh": { path: { name: string; id: string }; status: 204; response: void }
   "GET /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; status: 200; response: Resets }
   "POST /operator/profiles/{name}/credentials/{id}/resets": { path: { name: string; id: string }; body: Redeem; status: 200; response: Redeemed }
   "POST /operator/proxies": { body: SaveProxy; status: 201; response: ProxyRef }
@@ -101,6 +102,7 @@ export interface Api {
   "GET /operator/usage": { query: UsageFilter; status: 200; response: Array<UsageRecord> }
   "GET /operator/users": { status: 200; response: Array<ConsoleUser> }
   "POST /operator/users": { body: SignInPassword; status: 201; response: void }
+  "DELETE /operator/users/{id}": { path: { id: string }; status: 204; response: void }
   "PUT /operator/users/{id}/enabled": { path: { id: string }; body: SetEnabled; status: 204; response: void }
   "GET /operator/users/{id}/keys": { path: { id: string }; query: KeyPage; status: 200; response: Page<Key> }
   "POST /operator/users/{id}/keys": { path: { id: string }; body: CreateUserKey; status: 200; response: IssuedKey }
@@ -112,6 +114,7 @@ export interface Api {
   "DELETE /operator/users/{id}/sessions": { path: { id: string }; status: 204; response: void }
   "GET /organizations": { organization: true; query: ListOrganizations; status: 200; response: Page<Organization> }
   "POST /organizations": { organization: true; body: CreateOrganization; status: 201; response: void }
+  "DELETE /organizations/{id}": { organization: true; path: { id: string }; status: 204; response: void }
   "PUT /organizations/{id}/enabled": { organization: true; path: { id: string }; body: boolean; status: 204; response: void }
   "GET /organizations/{id}/members": { organization: true; path: { id: string }; status: 200; response: Array<Member> }
   "DELETE /organizations/{id}/members/{user_id}": { organization: true; path: { id: string; user_id: string }; status: 204; response: void }

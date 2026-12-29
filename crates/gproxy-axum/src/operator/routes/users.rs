@@ -15,6 +15,7 @@ routes! {
     get "/admin/api/operator/access" => access;
     get "/admin/api/operator/users" => users;
     post "/admin/api/operator/users" => create_user;
+    delete "/admin/api/operator/users/{id}" => delete_user;
     put "/admin/api/operator/users/{id}/password" => reset_password;
     put "/admin/api/operator/users/{id}/enabled" => enable_user;
     delete "/admin/api/operator/users/{id}/sessions" => end_sessions;
@@ -83,6 +84,8 @@ async fn create_user(
         return Err(invalid("username", "invalid username"));
     }
     crate::audit::object(name);
+    // Rules can already name the user, such as those of a deleted one.
+    user.authorize_over(name, Action::ManageUsers)?;
     let hash = password_hash(form.password).await?;
     if !op
         .manager
@@ -143,6 +146,17 @@ async fn enable_user(
     if !enabled {
         operator.store().end_sessions(&id, None).await?;
     }
+    Ok(NoContent)
+}
+
+async fn delete_user(State(op): State<Operator>, user: User, Path(id): Path<String>) -> Done {
+    user.authorize_over(&id, Action::ManageUsers)?;
+    if id == op.user_id() || id == user.user_id() {
+        return Err(Failure(ManagementError::Conflict {
+            reason: "you cannot delete yourself or the first administrator".into(),
+        }));
+    }
+    op.store().delete_user(&id).await?;
     Ok(NoContent)
 }
 

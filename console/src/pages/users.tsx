@@ -6,7 +6,7 @@ import { call, session } from "@/api/client"
 import { useAccess, useAction, useOrganizations, useUsers } from "@/api/queries"
 import { ROLES, type ConsoleUser, type Key, type Membership, type Role } from "@/api/types"
 import { useFormat } from "@/lib/format"
-import { to } from "@/lib/router"
+import { navigate, to } from "@/lib/router"
 import { Budgets, CallableModels } from "@/ui/account-access"
 import { Actions, Button, Link, SelectField, TextField } from "@/ui/controls"
 import { Confirm, Dialog, SecretDialog, useSubmit } from "@/ui/dialog"
@@ -56,11 +56,12 @@ export function UserPage({ id }: { id: string }) {
   const { t } = useTranslation()
   const users = useUsers()
   const access = useAccess({ user_id: id })
-  const [dialog, setDialog] = useState<"password" | "sessions" | "disable" | null>(null)
+  const [dialog, setDialog] = useState<"password" | "sessions" | "disable" | "delete" | null>(null)
   const user = users.data?.find((item) => item.id === id)
   const name = user?.username ?? id
   const close = () => setDialog(null)
   const enable = useAction((enabled: boolean) => call("PUT /operator/users/{id}/enabled", { path: { id }, body: { enabled } }), ["users"])
+  const remove = useAction(() => call("DELETE /operator/users/{id}", { path: { id } }), ["users", "members"])
   const back = { to: "/users", label: t("nav.users") }
   if (users.data && !user) return <Page title={id} back={back}><Empty title={t("users.missing")} /></Page>
   return (
@@ -77,6 +78,8 @@ export function UserPage({ id }: { id: string }) {
         {!user.initial && (user.enabled
           ? <Button variant="danger" onClick={() => setDialog("disable")}>{t("users.disable")}</Button>
           : <Button busy={enable.isPending} onClick={() => enable.mutate(true)}>{t("users.enable")}</Button>)}
+        {!user.initial && user.id !== session.get()?.user_id &&
+          <Button variant="danger" onClick={() => setDialog("delete")}>{t("users.delete")}</Button>}
       </>}>
       <ErrorText error={enable.error} />
       <Budgets result={access} />
@@ -98,6 +101,16 @@ export function UserPage({ id }: { id: string }) {
       {dialog === "disable" && (
         <Confirm danger title={name} action={t("users.disable")} onClose={close} run={() => enable.mutateAsync(false)}>
           <p>{t("users.disableConfirm", { name })}</p>
+        </Confirm>
+      )}
+      {dialog === "delete" && (
+        <Confirm danger title={t("users.deleteTitle", { name })} action={t("users.delete")} onClose={close}
+          run={async () => {
+            await remove.mutateAsync()
+            toast(t("users.deleted", { name }))
+            navigate("/users")
+          }}>
+          <p>{t("users.deleteBody")}</p>
         </Confirm>
       )}
     </Page>

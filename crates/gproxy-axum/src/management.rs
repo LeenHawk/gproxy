@@ -75,6 +75,7 @@ routes! {
     post "/admin/api/keys/{id}/secret" => key_secret;
     get "/admin/api/organizations" => organizations;
     post "/admin/api/organizations" => create_organization;
+    delete "/admin/api/organizations/{id}" => delete_organization;
     put "/admin/api/organizations/{id}/name" => rename;
     put "/admin/api/organizations/{id}/enabled" => set_enabled;
     get "/admin/api/organizations/{id}/members" => members;
@@ -238,6 +239,11 @@ async fn create_organization(
     crate::audit::object(&new.id);
     session.create_organization(new).await?;
     Ok(Created(()))
+}
+
+async fn delete_organization(Selected(session): Selected, Path(id): Path<String>) -> Done {
+    session.delete_organization(&id).await?;
+    Ok(NoContent)
 }
 
 async fn rename(

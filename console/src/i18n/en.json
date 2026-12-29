@@ -221,6 +221,8 @@
     "partial_other": "The newest {{value}} records, since {{since}}. Older ones are not included."
   },
   "credential": {
+    "refresh": "Refresh token",
+    "refreshed": "The token of {{id}} is refreshed",
     "show": "Show secret",
     "unblock": "Clear faults",
     "unblocked": "{{id}} is in use again",
@@ -432,6 +434,10 @@
     "code_interpreter_sessions": "Code interpreter sessions", "file_searches": "File searches", "search_units": "Search units", "tool_calls": "Tool calls, all"
   },
   "users": {
+    "delete": "Delete",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "Keys, authorizations and sessions of this user stop working for good. Usage records and rules that name the user stay, and a new user with the same name gets those rules.",
+    "deleted": "{{name}} was deleted",
     "missing": "No such user",
     "endSessions": "Sign out everywhere",
     "endSessionsTitle": "Sign out {{name}} everywhere?",
@@ -502,6 +508,10 @@
     "product_platform": "Open platform"
   },
   "organizations": {
+    "delete": "Delete",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "Keys and authorizations of this organization stop working for good. The accounts of its members are not affected. Usage records and rules that name the organization stay.",
+    "deleted": "{{name}} was deleted",
     "add": "Add member",
     "create": "Create organization",
     "created": "{{name}} is created",
@@ -985,6 +995,9 @@
     "added_other": "{{count}} prices added"
   },
   "audit": {
+    "op_userDelete": "Delete user",
+    "op_orgDelete": "Delete organization",
+    "op_credentialRefresh": "Refresh credential token",
     "op_keySecret": "Show key",
     "op_userKeySecret": "Show key of a user",
     "op_credentialSecret": "Show credential secret",

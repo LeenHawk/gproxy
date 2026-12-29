@@ -58,6 +58,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
     ["credentials", "upstreams", "config"])
   const remove = useAction(() => call("DELETE /operator/credentials/{id}", { path: { id } }), ["credentials", "upstreams"])
   const unblock = useAction(() => call("POST /operator/credentials/{id}/unblock", { path: { id } }), ["upstreams"])
+  const refresh = useAction((name: string) => call("POST /operator/profiles/{name}/credentials/{id}/refresh", { path: { name, id } }), ["credentials", "upstreams"])
   const reveal = useAction(() => call("POST /operator/credentials/{id}/secret", { path: { id } }), [])
   const failed = (error: Error) => toast(error.message, "fault")
   const faulty = upstream && (upstream.failures.length > 0 || problems(upstream, upstreams.dataUpdatedAt).length > 0)
@@ -69,6 +70,10 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
     {faulty && <Button variant="primary" busy={unblock.isPending} onClick={() => unblock.mutate(undefined, {
       onSuccess: () => toast(t("credential.unblocked", { id })), onError: failed,
     })}>{t("credential.unblock")}</Button>}
+    {channel?.capabilities.refresh && provider?.profile && item.version !== null &&
+      <Button busy={refresh.isPending} onClick={() => refresh.mutate(provider.profile!, {
+        onSuccess: () => toast(t("credential.refreshed", { id: title })), onError: failed,
+      })}>{t("credential.refresh")}</Button>}
     {item.version !== null && <Button onClick={() => setDialog("test")}>{t("credentialTest.open")}</Button>}
     {item.version !== null && (item.enabled
       ? <Button onClick={() => setDialog("disable")}>{t("credential.disable")}</Button>

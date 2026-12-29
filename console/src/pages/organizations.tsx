@@ -5,7 +5,7 @@ import { ApiError, call } from "@/api/client"
 import { useAccess, useAccount, useAction, useMembers, useOrganizations, useOwnAccess, useUsers } from "@/api/queries"
 import { ROLES, type Member, type Organization, type Role } from "@/api/types"
 import { organization } from "@/lib/preferences"
-import { to } from "@/lib/router"
+import { navigate, to } from "@/lib/router"
 import { useStore } from "@/lib/store"
 import { Budgets } from "@/ui/account-access"
 import { Actions, Button, Link, SelectField, TextField } from "@/ui/controls"
@@ -81,9 +81,10 @@ export function OrganizationPage({ id }: { id: string }) {
   const { t } = useTranslation()
   const access = useAccess({ organization_id: id })
   const organizations = useOrganizations()
-  const [action, setAction] = useState<"rename" | "disable" | null>(null)
+  const [action, setAction] = useState<"rename" | "disable" | "delete" | null>(null)
   const item = organizations.data?.pages.flatMap((page) => page.items).find((entry) => entry.id === id)
   const enable = useAction((enabled: boolean) => call("PUT /organizations/{id}/enabled", { path: { id }, body: enabled }), ["organizations", "account"])
+  const remove = useAction(() => call("DELETE /organizations/{id}", { path: { id } }), ["organizations", "account", "members"])
   const close = () => setAction(null)
   const back = { to: "/organizations", label: t("nav.organizations") }
   if (organizations.data && !organizations.hasNextPage && !item) {
@@ -97,6 +98,7 @@ export function OrganizationPage({ id }: { id: string }) {
         {item.enabled
           ? <Button variant="danger" onClick={() => setAction("disable")}>{t("organizations.disable")}</Button>
           : <Button busy={enable.isPending} onClick={() => enable.mutate(true)}>{t("organizations.enable")}</Button>}
+        <Button variant="danger" onClick={() => setAction("delete")}>{t("organizations.delete")}</Button>
       </>}>
       <ErrorText error={enable.error} />
       <Members id={id} />
@@ -107,6 +109,17 @@ export function OrganizationPage({ id }: { id: string }) {
         <Confirm danger title={t("organizations.disableTitle", { name: item?.name })} action={t("organizations.disable")} onClose={close}
           run={() => enable.mutateAsync(false)}>
           <p>{t("organizations.disableBody")}</p>
+        </Confirm>
+      )}
+      {action === "delete" && (
+        <Confirm danger title={t("organizations.deleteTitle", { name: item?.name })} action={t("organizations.delete")} onClose={close}
+          run={async () => {
+            await remove.mutateAsync()
+            if (organization.get() === id) organization.set(null)
+            toast(t("organizations.deleted", { name: item?.name }))
+            navigate("/organizations")
+          }}>
+          <p>{t("organizations.deleteBody")}</p>
         </Confirm>
       )}
     </Page>
