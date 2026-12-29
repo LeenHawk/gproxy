@@ -25,6 +25,7 @@ use axum::{
 };
 use gproxy::api::Gateway;
 use std::{future::Future, io, net::SocketAddr, sync::Arc};
+use tower_http::decompression::RequestDecompressionLayer;
 
 /// Each surface supplies its own authenticator. Loopback grants no privileges.
 pub trait Authenticate: Send + Sync + 'static {
@@ -83,10 +84,12 @@ pub struct Server {
 
 impl Server {
     /// Both hosts mount the independently authenticated routers on one listener.
+    /// Request bodies may be compressed. Body limits count the decoded bytes.
     pub fn new(listener: Listener, api: Api, management: Management) -> Self {
+        let decoded = RequestDecompressionLayer::new().pass_through_unaccepted(true);
         Self {
             listener,
-            router: api.0.merge(management.0),
+            router: api.0.merge(management.0).layer(decoded),
         }
     }
 

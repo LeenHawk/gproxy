@@ -162,6 +162,11 @@ async fn serve<G: Gateway + Sync>(
         body: (),
     };
     remove_connection_headers(&mut head.headers);
+    if let header::Entry::Occupied(encoding) = head.headers.entry(header::CONTENT_ENCODING)
+        && encoding.get() == "identity"
+    {
+        encoding.remove();
+    }
     if let Some(ws) = ws {
         let connection = gateway
             .connect(Connect {

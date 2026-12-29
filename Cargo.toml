@@ -108,6 +108,7 @@ futures-util = { version = "0.3", features = ["sink"] }
 # HTTP server and desktop host.
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "json", "query", "ws"] }
 tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["decompression-full"] }
 tauri = { version = "2", default-features = false }
 
 # Outbound HTTP and WebSocket clients.

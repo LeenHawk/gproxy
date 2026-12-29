@@ -164,7 +164,7 @@ pub(super) async fn body(
         return Ok(transport::Body::Complete(Bytes::new()));
     }
     if head.headers.contains_key(header::CONTENT_ENCODING) {
-        return Err(Failure::bad("expected an uncompressed request"));
+        return Err(Failure::bad("unsupported content encoding"));
     }
     let (limit, _, deadline) = limits.current();
     let read = collect(wire::incoming(body), limit);

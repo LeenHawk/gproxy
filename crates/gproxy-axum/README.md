@@ -109,6 +109,12 @@ Put the name or ID of a provider in front of a path, such as
 `{provider}/{model}` can be named `{model}` there, and the model list shows it
 that way. Without a provider of that name the path is used as it stands.
 
+### Compressed requests
+
+A request body can be compressed with `gzip`, `deflate`, `br` or `zstd`, named in
+`Content-Encoding`. Only one encoding can be applied. The size limits count the
+decoded bytes.
+
 ### Other proxy routes
 
 | Family | Methods and paths |
