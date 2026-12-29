@@ -3,7 +3,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, call } from "@/api/client"
 import { useAction } from "@/api/queries"
-import { UpdateChannelValues, type MaintenanceState, type UpdateChannel } from "@/api/types"
+import { UpdateChannelValues, type MaintenanceState, type UpdateChannel, type UpdateOffer } from "@/api/types"
 import { Meter } from "@/charts/meter"
 import { useFormat } from "@/lib/format"
 import { REPOSITORY } from "@/lib/instance"
@@ -52,7 +52,7 @@ function Maintenance({ state, onRestart }: { state: MaintenanceState; onRestart:
           ...(commit ? [[t("maintenance.commit"), <code key="commit">{commit}</code>] as [string, React.ReactNode]] : []),
           ...(state.refusal
             ? [...(channel ? [[t("maintenance.channel"), t(`maintenance.channel_${channel}`)] as [string, string]] : []),
-              [t("maintenance.update"), t(`maintenance.refusal_${state.refusal}`)] as [string, string]]
+              [t("maintenance.update"), <>{state.offer && <><Offer offer={state.offer} /><br /></>}{t(`maintenance.refusal_${state.refusal}`)}</>] as [string, React.ReactNode]]
             : [[t("maintenance.channel"), <Updater key="update" state={state} />] as [string, React.ReactNode]]),
         ]} />
         {state.replaced && <p role="status"><Status tone="caution">{t("maintenance.replaced")}</Status></p>}
@@ -76,6 +76,16 @@ function Maintenance({ state, onRestart }: { state: MaintenanceState; onRestart:
   )
 }
 
+function Offer({ offer }: { offer: UpdateOffer }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {t("maintenance.available", { version: `${offer.version} (${offer.commit.slice(0, 12)})` })}{" "}
+      <a className="link" href={`${REPOSITORY}/releases`} target="_blank" rel="noopener noreferrer">{t("maintenance.notes")}</a>
+    </>
+  )
+}
+
 function Updater({ state }: { state: MaintenanceState }) {
   const { t } = useTranslation()
   const format = useFormat()
@@ -84,7 +94,7 @@ function Updater({ state }: { state: MaintenanceState }) {
   const check = useAction((channel: UpdateChannel) => call("POST /operator/maintenance/check", { body: { channel } }), [])
   const install = useAction((commit: string) => call("POST /operator/maintenance/install", { body: { commit } }), ["maintenance"])
   const { progress } = state
-  const offer = check.data
+  const offer = check.isSuccess ? check.data : state.offer?.channel === channel ? state.offer : null
   if (progress) {
     const label = t(`maintenance.phase_${progress.phase}`)
     return (
@@ -106,10 +116,7 @@ function Updater({ state }: { state: MaintenanceState }) {
         <Button busy={check.isPending} onClick={() => check.mutate(channel)}>{t("maintenance.check")}</Button>
         {offer && !state.replaced && <Button variant="primary" onClick={() => setAsking(true)}>{t("maintenance.install")}</Button>}
         <span role="status">
-          {check.isSuccess && (offer
-            ? <>{t("maintenance.available", { version: `${offer.version} (${offer.commit.slice(0, 12)})` })}{" "}
-              <a className="link" href={`${REPOSITORY}/releases`} target="_blank" rel="noopener noreferrer">{t("maintenance.notes")}</a></>
-            : t("maintenance.latest"))}
+          {offer ? <Offer offer={offer} /> : check.isSuccess && t("maintenance.latest")}
         </span>
       </div>
       <ErrorText error={check.error} />

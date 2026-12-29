@@ -84,7 +84,7 @@ Packages go to `target/packages`, or to the directory given with `--out`. The
 `manifest` step describes every file in that directory, so empty it before
 building another version. It writes:
 
-- `manifest.json`: the version, the commit, and the name, size and SHA-256 of
+- `update.json`: the version, the commit, and the name, size and SHA-256 of
   each package.
 - `SHA256SUMS`: check with `sha256sum --check SHA256SUMS` in that directory.
 
@@ -130,9 +130,20 @@ Windows or macOS is separate from this verification.
 | Stable `vX.Y.Z` from main | release and beta | latest stable tag and `staging` |
 | `vX.Y.Z-alpha.N` from `v5` | alpha | prerelease with that tag, and `alpha` |
 
-An alpha never changes the `latest`, `staging` or `nightly` release. gproxy 4
-reads only these, so it does not update to an alpha. A gproxy build that finds a
-gproxy 4 manifest on a channel reports that there is no newer version.
+An alpha never changes the `latest`, `staging` or `nightly` release.
+
+gproxy 4 reads `manifest.json` in these releases, and gproxy 5 reads `update.json`.
+A stable release therefore also carries the `manifest.json` of the newest 4.x
+release. `staging` and `nightly` keep the one they have, with its packages. gproxy 4
+then finds its own last version and never installs gproxy 5.
+
+To publish a 4.x release later, create it with `--latest=false` and put its
+manifest on the latest release:
+
+```sh
+gh release download v4.X.Y --pattern manifest.json
+gh release upload v5.X.Y manifest.json --clobber
+```
 
 A tag run signs distinct manifests for release and beta. The version must
 match the workspace. Rolling channels also use the signed workflow run
@@ -154,4 +165,4 @@ x86-64 and arm64, and Windows on x86-64. The container images for Linux x86-64
 and arm64 can be loaded with `docker load`. The publish job also pushes them as
 one image to `ghcr.io/OWNER/gproxy`, tagged with the version and the channel, and
 with `latest` for a stable version. The publish job uses the table above and uploads
-only packages, `manifest.json` and `SHA256SUMS`.
+only packages, `update.json`, the `manifest.json` of gproxy 4 and `SHA256SUMS`.

@@ -192,7 +192,7 @@ jobs:
         with:
           name: manifest
           path: |
-            target/packages/manifest.json
+            target/packages/update.json
             target/packages/SHA256SUMS
           if-no-files-found: error
           retention-days: 7

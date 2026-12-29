@@ -85,6 +85,8 @@ pub struct MaintenanceState {
     pub replaced: bool,
     /// None if the host keeps it elsewhere.
     pub master_key: Option<MasterKeySource>,
+    /// What the last check found.
+    pub offer: Option<UpdateOffer>,
     pub progress: Option<UpdateProgress>,
     /// Why the last installation failed.
     pub error: Option<String>,
@@ -93,6 +95,7 @@ pub struct MaintenanceState {
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UpdateOffer {
+    pub channel: UpdateChannel,
     pub version: String,
     pub commit: String,
 }
@@ -137,6 +140,7 @@ pub(super) fn unmanaged() -> MaintenanceState {
         rollback: false,
         replaced: false,
         master_key: None,
+        offer: None,
         progress: None,
         error: None,
     }

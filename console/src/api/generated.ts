@@ -2087,7 +2087,11 @@ replaced: boolean,
 /**
  * None if the host keeps it elsewhere.
  */
-master_key: MasterKeySource | null, progress: UpdateProgress | null,
+master_key: MasterKeySource | null,
+/**
+ * What the last check found.
+ */
+offer: UpdateOffer | null, progress: UpdateProgress | null,
 /**
  * Why the last installation failed.
  */
@@ -2826,7 +2830,7 @@ export const UpdateChannelValues = ["release", "beta", "dev", "alpha"] as const
 
 export type UpdateCheck = { channel: UpdateChannel, };
 
-export type UpdateOffer = { version: string, commit: string, };
+export type UpdateOffer = { channel: UpdateChannel, version: string, commit: string, };
 
 export type UpdatePhase = "downloading" | "installing";
 export const UpdatePhaseValues = ["downloading", "installing"] as const

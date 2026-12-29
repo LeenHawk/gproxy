@@ -70,11 +70,6 @@ struct Manifest {
     signature: String,
 }
 
-#[derive(Deserialize)]
-struct Published {
-    version: String,
-}
-
 #[derive(Serialize, Deserialize)]
 struct Package {
     name: String,
@@ -144,7 +139,7 @@ pub async fn check(channel: Channel) -> Result<Option<Update>> {
         .timeout(Duration::from_secs(300))
         .build()?;
     let reply = client
-        .get(format!("{}/manifest.json", channel.base()))
+        .get(format!("{}/update.json", channel.base()))
         .timeout(Duration::from_secs(30))
         .send()
         .await?;
@@ -161,12 +156,6 @@ pub async fn check(channel: Channel) -> Result<Option<Update>> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    // An older major version signs a different format and is never an update.
-    let published: Published = serde_json::from_slice(&bytes)?;
-    if Version::parse(&published.version)?.major < Version::parse(env!("CARGO_PKG_VERSION"))?.major
-    {
-        return Ok(None);
-    }
     let manifest: Manifest = serde_json::from_slice(&bytes)?;
     Ok(manifest.verify(channel, public_key())?.then_some(Update {
         client,
@@ -182,6 +171,10 @@ impl Update {
             self.manifest.version,
             self.manifest.commit.chars().take(12).collect::<String>()
         )
+    }
+
+    pub(crate) fn channel(&self) -> Channel {
+        self.channel
     }
 
     pub(crate) fn version(&self) -> &str {

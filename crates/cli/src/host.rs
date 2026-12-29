@@ -594,6 +594,7 @@ pub async fn serve(config: Config) -> Result<()> {
         tokio::select! {
             () = signal => {}
             () = executable.restart_requested() => {}
+            () = executable.watch_updates() => {}
         }
     };
     instance.serve(stopped).await?;

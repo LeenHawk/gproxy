@@ -23,9 +23,10 @@ them before it serves requests, and starts normally from then on:
 Unlike v4, v5 needs `--public-base-url` or the public URL in the settings to listen
 beyond loopback, and an administrator password of at least 8 characters. It has no
 `--console-path`, `--instance-id`, `--audit-enabled`, `--update-source`,
-`--update-manifest-url`, `--update-verify-signature`, `--update-restart`,
-`--update-check-interval` and `--update-automatic`, and does not read the
-configuration file of v4 where it has `[store]`, `[cache]` or other tables.
+`--update-manifest-url`, `--update-verify-signature`, `--update-restart` and
+`--update-automatic`, and does not read the configuration file of v4 where it has
+`[store]`, `[cache]` or other tables. v4 does not update itself to v5. A service that v4
+installed runs v5 once its executable is replaced.
 
 The new tables are written next to those of v4, which are not changed. If the
 upgrade fails or is interrupted, there are no new tables and the next start tries

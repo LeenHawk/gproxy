@@ -1,7 +1,7 @@
 //! The command line. Every setting is a flag and a `GPROXY_*` variable.
 use crate::Result;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 #[derive(Parser)]
 #[command(
@@ -34,6 +34,23 @@ pub enum Command {
     Channels,
     /// Check for a new version or replace this executable
     Update(Update),
+    /// Run the gateway as a service of the current user
+    #[command(subcommand)]
+    Service(Service),
+}
+
+#[derive(Subcommand)]
+pub enum Service {
+    /// Register the gateway with these settings and start it
+    Install {
+        /// Linux: also run while the user is signed out
+        #[arg(long, env = "GPROXY_AUTOSTART", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true")]
+        autostart: Option<String>,
+    },
+    /// Stop the gateway and remove the service
+    Uninstall,
+    /// Show what the service manager reports
+    Status,
 }
 
 /// A v4 export has the configuration only, no users, keys, permissions or
@@ -245,6 +262,15 @@ pub struct Options {
         value_name = "CHANNEL"
     )]
     pub update_channel: Option<String>,
+    /// Look for a new version this often, at least 60. It is only reported.
+    /// `0` never looks [default: 21600]
+    #[arg(
+        long,
+        global = true,
+        env = "GPROXY_UPDATE_CHECK_INTERVAL",
+        value_name = "SECONDS"
+    )]
+    pub update_check_interval: Option<String>,
     #[command(flatten)]
     pub s3: S3,
 }
@@ -303,6 +329,19 @@ pub fn flag(value: Option<String>, name: &str) -> Result<Option<bool>> {
         "0" | "false" | "no" | "off" => Ok(Some(false)),
         _ => Err(format!("{name} must be true or false").into()),
     }
+}
+
+pub fn interval(value: Option<String>, default: u64, name: &str) -> Result<Option<Duration>> {
+    let seconds = match text(value).as_deref() {
+        None => default,
+        Some("off" | "never") => 0,
+        Some(value) => value
+            .parse()
+            .ok()
+            .filter(|&seconds| seconds == 0 || seconds >= 60)
+            .ok_or_else(|| format!("{name} must be 0 or at least 60 seconds"))?,
+    };
+    Ok((seconds > 0).then(|| Duration::from_secs(seconds)))
 }
 
 /// Variables from `.env`, or the file GPROXY_ENV_FILE names. Those that are

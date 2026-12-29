@@ -15,29 +15,35 @@ publish() {
     gh release create "$tag" --verify-tag --prerelease --latest=false \
       --title "GPROXY $tag" \
       --notes "Preview of version 5. Version 4 does not update to it. To move an installation, see crates/cli/migration.md." \
-      "${packages[@]}" "$out/SHA256SUMS" "$out/manifest.json"
+      "${packages[@]}" "$out/SHA256SUMS" "$out/update.json"
     return
   fi
   if [ "$channel" = release ]; then
+    # gproxy 4 reads manifest.json of the latest release.
+    local last
+    last=$(gh release list --limit 200 --exclude-pre-releases --exclude-drafts \
+      --json tagName --jq '[.[].tagName | select(startswith("v4."))][0]')
+    gh release download "$last" --pattern manifest.json --dir target/v4 --clobber
     gh release create "$tag" --verify-tag --latest --generate-notes \
-      "${packages[@]}" "$out/SHA256SUMS" "$out/manifest.json"
+      "${packages[@]}" "$out/SHA256SUMS" "$out/update.json" target/v4/manifest.json
     return
   fi
 
   if ! gh release view "$tag" >/dev/null 2>&1; then
     gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
       --title "GPROXY $channel" --notes "Build $GITHUB_SHA" \
-      "${packages[@]}" "$out/SHA256SUMS" "$out/manifest.json"
+      "${packages[@]}" "$out/SHA256SUMS" "$out/update.json"
     return
   fi
   # Keep the old signed index until the new packages are all in place.
   gh release upload "$tag" --clobber "${packages[@]}" "$out/SHA256SUMS"
-  gh release upload "$tag" --clobber "$out/manifest.json"
+  gh release upload "$tag" --clobber "$out/update.json"
   gh api --method PATCH "repos/{owner}/{repo}/git/refs/tags/$tag" \
     -f sha="$GITHUB_SHA" -F force=true >/dev/null
   gh release edit "$tag" --prerelease --latest=false --notes "Build $GITHUB_SHA"
+  # Packages of gproxy 4 have no version in their name and stay for its users.
   gh release view "$tag" --json assets --jq '.assets[].name' | while IFS= read -r name; do
-    if [[ "$name" == gproxy-* && ! -e "$out/$name" ]]; then
+    if [[ "$name" =~ ^gproxy-([a-z]+-)?[0-9]+\. && ! -e "$out/$name" ]]; then
       gh release delete-asset "$tag" "$name" --yes
     fi
   done

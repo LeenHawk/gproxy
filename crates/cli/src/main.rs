@@ -6,7 +6,7 @@ use cli::{
     Result,
     args::{self, Cli, Command, Options},
     config::Config,
-    host, migrate, transfer,
+    host, migrate, service, transfer,
 };
 use std::process::ExitCode;
 use tracing_subscriber::EnvFilter;
@@ -49,6 +49,7 @@ fn run() -> Result<()> {
         Command::Migrate(args) => return migrate::main(args, Config::load(options)?),
         Command::Export(args) => return transfer::export(args, Config::load(options)?),
         Command::Import(args) => return transfer::import(args, Config::load(options)?),
+        Command::Service(action) => return service::main(action, options),
         Command::Serve | Command::Init | Command::Check => {}
     }
     logging(&mut options)?;

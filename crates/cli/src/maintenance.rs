@@ -17,8 +17,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
 };
-use tokio::sync::Notify;
+use tokio::{sync::Notify, time};
 
 #[derive(Clone)]
 pub struct Executable(Arc<Inner>);
@@ -29,6 +30,7 @@ struct Inner {
     restartable: bool,
     data_dir: PathBuf,
     channel: Channel,
+    check_interval: Option<Duration>,
     external_key: bool,
     announcements: Announcements,
     work: Mutex<Work>,
@@ -67,6 +69,14 @@ fn offered(channel: Channel) -> UpdateChannel {
         Channel::Beta => UpdateChannel::Beta,
         Channel::Dev => UpdateChannel::Dev,
         Channel::Alpha => UpdateChannel::Alpha,
+    }
+}
+
+fn described(update: &Update) -> UpdateOffer {
+    UpdateOffer {
+        channel: offered(update.channel()),
+        version: update.version().to_owned(),
+        commit: update.commit().to_owned(),
     }
 }
 
@@ -126,6 +136,7 @@ impl Executable {
             restartable,
             data_dir: config.data_dir.clone(),
             channel,
+            check_interval: config.update_check_interval,
             external_key: config.master_key.is_set(),
             announcements: Announcements::default(),
             work: Mutex::default(),
@@ -139,6 +150,29 @@ impl Executable {
 
     pub async fn restart_requested(&self) {
         self.0.restart.notified().await;
+    }
+
+    /// Runs until the gateway stops. A new version is logged once.
+    pub async fn watch_updates(&self) {
+        let Some(interval) = self.0.check_interval else {
+            return std::future::pending().await;
+        };
+        let mut reported = None;
+        loop {
+            match self.check(offered(self.0.channel)).await {
+                Ok(Some(offer)) if reported.as_ref() != Some(&offer.commit) => {
+                    tracing::info!(
+                        version = offer.version,
+                        commit = offer.commit,
+                        "a new version is available"
+                    );
+                    reported = Some(offer.commit);
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!(error, "cannot check for updates"),
+            }
+            time::sleep(interval).await;
+        }
     }
 
     pub fn restarting(&self) -> bool {
@@ -221,6 +255,7 @@ impl Maintenance for Executable {
                 true => MasterKeySource::Environment,
                 false => MasterKeySource::File,
             }),
+            offer: work.offer.as_deref().map(described),
             progress: work.progress.clone(),
             error: work.error.clone(),
         }
@@ -235,10 +270,7 @@ impl Maintenance for Executable {
                 .await
                 .map_err(|error| reason(error.as_ref()))?
                 .map(Arc::new);
-            let offer = found.as_deref().map(|update| UpdateOffer {
-                version: update.version().to_owned(),
-                commit: update.commit().to_owned(),
-            });
+            let offer = found.as_deref().map(described);
             self.0.work().offer = found;
             Ok(offer)
         }

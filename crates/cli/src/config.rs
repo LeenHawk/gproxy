@@ -1,7 +1,7 @@
 //! Host settings: an optional TOML or JSON file, then variables and flags.
 use crate::{
     Result,
-    args::{self, Options, flag, list, text},
+    args::{self, Options, flag, interval, list, text},
     secrets,
 };
 use gproxy::{
@@ -14,6 +14,7 @@ use std::{
     fs,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 #[derive(Clone, Deserialize)]
@@ -46,6 +47,9 @@ pub struct Config {
     pub admin: Admin,
     #[serde(skip)]
     pub update_channel: Option<String>,
+    /// None if nothing looks for updates.
+    #[serde(skip)]
+    pub update_check_interval: Option<Duration>,
     #[serde(skip)]
     pub console: bool,
 }
@@ -139,6 +143,7 @@ impl Default for Config {
             master_key: Default::default(),
             admin: Default::default(),
             update_channel: None,
+            update_check_interval: None,
             console: true,
         }
     }
@@ -223,6 +228,11 @@ impl Config {
             token: text(options.admin_token),
         };
         config.update_channel = text(options.update_channel);
+        config.update_check_interval = interval(
+            options.update_check_interval,
+            6 * 60 * 60,
+            "update-check-interval",
+        )?;
         config.console = flag(options.console, "console")?.unwrap_or(true);
         config.check()?;
         Ok(config)

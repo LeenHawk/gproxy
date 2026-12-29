@@ -59,8 +59,28 @@ gproxy update --check --channel dev
 gproxy update --channel beta
 ```
 
+A running gateway looks for a new version every six hours. It writes it to the log
+and shows it on the **Update** page of the console, and installs nothing by itself.
+
 See [update channels](../../distribution/README.md#update-channels).
 For a container, replace the image through the container runtime.
+
+## Service
+
+    gproxy service install --port 8787 --data-dir /srv/gproxy
+    gproxy service status
+    gproxy service uninstall
+
+This registers the gateway for the current user and starts it: a systemd user unit
+on Linux, a launch agent on macOS, a scheduled task on Windows. The service gets the
+configuration file, address, data directory and public URL of this command and runs in
+the present directory. Put all other settings in the configuration file or in `.env`,
+because flags and variables of the shell are not passed on. Installing again replaces
+the service, also one of gproxy 4.
+
+It runs while the user is signed in. On Linux, `--autostart` starts it at boot and
+keeps it running after signing out. Logs are in `journalctl --user -u gproxy`, on
+macOS and Windows in `service.log` of the data directory.
 
 ## Export and import
 
@@ -198,8 +218,6 @@ native build. These examples use the built-in vendor channels. Their
 to the actual upstream model.
 
 ```toml
-listen = "127.0.0.1:8787"
-
 [[providers]]
 id = "openai"
 channel = "openai"
@@ -390,6 +408,7 @@ variable counts as unset. `gproxy --help` lists all flags.
 | | `GPROXY_LOG_FORMAT` | `text`; or `json` |
 | | `GPROXY_LOG_FILTER` | `RUST_LOG`, then `info` |
 | | `GPROXY_UPDATE_CHANNEL` | the channel of the build |
+| | `GPROXY_UPDATE_CHECK_INTERVAL` | `21600` seconds; `0` turns the check off |
 
 `master.key` and `admin.token` are generated only while the database has no
 published configuration. Afterwards a missing one stops the start: restore the

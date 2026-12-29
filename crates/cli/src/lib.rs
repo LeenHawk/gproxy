@@ -11,6 +11,7 @@ pub mod host;
 pub mod maintenance;
 pub mod migrate;
 mod secrets;
+pub mod service;
 mod storage;
 pub mod transfer;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]

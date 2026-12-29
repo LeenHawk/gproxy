@@ -139,7 +139,7 @@ def sign(manifest):
 
 
 def write_manifest(out, version, channel=None):
-    generated = {"manifest.json", "SHA256SUMS"}
+    generated = {"update.json", "SHA256SUMS"}
     packages = sorted(f for f in out.iterdir() if f.is_file() and f.name not in generated)
     if not packages:
         sys.exit(f"no packages in {out}")
@@ -151,7 +151,7 @@ def write_manifest(out, version, channel=None):
     manifest["files"] = entries
     if channel:
         manifest["signature"] = sign(manifest)
-    path = out / "manifest.json"
+    path = out / "update.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n", newline="\n")
     sums = [(entry["sha256"], entry["name"]) for entry in entries] + [(sha256(path), path.name)]
     (out / "SHA256SUMS").write_text(
