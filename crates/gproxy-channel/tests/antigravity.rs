@@ -193,7 +193,10 @@ fn descriptor_declares_the_login_and_the_keys_it_reads() {
     // The Go transport negotiates and decodes gzip.
     let connection = Antigravity.default_connection().unwrap();
     assert!(connection.gzip);
-    assert_eq!(connection.emulation, gproxy_client::cli::antigravity().emulation);
+    assert_eq!(
+        connection.emulation,
+        gproxy_client::cli::antigravity().emulation
+    );
 }
 
 // ----------------------------------------------------------------- prepare

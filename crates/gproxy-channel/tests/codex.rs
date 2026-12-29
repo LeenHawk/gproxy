@@ -238,10 +238,7 @@ fn default_connection_is_the_cli_transport_identity() {
         "response decompression remains disabled"
     );
     assert_eq!(config.retry, RetryPolicy::Never);
-    assert_eq!(
-        config.redirect_max_hops, 10,
-        "Codex CLI redirect limit"
-    );
+    assert_eq!(config.redirect_max_hops, 10, "Codex CLI redirect limit");
 }
 
 #[test]

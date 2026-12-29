@@ -550,7 +550,10 @@ fn the_descriptor_and_default_transport_follow_copilot_cli() {
     for key in ["account_type", "github_api_url", "scope"] {
         assert!(descriptor.config_key(key).is_some(), "{key}");
     }
-    assert_eq!(CopilotCli.default_connection(), Some(gproxy_client::cli::copilot()));
+    assert_eq!(
+        CopilotCli.default_connection(),
+        Some(gproxy_client::cli::copilot())
+    );
 }
 
 // ------------------------------------------------ a two-step scripted client

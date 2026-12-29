@@ -191,7 +191,10 @@ fn descriptor_declares_the_login_and_the_keys_it_reads() {
         GeminiCli.native_dialects(provider(&Value::Null, None), Operation::GenerateContent),
         vec![Dialect::Gemini]
     );
-    assert_eq!(GeminiCli.default_connection(), Some(gproxy_client::cli::gemini()));
+    assert_eq!(
+        GeminiCli.default_connection(),
+        Some(gproxy_client::cli::gemini())
+    );
 }
 
 // ----------------------------------------------------------------- prepare
