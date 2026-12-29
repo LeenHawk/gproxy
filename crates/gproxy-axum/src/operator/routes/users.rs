@@ -6,7 +6,7 @@ use gproxy::{
         Page,
         accounts::{AccountAccess, IssuedKey, KeySecret, Membership},
     },
-    store::identity::{Account, Key, KeySettings},
+    store::identity::{Account, Key, KeyPrefix, KeySettings},
 };
 
 routes! {
@@ -239,6 +239,7 @@ async fn keys(user: User, Path(id): Path<String>, Query(after): Query<After>) ->
 struct NewKey {
     organization_id: Option<String>,
     name: String,
+    prefix: Option<KeyPrefix>,
     policy_id: Option<String>,
     expires_at_ms: Option<i64>,
 }
@@ -254,7 +255,8 @@ async fn create_key(user: User, Path(id): Path<String>, request: Body<NewKey>) -
         policy_id: key.policy_id,
         expires_at_ms: key.expires_at_ms,
     };
-    let issued = user.create_user_key(&account, settings).await?;
+    let prefix = key.prefix.unwrap_or_default();
+    let issued = user.create_user_key(&account, prefix, settings).await?;
     crate::audit::object(&issued.key.id);
     Ok(Json(issued))
 }

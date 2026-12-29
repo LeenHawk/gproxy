@@ -10,7 +10,7 @@ use gproxy::{
     engine::execution::Entrance,
     oauth::{Client, Grant, GrantType, Issuer, IssuerError},
     protocol::OperationKind,
-    store::{Store, identity::KEY_PREFIX},
+    store::{Store, identity::KeyPrefix},
 };
 use std::{collections::HashSet, sync::Arc};
 
@@ -20,6 +20,8 @@ pub const INFERENCE: &str = "inference";
 pub const MODELS_READ: &str = "models.read";
 /// The tools of MCP servers.
 pub const MCP: &str = "mcp";
+
+const ACCESS_TOKEN_LEN: usize = 43;
 
 pub const GRANTS: [GrantType; 3] = [
     GrantType::AuthorizationCode,
@@ -119,7 +121,8 @@ impl OAuth {
         bearer: String,
         ceiling: impl Fn(&Grant) -> Option<Ceiling> + Send + Sync + 'static,
     ) -> Entrance {
-        if bearer.starts_with(KEY_PREFIX) {
+        // An access token has no prefix, but can begin with the same characters.
+        if KeyPrefix::of(&bearer).is_some() && bearer.len() > ACCESS_TOKEN_LEN {
             return Entrance::Key(bearer);
         }
         Entrance::OAuth {

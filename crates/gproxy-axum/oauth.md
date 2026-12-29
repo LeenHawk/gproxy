@@ -1,8 +1,8 @@
 # Downstream OAuth
 
 gproxy can issue its own access tokens to preregistered clients. Proxy routes
-then accept `Authorization: Bearer <access token>` beside gateway keys. A bearer
-starting with `sk-gproxy-` is a gateway key. Any other bearer is an access token.
+then accept `Authorization: Bearer <access token>` beside gateway keys. Gateway keys
+start with `sk-` or `at-`. Access tokens have no prefix.
 The engine verifies both. Access tokens never grant management access.
 
 ## Clients

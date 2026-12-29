@@ -9,7 +9,7 @@ use gproxy::{
     standard::{Credentials, seal_key},
     store::{
         Store,
-        identity::{Operator, Role},
+        identity::{Operator, Role, hint},
     },
 };
 use gproxy_axum::oauth::{GRANTS, INFERENCE, MCP, MODELS_READ, check};
@@ -308,10 +308,7 @@ impl Accounts {
                     key.id
                 ));
             }
-            let hint = secret.as_deref().and_then(|secret| {
-                let start = secret.char_indices().rev().nth(3)?.0;
-                Some(secret[start..].to_owned())
-            });
+            let hint = secret.as_deref().map(hint);
             let values = vec![
                 key.id.clone().into(),
                 digest.to_vec().into(),

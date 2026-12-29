@@ -14,7 +14,7 @@ use gproxy::{
     standard::{Credentials, seal_key},
     store::{
         Store,
-        identity::{Account, KeyQuery, KeySettings},
+        identity::{Account, KeyPrefix, KeyQuery, KeySettings},
     },
 };
 use std::{env, fs, io::Write, path::Path, time::UNIX_EPOCH};
@@ -213,9 +213,13 @@ pub async fn administrator(store: &Store, vault: &Credentials, data_dir: &Path) 
         ..Default::default()
     };
     let issued = store
-        .create_key(&account, settings, now_ms(), &|id, secret| {
-            seal_key(vault, id, secret)
-        })
+        .create_key(
+            &account,
+            KeyPrefix::Sk,
+            settings,
+            now_ms(),
+            &|id, secret| seal_key(vault, id, secret),
+        )
         .await;
     let (_, secret) = match issued {
         Ok(issued) => issued,

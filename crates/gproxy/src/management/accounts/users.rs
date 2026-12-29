@@ -10,7 +10,7 @@ use crate::{
     management::Page,
     store::{
         self,
-        identity::{Account, Key, KeyQuery, KeySettings, Operator, Role},
+        identity::{Account, Key, KeyPrefix, KeyQuery, KeySettings, Operator, Role},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -134,6 +134,7 @@ impl Session {
     pub async fn create_user_key(
         &self,
         account: &Account,
+        prefix: KeyPrefix,
         settings: KeySettings,
     ) -> Result<IssuedKey> {
         self.authorize(Action::ManageKeys, None)?;
@@ -142,7 +143,7 @@ impl Session {
         let seal = |id: &str, secret: &str| self.seal_key(id, secret);
         let (key, secret) = self
             .store
-            .create_key(account, settings, now_ms()?, &seal)
+            .create_key(account, prefix, settings, now_ms()?, &seal)
             .await?;
         Ok(IssuedKey { key, secret })
     }

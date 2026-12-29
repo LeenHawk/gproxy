@@ -20,7 +20,7 @@ use gproxy::{
             ListOrganizations, SignIn,
         },
     },
-    store::identity::{Key, KeySettings, Member, Organization, Role},
+    store::identity::{Key, KeyPrefix, KeySettings, Member, Organization, Role},
 };
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -158,11 +158,24 @@ async fn keys(Selected(session): Selected, Query(query): Query<ListKeys>) -> Rep
     Ok(Json(session.keys(query).await?))
 }
 
-async fn create_key(
-    Selected(session): Selected,
-    Json(settings): Json<KeySettings>,
-) -> Reply<IssuedKey> {
-    let issued = session.create_key(settings).await?;
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "CreateKey", optional_fields = nullable))]
+struct NewKey {
+    name: String,
+    prefix: Option<KeyPrefix>,
+    policy_id: Option<String>,
+    expires_at_ms: Option<i64>,
+}
+
+async fn create_key(Selected(session): Selected, Json(key): Json<NewKey>) -> Reply<IssuedKey> {
+    let settings = KeySettings {
+        name: key.name,
+        policy_id: key.policy_id,
+        expires_at_ms: key.expires_at_ms,
+    };
+    let prefix = key.prefix.unwrap_or_default();
+    let issued = session.create_key(prefix, settings).await?;
     crate::audit::object(&issued.key.id);
     Ok(Json(issued))
 }

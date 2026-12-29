@@ -31,7 +31,7 @@ pub use entity::{
     member::Model as Member, organization::Model as Organization,
 };
 pub use grant::{Authorization, GrantSource};
-pub use key::{KEY_PREFIX, Key, KeyQuery, KeySettings};
+pub use key::{Key, KeyPrefix, KeyQuery, KeySettings, hint};
 
 use crate::database;
 use sea_orm::{DatabaseTransaction, DeriveActiveEnum, EntityTrait, EnumIter, QuerySelect};

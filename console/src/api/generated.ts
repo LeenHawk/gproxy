@@ -20,7 +20,7 @@ export interface Api {
   "POST /config/refresh": { organization: true; status: 200; response: number }
   "GET /config/status": { organization: true; status: 200; response: ConfigStatus }
   "GET /keys": { organization: true; query: ListKeys; status: 200; response: Page<Key> }
-  "POST /keys": { organization: true; body: KeySettings; status: 200; response: IssuedKey }
+  "POST /keys": { organization: true; body: CreateKey; status: 200; response: IssuedKey }
   "DELETE /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; status: 204; response: void }
   "PUT /keys/{id}": { organization: true; path: { id: string }; query: KeyOwner; body: ReplaceKey; status: 204; response: void }
   "POST /keys/{id}/rotate": { organization: true; path: { id: string }; status: 200; response: KeySecret }
@@ -1580,6 +1580,8 @@ export type ConstraintKind = { "budget": { measure: Measure, maximum: number, en
 
 export type CreateCredential = { channel?: string | null, id: string, secret?: string | null, auth_kind?: string | null, fields?: { [key in string]: string } | null, };
 
+export type CreateKey = { name: string, prefix?: KeyPrefix | null, policy_id?: string | null, expires_at_ms?: number | null, };
+
 export type CreateOAuthClient = {
 /**
  * Generated if omitted.
@@ -1588,7 +1590,7 @@ id?: string | null, auth: OAuthClientAuth, settings: OAuthClientSettings, };
 
 export type CreateOrganization = { id: string, name: string, owner_id: string, };
 
-export type CreateUserKey = { organization_id?: string | null, name: string, policy_id?: string | null, expires_at_ms?: number | null, };
+export type CreateUserKey = { organization_id?: string | null, name: string, prefix?: KeyPrefix | null, policy_id?: string | null, expires_at_ms?: number | null, };
 
 export type CredentialField = { name: string, required: boolean, secret: boolean, long: boolean, extra: boolean, prefix?: string, placeholder?: string, };
 
@@ -1907,7 +1909,7 @@ export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in
  */
 export type Key = { id: string, user_id: string, organization_id: string | null, name: string,
 /**
- * The last characters of the current secret.
+ * The prefix and the last characters of the current secret.
  */
 hint: string, policy_id: string | null, created_at_ms: number, expires_at_ms: number | null, revoked: boolean,
 /**
@@ -1923,16 +1925,13 @@ user_id?: string | null, };
 
 export type KeyPage = { cursor?: string | null, };
 
-export type KeySecret = { secret: string, };
+/**
+ * Codex takes a key with [`At`](Self::At) for a personal access token.
+ */
+export type KeyPrefix = "sk-" | "at-";
+export const KeyPrefixValues = ["sk-", "at-"] as const
 
-/**
- * What can be changed after a key is issued.
- */
-export type KeySettings = { name: string,
-/**
- * A policy that narrows what the account may do.
- */
-policy_id?: string | null, expires_at_ms?: number | null, };
+export type KeySecret = { secret: string, };
 
 /**
  * One matched rule, applied to one unit of work.

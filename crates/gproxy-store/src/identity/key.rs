@@ -12,8 +12,31 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Tells gateway keys apart from OAuth access tokens.
-pub const KEY_PREFIX: &str = "sk-gproxy-";
+/// Codex takes a key with [`At`](Self::At) for a personal access token.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum KeyPrefix {
+    #[default]
+    #[serde(rename = "sk-")]
+    Sk,
+    #[serde(rename = "at-")]
+    At,
+}
+
+impl KeyPrefix {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sk => "sk-",
+            Self::At => "at-",
+        }
+    }
+
+    pub fn of(key: &str) -> Option<Self> {
+        [Self::Sk, Self::At]
+            .into_iter()
+            .find(|prefix| key.starts_with(prefix.as_str()))
+    }
+}
 
 /// A key without its secret. Revoked keys are kept for past usage.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromQueryResult)]
@@ -23,7 +46,7 @@ pub struct Key {
     pub user_id: String,
     pub organization_id: Option<String>,
     pub name: String,
-    /// The last characters of the current secret.
+    /// The prefix and the last characters of the current secret.
     pub hint: String,
     pub policy_id: Option<String>,
     pub created_at_ms: i64,
@@ -75,11 +98,12 @@ impl Store {
     pub async fn create_key(
         &self,
         account: &Account,
+        prefix: KeyPrefix,
         settings: KeySettings,
         now_ms: i64,
         seal: SealKey<'_>,
     ) -> Result<(Key, String)> {
-        let secret = new_secret()?;
+        let secret = new_secret(prefix)?;
         let id = format!("key_{}", random::<16>()?);
         let sealed = seal(&id, &secret);
         let key = Key {
@@ -125,7 +149,8 @@ impl Store {
         id: &str,
         seal: SealKey<'_>,
     ) -> Result<String> {
-        let secret = new_secret()?;
+        let key = self.key_info(id).await?.ok_or(Error::NotFound)?;
+        let secret = new_secret(KeyPrefix::of(&key.hint).unwrap_or_default())?;
         let change = ActiveModel {
             digest: Set(digest(&secret).to_vec()),
             hint: Set(hint(&secret)),
@@ -252,10 +277,13 @@ fn random<const N: usize>() -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn new_secret() -> Result<String> {
-    Ok(format!("{KEY_PREFIX}{}", random::<32>()?))
+fn new_secret(prefix: KeyPrefix) -> Result<String> {
+    Ok(format!("{}{}", prefix.as_str(), random::<32>()?))
 }
 
-fn hint(secret: &str) -> String {
-    secret[secret.len() - 4..].to_owned()
+/// Shortens a key for display.
+pub fn hint(secret: &str) -> String {
+    let prefix = KeyPrefix::of(secret).map_or("", KeyPrefix::as_str);
+    let start = secret.char_indices().rev().nth(3).map_or(0, |(at, _)| at);
+    format!("{prefix}…{}", &secret[start..])
 }

@@ -203,7 +203,7 @@ function Keys({ id }: { id: string }) {
   const close = () => setAction(null)
   const columns: Column<Key>[] = [
     { id: "name", label: t("keys.name"), primary: true, cell: (key) => key.name || t("keys.unnamed"), sort: (key) => key.name },
-    { id: "hint", label: t("keys.secret"), cell: (key) => <code>sk-gproxy-…{key.hint}</code> },
+    { id: "hint", label: t("keys.secret"), cell: (key) => <code>{key.hint}</code> },
     { id: "account", label: t("account.actAs"), cell: (key) => key.organization_id ?? "–", sort: (key) => key.organization_id },
     { id: "policy", label: t("keys.policy"), cell: (key) => key.policy_id ?? t("keys.noPolicy"), sort: (key) => key.policy_id },
     { id: "expires", label: t("keys.validity"), cell: (key) => <KeyState item={key} now={result.dataUpdatedAt} />, sort: (key) => key.expires_at_ms },
@@ -235,8 +235,8 @@ function Keys({ id }: { id: string }) {
         }}
       </Loaded>
       {action?.kind === "create" && (
-        <KeyForm onClose={close} save={async (body) => {
-          const { secret } = await call("POST /operator/users/{id}/keys", { path: { id }, body: { ...body, organization_id: account || null } })
+        <KeyForm onClose={close} save={async (body, prefix) => {
+          const { secret } = await call("POST /operator/users/{id}/keys", { path: { id }, body: { ...body, prefix, organization_id: account || null } })
           setAction({ kind: "secret", secret, title: t("keys.issued") })
         }}>
           {!!memberships.data?.length && <SelectField label={t("account.actAs")} value={account} onChange={setAccount}

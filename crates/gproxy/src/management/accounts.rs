@@ -16,7 +16,8 @@ use crate::{
     store::{
         self, Store,
         identity::{
-            self, Account, Caller, Key, KeyQuery, KeySettings, Member, Operator, Organization, Role,
+            self, Account, Caller, Key, KeyPrefix, KeyQuery, KeySettings, Member, Operator,
+            Organization, Role,
         },
     },
 };
@@ -320,7 +321,7 @@ impl Session {
     }
 
     /// Issue a key that belongs to the selected account for good.
-    pub async fn create_key(&self, settings: KeySettings) -> Result<IssuedKey> {
+    pub async fn create_key(&self, prefix: KeyPrefix, settings: KeySettings) -> Result<IssuedKey> {
         let resource = Resource {
             id: None,
             organization: self.organization_id(),
@@ -336,7 +337,7 @@ impl Session {
         let seal = |id: &str, secret: &str| self.seal_key(id, secret);
         let (key, secret) = self
             .store
-            .create_key(&account, settings, now_ms, &seal)
+            .create_key(&account, prefix, settings, now_ms, &seal)
             .await?;
         Ok(IssuedKey { key, secret })
     }
