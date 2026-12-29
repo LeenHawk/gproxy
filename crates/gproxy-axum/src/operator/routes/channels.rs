@@ -1,7 +1,7 @@
 //! Operator-only account operations. A pending code, verifier or device secret
 //! never travels to the console or into a published configuration.
 use super::*;
-use crate::operator::{MAX_SESSIONS, TokenDigest};
+use crate::operator::TokenDigest;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use gproxy::channel::builtin::{
     self, Challenge, Login, LoginRequest, Material, Progress, QuotaReport, Redeem, Redeemed, Resets,
@@ -211,7 +211,7 @@ async fn start(
     };
     let mut logins = op.logins.lock().map_err(|_| ManagementError::Unavailable)?;
     logins.retain(|_, v| v.expiry > now);
-    if logins.len() >= MAX_SESSIONS {
+    if logins.len() >= 1024 {
         return Err(ManagementError::Unavailable.into());
     }
     logins.insert(session.clone(), pending);

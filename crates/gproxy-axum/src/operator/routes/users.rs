@@ -118,7 +118,7 @@ async fn reset_password(
     {
         return Err(ManagementError::NotFound.into());
     }
-    op.revoke(&id);
+    op.store().end_sessions(&id, None).await?;
     Ok(NoContent)
 }
 
@@ -141,7 +141,7 @@ async fn enable_user(
     }
     store.set_user_enabled(&id, enabled).await?;
     if !enabled {
-        operator.revoke(&id);
+        operator.store().end_sessions(&id, None).await?;
     }
     Ok(NoContent)
 }
@@ -149,7 +149,7 @@ async fn enable_user(
 /// End every session of a user. Keys keep working.
 async fn end_sessions(State(op): State<Operator>, user: User, Path(id): Path<String>) -> Done {
     user.authorize_over(&id, Action::ManageUsers)?;
-    op.revoke(&id);
+    op.store().end_sessions(&id, None).await?;
     Ok(NoContent)
 }
 
@@ -184,8 +184,7 @@ async fn change_password(
     let hash = password_hash(form.password).await?;
     store.set_console_password(id, hash, false).await?;
     let current = bearer(&headers).ok().map(digest);
-    op.sessions()
-        .retain(|token, session| session.user_id != id || Some(*token) == current);
+    store.end_sessions(id, current.as_ref()).await?;
     Ok(NoContent)
 }
 

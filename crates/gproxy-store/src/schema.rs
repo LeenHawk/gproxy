@@ -44,6 +44,7 @@ impl Store {
             .register(crate::identity::entity::key::Entity)
             .register(crate::identity::entity::binding::Entity)
             .register(crate::identity::entity::client_account::Entity)
+            .register(crate::identity::entity::session::Entity)
             .register(crate::audit::entity::Entity)
             .register(crate::supply::entity::status::Entity)
             .register(crate::supply::entity::failure::Entity)

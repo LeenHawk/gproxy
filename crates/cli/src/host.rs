@@ -438,6 +438,9 @@ async fn upkeep(store: Store, memory: Option<MemoryCache>) {
         if let Err(error) = store.prune_oauth(now).await {
             tracing::warn!(%error, "OAuth cleanup failed");
         }
+        if let Err(error) = store.prune_sessions(now).await {
+            tracing::warn!(%error, "session cleanup failed");
+        }
         if let Err(error) = store.prune_grant_bindings().await {
             tracing::warn!(%error, "grant cleanup failed");
         }

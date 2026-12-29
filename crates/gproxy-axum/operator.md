@@ -21,8 +21,9 @@ let management = operator.management();
 - `POST /admin/api/operator/login` accepts a JSON username and password.
   The returned session token is sent as bearer authorization. Cookies are
   ignored and cross-site browser submissions are refused.
-- Sessions last eight hours and end at logout or process restart. A password
-  reset or suspension removes that user's sessions in the current process.
+- Sessions last 30 days or until logout. The database keeps a digest of the
+  token, so they survive a restart and work on every instance. A password reset
+  or suspension ends all sessions of that user.
 - Every request checks that the user is enabled. The CLI creates the operator
   on first initialization of a new database.
 - Every operator route acts for the personal account and needs its own rule in

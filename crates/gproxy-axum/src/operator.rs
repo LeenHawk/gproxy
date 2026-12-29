@@ -25,20 +25,14 @@ use gproxy::{
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    sync::{Arc, Mutex},
+    time::{Duration, UNIX_EPOCH},
 };
 use subtle::ConstantTimeEq;
 
 /// Shorter bootstrap tokens are refused.
 const MIN_TOKEN: usize = 32;
-const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
-const MAX_SESSIONS: usize = 1024;
-
-struct ActiveSession {
-    expires: Instant,
-    user_id: String,
-}
+const SESSION_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 type TokenDigest = [u8; 32];
 
@@ -56,8 +50,10 @@ pub struct Operator {
     public_url: Option<Arc<str>>,
     user_id: Arc<str>,
     bootstrap: Option<TokenDigest>,
-    /// Expiry by token digest. Sessions end with the process.
-    sessions: Arc<Mutex<HashMap<TokenDigest, ActiveSession>>>,
+}
+
+fn now_ms() -> i64 {
+    UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64
 }
 
 fn digest(token: &str) -> TokenDigest {
@@ -108,7 +104,6 @@ impl Operator {
             public_url: None,
             user_id: user_id.into(),
             bootstrap,
-            sessions: Default::default(),
         }
     }
 
@@ -190,10 +185,6 @@ impl Operator {
         Management(crate::audit::recorded(routes, self.clone()))
     }
 
-    fn sessions(&self) -> MutexGuard<'_, HashMap<TokenDigest, ActiveSession>> {
-        self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn is_bootstrap(&self, token: &TokenDigest) -> bool {
         self.bootstrap
             .is_some_and(|expected| expected.ct_eq(token).into())
@@ -202,29 +193,24 @@ impl Operator {
     async fn verify(&self, headers: &HeaderMap) -> Result<SignIn, AccessError> {
         let secret = bearer(headers)?;
         let token = digest(secret);
-        if let Some(id) = self.signed_in(&token) {
+        if let Some(id) = self.signed_in(&token).await? {
             return Ok(self.manager.sign_in(id));
         }
-        let now_ms = UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as i64;
         self.manager
-            .key_sign_in(secret, now_ms)
+            .key_sign_in(secret, now_ms())
             .await
             .map_err(|_| AccessError::Unavailable)?
             .ok_or(AccessError::Unauthenticated)
     }
 
-    fn signed_in(&self, token: &TokenDigest) -> Option<String> {
+    async fn signed_in(&self, token: &TokenDigest) -> Result<Option<String>, AccessError> {
         if self.is_bootstrap(token) {
-            return Some(self.user_id.to_string());
+            return Ok(Some(self.user_id.to_string()));
         }
-        self.sessions()
-            .get(token)
-            .filter(|session| session.expires > Instant::now())
-            .map(|session| session.user_id.clone())
-    }
-
-    fn revoke(&self, user: &str) {
-        self.sessions().retain(|_, session| session.user_id != user);
+        self.store()
+            .session_user(token, now_ms())
+            .await
+            .map_err(|_| AccessError::Unavailable)
     }
 }
 
@@ -281,7 +267,7 @@ pub(crate) fn describe_all(contract: &mut crate::contract::Contract) {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "Session"))]
 struct Login {
     token: String,
-    expires_at_ms: u64,
+    expires_at_ms: i64,
     user_id: String,
     administrator: bool,
 }
@@ -374,29 +360,12 @@ async fn issue(operator: Operator, user_id: String) -> SessionReply {
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let token = URL_SAFE_NO_PAD.encode(secret);
-    let now = Instant::now();
-    {
-        let mut sessions = operator.sessions();
-        sessions.retain(|_, session| session.expires > now);
-        if sessions.len() >= MAX_SESSIONS {
-            let oldest = sessions.iter().min_by_key(|(_, session)| session.expires);
-            if let Some(oldest) = oldest.map(|(key, _)| *key) {
-                sessions.remove(&oldest);
-            }
-        }
-        sessions.insert(
-            digest(&token),
-            ActiveSession {
-                expires: now + SESSION_TTL,
-                user_id: user_id.clone(),
-            },
-        );
-    }
-    let expires = SystemTime::now() + SESSION_TTL;
-    let expires_at_ms = expires
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
+    let expires_at_ms = now_ms() + SESSION_TTL.as_millis() as i64;
+    operator
+        .store()
+        .start_session(digest(&token), user_id.clone(), expires_at_ms)
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let body = Json(Login {
         token,
         expires_at_ms,

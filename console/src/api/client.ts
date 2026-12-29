@@ -17,8 +17,8 @@ export class ApiError extends Error {
   }
 }
 
-/** Kept in this tab only. The operator token itself is never stored. */
-export const session = createStore<Session | null>(null, "gproxy.session", sessionStorage)
+/** The operator token itself is never stored. */
+export const session = createStore<Session | null>(null, "gproxy.session", localStorage)
 /** Set when a session ended without the user asking for it. */
 export const sessionExpired = createStore(false)
 

@@ -18,6 +18,14 @@ function parse<T>(raw: string | null, fallback: T): T {
 export function createStore<T>(initial: T, key?: string, storage?: Storage): Store<T> {
   let value = key && storage ? parse(storage.getItem(key), initial) : initial
   const listeners = new Set<() => void>()
+  if (key && storage === localStorage) {
+    // Another tab changed it.
+    addEventListener("storage", (event) => {
+      if (event.storageArea !== storage || (event.key !== null && event.key !== key)) return
+      value = parse(storage.getItem(key), initial)
+      listeners.forEach((listener) => listener())
+    })
+  }
   return {
     get: () => value,
     set(next) {

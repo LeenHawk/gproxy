@@ -151,9 +151,10 @@ async fn logout(
     headers: HeaderMap,
 ) -> Result<NoContent, Response> {
     let token = bearer(&headers).map_err(|error| status(error).into_response())?;
-    match operator.sessions().remove(&digest(token)) {
-        Some(_) => Ok(NoContent),
-        None => Err(invalid("authorization", "not a session token").into_response()),
+    match operator.store().end_session(&digest(token)).await {
+        Ok(true) => Ok(NoContent),
+        Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE.into_response()),
+        Ok(false) => Err(invalid("authorization", "not a session token").into_response()),
     }
 }
 

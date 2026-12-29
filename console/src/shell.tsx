@@ -224,8 +224,10 @@ function SessionNotice() {
   const expiry = current?.expires_at_ms
   useEffect(() => {
     if (!expiry) return
-    const timer = setTimeout(() => setNear(true), Math.max(0, expiry - WARNING_MS - Date.now()))
-    return () => clearTimeout(timer)
+    const check = () => setNear(expiry - WARNING_MS <= Date.now())
+    check()
+    const timer = setInterval(check, 60_000)
+    return () => clearInterval(timer)
   }, [expiry])
   return (
     <div role="status">
