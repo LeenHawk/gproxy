@@ -387,7 +387,7 @@ variable counts as unset. `gproxy --help` lists all flags.
 | `dsn` | `GPROXY_DSN` | `gproxy.db`; a SQLite file relative to `data_dir`, or `postgres://...` |
 | | `GPROXY_PERSISTENCE` | what `dsn` names; `sqlite` or `postgres` |
 | `redis_url` | `GPROXY_REDIS_URL` | in-process cache |
-| `public_base_url` | `GPROXY_PUBLIC_BASE_URL` | **Settings → Instance** in the console, then the listen address; required beyond loopback |
+| `public_base_url` | `GPROXY_PUBLIC_BASE_URL` | **Settings → Instance** in the console, then the listen address; without it OAuth is off beyond loopback |
 | `cors_origins` | `GPROXY_CORS_ORIGINS`, `--cors-origin` | none; only for a new database, separated by commas in the variable |
 | `trusted_proxies` | `GPROXY_TRUSTED_PROXIES`, `--trusted-proxy` | as above |
 | `file_storage_dir` | `GPROXY_FILE_STORAGE_DIR` | `files`, relative to `data_dir` |

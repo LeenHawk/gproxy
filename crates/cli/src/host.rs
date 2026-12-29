@@ -41,7 +41,8 @@ use tokio::{
 /// In-flight requests get this long to finish after a stop signal.
 const DRAIN: Duration = Duration::from_secs(30);
 
-const NO_PUBLIC_URL: &str = "set public_base_url when listening beyond loopback";
+const NO_PUBLIC_URL: &str =
+    "public_base_url is not set. Sign-in with OAuth is off until it is set and gproxy restarts";
 
 struct Opened {
     channels: Arc<Channels>,
@@ -145,10 +146,6 @@ async fn open(config: &Config) -> Result<Opened> {
         .await
         .map_err(context("read configuration"))?
         == 0;
-    let public = config.public_base_url.is_some() || config.tls_url().is_some();
-    if fresh && !public && !config.host.is_loopback() {
-        return Err(NO_PUBLIC_URL.into());
-    }
     let key = secrets::master_key(&data_dir, config.master_key, fresh)?;
     let credentials = Credentials::new(store.clone(), key.current);
     let previous = key
@@ -274,8 +271,14 @@ async fn oauth(
     config: &Config,
     manager: &Manager,
     operator: &Operator,
-    base: &str,
+    base: Option<&str>,
 ) -> Result<Option<OAuth>> {
+    let Some(base) = base else {
+        return match config.oauth_clients.is_empty() {
+            true => Ok(None),
+            false => Err("oauth_clients need public_base_url beyond loopback".into()),
+        };
+    };
     let oauth = match OAuth::new(manager.clone(), operator.clone(), format!("{base}/v1")) {
         Ok(oauth) => oauth,
         Err(_) if config.oauth_clients.is_empty() => return Ok(None),
@@ -288,17 +291,16 @@ async fn oauth(
     Ok(Some(oauth))
 }
 
-/// The host configuration wins over what is stored.
-fn base_url(config: &Config, stored: Option<&str>, address: SocketAddr) -> Result<String> {
-    let url = config
+/// The host configuration wins over what is stored. None if only the clients
+/// know the address.
+fn base_url(config: &Config, stored: Option<&str>, address: SocketAddr) -> Option<String> {
+    let local = address.ip().is_loopback();
+    config
         .public_base_url
         .clone()
         .or(stored.map(without_version))
-        .or(config.tls_url());
-    if url.is_none() && !address.ip().is_loopback() {
-        return Err(NO_PUBLIC_URL.into());
-    }
-    Ok(url.unwrap_or_else(|| format!("http://{address}")))
+        .or(config.tls_url())
+        .or(local.then(|| format!("http://{address}")))
 }
 
 async fn close(manager: Manager, log_writer: JoinHandle<()>) {
@@ -340,10 +342,10 @@ pub async fn init(config: Config) -> Result<()> {
 
 /// Validate without touching the data directory or the configured services.
 pub async fn check(config: Config) -> Result<()> {
-    let base = base_url(&config, None, config.listen()).unwrap_or_else(|_| {
-        eprintln!("public_base_url is not set. The database has to contain it");
-        format!("http://{}", config.listen())
-    });
+    let base = base_url(&config, None, config.listen());
+    if base.is_none() {
+        eprintln!("note: {NO_PUBLIC_URL}");
+    }
     let store = Store::connect("sqlite::memory:")
         .await
         .map_err(context("open scratch database"))?;
@@ -375,7 +377,7 @@ pub async fn check(config: Config) -> Result<()> {
         bootstrap::ADMIN.into(),
         "0".repeat(64),
     );
-    oauth(&config, &manager, &operator, &base).await?;
+    oauth(&config, &manager, &operator, base.as_deref()).await?;
     document
         .compile(1, None)
         .map_err(context("configuration"))?;
@@ -643,12 +645,16 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         log_writer,
     } = open(&config).await?;
     let stored = manager.snapshot().document.instance.public_url.clone();
-    let base = base_url(&config, stored.as_deref(), address)?;
+    let base = base_url(&config, stored.as_deref(), address);
+    if base.is_none() {
+        tracing::warn!("{NO_PUBLIC_URL}");
+    }
     let tls = match config.tls.clone() {
         Some(settings) => {
             // Behind a port mapping only the public address has the right port.
-            let port = url::Url::parse(&base)
-                .ok()
+            let port = base
+                .as_deref()
+                .and_then(|base| url::Url::parse(base).ok())
                 .filter(|url| url.scheme() == "https");
             let port = port.and_then(|url| url.port_or_known_default());
             let port = port.unwrap_or(address.port());
@@ -679,7 +685,7 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
     let mut api = Api::configured(manager.clone())
         .with_services(manager.clone(), channels.clone())
         .with_mcp(manager.clone(), credentials);
-    if let Some(oauth) = oauth(&config, &manager, &operator, &base).await? {
+    if let Some(oauth) = oauth(&config, &manager, &operator, base.as_deref()).await? {
         operator = operator.with_issuer(oauth.issuer());
         api = oauth.install(api);
     }
