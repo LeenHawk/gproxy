@@ -47,9 +47,9 @@ impl CliProfile {
             return fp.apply(builder, tls);
         }
 
-        // The rustls clients randomize extension order. BoringSSL cannot
-        // reproduce their SCSV, so keep its secure renegotiation indication.
-        tls = tls.permute_extensions(true);
+        // rustls randomizes the extension order and signals secure renegotiation
+        // with a cipher suite value.
+        tls = tls.permute_extensions(true).renegotiation_scsv(true);
         let copilot = self == Self::Copilot;
         if copilot {
             tls = tls.key_shares(vec![KeyShare::X25519]);

@@ -149,9 +149,7 @@ thiserror = "2"
 tracing = "0.1"
 
 [patch.crates-io]
-# Branch `gproxy` of the fork: wreq 0.16.5 plus our open pull requests, #1539 (OpenSSL for the
-# Node.js profiles on Linux) and #1537 (no ALPN where a profile offers none).
-wreq = { git = "https://github.com/LeenHawk/wreq", rev = "accf2c232d19b44317c9072429a561653b5ca03c" }
-# BoringSSL symbol prefixing on macOS, Windows and cross-compiled targets, and what the
-# ClientHello of the Antigravity CLI needs: two more ML-KEM groups and Go's suite order.
-btls-sys = { git = "https://github.com/LeenHawk/btls", rev = "bb360016d56a30aef052ac7e180b336b7e17259c" }
+# Branches `gproxy` of our forks.
+wreq = { git = "https://github.com/LeenHawk/wreq", rev = "5179fb8ec9acbd1997339c697abca464e66c6f16" }
+btls = { git = "https://github.com/LeenHawk/btls", rev = "43624bd729aa4ecba9902603ad498df2e8a9a47d" }
+btls-sys = { git = "https://github.com/LeenHawk/btls", rev = "43624bd729aa4ecba9902603ad498df2e8a9a47d" }
