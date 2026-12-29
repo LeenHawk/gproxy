@@ -1517,16 +1517,7 @@ impl Runtime {
                 | StatusCode::SERVICE_UNAVAILABLE
                 | StatusCode::GATEWAY_TIMEOUT
                 | StatusCode::INTERNAL_SERVER_ERROR,
-            ) => {
-                self.store
-                    .record_failure(
-                        current,
-                        sent,
-                        now_ms(),
-                        self.accounting.credential_policy(&target.credential_id),
-                    )
-                    .await
-            }
+            ) => self.store.record_failure(current, sent, now_ms()).await,
             Some(code)
                 if code.is_success()
                     && supply

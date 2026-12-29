@@ -184,14 +184,13 @@ impl Store {
         Ok(Some(notable.iter().map(|x| x.subject.clone()).collect()))
     }
 
-    /// Count a transport or server failure. Failures of requests that were
-    /// already running when the cooldown began do not extend it.
+    /// Count a transport or server failure. Requests that run together fail
+    /// together, so one sent before the last counted failure does not count.
     pub async fn record_failure(
         &self,
         target: Target<'_>,
         sent_at_ms: i64,
         failed_at_ms: i64,
-        policy: &CredentialPolicy,
     ) -> Result<()> {
         use failure::Column::*;
         use sea_orm::ExprTrait;
@@ -207,15 +206,9 @@ impl Store {
         failure::Entity::insert(row.into_active_model())
             .on_conflict(
                 OnConflict::columns([CredentialId, Operation, Model])
-                    .value(Streak, streak.clone().add(1))
+                    .value(Streak, streak.add(1))
                     .update_column(FailedAtMs)
-                    .action_and_where(
-                        streak
-                            .lt(i32::from(
-                                policy.cooldown.unwrap_or_default().threshold.get(),
-                            ))
-                            .or(last.lte(sent_at_ms)),
-                    )
+                    .action_and_where(last.lte(sent_at_ms))
                     .to_owned(),
             )
             .exec_without_returning(&self.db)
