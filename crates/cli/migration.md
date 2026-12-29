@@ -22,10 +22,10 @@ them before it serves requests, and starts normally from then on:
 
 Unlike v4, v5 needs an administrator password of at least 8 characters. Beyond loopback
 OAuth is off without `--public-base-url` or the public URL in the settings. v5 has no
-`--console-path`, `--instance-id`, `--audit-enabled`, `--update-source`,
-`--update-manifest-url`, `--update-verify-signature`, `--update-restart` and
-`--update-automatic`, and does not read the configuration file of v4 where it has
-`[store]`, `[cache]` or other tables.
+`--console-path`, `--instance-id`, `--audit-enabled`, `--update-source` and
+`--update-verify-signature`: remove these flags, or it does not start. It ignores their
+variables. It does not read the configuration file of v4 where it has `[store]`,
+`[cache]` or other tables.
 
 The updater of v4 installs v5 like any other release. A service that v4 installed goes
 on with v5. Check the points above first, and turn off `--update-automatic` until

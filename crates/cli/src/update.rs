@@ -159,16 +159,21 @@ pub struct Update {
     manifest: Manifest,
 }
 
-pub async fn check(channel: Channel) -> Result<Option<Update>> {
+/// `url` is the manifest of a mirror.
+pub async fn check(channel: Channel, url: Option<&str>) -> Result<Option<Update>> {
     let client = Client::builder()
         .redirect(wreq::redirect::Policy::limited(10))
         .user_agent(concat!("gproxy/", env!("CARGO_PKG_VERSION")))
-        .https_only(true)
+        .https_only(url.is_none())
         .connect_timeout(Duration::from_secs(12))
         .timeout(Duration::from_secs(300))
         .build()?;
+    let url = match url {
+        Some(url) => url.to_owned(),
+        None => format!("{}/manifest.json", channel.base()),
+    };
     let reply = client
-        .get(format!("{}/manifest.json", channel.base()))
+        .get(url)
         .timeout(Duration::from_secs(30))
         .send()
         .await?;
@@ -250,7 +255,11 @@ impl Update {
 }
 
 /// `default` is the channel of the settings.
-pub fn run(options: crate::args::Update, default: Option<String>) -> Result<()> {
+pub fn run(
+    options: crate::args::Update,
+    default: Option<String>,
+    url: Option<String>,
+) -> Result<()> {
     let channel = match options.channel.or(default) {
         Some(name) => Channel::parse(&name)?,
         None => Channel::default(),
@@ -259,7 +268,7 @@ pub fn run(options: crate::args::Update, default: Option<String>) -> Result<()> 
         .enable_all()
         .build()?
         .block_on(async {
-            let Some(update) = check(channel).await? else {
+            let Some(update) = check(channel, url.as_deref()).await? else {
                 println!("No newer {channel:?} build.");
                 return Ok(());
             };

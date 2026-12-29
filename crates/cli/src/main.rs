@@ -1,14 +1,14 @@
 //! The `gproxy` executable.
 #![forbid(unsafe_code)]
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use cli::{
     Result,
     args::{self, Cli, Command, Options},
     config::Config,
     host, migrate, service, transfer,
 };
-use std::process::ExitCode;
+use std::{io, process::ExitCode};
 use tracing_subscriber::EnvFilter;
 
 fn logging(options: &mut Options) -> Result<()> {
@@ -42,13 +42,25 @@ fn run() -> Result<()> {
         }
         #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         Command::Update(update) => {
-            return cli::update::run(update, args::text(options.update_channel));
+            let url = args::text(options.update_manifest_url);
+            return cli::update::run(update, args::text(options.update_channel), url);
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
         Command::Update(_) => return Err("this platform has no updates".into()),
         Command::Migrate(args) => return migrate::main(args, Config::load(options)?),
         Command::Export(args) => return transfer::export(args, Config::load(options)?),
         Command::Import(args) => return transfer::import(args, Config::load(options)?),
+        Command::Completions { shell } => {
+            clap_complete::generate(shell, &mut Cli::command(), "gproxy", &mut io::stdout());
+            return Ok(());
+        }
+        Command::Man { out_dir } => {
+            match out_dir {
+                Some(dir) => clap_mangen::generate_to(Cli::command(), dir)?,
+                None => clap_mangen::Man::new(Cli::command()).render(&mut io::stdout())?,
+            }
+            return Ok(());
+        }
         Command::Service(action) => return service::main(action, options),
         Command::Serve | Command::Init | Command::Check => {}
     }

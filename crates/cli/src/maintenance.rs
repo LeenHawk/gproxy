@@ -2,7 +2,7 @@
 use crate::{
     Result,
     announcements::Announcements,
-    config::Config,
+    config::{Config, Restart},
     secrets,
     update::{self, Channel, Update},
 };
@@ -27,9 +27,11 @@ pub struct Executable(Arc<Inner>);
 struct Inner {
     path: PathBuf,
     refusal: Option<UpdateRefusal>,
-    restartable: bool,
+    restart_mode: Restart,
     data_dir: PathBuf,
     channel: Channel,
+    manifest_url: Option<String>,
+    automatic: bool,
     check_interval: Option<Duration>,
     external_key: bool,
     announcements: Announcements,
@@ -106,22 +108,32 @@ impl Executable {
     /// The path is resolved now, because it is gone once the file was replaced.
     pub fn gateway(config: &Config) -> Result<Self> {
         match env::current_exe().and_then(|path| path.canonicalize()) {
-            Ok(path) => Self::new(refusal(&path), true, path, config),
+            Ok(path) => Self::new(refusal(&path), config.update_restart, path, config),
             Err(error) => {
                 tracing::warn!(%error, "cannot find the running executable");
-                Self::new(Some(UpdateRefusal::ReadOnly), false, PathBuf::new(), config)
+                Self::new(
+                    Some(UpdateRefusal::ReadOnly),
+                    Restart::Never,
+                    PathBuf::new(),
+                    config,
+                )
             }
         }
     }
 
     /// The desktop app installs from its native menu.
     pub fn desktop(config: &Config) -> Result<Self> {
-        Self::new(Some(UpdateRefusal::Desktop), false, PathBuf::new(), config)
+        Self::new(
+            Some(UpdateRefusal::Desktop),
+            Restart::Never,
+            PathBuf::new(),
+            config,
+        )
     }
 
     fn new(
         refusal: Option<UpdateRefusal>,
-        restartable: bool,
+        restart_mode: Restart,
         path: PathBuf,
         config: &Config,
     ) -> Result<Self> {
@@ -132,9 +144,11 @@ impl Executable {
         Ok(Self(Arc::new(Inner {
             path,
             refusal,
-            restartable,
+            restart_mode,
             data_dir: config.data_dir.clone(),
             channel,
+            manifest_url: config.update_manifest_url.clone(),
+            automatic: config.update_automatic,
             check_interval: config.update_check_interval,
             external_key: config.master_key.is_set(),
             announcements: Announcements::default(),
@@ -157,16 +171,35 @@ impl Executable {
             return std::future::pending().await;
         };
         let mut reported = None;
-        loop {
+        while !self.0.work().replaced {
             match self.check(offered(self.0.channel)).await {
-                Ok(Some(offer)) if reported.as_ref() != Some(&offer.version) => {
-                    tracing::info!(version = offer.version, "a new version is available");
+                Ok(Some(offer)) => {
+                    if reported.as_ref() != Some(&offer.version) {
+                        tracing::info!(version = offer.version, "a new version is available");
+                    }
+                    if self.0.automatic {
+                        self.install_now(&offer.version).await;
+                    }
                     reported = Some(offer.version);
                 }
-                Ok(_) => {}
+                Ok(None) => {}
                 Err(error) => tracing::warn!(error, "cannot check for updates"),
             }
             time::sleep(interval).await;
+        }
+        std::future::pending().await
+    }
+
+    async fn install_now(&self, version: &str) {
+        match self.begin(version) {
+            Ok(offer) => self.0.clone().apply(offer).await,
+            Err(reason) => tracing::warn!(reason, "cannot install the update"),
+        }
+        if self.0.work().replaced
+            && self.0.restarts()
+            && let Err(reason) = self.restart()
+        {
+            tracing::warn!(reason, "cannot restart");
         }
     }
 
@@ -177,6 +210,10 @@ impl Executable {
     /// Run the file at the old path with the same arguments. On Unix the
     /// process keeps its ID, so a service manager sees no exit.
     pub fn run_again(&self) -> Result<()> {
+        if self.0.restart_mode == Restart::Supervisor {
+            tracing::info!("exiting for the supervisor to restart");
+            std::process::exit(42);
+        }
         let mut command = Command::new(&self.0.path);
         command.args(env::args_os().skip(1));
         tracing::info!(executable = %self.0.path.display(), "restarting");
@@ -190,7 +227,47 @@ impl Executable {
     }
 }
 
+impl Executable {
+    fn begin(&self, version: &str) -> std::result::Result<Arc<Update>, String> {
+        self.0.replaceable()?;
+        let mut work = self.0.idle()?;
+        let offer = work
+            .offer
+            .clone()
+            .filter(|update| update.version() == version)
+            .ok_or("this build is not the one that was offered, check again")?;
+        work.error = None;
+        work.progress = Some(UpdateProgress {
+            phase: UpdatePhase::Downloading,
+            received: 0,
+            total: 0,
+        });
+        Ok(offer)
+    }
+}
+
 impl Inner {
+    fn restarts(&self) -> bool {
+        self.restart_mode != Restart::Never
+    }
+
+    async fn apply(self: Arc<Self>, offer: Arc<Update>) {
+        let result = self.update(&offer).await;
+        let mut work = self.work();
+        work.progress = None;
+        match result {
+            Ok(()) => {
+                tracing::info!(version = offer.version(), "the update is installed");
+                work.replaced = true;
+                work.offer = None;
+            }
+            Err(error) => {
+                tracing::warn!(%error, "update failed");
+                work.error = Some(reason(error.as_ref()));
+            }
+        }
+    }
+
     fn work(&self) -> MutexGuard<'_, Work> {
         self.work.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -243,7 +320,7 @@ impl Maintenance for Executable {
                 channel: Some(offered(self.0.channel)),
             },
             refusal: self.0.refusal,
-            restart: self.0.restartable,
+            restart: self.0.restarts(),
             rollback: self.0.refusal.is_none() && update::previous(&self.0.path).is_file(),
             replaced: work.replaced,
             master_key: Some(match self.0.external_key {
@@ -261,7 +338,7 @@ impl Maintenance for Executable {
         channel: UpdateChannel,
     ) -> BoxFuture<'_, std::result::Result<Option<UpdateOffer>, String>> {
         async move {
-            let found = update::check(channel.into())
+            let found = update::check(channel.into(), self.0.manifest_url.as_deref())
                 .await
                 .map_err(|error| reason(error.as_ref()))?
                 .map(Arc::new);
@@ -273,36 +350,8 @@ impl Maintenance for Executable {
     }
 
     fn install(&self, version: &str) -> std::result::Result<(), String> {
-        self.0.replaceable()?;
-        let mut work = self.0.idle()?;
-        let offer = work
-            .offer
-            .clone()
-            .filter(|update| update.version() == version)
-            .ok_or("this build is not the one that was offered, check again")?;
-        work.error = None;
-        work.progress = Some(UpdateProgress {
-            phase: UpdatePhase::Downloading,
-            received: 0,
-            total: 0,
-        });
-        drop(work);
-        let this = self.0.clone();
-        tokio::spawn(async move {
-            let result = this.update(&offer).await;
-            let mut work = this.work();
-            work.progress = None;
-            match result {
-                Ok(()) => {
-                    work.replaced = true;
-                    work.offer = None;
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "update failed");
-                    work.error = Some(reason(error.as_ref()));
-                }
-            }
-        });
+        let offer = self.begin(version)?;
+        tokio::spawn(self.0.clone().apply(offer));
         Ok(())
     }
 
@@ -329,7 +378,7 @@ impl Maintenance for Executable {
     }
 
     fn restart(&self) -> std::result::Result<(), String> {
-        if !self.0.restartable {
+        if !self.0.restarts() {
             return Err("this gateway cannot restart itself".into());
         }
         self.0.idle()?.restarting = true;
@@ -344,7 +393,7 @@ impl Maintenance for Executable {
         drop(self.0.idle()?);
         secrets::next_master_key(&self.0.data_dir)
             .map_err(|error| format!("cannot write the new master key: {error}"))?;
-        match self.0.restartable {
+        match self.0.restarts() {
             true => self.restart(),
             false => Ok(()),
         }

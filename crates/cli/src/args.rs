@@ -34,6 +34,14 @@ pub enum Command {
     Channels,
     /// Check for a new version or replace this executable
     Update(Update),
+    /// Print a completion script
+    Completions { shell: clap_complete::Shell },
+    /// Print the manual page
+    Man {
+        /// Write it and one page per command to this directory instead
+        #[arg(long, value_name = "DIR")]
+        out_dir: Option<PathBuf>,
+    },
     /// Run the gateway as a service of the current user
     #[command(subcommand)]
     Service(Service),
@@ -271,6 +279,26 @@ pub struct Options {
         value_name = "SECONDS"
     )]
     pub update_check_interval: Option<String>,
+    /// Install what the check finds and restart
+    #[arg(long, global = true, env = "GPROXY_UPDATE_AUTOMATIC", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true")]
+    pub update_automatic: Option<String>,
+    /// Read this signed manifest, for example from a mirror
+    #[arg(
+        long,
+        global = true,
+        env = "GPROXY_UPDATE_MANIFEST_URL",
+        value_name = "URL"
+    )]
+    pub update_manifest_url: Option<String>,
+    /// `re-exec`, `supervisor` to exit with code 42, or `none`
+    /// [default: re-exec]
+    #[arg(
+        long,
+        global = true,
+        env = "GPROXY_UPDATE_RESTART",
+        value_name = "MODE"
+    )]
+    pub update_restart: Option<String>,
     #[command(flatten)]
     pub s3: S3,
     #[command(flatten)]

@@ -60,7 +60,7 @@ gproxy update --channel beta
 ```
 
 A running gateway looks for a new version every six hours. It writes it to the log
-and shows it on the **Update** page of the console, and installs nothing by itself.
+and shows it on the **Update** page of the console, and installs nothing by itself unless `--update-automatic` is set.
 
 See [update channels](../../distribution/README.md#update-channels).
 For a container, replace the image through the container runtime.
@@ -416,6 +416,9 @@ variable counts as unset. `gproxy --help` lists all flags.
 | | `GPROXY_LOG_FILTER` | `RUST_LOG`, then `info` |
 | | `GPROXY_UPDATE_CHANNEL` | the channel of the build |
 | | `GPROXY_UPDATE_CHECK_INTERVAL` | `21600` seconds; `0` turns the check off |
+| | `GPROXY_UPDATE_AUTOMATIC` | `false`; `true` installs what the check finds and restarts |
+| | `GPROXY_UPDATE_MANIFEST_URL` | the release on GitHub; a mirror has to keep the signed manifest unchanged |
+| | `GPROXY_UPDATE_RESTART` | `re-exec`; `supervisor` exits with code 42, `none` waits for a manual start |
 
 `master.key` and `admin.token` are generated only while the database has no
 published configuration. Afterwards a missing one stops the start: restore the

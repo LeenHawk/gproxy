@@ -28,7 +28,7 @@ pub(crate) fn check(app: &AppHandle, channel: Channel) {
 }
 
 async fn install(app: &AppHandle, channel: Channel) -> cli::Result<()> {
-    let Some(update) = cli::update::check(channel).await? else {
+    let Some(update) = cli::update::check(channel, None).await? else {
         app.dialog()
             .message(text::system().up_to_date)
             .title("GPROXY")

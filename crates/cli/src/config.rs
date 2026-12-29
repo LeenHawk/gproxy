@@ -53,7 +53,34 @@ pub struct Config {
     #[serde(skip)]
     pub update_check_interval: Option<Duration>,
     #[serde(skip)]
+    pub update_automatic: bool,
+    #[serde(skip)]
+    pub update_manifest_url: Option<String>,
+    #[serde(skip)]
+    pub update_restart: Restart,
+    #[serde(skip)]
     pub console: bool,
+}
+
+/// How the gateway restarts on request and after an automatic update.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Restart {
+    #[default]
+    Again,
+    /// Exit with code 42 for a supervisor to start it.
+    Supervisor,
+    Never,
+}
+
+impl Restart {
+    fn parse(name: Option<&str>) -> Result<Self> {
+        match name.map(str::to_ascii_lowercase).as_deref() {
+            None | Some("re-exec" | "reexec") => Ok(Self::Again),
+            Some("supervisor") => Ok(Self::Supervisor),
+            Some("none") => Ok(Self::Never),
+            Some(_) => Err("update-restart must be re-exec, supervisor or none".into()),
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -147,6 +174,9 @@ impl Default for Config {
             admin: Default::default(),
             update_channel: None,
             update_check_interval: None,
+            update_automatic: false,
+            update_manifest_url: None,
+            update_restart: Restart::default(),
             console: true,
         }
     }
@@ -237,6 +267,10 @@ impl Config {
             6 * 60 * 60,
             "update-check-interval",
         )?;
+        config.update_automatic =
+            flag(options.update_automatic, "update-automatic")?.unwrap_or(false);
+        config.update_manifest_url = text(options.update_manifest_url);
+        config.update_restart = Restart::parse(text(options.update_restart).as_deref())?;
         config.console = flag(options.console, "console")?.unwrap_or(true);
         config.check()?;
         Ok(config)
