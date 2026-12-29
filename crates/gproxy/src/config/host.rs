@@ -114,6 +114,8 @@ pub struct Host {
     pub cache: Arc<dyn Cache>,
     pub endpoints: Arc<dyn EndpointFactory>,
     pub logs: Option<Logs>,
+    /// Copies of uploads. None keeps them in a private directory for temporary
+    /// files until the instance is closed.
     pub file_storage: Option<Operator>,
     pub tokenizer_storage: Option<Operator>,
     /// Encrypts issued keys and the access token for vocabulary downloads.
@@ -126,6 +128,18 @@ fn invalid(field: impl Into<String>, reason: &str) -> ManagementError {
         field: field.into(),
         reason: reason.to_owned(),
     }
+}
+
+/// Readable by this user only, deleted when dropped.
+pub(super) fn temporary() -> std::io::Result<(tempfile::TempDir, Operator)> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("gproxy-");
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    let dir = builder.tempdir()?;
+    let path = dir.path().to_str().ok_or(std::io::ErrorKind::InvalidData)?;
+    let files = crate::file::filesystem(path).map_err(std::io::Error::other)?;
+    Ok((dir, files))
 }
 
 impl Host {
@@ -267,6 +281,8 @@ impl Host {
         if publishing && previous.is_none_or(|s| s.document.tokenizers != document.tokenizers) {
             tokenizers.check(&document.tokenizers).await?;
         }
+        let files = self.file_storage.clone();
+        let files = files.ok_or(ManagementError::Unavailable)?;
         let accounting = compiled.accounting;
         let mut runtime = Runtime::compiled(
             self.store.clone(),
@@ -276,12 +292,10 @@ impl Host {
             endpoints,
             routes,
             compiled.execution,
+            files,
             previous.map(|s| s.runtime.as_ref()),
         );
         runtime = runtime.with_tokenizers(tokenizers.clone());
-        if let Some(files) = self.file_storage.clone() {
-            runtime = runtime.with_files(files);
-        }
         if let Some(previous) = previous {
             let impact = super::impact::Impact::between(&previous.document, &document);
             if !impact.global {

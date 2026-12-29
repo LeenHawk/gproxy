@@ -92,6 +92,7 @@ struct Instance {
     active: ArcSwap<Snapshot>,
     writer: Mutex<Option<Maintenance>>,
     rejected: AtomicI64,
+    _temporary: Option<tempfile::TempDir>,
 }
 
 struct Watcher(JoinHandle<()>);
@@ -111,7 +112,16 @@ pub struct Manager {
 impl Manager {
     /// The initial document is used only for a new database. It should
     /// explicitly authorize at least one interactive platform administrator.
-    pub async fn open(host: Host, initial: Document) -> Result<Self> {
+    pub async fn open(mut host: Host, initial: Document) -> Result<Self> {
+        let mut temporary = None;
+        if host.file_storage.is_none() {
+            let (dir, files) = host::temporary().map_err(|error| {
+                tracing::error!(%error, "cannot create a directory for temporary files");
+                ManagementError::Unavailable
+            })?;
+            temporary = Some(dir);
+            host.file_storage = Some(files);
+        }
         let sync = ConfigSync::new(host.store.clone(), host.cache.clone());
         let snapshot = loop {
             if let Some(current) = host.store.load_config::<Document>().await? {
@@ -136,6 +146,7 @@ impl Manager {
             active: ArcSwap::from_pointee(snapshot),
             writer: Mutex::new(maintenance),
             rejected: AtomicI64::new(0),
+            _temporary: temporary,
         });
         let weak = Arc::downgrade(&instance);
         let watcher = tokio::spawn(async move {

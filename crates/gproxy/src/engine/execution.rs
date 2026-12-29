@@ -34,6 +34,7 @@ use crate::{
     Error, Route,
     billing::Identity,
     cache::Cache,
+    file::Operator,
     observability::{self as obs, CaptureConfig, Record, Redactor, Side},
     rewrite::Rules,
     scheduler::{self, Scheduling},
@@ -127,7 +128,7 @@ impl Config {
 }
 
 pub struct Runtime {
-    files: Option<crate::file::Operator>,
+    files: Operator,
     store: Store,
     cache: Arc<dyn Cache>,
     accounting: Arc<Accounting>,
@@ -147,7 +148,8 @@ pub struct Runtime {
 
 impl Runtime {
     /// Pass a router from [`Router::reload`] to keep the measured load and
-    /// first token times of the runtime this one replaces.
+    /// first token times of the runtime this one replaces. `files` is private
+    /// storage for copies of uploads.
     pub fn new(
         store: Store,
         cache: Arc<dyn Cache>,
@@ -155,6 +157,7 @@ impl Runtime {
         router: Router,
         providers: HashMap<String, Arc<dyn Endpoint>>,
         config: Config,
+        files: Operator,
     ) -> Result<Self, Error> {
         let routes = router
             .providers()
@@ -166,7 +169,7 @@ impl Runtime {
             })
             .collect();
         Ok(Self::compiled(
-            store, cache, accounting, router, providers, routes, config, None,
+            store, cache, accounting, router, providers, routes, config, files, None,
         ))
     }
 
@@ -180,10 +183,11 @@ impl Runtime {
         providers: HashMap<String, Arc<dyn Endpoint>>,
         routes: HashMap<String, Arc<Table>>,
         config: Config,
+        files: Operator,
         previous: Option<&Self>,
     ) -> Self {
         Self {
-            files: None,
+            files,
             store,
             cache,
             accounting,
@@ -199,13 +203,6 @@ impl Runtime {
             global: Default::default(),
             organizations: HashMap::new(),
         }
-    }
-
-    /// Private object storage for retained upload bodies. Without an operator
-    /// small objects are retained in the caller-scoped cache.
-    pub fn with_files(mut self, files: crate::file::Operator) -> Self {
-        self.files = Some(files);
-        self
     }
 
     pub fn with_tokenizers(mut self, tokenizers: crate::TokenizerManager) -> Self {

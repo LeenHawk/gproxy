@@ -11,7 +11,7 @@ use crate::{
     engine::{Target, access::Access, routing},
     file::{self, ErrorKind, Operator},
     protocol::Operation,
-    transport::{Body, Request, Response, StreamError},
+    transport::{Body, ByteStream, Request, Response, StreamError},
 };
 use futures_util::{StreamExt, TryStreamExt, stream};
 use http::{
@@ -19,34 +19,47 @@ use http::{
     header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS},
 };
 use references::{Inline, Reference};
-use serde::{Deserialize, Serialize, de::IgnoredAny};
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Duration,
 };
+use tokio::sync::{mpsc, oneshot};
 
 const FILE: &str = "file";
-const CONTENT: &str = "file_content";
 /// Objects are grouped by the hour in which the last of them expires.
 const FOLDER: &str = "managed/";
 const HOUR: i64 = 3_600_000;
 const LOOKUPS: usize = 8;
 const RACES: usize = 8;
-/// Larger uploads are not copied, so that they never have to fit in memory.
+/// Larger uploads are not copied. They rarely fit into another request.
 const COPY_LIMIT: usize = 50 * 1024 * 1024;
+/// Chunks that wait for the storage.
+const PENDING: usize = 16;
+const PART: usize = 8 * 1024 * 1024;
+/// How long a stalled storage may hold up an upload.
+const STALLED: Duration = Duration::from_secs(10);
+
+type Chunk = Result<bytes::Bytes, StreamError>;
 
 #[derive(Clone)]
 pub(super) struct Files {
     records: Records,
-    storage: Option<Operator>,
+    storage: Operator,
 }
 
-/// A file read from an upload before it is sent.
+/// A copy of an upload. Dropping it deletes what was written.
 pub(super) struct Upload {
-    operation: Operation,
-    request: Request,
-    streamed: Option<tokio::sync::oneshot::Receiver<bytes::Bytes>>,
     started_at_ms: i64,
+    copy: oneshot::Receiver<Written>,
+}
+
+struct Written {
+    path: String,
+    size: usize,
+    file: files::Upload,
+    /// The content is deleted unless this is used.
+    claim: oneshot::Sender<()>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -66,15 +79,9 @@ struct Kept {
     #[serde(default)]
     provider: Option<String>,
     credential: String,
-    place: Place,
+    path: String,
     started_at_ms: i64,
     expires_at_ms: i64,
-}
-
-#[derive(Serialize, Deserialize)]
-enum Place {
-    Storage(String),
-    Records(String),
 }
 
 pub(super) fn accepts(operation: Operation) -> bool {
@@ -97,66 +104,50 @@ impl Files {
         }
     }
 
-    /// Mirror bounded native uploads while the channel consumes them.
-    /// Exceeding the retention budget never interrupts an upstream upload.
+    /// Copy an upload to the storage while the channel consumes it. Whatever
+    /// happens to the copy, the upload continues.
     pub(super) fn capture(&self, operation: Operation, request: &mut Request) -> Option<Upload> {
         let limit = self.records.limit.min(COPY_LIMIT);
-        let mut streamed = None;
-        let length = request
-            .headers
-            .get(CONTENT_LENGTH)
-            .and_then(|h| h.to_str().ok()?.parse::<usize>().ok());
-        let bytes = match &mut request.body {
-            Body::Complete(bytes) if self.storage.is_some() || bytes.len() <= limit => {
-                bytes.clone()
-            }
-            Body::Complete(_) => return None,
+        let length = match &request.body {
+            Body::Complete(bytes) => Some(bytes.len()),
+            Body::Stream(_) => request
+                .headers
+                .get(CONTENT_LENGTH)
+                .and_then(|h| h.to_str().ok()?.parse().ok()),
+        };
+        if length.is_some_and(|length| length > limit) {
+            return None;
+        }
+        let copied = match &mut request.body {
+            Body::Complete(bytes) => stream::iter([Ok(bytes.clone())]).boxed(),
             Body::Stream(body) => {
-                if length.is_some_and(|n| n > limit) {
-                    return None;
-                }
-                let (tx, rx) = tokio::sync::oneshot::channel();
-                streamed = Some(rx);
+                let (tx, rx) = mpsc::channel(PENDING);
                 let source = std::mem::replace(body, Box::pin(stream::empty()));
-                let copy = Some((tx, bytes::BytesMut::new()));
-                *body = Box::pin(stream::unfold(
-                    (source, copy),
-                    move |(mut source, mut copy)| async move {
-                        let item = source.next().await;
-                        if let Some((tx, mut buf)) = copy.take() {
-                            match &item {
-                                Some(Ok(chunk)) if chunk.len() <= limit - buf.len() => {
-                                    buf.extend_from_slice(chunk);
-                                    if length == Some(buf.len()) {
-                                        let _ = tx.send(buf.freeze());
-                                    } else {
-                                        copy = Some((tx, buf));
-                                    }
-                                }
-                                None if length.is_none() => {
-                                    let _ = tx.send(buf.freeze());
-                                }
-                                _ => {}
-                            }
-                        }
-                        Some((item?, (source, copy)))
-                    },
-                ));
-                Default::default()
+                *body = mirror(source, tx, limit);
+                let chunks = stream::unfold(rx, |mut rx| async {
+                    // The form parser buffers all that is ready at once.
+                    tokio::task::yield_now().await;
+                    Some((rx.recv().await?, rx))
+                });
+                chunks.boxed()
             }
         };
-        let request = Request {
+        let head = Request {
             method: request.method.clone(),
             path: request.path.clone(),
             query: request.query.clone(),
             headers: request.headers.clone(),
-            body: Body::Complete(bytes),
+            body: Body::Complete(Default::default()),
         };
+        let reader = files::Reader::new(operation.dialect(), head, copied).ok()?;
+        let started_at_ms = now_ms();
+        let hour = (started_at_ms + self.records.ttl.as_millis() as i64) / HOUR;
+        let path = format!("{FOLDER}{hour}/{}", new_id());
+        let (tx, copy) = oneshot::channel();
+        tokio::spawn(write(self.storage.clone(), path, reader, tx));
         Some(Upload {
-            operation,
-            request,
-            streamed,
-            started_at_ms: now_ms(),
+            started_at_ms,
+            copy,
         })
     }
 
@@ -167,22 +158,10 @@ impl Files {
         target: &Target,
         id: &str,
     ) -> Result<(), Error> {
-        let Upload {
-            operation,
-            mut request,
-            streamed,
-            started_at_ms,
-        } = upload;
-        if let Some(mut rx) = streamed {
-            let Ok(bytes) = rx.try_recv() else {
-                return Ok(());
-            };
-            request.body = Body::Complete(bytes);
-        }
-        let Ok(file) = files::read_upload(operation.dialect(), &request).await else {
+        let Ok(Ok(written)) = tokio::time::timeout(STALLED, upload.copy).await else {
             return Ok(());
         };
-        let ttl = match file.expires_in {
+        let ttl = match written.file.expires_in {
             Some(seconds) => Duration::from_secs(seconds.max(0) as u64).min(self.records.ttl),
             None => self.records.ttl,
         };
@@ -193,49 +172,25 @@ impl Files {
             ttl,
             ..self.records.clone()
         };
-        let expires_at_ms = now_ms().saturating_add(ttl.as_millis() as i64);
-        let object = new_id();
-        let kept = Kept {
+        let file = written.file;
+        let entry = Entry::Kept(Kept {
             mime: files::media_type(file.filename.as_deref(), file.mime.as_deref()),
             name: file.filename,
-            size: file.data.len(),
+            size: written.size,
             provider: Some(target.provider.clone()),
             credential: target.credential_id.clone(),
-            place: match self.storage {
-                Some(_) => Place::Storage(format!("{FOLDER}{}/{object}", expires_at_ms / HOUR)),
-                None => Place::Records(object),
-            },
-            started_at_ms,
-            expires_at_ms,
-        };
-        let written = match (&self.storage, &kept.place) {
-            (Some(storage), Place::Storage(path)) => {
-                self.sweep(storage).await;
-                let written = storage.write(path, file.data).await;
-                written.map(|_| ()).map_err(unavailable)
+            path: written.path,
+            started_at_ms: upload.started_at_ms,
+            expires_at_ms: upload.started_at_ms + ttl.as_millis() as i64,
+        });
+        self.sweep().await;
+        if let Published::Replaced(old) = publish(&records, file_id(id), &entry).await? {
+            let _ = written.claim.send(());
+            if let Some(old) = old {
+                self.discard(&old.path).await;
             }
-            (_, Place::Records(object)) => {
-                let content = files::encode_base64(&file.data);
-                let written = records.put(CONTENT, object, None, &content).await;
-                written.map(|_| ())
-            }
-            (None, Place::Storage(_)) => Err(Error::Unavailable),
-        };
-        if let Err(error) = written {
-            self.discard(&kept.place).await;
-            return Err(error);
         }
-        let entry = Entry::Kept(kept);
-        let published = publish(&records, file_id(id), &entry).await;
-        let unused = match (&published, &entry) {
-            (Ok(Published::Replaced(old)), _) => old.as_ref().map(|old| &old.place),
-            (Ok(Published::Outdated) | Err(_), Entry::Kept(new)) => Some(&new.place),
-            _ => None,
-        };
-        if let Some(place) = unused {
-            self.discard(place).await;
-        }
-        published.map(|_| ())
+        Ok(())
     }
 
     /// Check each reference independently when editing a local conversation.
@@ -277,18 +232,8 @@ impl Files {
             return Ok(None);
         };
         authorize(kept.provider.as_deref(), &kept.credential)?;
-        let body = match &kept.place {
-            Place::Storage(path) => match self.open(path, kept.size).await? {
-                Some(body) => body,
-                None => return Ok(None),
-            },
-            Place::Records(_) => {
-                let Some(content) = self.load(&kept).await? else {
-                    return Ok(None);
-                };
-                let content = files::decode_base64(&content).ok_or(Error::Unavailable)?;
-                Body::Complete(content.into())
-            }
+        let Some(body) = self.open(&kept.path, kept.size).await? else {
+            return Ok(None);
         };
         let mut headers = HeaderMap::new();
         let mime = kept.mime.and_then(|mime| HeaderValue::from_str(&mime).ok());
@@ -322,7 +267,7 @@ impl Files {
         if let Published::Replaced(Some(old)) =
             publish(&self.records, file_id(id), &deleted).await?
         {
-            self.discard(&old.place).await;
+            self.discard(&old.path).await;
         }
         Ok(())
     }
@@ -524,31 +469,18 @@ impl Files {
 
     /// The content as base64. None if it was deleted in the meantime.
     async fn load(&self, kept: &Kept) -> Result<Option<String>, Error> {
-        match &kept.place {
-            Place::Storage(path) => {
-                let Some(storage) = &self.storage else {
-                    return Ok(None);
-                };
-                let content = match storage.read(path).await {
-                    Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-                    content => content.map_err(unavailable)?.to_bytes(),
-                };
-                if content.len() != kept.size {
-                    return Err(Error::Unavailable);
-                }
-                Ok(Some(files::encode_base64(&content)))
-            }
-            Place::Records(object) => match self.records.get(CONTENT, object).await {
-                Err(Error::State(StateError::Expired)) => Ok(None),
-                content => Ok(content?.map(|(content, _)| content)),
-            },
+        let content = match self.storage.read(&kept.path).await {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            content => content.map_err(unavailable)?.to_bytes(),
+        };
+        if content.len() != kept.size {
+            return Err(Error::Unavailable);
         }
+        Ok(Some(files::encode_base64(&content)))
     }
 
     async fn open(&self, path: &str, size: usize) -> Result<Option<Body>, Error> {
-        let Some(storage) = &self.storage else {
-            return Ok(None);
-        };
+        let storage = &self.storage;
         let found = match storage.stat(path).await {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             found => found.map_err(unavailable)?,
@@ -564,29 +496,12 @@ impl Files {
 
     /// Nothing refers to this content any more. What cannot be deleted now
     /// disappears when it expires.
-    async fn discard(&self, place: &Place) {
-        let result = match place {
-            Place::Storage(path) => match &self.storage {
-                Some(storage) => storage.delete(path).await.map_err(unavailable),
-                None => Ok(()),
-            },
-            Place::Records(object) => {
-                async {
-                    match self.records.get::<IgnoredAny>(CONTENT, object).await? {
-                        Some((_, stamp)) => self.records.remove(CONTENT, object, &stamp).await,
-                        None => Ok(()),
-                    }
-                }
-                .await
-            }
-        };
-        if let Err(error) = result {
-            tracing::warn!(%error, "cannot delete the content of a file before it expires");
-        }
+    async fn discard(&self, path: &str) {
+        delete(&self.storage, path).await;
     }
 
     /// Object storage has no expiry of its own. One node sweeps per hour.
-    async fn sweep(&self, storage: &Operator) {
+    async fn sweep(&self) {
         let lease = Duration::from_millis(HOUR as u64);
         let cache = &self.records.cache;
         if !matches!(
@@ -595,12 +510,94 @@ impl Files {
         ) {
             return;
         }
-        let storage = storage.clone();
+        let storage = self.storage.clone();
         tokio::spawn(async move {
             if let Err(error) = expire(&storage).await {
                 tracing::warn!(%error, "cannot delete expired files");
             }
         });
+    }
+}
+
+/// Passes a body on and sends the same chunks to `copy`, until it exceeds the
+/// limit or the copy cannot keep up.
+fn mirror(source: ByteStream, copy: mpsc::Sender<Chunk>, limit: usize) -> ByteStream {
+    let state = (source, Some(copy), limit);
+    Box::pin(stream::unfold(
+        state,
+        |(mut source, mut copy, mut room)| async move {
+            let item = source.next().await?;
+            if let Some(tx) = copy.take() {
+                let chunk = match &item {
+                    Ok(chunk) if chunk.len() <= room => {
+                        room -= chunk.len();
+                        Ok(chunk.clone())
+                    }
+                    _ => Err(StreamError::Cancelled),
+                };
+                let failed = chunk.is_err();
+                if tx.send_timeout(chunk, STALLED).await.is_ok() && !failed {
+                    copy = Some(tx);
+                }
+            }
+            Some((item, (source, copy, room)))
+        },
+    ))
+}
+
+async fn write(
+    storage: Operator,
+    path: String,
+    mut reader: files::Reader,
+    done: oneshot::Sender<Written>,
+) {
+    let mut writer = match storage.writer_with(&path).chunk(PART).await {
+        Ok(writer) => writer,
+        Err(error) => return drop(unavailable(error)),
+    };
+    let mut size = 0;
+    let complete = loop {
+        match reader.next().await {
+            Ok(Some(chunk)) => {
+                size += chunk.len();
+                if let Err(error) = writer.write(chunk).await {
+                    unavailable(error);
+                    break false;
+                }
+            }
+            Ok(None) => break true,
+            Err(_) => break false,
+        }
+    };
+    let file = match complete {
+        true => reader.finish().await.ok(),
+        false => None,
+    };
+    let Some(file) = file else {
+        let _ = writer.abort().await;
+        return;
+    };
+    if let Err(error) = writer.close().await {
+        unavailable(error);
+        let _ = writer.abort().await;
+        return;
+    }
+    let (claim, claimed) = oneshot::channel();
+    let written = Written {
+        path: path.clone(),
+        size,
+        file,
+        claim,
+    };
+    let _ = done.send(written);
+    if claimed.await.is_err() {
+        delete(&storage, &path).await;
+    }
+}
+
+async fn delete(storage: &Operator, path: &str) {
+    if let Err(error) = storage.delete(path).await {
+        tracing::warn!(%error, "cannot delete the content of a file before it expires");
     }
 }
 

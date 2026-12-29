@@ -10,11 +10,12 @@ use crate::{
     state::Turn,
 };
 use bytes::Bytes;
+use futures_util::StreamExt;
 use gproxy_protocol::{
     Dialect::{self, Claude, Gemini},
     Operation,
     gemini::files as g,
-    transport::{Body, Request},
+    transport::{Body, ByteStream, Request},
 };
 use http::{HeaderValue, Method};
 
@@ -27,26 +28,82 @@ pub struct Upload {
     pub expires_in: Option<i64>,
 }
 
-/// Read the file of a buffered upload without consuming the request. The
-/// future does not borrow it.
-pub fn read_upload(
+/// Reads an upload that is still arriving. Take the content with
+/// [`next`](Self::next), then the rest with [`finish`](Self::finish).
+pub struct Reader {
     source: Dialect,
-    request: &Request,
-) -> impl Future<Output = Result<Upload>> + Send + use<> {
-    let request = bytes(&request.body).map(|body| Request {
-        method: request.method.clone(),
-        path: request.path.clone(),
-        query: request.query.clone(),
-        headers: request.headers.clone(),
-        body: Body::Complete(body.clone()),
-    });
-    async move {
-        let request = request?;
-        let report = Applied::default();
-        if source == Gemini {
-            return from_gemini(request, &report).await;
+    request: Request,
+    body: Incoming,
+    parts: Vec<Part>,
+}
+
+enum Incoming {
+    Form {
+        form: multer::Multipart<'static>,
+        content: Option<multer::Field<'static>>,
+    },
+    Raw(ByteStream),
+}
+
+impl Reader {
+    /// `request` supplies the headers and the query.
+    pub fn new(source: Dialect, mut request: Request, body: ByteStream) -> Result<Self> {
+        request.body = Body::Complete(Bytes::new());
+        let body = if source == Gemini && !form::is_multipart(&request) {
+            Incoming::Raw(body)
+        } else {
+            Incoming::Form {
+                form: multer::Multipart::new(body, form::boundary(&request)?),
+                content: None,
+            }
+        };
+        Ok(Self {
+            source,
+            request,
+            body,
+            parts: Vec::new(),
+        })
+    }
+
+    /// The next piece of the content.
+    pub async fn next(&mut self) -> Result<Option<Bytes>> {
+        let invalid = |_| error("form", "malformed multipart body");
+        let (form, content) = match &mut self.body {
+            Incoming::Form { form, content } => (form, content),
+            Incoming::Raw(body) => {
+                let chunk = body.next().await.transpose();
+                return chunk.map_err(|_| error("file", "incomplete upload"));
+            }
+        };
+        loop {
+            if let Some(field) = content {
+                if let Some(chunk) = field.chunk().await.map_err(invalid)? {
+                    return Ok(Some(chunk));
+                }
+                *content = None;
+            }
+            let Some(field) = form.next_field().await.map_err(invalid)? else {
+                return Ok(None);
+            };
+            let mut part = Part::head(&field);
+            let unnamed = self.source == Gemini && part.name.is_none() && !self.parts.is_empty();
+            if part.name.as_deref() == Some("file") || unnamed {
+                *content = Some(field);
+            } else {
+                part.data = field.bytes().await.map_err(invalid)?;
+            }
+            self.parts.push(part);
         }
-        from_form(form::read(&request).await?, &report)
+    }
+
+    /// Everything but the content, which `data` leaves out.
+    pub async fn finish(self) -> Result<Upload> {
+        let report = Applied::default();
+        match (self.source, self.body) {
+            (Gemini, Incoming::Raw(_)) => from_gemini(self.request, &report).await,
+            (Gemini, _) => from_related(&self.request, self.parts, &report),
+            _ => from_form(self.parts, &report),
+        }
     }
 }
 
@@ -123,14 +180,11 @@ fn from_form(parts: Vec<Part>, report: &Applied) -> Result<Upload> {
 /// A Google upload sends the metadata and the content as two parts, or the
 /// content alone.
 async fn from_gemini(request: Request, report: &Applied) -> Result<Upload> {
-    let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok());
     if form::is_multipart(&request) {
-        let mut upload = from_parts(form::read(&request).await?, report)?;
-        if upload.filename.is_none() {
-            upload.filename = header("x-goog-upload-file-name").map(Into::into);
-        }
-        return Ok(upload);
+        let parts = form::read(&request).await?;
+        return from_related(&request, parts, report);
     }
+    let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok());
     let kind = form::content_type(&request);
     let query = request.query.as_deref().unwrap_or_default();
     let raw = header("x-goog-upload-protocol") == Some("raw")
@@ -148,6 +202,15 @@ async fn from_gemini(request: Request, report: &Applied) -> Result<Upload> {
         data: bytes(&request.body)?.clone(),
         expires_in: None,
     })
+}
+
+fn from_related(request: &Request, parts: Vec<Part>, report: &Applied) -> Result<Upload> {
+    let mut upload = from_parts(parts, report)?;
+    if upload.filename.is_none() {
+        let name = request.headers.get("x-goog-upload-file-name");
+        upload.filename = name.and_then(|v| v.to_str().ok()).map(Into::into);
+    }
+    Ok(upload)
 }
 
 fn from_parts(parts: Vec<Part>, report: &Applied) -> Result<Upload> {

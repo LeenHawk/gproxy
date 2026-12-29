@@ -6,7 +6,7 @@ mod upload;
 
 pub(super) use list::list;
 pub(super) use upload::upload;
-pub use upload::{Upload, read_upload};
+pub use upload::{Reader, Upload};
 
 use super::{Result, binary, path_id};
 use crate::{

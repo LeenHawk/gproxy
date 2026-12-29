@@ -37,7 +37,7 @@ ed25519-dalek = "3"
 hex = "0.4"
 wreq = { workspace = true, features = ["system-proxy"] }
 semver = "1"
-tempfile = "3"
+tempfile.workspace = true
 time = { version = "0.3", default-features = false, features = ["parsing", "std"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]

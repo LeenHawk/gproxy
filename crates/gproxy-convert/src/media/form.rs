@@ -15,6 +15,17 @@ pub(crate) struct Part {
 }
 
 impl Part {
+    /// Without the content.
+    pub fn head(field: &multer::Field<'_>) -> Self {
+        let mime = field.headers().get(header::CONTENT_TYPE);
+        Self {
+            name: field.name().map(Into::into),
+            filename: field.file_name().map(Into::into),
+            mime: mime.and_then(|v| v.to_str().ok()).map(Into::into),
+            data: Bytes::new(),
+        }
+    }
+
     pub fn text(&self) -> Result<&str> {
         std::str::from_utf8(&self.data).map_err(|_| error("form", "a text field is not UTF-8"))
     }
@@ -42,28 +53,27 @@ pub(crate) fn read(request: &Request) -> impl Future<Output = Result<Vec<Part>>>
         let mut form = multer::Multipart::new(body, boundary);
         let mut parts = Vec::new();
         while let Some(field) = form.next_field().await.map_err(invalid)? {
-            let mime = field.headers().get(header::CONTENT_TYPE);
-            parts.push(Part {
-                name: field.name().map(Into::into),
-                filename: field.file_name().map(Into::into),
-                mime: mime.and_then(|v| v.to_str().ok()).map(Into::into),
-                data: field.bytes().await.map_err(invalid)?,
-            });
+            let mut part = Part::head(&field);
+            part.data = field.bytes().await.map_err(invalid)?;
+            parts.push(part);
         }
         Ok(parts)
     }
 }
 
 fn open(request: &Request) -> Result<(String, Bytes)> {
-    let boundary = content_type(request)
+    Ok((boundary(request)?, family::bytes(&request.body)?.clone()))
+}
+
+pub(super) fn boundary(request: &Request) -> Result<String> {
+    content_type(request)
         .split(';')
         .skip(1)
         .filter_map(|param| param.split_once('='))
         .find(|(name, _)| name.trim().eq_ignore_ascii_case("boundary"))
         .map(|(_, value)| value.trim().trim_matches('"').to_owned())
         .filter(|boundary| is_multipart(request) && !boundary.is_empty())
-        .ok_or_else(|| error("content-type", "expected multipart with a boundary"))?;
-    Ok((boundary, family::bytes(&request.body)?.clone()))
+        .ok_or_else(|| error("content-type", "expected multipart with a boundary"))
 }
 
 /// Text fields as the JSON body they stand for. Each field has a fixed type,

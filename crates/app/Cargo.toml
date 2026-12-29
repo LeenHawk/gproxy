@@ -46,7 +46,7 @@ open = { version = "5", optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 sys-locale = { version = "0.3", optional = true }
-tempfile = { version = "3", optional = true }
+tempfile = { workspace = true, optional = true }
 # custom-protocol embeds the console and rules out a development server.
 tauri = { workspace = true, features = ["common-controls-v6", "compression", "custom-protocol", "dbus", "tray-icon", "wry", "x11"], optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }

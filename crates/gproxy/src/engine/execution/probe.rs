@@ -90,6 +90,7 @@ impl Runtime {
             HashMap::from([(id.clone(), endpoint.clone())]),
             HashMap::from([(id.clone(), Arc::new(table))]),
             config,
+            self.files.clone(),
             Some(self),
         );
         runtime.logs = self.logs.clone();
