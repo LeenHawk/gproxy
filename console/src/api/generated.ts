@@ -1855,7 +1855,7 @@ export type InstallUpdate = {
 /**
  * Of the offer to install.
  */
-commit: string, };
+version: string, };
 
 export type InstanceSettings = { name: string | null, footer_text: string | null,
 /**
@@ -2830,7 +2830,11 @@ export const UpdateChannelValues = ["release", "beta", "dev", "alpha"] as const
 
 export type UpdateCheck = { channel: UpdateChannel, };
 
-export type UpdateOffer = { channel: UpdateChannel, version: string, commit: string, };
+export type UpdateOffer = { channel: UpdateChannel,
+/**
+ * The commit on the dev channel.
+ */
+version: string, };
 
 export type UpdatePhase = "downloading" | "installing";
 export const UpdatePhaseValues = ["downloading", "installing"] as const

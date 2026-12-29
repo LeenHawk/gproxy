@@ -41,11 +41,7 @@ wreq = { workspace = true, features = ["system-proxy"] }
 semver = "1"
 tempfile.workspace = true
 time = { version = "0.3", default-features = false, features = ["parsing", "std"] }
-
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-flate2 = "1"
-tar = "0.4"
+zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 self-replace = "1.5"
-zip.workspace = true

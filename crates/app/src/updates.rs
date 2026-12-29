@@ -50,7 +50,7 @@ async fn install(app: &AppHandle, channel: Channel) -> cli::Result<()> {
     };
     let question = format!(
         "GPROXY {} · {channel:?}\n\n{}",
-        update.description(),
+        update.version(),
         text::system().confirm_update
     );
     let dialog = app
@@ -61,7 +61,9 @@ async fn install(app: &AppHandle, channel: Channel) -> cli::Result<()> {
     if !async_runtime::spawn_blocking(move || dialog.blocking_show()).await? {
         return Ok(());
     }
-    let file = update.download("gproxy-desktop", suffix).await?;
+    let file = update
+        .download(&format!("-desktop{suffix}"), suffix)
+        .await?;
     #[cfg(windows)]
     {
         use tauri::Manager;

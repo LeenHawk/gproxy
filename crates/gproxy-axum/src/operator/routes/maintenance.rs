@@ -68,14 +68,14 @@ async fn check(
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 struct InstallUpdate {
     /// Of the offer to install.
-    commit: String,
+    version: String,
 }
 
 async fn install(State(operator): State<Operator>, user: User, input: Body<InstallUpdate>) -> Done {
     user.authorize(Action::ManageConfiguration, None)?;
-    let commit = body(input)?.commit;
-    hook(&operator)?.install(&commit).map_err(refused)?;
-    tracing::info!(user = user.user_id(), %commit, "update started from the console");
+    let version = body(input)?.version;
+    hook(&operator)?.install(&version).map_err(refused)?;
+    tracing::info!(user = user.user_id(), %version, "update started from the console");
     Ok(NoContent)
 }
 

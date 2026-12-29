@@ -16,6 +16,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 RELEASE = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
+# The oldest data layout this version upgrades. 4 is gproxy 4.
+OLDEST_DATA = 4
 TAURI_CLI = "@tauri-apps/cli@2.13.1"
 INSTALLERS = {
     ".deb": ".deb",
@@ -61,21 +63,9 @@ def archive_cli(out, version, target, name):
 
     stem = f"{name}-{version}-{target}"
     files = [binary, ROOT / "LICENSE", ROOT / "crates/cli/README.md", ROOT / "crates/cli/migration.md"]
-    if windows:
-        with zipfile.ZipFile(out / f"{stem}.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-            for file in files:
-                archive.write(file, f"{stem}/{file.name}")
-        return
-
-    def normalize(entry):
-        entry.uid = entry.gid = 0
-        entry.uname = entry.gname = ""
-        entry.mode = 0o755 if entry.name.endswith("/gproxy") else 0o644
-        return entry
-
-    with tarfile.open(out / f"{stem}.tar.gz", "w:gz") as archive:
+    with zipfile.ZipFile(out / f"{stem}.zip", "w", zipfile.ZIP_DEFLATED) as archive:
         for file in files:
-            archive.add(file, f"{stem}/{file.name}", filter=normalize)
+            archive.write(file, f"{stem}/{file.name}")
 
 
 def build_desktop(out, version, target):
@@ -117,7 +107,7 @@ def sha256(file):
     return digest.hexdigest()
 
 
-def sign(manifest):
+def sign(payload):
     """The signing secret is available only in the publication job."""
     key = base64.b64decode(os.environ["UPDATE_SIGNING_PRIVATE_KEY_B64"], validate=True)
     trusted = (ROOT / "crates/cli/update-key.pub").read_text().strip()
@@ -129,31 +119,67 @@ def sign(manifest):
     # Ed25519 is one-shot. OpenSSL needs a seekable payload file. Keep the
     # private key on stdin, never in an argument, artifact or temporary file.
     with tempfile.TemporaryDirectory() as directory:
-        payload = Path(directory) / "payload"
-        payload.write_bytes(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False).encode())
+        file = Path(directory) / "payload"
+        file.write_text(payload, newline="\n")
         signature = subprocess.check_output(
-            ["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", "/dev/stdin", "-in", payload],
+            ["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", "/dev/stdin", "-in", file],
             input=key,
         )
     return base64.b64encode(signature).decode()
 
 
-def write_manifest(out, version, channel=None):
-    generated = {"update.json", "SHA256SUMS"}
+def artifact_key(name, version):
+    """The target, then the edition. gproxy 4 looks up the first two forms."""
+    for prefix, edition in [("gproxy-headless-", "-headless"), ("gproxy-desktop-", "-desktop"), ("gproxy-", "")]:
+        if name.startswith(prefix + version + "-"):
+            rest = name.removeprefix(prefix + version + "-")
+            if edition != "-desktop":
+                return rest.removesuffix(".zip") + edition
+            suffix = next(s for s in [".app.tar.gz", *INSTALLERS.values()] if rest.endswith(s))
+            return rest.removesuffix(suffix) + edition + suffix
+    return None
+
+
+def write_manifest(out, version, channel=None, tag=None):
+    """The format of gproxy 4, so that its updater can read it."""
+    generated = {"manifest.json", "SHA256SUMS"}
     packages = sorted(f for f in out.iterdir() if f.is_file() and f.name not in generated)
     if not packages:
         sys.exit(f"no packages in {out}")
-    entries = [{"name": f.name, "size": f.stat().st_size, "sha256": sha256(f)} for f in packages]
-    manifest = {"version": version, "commit": output("git", "rev-parse", "HEAD")}
+    sums = [(sha256(f), f.name) for f in packages]
+    releases = f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', 'LeenHawk/gproxy')}/releases"
+    tag = tag or f"v{version}"
+    artifacts = [
+        {
+            "target_triple": key,
+            "url": f"{releases}/download/{tag}/{file.name}",
+            "sha256": digest,
+            "size": file.stat().st_size,
+        }
+        for file, (digest, _) in zip(packages, sums)
+        if (key := artifact_key(file.name, version))
+    ]
+    offered = version
+    if channel == "dev":
+        offered = output("git", "rev-parse", "HEAD")
+    elif channel == "beta" and not os.environ["GITHUB_REF"].startswith("refs/tags/"):
+        major, minor, patch = map(int, version.split("."))
+        offered = f"{major}.{minor}.{patch + 1}-beta.{os.environ['GPROXY_BUILD_SEQUENCE']}"
+    manifest = {
+        "channel": channel or "release",
+        "version": offered,
+        "notes_url": f"{releases}/tag/{tag}",
+        "min_compatible_data_version": OLDEST_DATA,
+        "artifacts": artifacts,
+        "signature": "",
+    }
     if channel:
-        sequence = int(os.environ["GPROXY_BUILD_SEQUENCE"])
-        manifest.update(channel=channel, sequence=sequence)
-    manifest["files"] = entries
-    if channel:
-        manifest["signature"] = sign(manifest)
-    path = out / "update.json"
+        lines = [manifest["channel"], offered, manifest["notes_url"], str(OLDEST_DATA)]
+        lines += ["|".join(map(str, artifact.values())) for artifact in artifacts]
+        manifest["signature"] = sign("".join(f"{line}\n" for line in lines))
+    path = out / "manifest.json"
     path.write_text(json.dumps(manifest, indent=2) + "\n", newline="\n")
-    sums = [(entry["sha256"], entry["name"]) for entry in entries] + [(sha256(path), path.name)]
+    sums.append((sha256(path), path.name))
     (out / "SHA256SUMS").write_text(
         "".join(f"{digest}  {name}\n" for digest, name in sums), newline="\n"
     )
@@ -165,6 +191,7 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "target/packages")
     parser.add_argument("--channel", choices=["release", "beta", "dev", "alpha"],
                         help="sign the manifest for this channel (Linux release runner)")
+    parser.add_argument("--tag", help="the release that holds the packages")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -177,7 +204,7 @@ def main():
         elif step == "desktop":
             build_desktop(out, version, host_target())
         else:
-            write_manifest(out, version, args.channel)
+            write_manifest(out, version, args.channel, args.tag)
     print(f"packages are in {out}")
 
 

@@ -80,7 +80,7 @@ function Offer({ offer }: { offer: UpdateOffer }) {
   const { t } = useTranslation()
   return (
     <>
-      {t("maintenance.available", { version: `${offer.version} (${offer.commit.slice(0, 12)})` })}{" "}
+      {t("maintenance.available", { version: offer.version })}{" "}
       <a className="link" href={`${REPOSITORY}/releases`} target="_blank" rel="noopener noreferrer">{t("maintenance.notes")}</a>
     </>
   )
@@ -92,7 +92,7 @@ function Updater({ state }: { state: MaintenanceState }) {
   const [channel, setChannel] = useState<UpdateChannel>(state.build.channel ?? "release")
   const [asking, setAsking] = useState(false)
   const check = useAction((channel: UpdateChannel) => call("POST /operator/maintenance/check", { body: { channel } }), [])
-  const install = useAction((commit: string) => call("POST /operator/maintenance/install", { body: { commit } }), ["maintenance"])
+  const install = useAction((version: string) => call("POST /operator/maintenance/install", { body: { version } }), ["maintenance"])
   const { progress } = state
   const offer = check.isSuccess ? check.data : state.offer?.channel === channel ? state.offer : null
   if (progress) {
@@ -122,7 +122,7 @@ function Updater({ state }: { state: MaintenanceState }) {
       <ErrorText error={check.error} />
       {state.error && <ErrorText error={new ApiError("unexpected", 0, state.error)} />}
       {asking && offer && (
-        <Confirm title={t("maintenance.install")} action={t("maintenance.install")} onClose={() => setAsking(false)} run={() => install.mutateAsync(offer.commit)}>
+        <Confirm title={t("maintenance.install")} action={t("maintenance.install")} onClose={() => setAsking(false)} run={() => install.mutateAsync(offer.version)}>
           <p>{t("maintenance.installConfirm", { version: offer.version })}</p>
         </Confirm>
       )}

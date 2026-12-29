@@ -25,8 +25,11 @@ beyond loopback, and an administrator password of at least 8 characters. It has 
 `--console-path`, `--instance-id`, `--audit-enabled`, `--update-source`,
 `--update-manifest-url`, `--update-verify-signature`, `--update-restart` and
 `--update-automatic`, and does not read the configuration file of v4 where it has
-`[store]`, `[cache]` or other tables. v4 does not update itself to v5. A service that v4
-installed runs v5 once its executable is replaced.
+`[store]`, `[cache]` or other tables.
+
+The updater of v4 installs v5 like any other release. A service that v4 installed goes
+on with v5. Check the points above first, and turn off `--update-automatic` until
+then.
 
 The new tables are written next to those of v4, which are not changed. If the
 upgrade fails or is interrupted, there are no new tables and the next start tries

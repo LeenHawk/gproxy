@@ -76,7 +76,6 @@ fn described(update: &Update) -> UpdateOffer {
     UpdateOffer {
         channel: offered(update.channel()),
         version: update.version().to_owned(),
-        commit: update.commit().to_owned(),
     }
 }
 
@@ -160,13 +159,9 @@ impl Executable {
         let mut reported = None;
         loop {
             match self.check(offered(self.0.channel)).await {
-                Ok(Some(offer)) if reported.as_ref() != Some(&offer.commit) => {
-                    tracing::info!(
-                        version = offer.version,
-                        commit = offer.commit,
-                        "a new version is available"
-                    );
-                    reported = Some(offer.commit);
+                Ok(Some(offer)) if reported.as_ref() != Some(&offer.version) => {
+                    tracing::info!(version = offer.version, "a new version is available");
+                    reported = Some(offer.version);
                 }
                 Ok(_) => {}
                 Err(error) => tracing::warn!(error, "cannot check for updates"),
@@ -220,7 +215,7 @@ impl Inner {
 
     async fn update(&self, update: &Update) -> Result<()> {
         let package = update
-            .download_with(update::EDITION, update::SUFFIX, |received, total| {
+            .download_with(update::EDITION, ".zip", |received, total| {
                 self.work().progress = Some(UpdateProgress {
                     phase: UpdatePhase::Downloading,
                     received,
@@ -277,13 +272,13 @@ impl Maintenance for Executable {
         .boxed()
     }
 
-    fn install(&self, commit: &str) -> std::result::Result<(), String> {
+    fn install(&self, version: &str) -> std::result::Result<(), String> {
         self.0.replaceable()?;
         let mut work = self.0.idle()?;
         let offer = work
             .offer
             .clone()
-            .filter(|update| update.commit() == commit)
+            .filter(|update| update.version() == version)
             .ok_or("this build is not the one that was offered, check again")?;
         work.error = None;
         work.progress = Some(UpdateProgress {

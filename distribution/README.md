@@ -5,12 +5,10 @@ they are built on; cross-compilation is not set up.
 
 | Package | Content |
 | --- | --- |
-| `gproxy-VERSION-TARGET.tar.gz` | Server with the web console |
-| `gproxy-headless-VERSION-TARGET.tar.gz` | Server without the web console |
+| `gproxy-VERSION-TARGET.zip` | Server with the web console |
+| `gproxy-headless-VERSION-TARGET.zip` | Server without the web console |
 | `gproxy-desktop-VERSION-TARGET.*` | Desktop installer |
 | container image | Server with the web console |
-
-On Windows the server archives are `.zip` files.
 
 ## Requirements
 
@@ -84,8 +82,7 @@ Packages go to `target/packages`, or to the directory given with `--out`. The
 `manifest` step describes every file in that directory, so empty it before
 building another version. It writes:
 
-- `update.json`: the version, the commit, and the name, size and SHA-256 of
-  each package.
+- `manifest.json`: the version, and the address, size and SHA-256 of each package.
 - `SHA256SUMS`: check with `sha256sum --check SHA256SUMS` in that directory.
 
 ## Container image
@@ -119,7 +116,7 @@ the database; back up both.
 
 The release runner signs the JSON manifest with Ed25519. The native app and
 CLI pin the public key in `crates/cli/update-key.pub`. They check the signature,
-channel and major version before selecting the package for the current target.
+channel, version and data version before selecting the package for the current target.
 They check its length and SHA-256 before installing it. Package signing by
 Windows or macOS is separate from this verification.
 
@@ -130,25 +127,21 @@ Windows or macOS is separate from this verification.
 | Stable `vX.Y.Z` from main | release and beta | latest stable tag and `staging` |
 | `vX.Y.Z-alpha.N` from `v5` | alpha | prerelease with that tag, and `alpha` |
 
-An alpha never changes the `latest`, `staging` or `nightly` release.
+An alpha never changes the `latest`, `staging` or `nightly` release, which are the
+ones gproxy 4 reads.
 
-gproxy 4 reads `manifest.json` in these releases, and gproxy 5 reads `update.json`.
-A stable release therefore also carries the `manifest.json` of the newest 4.x
-release. `staging` and `nightly` keep the one they have, with its packages. gproxy 4
-then finds its own last version and never installs gproxy 5.
+The manifest has the format of gproxy 4. Its updater reads the first gproxy 5 release
+like any other and replaces the executable, and the next start upgrades the database.
+This covers the server on the targets that gproxy 5 is built for. The desktop
+application of gproxy 4 finds no package and has to be replaced by hand.
 
-To publish a 4.x release later, create it with `--latest=false` and put its
-manifest on the latest release:
-
-```sh
-gh release download v4.X.Y --pattern manifest.json
-gh release upload v5.X.Y manifest.json --clobber
-```
+`min_compatible_data_version` is the oldest data layout the release can upgrade. A
+build with an older layout refuses it.
 
 A tag run signs distinct manifests for release and beta. The version must
-match the workspace. Rolling channels also use the signed workflow run
-number to order different commits with the same version. The build records
-the repository URL, channel, commit and sequence. A local build defaults to
+match the workspace. Other beta builds are numbered `X.Y.Z-beta.RUN` ahead of the
+next patch release, and dev builds are identified by their commit. The build records
+the repository URL, channel, commit and run number. A local build defaults to
 the workspace repository and the release channel.
 
 The `release` environment needs `UPDATE_SIGNING_PRIVATE_KEY_B64`, a
@@ -165,4 +158,4 @@ x86-64 and arm64, and Windows on x86-64. The container images for Linux x86-64
 and arm64 can be loaded with `docker load`. The publish job also pushes them as
 one image to `ghcr.io/OWNER/gproxy`, tagged with the version and the channel, and
 with `latest` for a stable version. The publish job uses the table above and uploads
-only packages, `update.json`, the `manifest.json` of gproxy 4 and `SHA256SUMS`.
+only packages, `manifest.json` and `SHA256SUMS`.

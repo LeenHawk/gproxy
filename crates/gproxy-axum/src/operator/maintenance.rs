@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 pub trait Maintenance: Send + Sync {
     fn state(&self) -> MaintenanceState;
     fn check(&self, channel: UpdateChannel) -> BoxFuture<'_, Result<Option<UpdateOffer>, String>>;
-    /// Install the build that the last check offered, if it is this commit.
-    fn install(&self, commit: &str) -> Result<(), String>;
+    /// Install the build that the last check offered, if it is this version.
+    fn install(&self, version: &str) -> Result<(), String>;
     /// Exchange the executable for the one before the last replacement.
     fn rollback(&self) -> BoxFuture<'_, Result<(), String>>;
     fn restart(&self) -> Result<(), String>;
@@ -96,8 +96,8 @@ pub struct MaintenanceState {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UpdateOffer {
     pub channel: UpdateChannel,
+    /// The commit on the dev channel.
     pub version: String,
-    pub commit: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
