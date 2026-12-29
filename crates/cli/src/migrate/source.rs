@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    env, fs,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -488,18 +488,9 @@ struct Count {
 }
 
 /// The v4 master key, if there is one.
-pub struct MasterKey(Option<[u8; 32]>);
+pub struct MasterKey(pub Option<[u8; 32]>);
 
 impl MasterKey {
-    pub fn from_env() -> Result<Self> {
-        let text = env::var("GPROXY_MASTER_KEY").unwrap_or_default();
-        let text = text.trim();
-        if text.is_empty() {
-            return Ok(Self(None));
-        }
-        secrets::parse(text).map(|key| Self(Some(key)))
-    }
-
     /// Open a v4 envelope. `id` is the row it belongs to.
     pub fn unseal(&self, id: &str, sealed: &[u8]) -> Result<Value> {
         let plain = match sealed.split_first() {

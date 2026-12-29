@@ -41,7 +41,8 @@ WORKDIR /var/lib/gproxy
 VOLUME /var/lib/gproxy
 USER 65532:65532
 EXPOSE 8787
-ENV GPROXY_LISTEN=0.0.0.0:8787 \
+ENV GPROXY_HOST=0.0.0.0 \
+    GPROXY_PORT=8787 \
     GPROXY_DATA_DIR=/var/lib/gproxy
 ENTRYPOINT ["/usr/local/bin/gproxy"]
 CMD ["serve"]

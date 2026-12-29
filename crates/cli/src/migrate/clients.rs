@@ -1,5 +1,6 @@
 //! Settings of v4 about the clients of the proxy and the names left out of logs.
 use super::{accounts::Accounts, report::Report, source::Settings};
+use crate::config::Config;
 use gproxy::config::{Document, clients::origin};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -20,7 +21,8 @@ fn header(name: &str) -> Option<String> {
     (!name.is_empty() && name.chars().all(valid)).then_some(name)
 }
 
-pub fn settings(settings: &Settings, document: &mut Document, report: &mut Report) {
+/// As in v4, what is stored wins over the flags and variables.
+pub fn settings(settings: &Settings, given: &Config, document: &mut Document, report: &mut Report) {
     let mut carry = |what: &str, value: &Option<String>, read: fn(&str) -> Option<String>| {
         let mut result = Vec::new();
         for entry in list(value) {
@@ -32,11 +34,17 @@ pub fn settings(settings: &Settings, document: &mut Document, report: &mut Repor
         }
         result
     };
+    let stored = |value: &Option<String>, given: &[String]| match value {
+        Some(value) => Some(value.clone()),
+        None => serde_json::to_string(given).ok(),
+    };
+    let proxies = stored(&settings.trusted_proxies, &given.trusted_proxies);
+    let origins = stored(&settings.cors_origins, &given.cors_origins);
     let clients = &mut document.clients;
-    clients.trusted_proxies = carry("trusted proxies", &settings.trusted_proxies, |entry| {
+    clients.trusted_proxies = carry("trusted proxies", &proxies, |entry| {
         Some(entry.trim().parse::<IpAddr>().ok()?.to_string())
     });
-    clients.cors_origins = carry("CORS origins", &settings.cors_origins, origin);
+    clients.cors_origins = carry("CORS origins", &origins, origin);
     clients.forward_headers = carry("allowed headers", &settings.allowed_headers, header);
     let names = &mut document.redaction;
     names.request_headers = carry(

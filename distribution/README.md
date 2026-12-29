@@ -103,11 +103,11 @@ apply to it.
 ```sh
 docker run --detach --name gproxy --stop-timeout 40 \
   --publish 127.0.0.1:8787:8787 --volume gproxy:/var/lib/gproxy \
-  --env GPROXY_PUBLIC_URL=http://127.0.0.1:8787 gproxy:local
+  --env GPROXY_PUBLIC_BASE_URL=http://127.0.0.1:8787 gproxy:local
 docker exec gproxy cat /var/lib/gproxy/admin.token
 ```
 
-`GPROXY_PUBLIC_URL` is the address clients use. The server does not start
+`GPROXY_PUBLIC_BASE_URL` is the address clients use. The server does not start
 without it, because it listens on all container interfaces. The process runs as
 user 65532, which must be able to write to a mounted host directory. It reads
 `gproxy.toml` from the volume if present. The volume holds the master key next to

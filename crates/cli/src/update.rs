@@ -8,7 +8,6 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
     time::Duration,
@@ -36,6 +35,16 @@ impl Default for Channel {
 }
 
 impl Channel {
+    pub fn parse(name: &str) -> Result<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "release" | "releases" | "stable" => Ok(Self::Release),
+            "beta" => Ok(Self::Beta),
+            "dev" | "development" => Ok(Self::Dev),
+            "alpha" => Ok(Self::Alpha),
+            _ => Err("the update channel must be release, beta, dev or alpha".into()),
+        }
+    }
+
     fn base(self) -> String {
         let repo = option_env!("GPROXY_UPDATE_REPOSITORY").unwrap_or(env!("CARGO_PKG_REPOSITORY"));
         let release = match self {
@@ -238,28 +247,12 @@ impl Update {
     }
 }
 
-pub fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
-    let mut channel = Channel::default();
-    let mut check_only = false;
-    while let Some(arg) = args.next() {
-        match arg.to_str() {
-            Some("--check") => check_only = true,
-            Some("--channel") => {
-                channel = match args.next().as_deref().and_then(|s| s.to_str()) {
-                    Some("release") => Channel::Release,
-                    Some("beta") => Channel::Beta,
-                    Some("dev") => Channel::Dev,
-                    Some("alpha") => Channel::Alpha,
-                    _ => return Err("--channel expects release, beta, dev or alpha".into()),
-                }
-            }
-            _ => {
-                return Err(
-                    "usage: gproxy update [--check] [--channel release|beta|dev|alpha]".into(),
-                );
-            }
-        }
-    }
+/// `default` is the channel of the settings.
+pub fn run(options: crate::args::Update, default: Option<String>) -> Result<()> {
+    let channel = match options.channel.or(default) {
+        Some(name) => Channel::parse(&name)?,
+        None => Channel::default(),
+    };
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -269,7 +262,7 @@ pub fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
                 return Ok(());
             };
             println!("Available: {}", update.description());
-            if !check_only {
+            if !options.check {
                 let package = update.download(EDITION, SUFFIX).await?;
                 install(&std::env::current_exe()?.canonicalize()?, &package)?;
                 println!("Installed. Restart any running gateway to use the new build.");

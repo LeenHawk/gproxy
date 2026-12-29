@@ -3,6 +3,7 @@
 mod issuers;
 pub mod maintenance;
 mod passwords;
+pub use passwords::set_password;
 mod routes;
 
 use crate::{AccessError, Authenticate, Management, contract::routes};

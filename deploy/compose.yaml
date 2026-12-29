@@ -5,7 +5,7 @@ services:
     image: gproxy:local
     environment:
       # The address clients use. Required because the container listens on 0.0.0.0.
-      GPROXY_PUBLIC_URL: ${GPROXY_PUBLIC_URL:-http://127.0.0.1:8787}
+      GPROXY_PUBLIC_BASE_URL: ${GPROXY_PUBLIC_BASE_URL:-http://127.0.0.1:8787}
     ports:
       # Plain HTTP; put a TLS proxy in front before publishing it more widely.
       - "127.0.0.1:8787:8787"

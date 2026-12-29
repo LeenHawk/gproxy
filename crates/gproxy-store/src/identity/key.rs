@@ -104,6 +104,19 @@ impl Store {
         seal: SealKey<'_>,
     ) -> Result<(Key, String)> {
         let secret = new_secret(prefix)?;
+        self.adopt_key(account, secret, settings, now_ms, seal)
+            .await
+    }
+
+    /// Like [`create_key`](Self::create_key), with a secret chosen elsewhere.
+    pub async fn adopt_key(
+        &self,
+        account: &Account,
+        secret: String,
+        settings: KeySettings,
+        now_ms: i64,
+        seal: SealKey<'_>,
+    ) -> Result<(Key, String)> {
         let id = format!("key_{}", random::<16>()?);
         let sealed = seal(&id, &secret);
         let key = Key {

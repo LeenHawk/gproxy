@@ -65,18 +65,18 @@ For a container, replace the image through the container runtime.
 ## Export and import
 
     gproxy export --out gproxy.json
-    gproxy import --from gproxy.json --dry-run
-    gproxy import --from gproxy.json
+    gproxy import --in gproxy.json --dry-run
+    gproxy import --in gproxy.json
 
 The file holds the published configuration with the provider connections, not
 users, keys, usage or logs. `--include-secrets` adds credentials, proxy passwords
 and secret channel settings in plain text. An import keeps what the file does not
-contain, `--replace` removes it. A running instance picks the import up within 30
+contain, `--mode replace` removes it. A running instance picks the import up within 30
 seconds. The console has the same under **Settings → Export and import**.
 
 ## Migration
 
-Set `database_url` to the SQLite or PostgreSQL database of v4 and start `gproxy`. It
+Set `dsn` to the SQLite or PostgreSQL database of v4 and start `gproxy`. It
 upgrades the database once and keeps the v4 tables. To try it first, run
 `gproxy migrate --from v4.db --to new-dir --dry-run`. Review skipped records,
 pricing changes and disabled providers before switching clients. See [the
@@ -332,7 +332,7 @@ grant_types = ["authorization_code", "refresh_token"]
 scopes = ["inference"]
 ```
 
-The issuer is `public_url` plus `/v1`. With a path in `public_url` OAuth is
+The issuer is `public_base_url` plus `/v1`. With a path in `public_base_url` OAuth is
 unavailable, and the gateway refuses to start if the file lists clients.
 
 ## What is read when
@@ -354,17 +354,25 @@ free, only exchange metadata is logged, records are kept 30 days and bodies
 
 ## Settings
 
-The file is `--config FILE`, `GPROXY_CONFIG` or `./gproxy.toml`; a `.json` file
-uses the same field names. Relative `data_dir` is resolved against the file.
-Variables override the file.
+Every setting is a flag, such as `--public-base-url`, and a variable. Flags win over
+variables, those over a `.env` file in the working directory or the file named by
+`GPROXY_ENV_FILE`, and all of them over the configuration file. That is
+`--config FILE`, `GPROXY_CONFIG` or `./gproxy.toml`; a `.json` file uses the same
+field names. A relative `data_dir` in the file is resolved against the file. An empty
+variable counts as unset. `gproxy --help` lists all flags.
 
 | Field | Variable | Default |
 | --- | --- | --- |
-| `listen` | `GPROXY_LISTEN` | `127.0.0.1:8787` |
+| `host` | `GPROXY_HOST` | `127.0.0.1`, an IP address |
+| `port` | `GPROXY_PORT` | `8787` |
 | `data_dir` | `GPROXY_DATA_DIR` | `data` |
-| `public_url` | `GPROXY_PUBLIC_URL` | **Settings → Instance** in the console, then the listen address; required beyond loopback |
-| `database_url` | `GPROXY_DATABASE_URL` | SQLite in `data_dir`; or `postgres://...` |
+| `dsn` | `GPROXY_DSN` | `gproxy.db`; a SQLite file relative to `data_dir`, or `postgres://...` |
+| | `GPROXY_PERSISTENCE` | what `dsn` names; `sqlite` or `postgres` |
 | `redis_url` | `GPROXY_REDIS_URL` | in-process cache |
+| `public_base_url` | `GPROXY_PUBLIC_BASE_URL` | **Settings → Instance** in the console, then the listen address; required beyond loopback |
+| `cors_origins` | `GPROXY_CORS_ORIGINS`, `--cors-origin` | none; only for a new database, separated by commas in the variable |
+| `trusted_proxies` | `GPROXY_TRUSTED_PROXIES`, `--trusted-proxy` | as above |
+| `file_storage_dir` | `GPROXY_FILE_STORAGE_DIR` | `files`, relative to `data_dir` |
 | `[s3]` `bucket` | `GPROXY_S3_BUCKET` | files stay in `data_dir` |
 | `[s3]` `endpoint` | `GPROXY_S3_ENDPOINT` | AWS |
 | `[s3]` `region` | `GPROXY_S3_REGION` | `AWS_REGION`, then `us-east-1` |
@@ -372,9 +380,16 @@ Variables override the file.
 | `[s3]` `access_key_id` | `GPROXY_S3_ACCESS_KEY_ID` | the usual AWS variables, files and roles |
 | `[s3]` `secret_access_key` | `GPROXY_S3_SECRET_ACCESS_KEY` | as above |
 | | `GPROXY_MASTER_KEY` | `master.key`, 64 hex characters or base64 |
-| | `GPROXY_MASTER_KEY_PREVIOUS` | none; the key before the one in `GPROXY_MASTER_KEY` |
+| | `GPROXY_MASTER_KEY_NEXT` | none; the key to change to |
+| | `GPROXY_MASTER_KEY_ROTATE` | `false` |
 | | `GPROXY_ADMIN_TOKEN` | `admin.token`, at least 32 characters |
-| | `GPROXY_LOG` | `info` |
+| | `GPROXY_ADMIN_USER` | `admin`, the user that the next one is for |
+| | `GPROXY_ADMIN_PASSWORD` | none; applied at every start |
+| | `GPROXY_BOOTSTRAP_ADMIN_API_KEY`, `--admin-api-key` | generated; only for a new database |
+| | `GPROXY_CONSOLE` | `true` |
+| | `GPROXY_LOG_FORMAT` | `text`; or `json` |
+| | `GPROXY_LOG_FILTER` | `RUST_LOG`, then `info` |
+| | `GPROXY_UPDATE_CHANNEL` | the channel of the build |
 
 `master.key` and `admin.token` are generated only while the database has no
 published configuration. Afterwards a missing one stops the start: restore the
@@ -382,8 +397,9 @@ file or set the variable. The start also stops if the master key does not
 decrypt every stored credential. The variables override the files.
 
 To rotate the master key, use **Settings → Instance → Master key** in the console,
-which restarts the gateway. If `GPROXY_MASTER_KEY` is set, put the new key there and
-the old one in `GPROXY_MASTER_KEY_PREVIOUS`, then restart. Moving from `master.key` to
+which restarts the gateway. If `GPROXY_MASTER_KEY` is set, put the new key in
+`GPROXY_MASTER_KEY_NEXT`, set `GPROXY_MASTER_KEY_ROTATE` to `true` and restart. Then
+move the new key to `GPROXY_MASTER_KEY` and remove the other two. Moving from `master.key` to
 the variable needs only the new key. The start encrypts everything again in one
 transaction and stops without a change if something opens with neither key. The
 file with the old key is kept as `master.key.old` for older backups of the

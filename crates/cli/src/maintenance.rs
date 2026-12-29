@@ -2,6 +2,7 @@
 use crate::{
     Result,
     announcements::Announcements,
+    config::Config,
     secrets,
     update::{self, Channel, Update},
 };
@@ -27,6 +28,8 @@ struct Inner {
     refusal: Option<UpdateRefusal>,
     restartable: bool,
     data_dir: PathBuf,
+    channel: Channel,
+    external_key: bool,
     announcements: Announcements,
     work: Mutex<Work>,
     restart: Notify,
@@ -58,8 +61,8 @@ fn reason(error: &(dyn Error + 'static)) -> String {
     causes.fold(error.to_string(), |text, cause| format!("{text}: {cause}"))
 }
 
-fn channel() -> UpdateChannel {
-    match Channel::default() {
+fn offered(channel: Channel) -> UpdateChannel {
+    match channel {
         Channel::Release => UpdateChannel::Release,
         Channel::Beta => UpdateChannel::Beta,
         Channel::Dev => UpdateChannel::Dev,
@@ -92,46 +95,42 @@ fn refusal(path: &Path) -> Option<UpdateRefusal> {
 
 impl Executable {
     /// The path is resolved now, because it is gone once the file was replaced.
-    pub fn gateway(data_dir: &Path) -> Self {
+    pub fn gateway(config: &Config) -> Result<Self> {
         match env::current_exe().and_then(|path| path.canonicalize()) {
-            Ok(path) => Self::new(refusal(&path), true, path, data_dir),
+            Ok(path) => Self::new(refusal(&path), true, path, config),
             Err(error) => {
                 tracing::warn!(%error, "cannot find the running executable");
-                Self::new(
-                    Some(UpdateRefusal::ReadOnly),
-                    false,
-                    PathBuf::new(),
-                    data_dir,
-                )
+                Self::new(Some(UpdateRefusal::ReadOnly), false, PathBuf::new(), config)
             }
         }
     }
 
     /// The desktop app installs from its native menu.
-    pub fn desktop(data_dir: &Path) -> Self {
-        Self::new(
-            Some(UpdateRefusal::Desktop),
-            false,
-            PathBuf::new(),
-            data_dir,
-        )
+    pub fn desktop(config: &Config) -> Result<Self> {
+        Self::new(Some(UpdateRefusal::Desktop), false, PathBuf::new(), config)
     }
 
     fn new(
         refusal: Option<UpdateRefusal>,
         restartable: bool,
         path: PathBuf,
-        data_dir: &Path,
-    ) -> Self {
-        Self(Arc::new(Inner {
+        config: &Config,
+    ) -> Result<Self> {
+        let channel = match &config.update_channel {
+            Some(name) => Channel::parse(name)?,
+            None => Channel::default(),
+        };
+        Ok(Self(Arc::new(Inner {
             path,
             refusal,
             restartable,
-            data_dir: data_dir.into(),
+            data_dir: config.data_dir.clone(),
+            channel,
+            external_key: config.master_key.is_set(),
             announcements: Announcements::default(),
             work: Mutex::default(),
             restart: Notify::new(),
-        }))
+        })))
     }
 
     pub fn hook(&self) -> Arc<dyn Maintenance> {
@@ -212,13 +211,13 @@ impl Maintenance for Executable {
                 commit: option_env!("GPROXY_BUILD_COMMIT")
                     .filter(|commit| !commit.is_empty())
                     .map(Into::into),
-                channel: Some(channel()),
+                channel: Some(offered(self.0.channel)),
             },
             refusal: self.0.refusal,
             restart: self.0.restartable,
             rollback: self.0.refusal.is_none() && update::previous(&self.0.path).is_file(),
             replaced: work.replaced,
-            master_key: Some(match secrets::external() {
+            master_key: Some(match self.0.external_key {
                 true => MasterKeySource::Environment,
                 false => MasterKeySource::File,
             }),
@@ -312,7 +311,7 @@ impl Maintenance for Executable {
     }
 
     fn rotate_master_key(&self) -> std::result::Result<(), String> {
-        if secrets::external() {
+        if self.0.external_key {
             return Err("GPROXY_MASTER_KEY sets the master key".into());
         }
         drop(self.0.idle()?);

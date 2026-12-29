@@ -40,7 +40,7 @@ use tokio::{
 /// In-flight requests get this long to finish after a stop signal.
 const DRAIN: Duration = Duration::from_secs(30);
 
-const NO_PUBLIC_URL: &str = "set public_url when listening beyond loopback";
+const NO_PUBLIC_URL: &str = "set public_base_url when listening beyond loopback";
 
 struct Opened {
     channels: Arc<Channels>,
@@ -68,11 +68,13 @@ fn utf8(path: &Path) -> Result<&str> {
         .ok_or_else(|| "data_dir must be valid UTF-8".into())
 }
 
-fn sqlite_url(data_dir: &Path) -> Result<String> {
-    let path = data_dir.join("gproxy.db");
+fn sqlite_url(data_dir: &Path, dsn: &str) -> Result<String> {
+    let file = dsn.strip_prefix("sqlite://").unwrap_or(dsn);
+    let file = file.split_once('?').map_or(file, |(file, _)| file);
+    let path = data_dir.join(file);
     let text = utf8(&path)?;
     if text.contains(['?', '#', '%']) {
-        return Err("data_dir must not contain '?', '#' or '%' when using SQLite".into());
+        return Err("the path of a SQLite database must not contain '?', '#' or '%'".into());
     }
     // SQLite gives its journal files the mode of the database.
     match secrets::create(&path) {
@@ -85,14 +87,14 @@ fn sqlite_url(data_dir: &Path) -> Result<String> {
 
 async fn open(config: &Config) -> Result<Opened> {
     let data_dir = private_dir(&config.data_dir)?;
-    let database = match &config.database_url {
-        Some(url) => url.clone(),
-        None => sqlite_url(&data_dir)?,
+    let database = match config.dsn.as_deref() {
+        Some(url) if migrate::is_postgres(url) => url.to_owned(),
+        dsn => sqlite_url(&data_dir, dsn.unwrap_or("gproxy.db"))?,
     };
     // Errors of a configured database may quote its URL.
     let store = Store::connect(&database).await.map_err(|error| {
-        if config.database_url.is_some() {
-            "cannot open the configured database, check database_url".into()
+        if config.dsn.is_some() {
+            "cannot open the configured database, check dsn".into()
         } else {
             context("open database")(error)
         }
@@ -142,10 +144,10 @@ async fn open(config: &Config) -> Result<Opened> {
         .await
         .map_err(context("read configuration"))?
         == 0;
-    if fresh && config.public_url.is_none() && !config.listen.ip().is_loopback() {
+    if fresh && config.public_base_url.is_none() && !config.host.is_loopback() {
         return Err(NO_PUBLIC_URL.into());
     }
-    let key = secrets::master_key(&data_dir, fresh)?;
+    let key = secrets::master_key(&data_dir, config.master_key, fresh)?;
     let credentials = Credentials::new(store.clone(), key.current);
     let previous = key
         .previous
@@ -170,11 +172,13 @@ async fn open(config: &Config) -> Result<Opened> {
             .map_err(context("load provider connections"))?;
     }
     verify_key(&store, &credentials).await?;
-    let admin_token = secrets::admin_token(&data_dir, fresh)?;
+    let admin_token = secrets::admin_token(&data_dir, config.admin.token.as_deref(), fresh)?;
     if fresh {
         bootstrap::credentials(config, &store, &credentials).await?;
-        bootstrap::administrator(&store, &credentials, &data_dir).await?;
+        let key = config.admin.api_key.as_deref();
+        bootstrap::administrator(&store, &credentials, &data_dir, key).await?;
     }
+    bootstrap::password(config, &store).await?;
 
     let (cache, memory): (Arc<dyn Cache>, _) = match &config.redis_url {
         Some(url) => {
@@ -192,11 +196,16 @@ async fn open(config: &Config) -> Result<Opened> {
     let [log_files, files, tokenizers] = match &config.s3 {
         Some(s3) => storage::remote(s3, &data_dir).await?,
         None => {
-            let open = |name: &str| -> Result<file::Operator> {
+            let open = |name: &Path| -> Result<file::Operator> {
                 let dir = private_dir(&data_dir.join(name))?;
                 file::filesystem(utf8(&dir)?).map_err(context("open file storage"))
             };
-            [open("logs")?, open("files")?, open("tokenizers")?]
+            let files = config.file_storage_dir.as_deref();
+            [
+                open("logs".as_ref())?,
+                open(files.unwrap_or("files".as_ref()))?,
+                open("tokenizers".as_ref())?,
+            ]
         }
     };
     if let Some(previous) = &previous {
@@ -279,7 +288,10 @@ async fn oauth(
 
 /// The host configuration wins over what is stored.
 fn base_url(config: &Config, stored: Option<&str>, address: SocketAddr) -> Result<String> {
-    let url = config.public_url.clone().or(stored.map(without_version));
+    let url = config
+        .public_base_url
+        .clone()
+        .or(stored.map(without_version));
     if url.is_none() && !address.ip().is_loopback() {
         return Err(NO_PUBLIC_URL.into());
     }
@@ -325,9 +337,9 @@ pub async fn init(config: Config) -> Result<()> {
 
 /// Validate without touching the data directory or the configured services.
 pub async fn check(config: Config) -> Result<()> {
-    let base = base_url(&config, None, config.listen).unwrap_or_else(|_| {
-        eprintln!("public_url is not set. The database has to contain it");
-        format!("http://{}", config.listen)
+    let base = base_url(&config, None, config.listen()).unwrap_or_else(|_| {
+        eprintln!("public_base_url is not set. The database has to contain it");
+        format!("http://{}", config.listen())
     });
     let store = Store::connect("sqlite::memory:")
         .await
@@ -575,7 +587,7 @@ async fn sync_models(manager: &Manager, channels: &Channels) {
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub async fn serve(config: Config) -> Result<()> {
-    let executable = crate::maintenance::Executable::gateway(&config.data_dir);
+    let executable = crate::maintenance::Executable::gateway(&config)?;
     let instance = start(config, Some(executable.hook())).await?;
     let signal = stop_signal().map_err(context("listen for stop signals"))?;
     let stopped = async {
@@ -612,9 +624,9 @@ pub struct Instance {
 }
 
 pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) -> Result<Instance> {
-    let listener = Listener::bind(config.listen)
+    let listener = Listener::bind(config.listen())
         .await
-        .map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
+        .map_err(|e| format!("cannot listen on {}: {e}", config.listen()))?;
     let address = listener.local_addr().map_err(context("read address"))?;
     let Opened {
         channels,
@@ -639,7 +651,7 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
     .with_channels(channels.clone())
     .with_logs(logs);
     operator = operator
-        .with_public_url(config.public_url.clone())
+        .with_public_url(config.public_base_url.clone())
         .with_console(console.clone());
     if let Some(hook) = maintenance {
         operator = operator.with_maintenance(hook);
@@ -657,15 +669,16 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         .with_mounts(manager.clone());
     let store = manager.store().clone();
     let management = operator.management();
-    let server = crate::server(listener, api, management.clone(), console).with_health(move || {
-        let store = store.clone();
-        async move {
-            matches!(
-                time::timeout(Duration::from_secs(2), store.config_revision()).await,
-                Ok(Ok(_))
-            )
-        }
-    });
+    let server = crate::server(listener, api, management.clone(), console, config.console)
+        .with_health(move || {
+            let store = store.clone();
+            async move {
+                matches!(
+                    time::timeout(Duration::from_secs(2), store.config_revision()).await,
+                    Ok(Ok(_))
+                )
+            }
+        });
     announce(&config);
     Ok(Instance {
         server,

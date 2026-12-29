@@ -3,6 +3,7 @@
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod announcements;
+pub mod args;
 mod bootstrap;
 pub mod config;
 pub mod host;
@@ -31,8 +32,13 @@ pub fn server(
     api: Api,
     management: Management,
     console: Arc<CustomConsole>,
+    serve_console: bool,
 ) -> Server {
-    Server::new(listener, api, management).with_console(asset, console)
+    let server = Server::new(listener, api, management);
+    match serve_console {
+        true => server.with_console(asset, console),
+        false => server,
+    }
 }
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;

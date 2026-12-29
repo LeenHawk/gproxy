@@ -22,7 +22,7 @@ mod upgrade;
 mod usage;
 
 use crate::{
-    Result, bootstrap,
+    Result, args, bootstrap,
     config::{Config, without_version},
     context, secrets,
 };
@@ -40,13 +40,13 @@ use gproxy::{
     store::{LogStore, Store},
 };
 use network::Network;
+pub use postgres::is_url as is_postgres;
 use report::Report;
 use sea_orm::{ConnectOptions, Database, DbBackend, Statement};
 use serde_json::{Value, json};
 use source::{MasterKey, Source};
 use std::{
     collections::BTreeMap,
-    ffi::OsString,
     fs,
     io::Write,
     num::{NonZeroU64, NonZeroUsize},
@@ -54,31 +54,6 @@ use std::{
     sync::Arc,
 };
 pub use upgrade::upgrade;
-
-const HELP: &str = "\
-Usage: gproxy migrate --from SOURCE --to NEW_DIR [--database URL] [--dry-run]
-
-Build a new data directory from a gproxy v4 database, or from the JSON of
-`gproxy export`. An export has the configuration only, no users, keys,
-permissions or usage. Stop v4 first.
-
-Options:
-  --from SOURCE   A v4 SQLite file, postgres://USER@HOST/DATABASE or an export.
-                  It is only read
-  --to DIR        Must not exist or must be empty
-  --database URL  Write to this PostgreSQL database instead of SQLite in DIR. It
-                  must not contain v5 tables
-  --files DIR     The v4 files directory. By default `files` next to a v4 SQLite
-                  file
-  --dry-run       Do and check everything, then keep nothing
-  -h, --help      Print help
-
-Environment:
-  GPROXY_MASTER_KEY   The v4 master key, if v4 encrypted its secrets. If set, the
-                      new instance uses it too, and needs it at every start
-  PGPASSWORD          The password of a PostgreSQL URL that has none
-  GPROXY_ADMIN_TOKEN  Used instead of a generated one
-";
 
 /// Tables without a v5 counterpart still hold rows someone may look for.
 const LEFT_BEHIND: &str = "not migrated, see migration.md";
@@ -88,38 +63,23 @@ struct Options {
     to: PathBuf,
     database: Option<String>,
     files: Option<PathBuf>,
-    /// Used instead of the one of v4.
-    public_url: Option<String>,
+    /// The settings of an upgrade in place.
+    given: Config,
     dry_run: bool,
 }
 
-/// `args` follow the command name.
-pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
-    let (mut from, mut to, mut dry_run) = (None, None, false);
-    let (mut database, mut files) = (None, None);
-    while let Some(arg) = args.next() {
-        match arg.to_str() {
-            Some("-h" | "--help") => {
-                print!("{HELP}");
-                return Ok(());
-            }
-            Some("--from") => from = args.next(),
-            Some("--to") => to = args.next(),
-            Some("--database") => {
-                database = Some(utf8(args.next().ok_or("--database needs a URL")?)?);
-            }
-            Some("--files") => files = Some(args.next().ok_or("--files needs a directory")?.into()),
-            Some("--dry-run") => dry_run = true,
-            _ => return Err("unknown argument, see gproxy migrate --help".into()),
-        }
-    }
+pub fn main(args: args::Migrate, given: Config) -> Result<()> {
     let options = Options {
-        from: utf8(from.ok_or("--from needs a v4 database or export")?)?,
-        to: to.ok_or("--to needs a new directory")?.into(),
-        database,
-        files,
-        public_url: None,
-        dry_run,
+        from: args.from,
+        to: args.to,
+        database: args.database,
+        files: args.files,
+        given: Config {
+            master_key: given.master_key,
+            admin: given.admin,
+            ..Default::default()
+        },
+        dry_run: args.dry_run,
     };
     let to = std::path::absolute(&options.to).map_err(context("resolve --to"))?;
     let taken = match fs::read_dir(&to) {
@@ -165,11 +125,6 @@ pub fn main(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let dir = to.display();
     println!("read {dir}/migration-report.json, then start: gproxy serve -c {dir}/gproxy.toml");
     Ok(())
-}
-
-fn utf8(text: OsString) -> Result<String> {
-    text.into_string()
-        .map_err(|_| "arguments must be valid UTF-8".into())
 }
 
 /// A private directory next to the target, so that renaming it is atomic.
@@ -239,7 +194,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
         dry_run: options.dry_run,
         ..Default::default()
     };
-    let master = MasterKey::from_env()?;
+    let master = MasterKey(options.given.master_key.of_v4());
     let now = bootstrap::now_ms();
     let (source, mut data, accounts) =
         if postgres::is_url(&options.from) || export::is_database(Path::new(&options.from))? {
@@ -271,14 +226,17 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
         .sync_schema()
         .await
         .map_err(context("create schema"))?;
-    let vault = Credentials::new(store.clone(), secrets::master_key(dir, true)?.current);
-    secrets::admin_token(dir, true)?;
-    bootstrap::administrator(&store, &vault, dir).await?;
+    let vault = Credentials::new(
+        store.clone(),
+        secrets::master_key(dir, options.given.master_key, true)?.current,
+    );
+    secrets::admin_token(dir, options.given.admin.token.as_deref(), true)?;
+    bootstrap::administrator(&store, &vault, dir, None).await?;
 
     let mut config = configuration(&data, &mut report);
-    let public_url = config.public_url.clone();
-    if options.public_url.is_some() {
-        config.public_url = options.public_url.clone();
+    let public_url = config.public_base_url.clone();
+    if options.given.public_base_url.is_some() {
+        config.public_base_url = options.given.public_base_url.clone();
     }
     let exported = source.is_none();
     let mut builder = Builder::new(&data, &accounts.keys, &accounts.teams, &config, exported);
@@ -287,7 +245,12 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     builder.administrators(accounts.administrators());
     instance::settings(&data.settings, &mut builder.document, &mut report);
     builder.document.instance.public_url = public_url;
-    clients::settings(&data.settings, &mut builder.document, &mut report);
+    clients::settings(
+        &data.settings,
+        &options.given,
+        &mut builder.document,
+        &mut report,
+    );
     clients::allowlists(&accounts, &mut builder.document, &mut report);
 
     let ids = credentials(&master, &data, &vault, &mut report).await?;
@@ -388,7 +351,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
         "data_dir": ".",
     });
     if let Some(url) = &options.database {
-        file["database_url"] = json!(url);
+        file["dsn"] = json!(url);
     }
     let text = toml::to_string(&file).map_err(context("write gproxy.toml"))?;
     publish(profiles, dir, store, vault.clone(), builder.document).await?;
@@ -432,7 +395,7 @@ fn configuration(data: &Data, report: &mut Report) -> Config {
     let url = without_version(url);
     let plain = gproxy::config::is_public_url(&url);
     if plain {
-        config.public_url = Some(url);
+        config.public_base_url = Some(url);
     } else if !url.is_empty() {
         report.warn("settings: the public URL is not a plain HTTP(S) URL and is left out");
     }

@@ -4,6 +4,7 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use axum::http::StatusCode;
+use gproxy::store::Store;
 use tokio::sync::Semaphore;
 
 static WORKERS: Semaphore = Semaphore::const_new(2);
@@ -65,4 +66,40 @@ pub(super) async fn verify(
         Ok(id)
     })
     .await
+}
+
+/// Give the user with this name the password, or `administrator` both.
+/// Changing the password signs the user out.
+pub async fn set_password(
+    store: &Store,
+    administrator: &str,
+    username: &str,
+    password: &str,
+) -> Result<(), String> {
+    let failed = |error: gproxy::store::Error| error.to_string();
+    let known = store.password_login(username).await.map_err(failed)?;
+    if known.is_some() && verify(password.to_owned(), known.clone()).await.is_ok() {
+        return Ok(());
+    }
+    let hash = hash(password.to_owned())
+        .await
+        .map_err(|_| "use 8 to 1024 characters")?;
+    let id = match &known {
+        Some((id, _)) => {
+            let set = store.set_console_password(id, hash, false).await;
+            set.map_err(failed)?;
+            id
+        }
+        None => {
+            store
+                .import_console_identity(administrator, username.to_owned(), Some(hash))
+                .await
+                .map_err(failed)?;
+            administrator
+        }
+    };
+    store
+        .end_sessions(id, None)
+        .await
+        .map_err(|e| e.to_string())
 }

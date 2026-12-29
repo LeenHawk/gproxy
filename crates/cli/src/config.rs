@@ -1,5 +1,9 @@
-//! Host settings: an optional TOML or JSON file, then `GPROXY_*` variables.
-use crate::Result;
+//! Host settings: an optional TOML or JSON file, then variables and flags.
+use crate::{
+    Result,
+    args::{self, Options, flag, list, text},
+    secrets,
+};
 use gproxy::{
     oauth::Client,
     standard::{OpenAiApi, Profile, Services},
@@ -7,30 +11,54 @@ use gproxy::{
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashSet},
-    env, fs,
-    net::{Ipv4Addr, SocketAddr},
+    fs,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
 };
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
-    pub listen: SocketAddr,
+    pub host: IpAddr,
+    pub port: u16,
     /// Relative paths are resolved against the configuration file.
     pub data_dir: PathBuf,
     /// The address clients use, without the `/v1` suffix.
-    pub public_url: Option<String>,
-    pub database_url: Option<String>,
+    pub public_base_url: Option<String>,
+    /// PostgreSQL, or a SQLite file relative to `data_dir`.
+    pub dsn: Option<String>,
     pub redis_url: Option<String>,
+    /// Relative to `data_dir`.
+    pub file_storage_dir: Option<PathBuf>,
+    /// Published once, when the database is new.
+    pub cors_origins: Vec<String>,
+    /// Published once, when the database is new.
+    pub trusted_proxies: Vec<String>,
     /// Holds files, logged media and vocabularies instead of `data_dir`.
     pub s3: Option<S3>,
     /// Published once, when the database is new.
     pub providers: Vec<Provider>,
     /// Each OAuth client is imported once. The database owns it afterwards.
     pub oauth_clients: Vec<Client>,
+    #[serde(skip)]
+    pub master_key: secrets::Given,
+    #[serde(skip)]
+    pub admin: Admin,
+    #[serde(skip)]
+    pub update_channel: Option<String>,
+    #[serde(skip)]
+    pub console: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Default)]
+pub struct Admin {
+    pub user: Option<String>,
+    pub password: Option<String>,
+    pub api_key: Option<String>,
+    pub token: Option<String>,
+}
+
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {
     /// Also names its profile and its credential.
@@ -54,7 +82,7 @@ pub struct Provider {
     pub websocket: bool,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct S3 {
     pub bucket: String,
@@ -69,18 +97,16 @@ pub struct S3 {
 }
 
 impl S3 {
-    fn from_env(file: Option<Self>) -> Result<Option<Self>> {
-        let mut s3 = file.unwrap_or_default();
-        if let Some(value) = var("GPROXY_S3_BUCKET")? {
-            s3.bucket = value;
-        }
-        if let Some(value) = var("GPROXY_S3_PREFIX")? {
-            s3.prefix = value;
-        }
-        s3.endpoint = var("GPROXY_S3_ENDPOINT")?.or(s3.endpoint);
-        s3.region = var("GPROXY_S3_REGION")?.or(s3.region);
-        s3.access_key_id = var("GPROXY_S3_ACCESS_KEY_ID")?.or(s3.access_key_id);
-        s3.secret_access_key = var("GPROXY_S3_SECRET_ACCESS_KEY")?.or(s3.secret_access_key);
+    fn merge(file: Option<Self>, options: args::S3) -> Result<Option<Self>> {
+        let file = file.unwrap_or_default();
+        let s3 = Self {
+            bucket: text(options.s3_bucket).unwrap_or(file.bucket),
+            prefix: text(options.s3_prefix).unwrap_or(file.prefix),
+            endpoint: text(options.s3_endpoint).or(file.endpoint),
+            region: text(options.s3_region).or(file.region),
+            access_key_id: text(options.s3_access_key_id).or(file.access_key_id),
+            secret_access_key: text(options.s3_secret_access_key).or(file.secret_access_key),
+        };
         if s3.bucket.is_empty() {
             let set = s3.endpoint.is_some() || s3.access_key_id.is_some();
             return match set {
@@ -98,23 +124,41 @@ impl S3 {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            listen: (Ipv4Addr::LOCALHOST, 8787).into(),
+            host: Ipv4Addr::LOCALHOST.into(),
+            port: 8787,
             data_dir: "data".into(),
-            public_url: None,
-            database_url: None,
+            public_base_url: None,
+            dsn: None,
             redis_url: None,
+            file_storage_dir: None,
+            cors_origins: Vec::new(),
+            trusted_proxies: Vec::new(),
             s3: None,
             providers: Vec::new(),
             oauth_clients: Vec::new(),
+            master_key: Default::default(),
+            admin: Default::default(),
+            update_channel: None,
+            console: true,
         }
     }
 }
 
-fn var(name: &str) -> Result<Option<String>> {
-    match env::var(name) {
-        Ok(value) => Ok(Some(value).filter(|value| !value.is_empty())),
-        Err(env::VarError::NotPresent) => Ok(None),
-        Err(env::VarError::NotUnicode(_)) => Err(format!("{name} is not valid UTF-8").into()),
+/// `--persistence` can only confirm what the DSN names.
+fn backend(persistence: Option<&str>, dsn: Option<&str>) -> Result<()> {
+    let scheme = dsn.and_then(|dsn| Some(dsn.split_once("://")?.0));
+    let postgres = matches!(scheme, Some("postgres" | "postgresql"));
+    if !postgres && !matches!(scheme, None | Some("sqlite")) {
+        return Err("dsn must name a PostgreSQL or SQLite database".into());
+    }
+    match persistence.map(str::to_ascii_lowercase).as_deref() {
+        None => Ok(()),
+        Some("sqlite" | "db") if !postgres => Ok(()),
+        Some("postgres" | "postgresql") if postgres => Ok(()),
+        Some("sqlite" | "db" | "postgres" | "postgresql") => {
+            Err("persistence does not match dsn".into())
+        }
+        Some(_) => Err("persistence must be sqlite or postgres".into()),
     }
 }
 
@@ -125,52 +169,67 @@ pub fn without_version(url: &str) -> String {
 
 impl Config {
     /// An explicit file must exist. `gproxy.toml` is used only if present.
-    pub fn load(explicit: Option<PathBuf>) -> Result<Self> {
-        let path = match explicit {
-            Some(path) => Some(path),
-            None => var("GPROXY_CONFIG")?.map(PathBuf::from).or_else(|| {
-                let default = PathBuf::from("gproxy.toml");
-                default.exists().then_some(default)
-            }),
-        };
-        Self::resolve(path, Self::default())
+    pub fn load(options: Options) -> Result<Self> {
+        let default = PathBuf::from("gproxy.toml");
+        let default = default.exists().then_some(default);
+        Self::resolve(options, default, Self::default())
     }
 
     /// Launching from a file manager must never pick up a gproxy.toml from
     /// its working directory. An explicit user configuration still wins.
-    pub fn desktop(dir: &Path) -> Result<Self> {
+    pub fn desktop(options: Options, dir: &Path) -> Result<Self> {
         let file = dir.join("gproxy.toml");
-        let path = var("GPROXY_CONFIG")?
-            .map(PathBuf::from)
-            .or_else(|| file.exists().then_some(file));
-        Self::resolve(
-            path,
-            Self {
-                data_dir: dir.join("data"),
-                ..Default::default()
-            },
-        )
+        let defaults = Self {
+            data_dir: dir.join("data"),
+            ..Default::default()
+        };
+        Self::resolve(options, file.exists().then_some(file), defaults)
     }
 
-    fn resolve(path: Option<PathBuf>, defaults: Self) -> Result<Self> {
-        let mut config = match &path {
-            Some(path) => Self::read(path)?,
+    fn resolve(options: Options, file: Option<PathBuf>, defaults: Self) -> Result<Self> {
+        let mut config = match text(options.config).map(PathBuf::from).or(file) {
+            Some(path) => Self::read(&path)?,
             None => defaults,
         };
-        if let Some(value) = var("GPROXY_LISTEN")? {
-            config.listen = value.parse().map_err(|_| "GPROXY_LISTEN must be IP:port")?;
+        if let Some(host) = text(options.host) {
+            config.host = host.parse().map_err(|_| "host must be an IP address")?;
         }
-        if let Some(value) = var("GPROXY_DATA_DIR")? {
-            config.data_dir = value.into();
+        if let Some(port) = text(options.port) {
+            config.port = port.parse().map_err(|_| "port must be a number to 65535")?;
         }
-        config.public_url = var("GPROXY_PUBLIC_URL")?
-            .or(config.public_url)
+        if let Some(dir) = text(options.data_dir) {
+            config.data_dir = dir.into();
+        }
+        config.public_base_url = text(options.public_base_url)
+            .or(config.public_base_url)
             .map(|url| without_version(&url));
-        config.database_url = var("GPROXY_DATABASE_URL")?.or(config.database_url);
-        config.redis_url = var("GPROXY_REDIS_URL")?.or(config.redis_url);
-        config.s3 = S3::from_env(config.s3)?;
+        config.dsn = text(options.dsn).or(config.dsn);
+        backend(text(options.persistence).as_deref(), config.dsn.as_deref())?;
+        config.redis_url = text(options.redis_url).or(config.redis_url);
+        let files = text(options.file_storage_dir).map(PathBuf::from);
+        config.file_storage_dir = files.or(config.file_storage_dir);
+        config.s3 = S3::merge(config.s3, options.s3)?;
+        config.cors_origins = list(options.cors_origins).unwrap_or(config.cors_origins);
+        config.trusted_proxies = list(options.trusted_proxies).unwrap_or(config.trusted_proxies);
+        config.master_key = secrets::Given::new(
+            text(options.master_key),
+            text(options.master_key_next),
+            flag(options.master_key_rotate, "master-key-rotate")?.unwrap_or(false),
+        )?;
+        config.admin = Admin {
+            user: text(options.admin_user),
+            password: options.admin_password.filter(|text| !text.is_empty()),
+            api_key: text(options.admin_api_key),
+            token: text(options.admin_token),
+        };
+        config.update_channel = text(options.update_channel);
+        config.console = flag(options.console, "console")?.unwrap_or(true);
         config.check()?;
         Ok(config)
+    }
+
+    pub fn listen(&self) -> SocketAddr {
+        (self.host, self.port).into()
     }
 
     fn read(path: &Path) -> Result<Self> {
@@ -224,11 +283,11 @@ impl Config {
             }
         }
         if self
-            .public_url
+            .public_base_url
             .as_deref()
             .is_some_and(|url| !gproxy::config::is_public_url(url))
         {
-            return Err("public_url must be a plain HTTP(S) URL".into());
+            return Err("public_base_url must be a plain HTTP(S) URL".into());
         }
         Ok(())
     }

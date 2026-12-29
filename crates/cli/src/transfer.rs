@@ -1,64 +1,17 @@
 //! `gproxy export` and `gproxy import`. They open the data directory themselves
 //! and can run beside a serving instance, which picks the import up.
-use crate::{Result, config::Config, context, host};
+use crate::{
+    Result,
+    args::{Export, Import, ImportMode},
+    config::Config,
+    context, host,
+};
 use gproxy::standard::{ImportChanges, ImportConfiguration};
-use std::{ffi::OsString, fs, io::Write, path::PathBuf};
+use std::{fs, io::Write};
 
-const HELP: &str = "\
-Usage: gproxy export --out FILE [--include-secrets] [-c FILE]
-       gproxy import --from FILE [--replace] [--dry-run] [-c FILE]
-
-export writes the configuration with the provider connections to a new file.
-  --include-secrets  Add credentials, proxy passwords and secret settings, all
-                     readable. Keep the file as safe as the credentials
-
-import shows what changes and applies it.
-  --replace   Remove what the file does not contain. By default it is kept, and
-              only entries with the same ID are overwritten
-  --dry-run   Only show what changes
-";
-
-#[derive(Default)]
-struct Options {
-    config: Option<PathBuf>,
-    file: Option<PathBuf>,
-    secrets: bool,
-    replace: bool,
-    dry_run: bool,
-}
-
-/// None after printing the help text.
-fn options(import: bool, mut args: impl Iterator<Item = OsString>) -> Result<Option<Options>> {
-    let mut options = Options::default();
-    while let Some(arg) = args.next() {
-        let mut file = |name: &str| {
-            let file = args.next().ok_or_else(|| format!("{name} needs a file"))?;
-            Ok::<_, String>(Some(PathBuf::from(file)))
-        };
-        match arg.to_str() {
-            Some("-h" | "--help") => {
-                print!("{HELP}");
-                return Ok(None);
-            }
-            Some("-c" | "--config") => options.config = file("--config")?,
-            Some("--out") if !import => options.file = file("--out")?,
-            Some("--include-secrets") if !import => options.secrets = true,
-            Some("--from") if import => options.file = file("--from")?,
-            Some("--replace") if import => options.replace = true,
-            Some("--dry-run") if import => options.dry_run = true,
-            _ => return Err("unknown argument, see --help".into()),
-        }
-    }
-    Ok(Some(options))
-}
-
-pub fn export(args: impl Iterator<Item = OsString>) -> Result<()> {
-    let Some(options) = options(false, args)? else {
-        return Ok(());
-    };
-    let out = options.file.ok_or("--out is needed")?;
-    let config = Config::load(options.config)?;
-    if config.database_url.is_none() && !config.data_dir.join("gproxy.db").exists() {
+pub fn export(options: Export, config: Config) -> Result<()> {
+    let out = options.out;
+    if config.dsn.is_none() && !config.data_dir.join("gproxy.db").exists() {
         return Err(format!("no instance in {}", config.data_dir.display()).into());
     }
     let mut create = fs::OpenOptions::new();
@@ -70,7 +23,7 @@ pub fn export(args: impl Iterator<Item = OsString>) -> Result<()> {
         .map_err(|e| format!("cannot create {}: {e}", out.display()))?;
     let written = run(host::offline(&config, async |manager, channels| {
         let text = channels
-            .export(manager, options.secrets)
+            .export(manager, options.include_secrets)
             .await
             .map_err(context("export"))?;
         file.write_all(text.as_bytes()).map_err(context("write"))?;
@@ -80,7 +33,7 @@ pub fn export(args: impl Iterator<Item = OsString>) -> Result<()> {
         let _ = fs::remove_file(&out);
         return written;
     }
-    if options.secrets {
+    if options.include_secrets {
         eprintln!("warning: anyone who can read this file can use the credentials in it");
     } else {
         eprintln!("credentials and other secrets are left out, see --include-secrets");
@@ -89,17 +42,13 @@ pub fn export(args: impl Iterator<Item = OsString>) -> Result<()> {
     Ok(())
 }
 
-pub fn import(args: impl Iterator<Item = OsString>) -> Result<()> {
-    let Some(options) = options(true, args)? else {
-        return Ok(());
-    };
-    let from = options.file.ok_or("--from is needed")?;
+pub fn import(options: Import, config: Config) -> Result<()> {
+    let from = options.input;
     let input = ImportConfiguration {
         file: fs::read_to_string(&from)
             .map_err(|e| format!("cannot read {}: {e}", from.display()))?,
-        replace: options.replace,
+        replace: options.mode == ImportMode::Replace,
     };
-    let config = Config::load(options.config)?;
     run(host::offline(&config, async |manager, channels| {
         let preview = channels
             .preview_import(manager, &input)

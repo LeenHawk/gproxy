@@ -7,7 +7,7 @@ image=${1:?usage: gproxy-container-smoke.sh IMAGE}
 engine=${ENGINE:-docker}
 
 id=$("$engine" run --detach --publish 127.0.0.1::8787 \
-  --env GPROXY_PUBLIC_URL=http://127.0.0.1:8787 "$image")
+  --env GPROXY_PUBLIC_BASE_URL=http://127.0.0.1:8787 "$image")
 trap '"$engine" rm --force --volumes "$id" >/dev/null' EXIT
 address=$("$engine" port "$id" 8787/tcp)
 

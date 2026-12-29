@@ -5,7 +5,7 @@ use base64::{
     engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD},
 };
 use std::{
-    env, fs,
+    fs,
     io::{self, Write},
     path::{Path, PathBuf},
 };
@@ -25,15 +25,11 @@ fn random_hex() -> Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The variable wins over the file. A missing file is generated only if
+/// A given value wins over the file. A missing file is generated only if
 /// `generate` allows it.
-fn load(name: &str, path: &Path, generate: bool) -> Result<String> {
-    match env::var(name) {
-        Ok(value) if !value.is_empty() => return Ok(value),
-        Ok(_) | Err(env::VarError::NotPresent) => {}
-        Err(env::VarError::NotUnicode(_)) => {
-            return Err(format!("{name} is not valid UTF-8").into());
-        }
+fn load(given: Option<&str>, name: &str, path: &Path, generate: bool) -> Result<String> {
+    if let Some(value) = given {
+        return Ok(value.to_owned());
     }
     let failed = |e: io::Error| format!("{}: {e}", path.display());
     match fs::read_to_string(path) {
@@ -55,13 +51,44 @@ fn load(name: &str, path: &Path, generate: bool) -> Result<String> {
     Ok(value)
 }
 
-const MASTER: &str = "GPROXY_MASTER_KEY";
-const PREVIOUS: &str = "GPROXY_MASTER_KEY_PREVIOUS";
-
 const NEXT: &str = "master.key.next";
 const OLD: &str = "master.key.old";
 
 type Key = [u8; 32];
+
+/// The master key from the settings instead of `master.key`.
+#[derive(Clone, Copy, Default)]
+pub struct Given {
+    current: Option<Key>,
+    /// Set while the key is being changed.
+    previous: Option<Key>,
+}
+
+impl Given {
+    pub fn new(key: Option<String>, next: Option<String>, rotate: bool) -> Result<Self> {
+        let key = key.as_deref().map(parse).transpose()?;
+        if !rotate {
+            return Ok(Self {
+                current: key,
+                previous: None,
+            });
+        }
+        let next = next.ok_or("master-key-rotate needs master-key-next")?;
+        Ok(Self {
+            current: Some(parse(&next)?),
+            previous: key,
+        })
+    }
+
+    pub fn is_set(self) -> bool {
+        self.current.is_some()
+    }
+
+    /// The one that v4 encrypted with.
+    pub fn of_v4(self) -> Option<Key> {
+        self.previous.or(self.current)
+    }
+}
 
 /// The key in use, and the one that may still encrypt what is stored.
 pub struct MasterKey {
@@ -104,18 +131,12 @@ fn key_file(path: &Path) -> Result<Option<Key>> {
     }
 }
 
-/// Whether the environment and not a file sets the master key.
-pub fn external() -> bool {
-    env::var_os(MASTER).is_some_and(|value| !value.is_empty())
-}
-
-pub fn master_key(data_dir: &Path, generate: bool) -> Result<MasterKey> {
+pub fn master_key(data_dir: &Path, given: Given, generate: bool) -> Result<MasterKey> {
     let file = data_dir.join("master.key");
-    if external() {
-        let current = parse(load(MASTER, &file, false)?.trim())?;
-        let previous = match env::var(PREVIOUS) {
-            Ok(text) if !text.is_empty() => Some(parse(text.trim())?),
-            _ => key_file(&file)?,
+    if let Some(current) = given.current {
+        let previous = match given.previous {
+            None => key_file(&file)?,
+            key => key,
         };
         return Ok(MasterKey {
             current,
@@ -136,7 +157,7 @@ pub fn master_key(data_dir: &Path, generate: bool) -> Result<MasterKey> {
         });
     }
     Ok(MasterKey {
-        current: parse(&load(MASTER, &file, generate)?)?,
+        current: parse(&load(None, "GPROXY_MASTER_KEY", &file, generate)?)?,
         // Another process may have stored something after the change.
         previous: key_file(&data_dir.join(OLD))?,
         next: None,
@@ -173,12 +194,9 @@ impl MasterKey {
     }
 }
 
-pub fn admin_token(data_dir: &Path, generate: bool) -> Result<String> {
-    let token = load(
-        "GPROXY_ADMIN_TOKEN",
-        &data_dir.join("admin.token"),
-        generate,
-    )?;
+pub fn admin_token(data_dir: &Path, given: Option<&str>, generate: bool) -> Result<String> {
+    let file = data_dir.join("admin.token");
+    let token = load(given, "GPROXY_ADMIN_TOKEN", &file, generate)?;
     if token.len() < 32 {
         return Err("the admin token must be at least 32 characters".into());
     }

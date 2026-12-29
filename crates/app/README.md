@@ -66,7 +66,7 @@ gateway key for clients in `api.key`. The settings of the tray menu are in
 
 The gateway listens on `127.0.0.1:8787`. If the port is taken, it uses the first
 free one of the next nine. The window title shows the address. With a
-`public_url` the port never changes, and a taken port is an error.
+`public_base_url` the port never changes, and a taken port is an error.
 
 Starting the program again brings its window to the front. On Linux this needs a
 D-Bus session. An error at startup is shown in a dialog and ends the program.

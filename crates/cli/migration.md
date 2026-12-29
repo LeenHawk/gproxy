@@ -9,16 +9,23 @@ usage.
 
 ## Start v5 on the v4 database
 
-Give v5 the database of v4 and start it. It recognizes the v4 tables, upgrades
+Start v5 as you started v4. The flags and variables have the same names, and the
+database is `data/gproxy.db` by default. v5 recognizes the v4 tables, upgrades
 them before it serves requests, and starts normally from then on:
 
-    database_url = "postgres://gproxy@db.example/gproxy"   # or "sqlite:///srv/gproxy/gproxy.db"
+    gproxy serve --dsn postgres://gproxy@db.example/gproxy
 
 1. Stop v4 and back up its database. Any v4 release will do, see
    [Older v4 releases](#older-v4-releases).
-2. Start `gproxy` with `database_url` in `gproxy.toml` or `GPROXY_DATABASE_URL`, and
-   with `GPROXY_MASTER_KEY` if v4 encrypted its secrets.
+2. Start `gproxy`, with `GPROXY_MASTER_KEY` if v4 encrypted its secrets.
 3. Read `migration-report.json` in the data directory.
+
+Unlike v4, v5 needs `--public-base-url` or the public URL in the settings to listen
+beyond loopback, and an administrator password of at least 8 characters. It has no
+`--console-path`, `--instance-id`, `--audit-enabled`, `--update-source`,
+`--update-manifest-url`, `--update-verify-signature`, `--update-restart`,
+`--update-check-interval` and `--update-automatic`, and does not read the
+configuration file of v4 where it has `[store]`, `[cache]` or other tables.
 
 The new tables are written next to those of v4, which are not changed. If the
 upgrade fails or is interrupted, there are no new tables and the next start tries

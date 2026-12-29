@@ -129,7 +129,9 @@ pub fn document(config: &Config) -> Document {
     document.retention.records_secs = Some(30 * 86400);
     document.retention.bodies_secs = Some(7 * 86400);
     document.retention.max_body_bytes = Some(1 << 30);
-    document.execution.upload_base_url = config.public_url.clone();
+    document.clients.cors_origins = config.cors_origins.clone();
+    document.clients.trusted_proxies = config.trusted_proxies.clone();
+    document.execution.upload_base_url = config.public_base_url.clone();
     document
 }
 
@@ -155,7 +157,7 @@ pub async fn credentials(config: &Config, store: &Store, vault: &Credentials) ->
             let material = gproxy::channel::builtin::Material::import(
                 &provider.channel,
                 &secret,
-                config.public_url.as_deref(),
+                config.public_base_url.as_deref(),
                 None,
             )
             .map_err(context("import vendor credential"))?;
@@ -171,7 +173,24 @@ pub async fn credentials(config: &Config, store: &Store, vault: &Credentials) ->
     Ok(())
 }
 
-pub async fn administrator(store: &Store, vault: &Credentials, data_dir: &Path) -> Result<()> {
+/// The password applies at every start, so it also recovers a lost one.
+pub async fn password(config: &Config, store: &Store) -> Result<()> {
+    let Some(password) = &config.admin.password else {
+        return Ok(());
+    };
+    let name = config.admin.user.as_deref().unwrap_or(ADMIN);
+    gproxy_axum::operator::set_password(store, ADMIN, name, password)
+        .await
+        .map_err(context("set the administrator password"))
+}
+
+/// `key` is used instead of a generated one.
+pub async fn administrator(
+    store: &Store,
+    vault: &Credentials,
+    data_dir: &Path,
+    key: Option<&str>,
+) -> Result<()> {
     // Keep a later decision to disable this user.
     if store
         .user_enabled(ADMIN)
@@ -212,15 +231,19 @@ pub async fn administrator(store: &Store, vault: &Credentials, data_dir: &Path) 
         name: "bootstrap".into(),
         ..Default::default()
     };
-    let issued = store
-        .create_key(
-            &account,
-            KeyPrefix::Sk,
-            settings,
-            now_ms(),
-            &|id, secret| seal_key(vault, id, secret),
-        )
-        .await;
+    let seal = |id: &str, secret: &str| seal_key(vault, id, secret);
+    let issued = match key {
+        Some(key) => {
+            store
+                .adopt_key(&account, key.to_owned(), settings, now_ms(), &seal)
+                .await
+        }
+        None => {
+            store
+                .create_key(&account, KeyPrefix::Sk, settings, now_ms(), &seal)
+                .await
+        }
+    };
     let (_, secret) = match issued {
         Ok(issued) => issued,
         Err(error) => {

@@ -9,7 +9,7 @@ mod text;
 mod updates;
 
 use axum::http::HeaderValue;
-use cli::{config::Config, host, maintenance::Executable};
+use cli::{args::Options, config::Config, host, maintenance::Executable};
 use std::{fmt::Display, net::SocketAddr, thread};
 use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, async_runtime,
@@ -99,11 +99,11 @@ fn fail(app: &AppHandle, error: &dyn Display) {
 
 /// Runs until `stopped` resolves and in-flight requests have finished.
 async fn serve(app: &AppHandle, stopped: oneshot::Receiver<()>) -> cli::Result<()> {
-    let mut config = Config::desktop(&app.path().app_config_dir()?)?;
-    if config.public_url.is_none() {
-        config.listen = free_address(config.listen).await;
+    let mut config = Config::desktop(Options::from_env()?, &app.path().app_config_dir()?)?;
+    if config.public_base_url.is_none() {
+        config.port = free_address(config.listen()).await.port();
     }
-    let executable = Executable::desktop(&config.data_dir);
+    let executable = Executable::desktop(&config)?;
     let instance = host::start(config, Some(executable.hook())).await?;
     let mut authorization = HeaderValue::from_str(instance.authorization())?;
     authorization.set_sensitive(true);

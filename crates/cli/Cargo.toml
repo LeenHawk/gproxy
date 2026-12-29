@@ -20,6 +20,8 @@ gproxy = { workspace = true, features = ["redis", "s3"] }
 
 aes-gcm.workspace = true
 base64.workspace = true
+clap = { version = "4", features = ["derive", "env", "wrap_help"] }
+dotenvy = "0.15"
 sea-orm.workspace = true
 sha2.workspace = true
 getrandom.workspace = true
@@ -29,7 +31,7 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "fs", "io-util", "macros", "net", "signal", "sync", "time"] }
 toml = "1"
 tracing.workspace = true
-tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "json", "std"] }
 url.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]

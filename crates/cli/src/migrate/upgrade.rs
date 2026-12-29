@@ -68,7 +68,11 @@ pub async fn upgrade(config: &Config, data_dir: &Path, database: &str) -> Result
         .into());
     }
     tracing::info!("this is a gproxy v4 database, upgrading it. Its tables are kept");
-    let files = data_dir.join("files");
+    let files = match &config.file_storage_dir {
+        Some(dir) => data_dir.join(dir),
+        None => data_dir.join("files"),
+    };
+    let elsewhere = is_postgres || config.file_storage_dir.is_some();
     let options = Options {
         from: match is_postgres {
             true => database.to_owned(),
@@ -76,8 +80,8 @@ pub async fn upgrade(config: &Config, data_dir: &Path, database: &str) -> Result
         },
         to: data_dir.to_owned(),
         database: is_postgres.then(|| database.to_owned()),
-        files: (is_postgres && files.is_dir()).then_some(files),
-        public_url: config.public_url.clone(),
+        files: (elsewhere && files.is_dir()).then_some(files),
+        given: config.clone(),
         dry_run: false,
     };
     // One upgrade runs at a time, so these can only be left from an earlier one.
