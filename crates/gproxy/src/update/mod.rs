@@ -313,7 +313,7 @@ impl Updater {
                     relaunch();
                 });
             }
-            None => schedule_restart(self.options.restart),
+            None => schedule_restart(self.options.restart, self.executable.clone()),
         }
     }
 
@@ -924,7 +924,7 @@ impl gproxy_host_axum::RestartService for Updater {
         if UpdateService::progress(self).is_some() {
             return Err(UpdateFailure::refused("an update is in progress"));
         }
-        schedule_restart(self.options.restart);
+        schedule_restart(self.options.restart, self.executable.clone());
         Ok(())
     }
 }
@@ -1112,7 +1112,10 @@ fn print_report(report: &UpdateReport) {
 /// been written before the process goes away. There is no graceful drain: an
 /// operator who pressed apply asked for exactly this, and a drain that waits
 /// for a streaming completion could hold the old binary for minutes.
-fn schedule_restart(restart: Restart) {
+///
+/// `executable` is the path found at startup. Linux reports a replaced
+/// executable as `PATH (deleted)`, which cannot be run.
+fn schedule_restart(restart: Restart, executable: Option<PathBuf>) {
     if matches!(restart, Restart::None) {
         tracing::info!(
             "the new executable is installed; this process keeps running the old one until it is \
@@ -1127,7 +1130,7 @@ fn schedule_restart(restart: Restart) {
             // 42, as in v3, so a supervisor's logs distinguish "updated" from
             // a crash.
             Restart::Supervisor => std::process::exit(42),
-            Restart::ReExec => reexec(),
+            Restart::ReExec => reexec(executable),
         }
     });
 }
@@ -1139,14 +1142,11 @@ fn schedule_restart(restart: Restart) {
 /// that is watching this PID does not notice a restart it was not asked to
 /// perform.
 #[cfg(unix)]
-fn reexec() -> ! {
+fn reexec(executable: Option<PathBuf>) -> ! {
     use std::os::unix::process::CommandExt as _;
-    let executable = match std::env::current_exe() {
-        Ok(executable) => executable,
-        Err(error) => {
-            tracing::error!(%error, "cannot locate this executable to re-exec it");
-            std::process::exit(1)
-        }
+    let Some(executable) = executable else {
+        tracing::error!("cannot locate this executable to re-exec it");
+        std::process::exit(1)
     };
     // Only returns on failure.
     let error = std::process::Command::new(executable)
@@ -1165,10 +1165,10 @@ fn reexec() -> ! {
 /// Task Scheduler would lose track of a successor it did not start. There the
 /// supervisor path is still the only one.
 #[cfg(not(unix))]
-fn reexec() -> ! {
+fn reexec(executable: Option<PathBuf>) -> ! {
     use std::io::IsTerminal as _;
     if std::io::stdout().is_terminal()
-        && let Ok(executable) = std::env::current_exe()
+        && let Some(executable) = executable
     {
         match std::process::Command::new(executable)
             .args(std::env::args_os().skip(1))
