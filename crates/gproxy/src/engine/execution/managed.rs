@@ -32,8 +32,8 @@ const FOLDER: &str = "managed/";
 const HOUR: i64 = 3_600_000;
 const LOOKUPS: usize = 8;
 const RACES: usize = 8;
-/// Larger uploads are not copied. They rarely fit into another request.
-const COPY_LIMIT: usize = 50 * 1024 * 1024;
+/// Larger files stay references. Their content rarely fits into a request.
+const INLINE_LIMIT: usize = 50 * 1024 * 1024;
 /// Chunks that wait for the storage.
 const PENDING: usize = 16;
 const PART: usize = 8 * 1024 * 1024;
@@ -107,7 +107,7 @@ impl Files {
     /// Copy an upload to the storage while the channel consumes it. Whatever
     /// happens to the copy, the upload continues.
     pub(super) fn capture(&self, operation: Operation, request: &mut Request) -> Option<Upload> {
-        let limit = self.records.limit.min(COPY_LIMIT);
+        let limit = self.records.limit;
         let length = match &request.body {
             Body::Complete(bytes) => Some(bytes.len()),
             Body::Stream(_) => request
@@ -307,7 +307,10 @@ impl Files {
         for (id, refs) in files {
             let portable = self.find(&id).await?.is_some_and(|kept| {
                 let bytes = encoded_size(kept.size, refs.len());
-                if bytes > room || !refs.iter().all(|r| r.accepts(kept.mime.as_deref())) {
+                if kept.size > INLINE_LIMIT
+                    || bytes > room
+                    || !refs.iter().all(|r| r.accepts(kept.mime.as_deref()))
+                {
                     return false;
                 }
                 room -= bytes;
@@ -423,7 +426,7 @@ impl Files {
         room: &mut usize,
     ) -> Result<Option<Vec<references::Edit>>, Error> {
         let size = encoded_size(kept.size, places.len());
-        if size > *room {
+        if kept.size > INLINE_LIMIT || size > *room {
             return Ok(None);
         }
         let Some(content) = self.load(kept).await? else {
