@@ -275,7 +275,11 @@ pub fn run(
             println!("Available: {}", update.version());
             if !options.check {
                 let package = update.download(EDITION, ".zip").await?;
-                install(&std::env::current_exe()?.canonicalize()?, &package)?;
+                install(
+                    &std::env::current_exe()?.canonicalize()?,
+                    &package,
+                    "gproxy",
+                )?;
                 println!("Installed. Restart any running gateway to use the new build.");
             }
             Ok(())
@@ -288,12 +292,12 @@ pub(crate) const EDITION: &str = if cfg!(feature = "console") {
     "-headless"
 };
 
-/// Replace the executable with the one in a verified package. The old one
-/// stays next to it for `rollback`.
-pub(crate) fn install(executable: &Path, package: &Path) -> Result<()> {
+/// Replace the executable with the program `name` of a verified package. The
+/// old one stays next to it for `rollback`.
+pub fn install(executable: &Path, package: &Path, name: &str) -> Result<()> {
     let folder = executable.parent().ok_or("invalid executable path")?;
     let staged = tempfile::NamedTempFile::new_in(folder)?.into_temp_path();
-    extract(package, &staged)?;
+    extract(package, &staged, name)?;
     let kept = tempfile::NamedTempFile::new_in(folder)?.into_temp_path();
     fs::copy(executable, &kept)?;
     kept.persist(previous(executable))?;
@@ -332,22 +336,18 @@ fn replace(_: &Path, staged: tempfile::TempPath) -> Result<()> {
     Ok(self_replace::self_replace(&staged)?)
 }
 
-fn extract(package: &Path, binary: &Path) -> Result<()> {
+fn extract(package: &Path, binary: &Path, name: &str) -> Result<()> {
     let file = fs::File::open(package)?;
     let mut out = fs::File::create(binary)?;
-    let name = if cfg!(windows) {
-        "gproxy.exe"
-    } else {
-        "gproxy"
-    };
+    let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let mut archive = zip::ZipArchive::new(file)?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i)?;
         let path = entry.enclosed_name();
-        if entry.is_file() && path.is_some_and(|path| path.ends_with(name)) {
+        if entry.is_file() && path.is_some_and(|path| path.ends_with(&name)) {
             io::copy(&mut entry, &mut out)?;
             return Ok(());
         }
     }
-    Err("update archive has no gateway executable".into())
+    Err("the update package has no executable".into())
 }

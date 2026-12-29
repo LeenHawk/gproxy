@@ -80,6 +80,14 @@ impl Given {
         })
     }
 
+    /// Reads what v4 encrypted. New data gets the key of `master.key`.
+    pub fn from_v4(key: Option<&str>) -> Result<Self> {
+        Ok(Self {
+            current: None,
+            previous: key.map(parse).transpose()?,
+        })
+    }
+
     pub fn is_set(self) -> bool {
         self.current.is_some()
     }

@@ -304,7 +304,7 @@ impl Inner {
             progress.phase = UpdatePhase::Installing;
         }
         let path = self.path.clone();
-        tokio::task::spawn_blocking(move || update::install(&path, &package)).await?
+        tokio::task::spawn_blocking(move || update::install(&path, &package, "gproxy")).await?
     }
 }
 

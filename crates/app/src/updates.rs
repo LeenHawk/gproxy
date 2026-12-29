@@ -9,6 +9,9 @@ use tauri::{
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
+#[cfg(not(target_os = "macos"))]
+const PROGRAM: &str = "gproxy-desktop";
+
 pub(crate) fn check(app: &AppHandle, channel: Channel) {
     static RUNNING: AtomicBool = AtomicBool::new(false);
     if RUNNING.swap(true, Ordering::Relaxed) {
@@ -35,17 +38,21 @@ async fn install(app: &AppHandle, channel: Channel) -> cli::Result<()> {
             .show(|_| {});
         return Ok(());
     };
-    let suffix = match bundle_type() {
+    // The names are those of gproxy 4, which updates to these packages too.
+    let (edition, suffix) = match bundle_type() {
         #[cfg(target_os = "linux")]
-        Some(BundleType::Deb) => ".deb",
+        Some(BundleType::Deb) => ("-tauri-deb", ".deb"),
         #[cfg(target_os = "linux")]
-        Some(BundleType::Rpm) => ".rpm",
+        Some(BundleType::Rpm) => ("-tauri-rpm", ".rpm"),
         #[cfg(target_os = "linux")]
-        Some(BundleType::AppImage) => ".AppImage",
+        Some(BundleType::AppImage) => ("-tauri-appimage", ".AppImage"),
         #[cfg(target_os = "macos")]
-        Some(BundleType::App) => ".app.tar.gz",
+        Some(BundleType::App) => ("-tauri", ".zip"),
         #[cfg(windows)]
-        Some(BundleType::Nsis) => "-setup.exe",
+        Some(BundleType::Nsis) => ("-tauri-setup", ".exe"),
+        // The executable alone, as in the archives of gproxy 4.
+        #[cfg(not(target_os = "macos"))]
+        None => ("-tauri", ".zip"),
         _ => return Err(text::system().unpackaged.into()),
     };
     let question = format!(
@@ -61,27 +68,31 @@ async fn install(app: &AppHandle, channel: Channel) -> cli::Result<()> {
     if !async_runtime::spawn_blocking(move || dialog.blocking_show()).await? {
         return Ok(());
     }
-    let file = update
-        .download(&format!("-desktop{suffix}"), suffix)
-        .await?;
+    let file = update.download(edition, suffix).await?;
     #[cfg(windows)]
-    {
+    if suffix == ".exe" {
         use tauri::Manager;
         // Start NSIS only after the gateway has drained in-flight requests.
         app.manage(Installer(file.keep()?));
         app.exit(0);
+        return Ok(());
     }
-    #[cfg(unix)]
-    {
-        async_runtime::spawn_blocking(move || replace(suffix, &file)).await??;
-        app.request_restart();
-    }
+    async_runtime::spawn_blocking(move || replace(suffix, &file)).await??;
+    app.request_restart();
     Ok(())
+}
+
+#[cfg(windows)]
+fn replace(_: &str, file: &std::path::Path) -> cli::Result<()> {
+    cli::update::install(&std::env::current_exe()?, file, PROGRAM)
 }
 
 #[cfg(target_os = "linux")]
 fn replace(suffix: &str, file: &std::path::Path) -> cli::Result<()> {
     use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
+    if suffix == ".zip" {
+        return cli::update::install(&std::env::current_exe()?, file, PROGRAM);
+    }
     if suffix == ".AppImage" {
         // The running executable is inside a read-only image. Replace the
         // outer file by renaming a staged copy on the same filesystem.
@@ -118,9 +129,8 @@ fn replace(_: &str, file: &std::path::Path) -> cli::Result<()> {
         .filter(|path| path.extension().is_some_and(|ext| ext == "app"))
         .ok_or("Run GPROXY from its installed .app bundle.")?;
     let stage = tempfile::tempdir_in(app.parent().ok_or("missing Applications directory")?)?;
-    let archive = flate2::read::GzDecoder::new(fs::File::open(file)?);
-    tar::Archive::new(archive).unpack(stage.path())?;
-    let new = stage.path().join("gproxy.app");
+    zip::ZipArchive::new(fs::File::open(file)?)?.extract(stage.path())?;
+    let new = stage.path().join("GPROXY.app");
     if !new.join(exe.strip_prefix(app)?).is_file() {
         return Err("The application bundle is missing its executable.".into());
     }

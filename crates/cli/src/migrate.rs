@@ -82,6 +82,47 @@ pub fn main(args: args::Migrate, given: Config) -> Result<()> {
         },
         dry_run: args.dry_run,
     };
+    let report = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(create(&options))?;
+    print!("{}", report.summary());
+    if options.dry_run {
+        for warning in &report.warnings {
+            println!("- {warning}");
+        }
+        println!("dry run: nothing was kept");
+        return Ok(());
+    }
+    let to = std::path::absolute(&options.to)?;
+    let dir = to.display();
+    println!("read {dir}/migration-report.json, then start: gproxy serve -c {dir}/gproxy.toml");
+    Ok(())
+}
+
+/// Builds the data directory of the desktop application. `master_key` is the
+/// one of v4, and the new directory gets its own.
+pub async fn desktop(
+    from: String,
+    files: Option<PathBuf>,
+    master_key: Option<&str>,
+    to: &Path,
+) -> Result<()> {
+    let options = Options {
+        from,
+        to: to.to_owned(),
+        database: None,
+        files,
+        given: Config {
+            master_key: secrets::Given::from_v4(master_key)?,
+            ..Default::default()
+        },
+        dry_run: false,
+    };
+    create(&options).await.map(drop)
+}
+
+async fn create(options: &Options) -> Result<Report> {
     let to = std::path::absolute(&options.to).map_err(context("resolve --to"))?;
     let taken = match fs::read_dir(&to) {
         Ok(mut entries) => entries.next().is_some(),
@@ -90,28 +131,11 @@ pub fn main(args: args::Migrate, given: Config) -> Result<()> {
     if taken {
         return Err(format!("{} exists and is not an empty directory", to.display()).into());
     }
-
     let staging = staging(&to, &format!("migrating-{}", std::process::id()), false)?;
-    let migrated = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(Into::into)
-        .and_then(|runtime| runtime.block_on(migrate(&options, &staging)));
-    let report = match migrated {
-        Ok(report) => report,
-        Err(error) => {
-            discard(&staging);
-            return Err(error);
-        }
-    };
-    print!("{}", report.summary());
-    if options.dry_run {
+    let result = migrate(options, &staging).await;
+    if options.dry_run || result.is_err() {
         discard(&staging);
-        for warning in &report.warnings {
-            println!("- {warning}");
-        }
-        println!("dry run: nothing was kept");
-        return Ok(());
+        return result;
     }
     if to.exists() {
         fs::remove_dir(&to).map_err(context("replace the empty directory"))?;
@@ -123,9 +147,7 @@ pub fn main(args: args::Migrate, given: Config) -> Result<()> {
             to.display()
         )
     })?;
-    let dir = to.display();
-    println!("read {dir}/migration-report.json, then start: gproxy serve -c {dir}/gproxy.toml");
-    Ok(())
+    result
 }
 
 /// A private directory next to the target, so that renaming it is atomic.

@@ -24,7 +24,8 @@ The preferences file is `desktop.json` in the configuration directory. Login
 registration is stored by the OS. Only the native menu starts an update.
 The desktop updater supports AppImage, DEB and RPM on Linux, the installed
 application bundle on macOS, and the NSIS installer on Windows. DEB and RPM
-installation uses the system authorization prompt through `pkexec`.
+installation uses the system authorization prompt through `pkexec`. An executable
+that no installer placed is replaced where it is.
 
 Some Linux desktops have no tray, such as GNOME without an AppIndicator
 extension. There the window has the same menu, and closing minimizes it.
@@ -63,6 +64,9 @@ An optional `gproxy.toml` there takes the same settings as the command, and the
 `GPROXY_*` variables apply. The data directory is `data`. It holds the
 gateway key for clients in `api.key`. The settings of the tray menu are in
 `desktop.json`. Start at login is an entry of the system instead.
+
+The first start takes over the data of the gproxy 4 application, see
+[the migration guide](../cli/migration.md#the-desktop-application).
 
 The gateway listens on `127.0.0.1:8787`. If the port is taken, it uses the first
 free one of the next nine. The window title shows the address. With a

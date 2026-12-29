@@ -86,6 +86,22 @@ or base64.
 Do not run v4 again after v5 has served requests with the same OAuth credentials.
 Refresh tokens rotate, and the older copy stops working.
 
+## The desktop application
+
+The updater of the v4 application installs v5. The first start of v5 builds its own
+data directory from the data of v4, and leaves that as it is. The window opens when
+this is done. It happens only while v5 has no data directory.
+
+- The database, the vocabularies, the address, the port and the start at login are
+  taken over. The other tray settings start with their defaults.
+- If v4 kept its master key in the keychain of the system, v5 reads it there once.
+  macOS asks for permission.
+- A database on a server is copied to SQLite. libSQL is not supported.
+- Quit v4 first if v5 was installed next to it.
+
+If it fails, a dialog names the reason and the program ends. The next start tries
+again. [The files of v5](../app/README.md#files) are in a different directory.
+
 ## Older v4 releases
 
 A database of an older v4 release lacks some tables and columns. It is copied, and

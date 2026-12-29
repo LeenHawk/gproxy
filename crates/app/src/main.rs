@@ -5,6 +5,7 @@
 mod autostart;
 mod desktop;
 mod ipc;
+mod takeover;
 mod text;
 mod updates;
 
@@ -99,7 +100,9 @@ fn fail(app: &AppHandle, error: &dyn Display) {
 
 /// Runs until `stopped` resolves and in-flight requests have finished.
 async fn serve(app: &AppHandle, stopped: oneshot::Receiver<()>) -> cli::Result<()> {
-    let mut config = Config::desktop(Options::from_env()?, &app.path().app_config_dir()?)?;
+    let dir = app.path().app_config_dir()?;
+    takeover::run(app, &dir).await?;
+    let mut config = Config::desktop(Options::from_env()?, &dir)?;
     if config.public_base_url.is_none() {
         config.port = free_address(config.listen()).await.port();
     }

@@ -1,6 +1,8 @@
 //! Starting at login for the current user. The entry the system reads is the
 //! only record of it.
 #[cfg(not(windows))]
+use crate::takeover::V4;
+#[cfg(not(windows))]
 use std::fs;
 use std::{io, path::PathBuf};
 use tauri::{AppHandle, Manager};
@@ -57,6 +59,22 @@ impl Autostart {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }
+    }
+
+    /// The entry of v4 would start this program next to its own entry.
+    pub fn take_over(&self) -> io::Result<()> {
+        let extension = self.path.extension().unwrap_or_default();
+        let name = format!("{V4}.{}", extension.display());
+        let path = self.path.with_file_name(name);
+        let entry = match fs::read_to_string(&path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            entry => entry?,
+        };
+        let off = ["Hidden=true", "X-GNOME-Autostart-enabled=false"];
+        if !entry.lines().any(|line| off.contains(&line.trim())) {
+            self.set(true)?;
+        }
+        fs::remove_file(path)
     }
 }
 
@@ -139,5 +157,22 @@ impl Autostart {
             }
         };
         change().map_err(|error| io::Error::other(error.to_string()))
+    }
+
+    /// The entry of v4 would start this program next to its own entry.
+    pub fn take_over(&self) -> io::Result<()> {
+        let name = "GPROXY Desktop";
+        let run = windows_registry::CURRENT_USER.open(RUN);
+        let Ok(command) = run.and_then(|key| key.get_string(name)) else {
+            return Ok(());
+        };
+        let v4 = Self {
+            name: name.into(),
+            command,
+        };
+        if v4.enabled() {
+            self.set(true)?;
+        }
+        v4.set(false)
     }
 }

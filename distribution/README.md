@@ -7,6 +7,7 @@ they are built on; cross-compilation is not set up.
 | --- | --- |
 | `gproxy-VERSION-TARGET.zip` | Server with the web console |
 | `gproxy-headless-VERSION-TARGET.zip` | Server without the web console |
+| `gproxy-desktop-VERSION-TARGET.zip` | Desktop application for updates |
 | `gproxy-desktop-VERSION-TARGET.*` | Desktop installer |
 | container image | Server with the web console |
 
@@ -61,7 +62,7 @@ python3 scripts/gproxy-package.py desktop manifest
 | Platform | Installers |
 | --- | --- |
 | Linux | `.deb`, `.rpm`, `.AppImage` |
-| macOS | `.dmg` for installation and `.app.tar.gz` for updates |
+| macOS | `.dmg` |
 | Windows | `-setup.exe` |
 
 The script downloads the Tauri bundler through pnpm. Tauri itself downloads the
@@ -132,8 +133,8 @@ ones gproxy 4 reads.
 
 The manifest has the format of gproxy 4. Its updater reads the first gproxy 5 release
 like any other and replaces the executable, and the next start upgrades the database.
-This covers the server on the targets that gproxy 5 is built for. The desktop
-application of gproxy 4 finds no package and has to be replaced by hand.
+This covers the server and the desktop application on the targets that gproxy 5 is
+built for. The MSIX package of gproxy 4 has to be replaced by hand.
 
 `min_compatible_data_version` is the oldest data layout the release can upgrade. A
 build with an older layout refuses it.

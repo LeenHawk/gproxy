@@ -24,8 +24,9 @@ desktop = [
     "dep:serde_json",
     "dep:sys-locale",
     "dep:tempfile",
-    "dep:tar",
-    "dep:flate2",
+    "dep:keyring",
+    "dep:toml",
+    "dep:zip",
     "dep:tauri",
     "dep:tauri-build",
     "dep:tauri-plugin-dialog",
@@ -42,6 +43,8 @@ cli = { path = "../cli", optional = true }
 gproxy-axum = { workspace = true, optional = true }
 
 axum = { workspace = true, optional = true }
+# v1 is the credential store of each system, where v4 has its master key.
+keyring = { version = "4", default-features = false, features = ["v1"], optional = true }
 open = { version = "5", optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
@@ -50,6 +53,7 @@ tempfile = { workspace = true, optional = true }
 # custom-protocol embeds the console and rules out a development server.
 tauri = { workspace = true, features = ["common-controls-v6", "compression", "custom-protocol", "dbus", "tray-icon", "wry", "x11"], optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }
+toml = { version = "1", optional = true }
 tauri-plugin-single-instance = { version = "2", optional = true }
 tokio = { workspace = true, features = ["macros", "net", "signal", "sync", "time"], optional = true }
 tracing = { workspace = true, optional = true }
@@ -65,5 +69,4 @@ windows-registry = { version = "0.101", optional = true }
 tauri-build = { version = "2", default-features = false, optional = true, features = [] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-tar = { version = "0.4", optional = true }
-flate2 = { version = "1", optional = true }
+zip = { workspace = true, optional = true }

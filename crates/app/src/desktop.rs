@@ -220,6 +220,14 @@ fn select(app: &AppHandle, id: &str) {
     }
 }
 
+pub fn take_over_login(app: &AppHandle) {
+    let desktop = app.state::<Desktop>();
+    if let Err(error) = desktop.autostart.take_over() {
+        tracing::warn!(%error, "cannot take over the start at login");
+    }
+    desktop.refresh();
+}
+
 /// Called once the window exists. It is still hidden then.
 pub fn present(app: &AppHandle, address: SocketAddr) {
     if !app.state::<Desktop>().hidden.load(Ordering::Relaxed) {

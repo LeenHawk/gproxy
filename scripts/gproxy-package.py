@@ -10,7 +10,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import zipfile
 
@@ -25,6 +24,14 @@ INSTALLERS = {
     ".AppImage": ".AppImage",
     ".dmg": ".dmg",
     ".exe": "-setup.exe",
+}
+# What the updater of the desktop application looks up. gproxy 4 knows the first two.
+DESKTOP = {
+    ".zip": "-tauri",
+    ".deb": "-tauri-deb",
+    ".rpm": "-tauri-rpm",
+    ".AppImage": "-tauri-appimage",
+    "-setup.exe": "-tauri-setup",
 }
 
 
@@ -90,13 +97,22 @@ def build_desktop(out, version, target):
     built = [file for file, stamp in installers().items() if previous.get(file) != stamp]
     if not built:
         sys.exit(f"tauri left no installer in {bundles}")
-    if target.endswith("apple-darwin"):
-        # The DMG is for people. The updater replaces the complete signed bundle.
-        app, = (bundles / "macos").glob("*.app")
-        with tarfile.open(out / f"gproxy-desktop-{version}-{target}.app.tar.gz", "w:gz") as archive:
-            archive.add(app, arcname="gproxy.app")
+    archive_desktop(out / f"gproxy-desktop-{version}-{target}.zip", target)
     for file in built:
         shutil.copy2(file, out / f"gproxy-desktop-{version}-{target}{INSTALLERS[file.suffix]}")
+
+
+def archive_desktop(out, target):
+    """The layout of gproxy 4, whose updater installs these archives."""
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        if target.endswith("apple-darwin"):
+            app, = (RELEASE / "bundle/macos").glob("*.app")
+            for file in sorted(app.rglob("*")):
+                archive.write(file, Path("GPROXY.app") / file.relative_to(app))
+        elif "windows" in target:
+            archive.write(RELEASE / "gproxy-desktop.exe", "gproxy-desktop.exe")
+        else:
+            archive.write(RELEASE / "gproxy-desktop", "usr/bin/gproxy-desktop")
 
 
 def sha256(file):
@@ -129,14 +145,15 @@ def sign(payload):
 
 
 def artifact_key(name, version):
-    """The target, then the edition. gproxy 4 looks up the first two forms."""
-    for prefix, edition in [("gproxy-headless-", "-headless"), ("gproxy-desktop-", "-desktop"), ("gproxy-", "")]:
+    """The target, then the edition."""
+    for prefix, edition in [("gproxy-headless-", "-headless"), ("gproxy-desktop-", None), ("gproxy-", "")]:
         if name.startswith(prefix + version + "-"):
             rest = name.removeprefix(prefix + version + "-")
-            if edition != "-desktop":
+            if edition is not None:
                 return rest.removesuffix(".zip") + edition
-            suffix = next(s for s in [".app.tar.gz", *INSTALLERS.values()] if rest.endswith(s))
-            return rest.removesuffix(suffix) + edition + suffix
+            for suffix, edition in DESKTOP.items():
+                if rest.endswith(suffix):
+                    return rest.removesuffix(suffix) + edition
     return None
 
 
