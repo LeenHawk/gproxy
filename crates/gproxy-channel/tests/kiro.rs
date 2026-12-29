@@ -1192,11 +1192,8 @@ fn the_descriptor_names_both_ways_in_and_the_keys_a_form_needs() {
 }
 
 #[test]
-fn the_kiro_fingerprint_is_opt_in() {
+fn the_kiro_client_uses_its_cli_transport_and_gzip() {
     let connection = Kiro.default_connection().expect("a default client");
-    assert!(
-        connection.emulation.is_none(),
-        "the TLS preset stays opt-in"
-    );
+    assert_eq!(connection.emulation, gproxy_client::cli::kiro().emulation);
     assert!(connection.gzip && !connection.brotli && !connection.zstd && !connection.deflate);
 }

@@ -427,9 +427,9 @@ are where a silently-cleared owner or vocabulary reference is reported.
   name becomes the pattern at priority zero. `overwrite: false` is what makes
   re-applying the catalog safe — a rule an operator edited keeps its edit and
   is reported as `skipped`.
-- `tls_presets()` — six client identities as `gproxy_client::EmulationConfig`
-  objects, ready to store as a connection profile's `emulation`. Only the
-  `wreq` backend presents one.
+- `tls_presets()` returns each CLI or browser preset's `backend` and
+  `emulation`. Store both in the connection profile. The CLI presets share
+  transport settings with their respective channels.
 - `rule_presets()` / `apply_rule_preset({ ruleSetId, presetId })` — rewrite
   rule sets that make one client application look like a generic one. Applying
   a preset *replaces* the set's rules rather than merging: a preset is one

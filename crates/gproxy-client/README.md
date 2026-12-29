@@ -84,10 +84,9 @@ Clearing the Client cache does not interrupt an already upgraded stream.
 ## Profiles and effective parameters
 
 Store persists named `ConnectionProfile` rows. The host selects the first explicit
-`connection_profile_id` from Credential → Provider, then the channel's own
-`default_connection()` when it has one, then the Setting default; it loads that
-complete profile and maps its fields into `ConnectionConfig`. An absent selection
-uses `ConnectionConfig::default()` (reqwest, direct). A missing referenced row is
+`connection_profile_id` from Credential → Provider → Setting. Without a profile,
+the host uses the channel's `default_connection()`, falling back to
+`ConnectionConfig::default()` (reqwest, direct). A missing referenced row is
 an error, never a reason to fall back.
 No per-field merging or profile-to-profile inheritance is performed.
 
@@ -96,7 +95,7 @@ No per-field merging or profile-to-profile inheritance is performed.
 | `backend` | `Backend::Reqwest` / `Backend::Wreq` / `Backend::ReqwestNative` (`reqwest_native`) |
 | `proxy_mode = direct/system` | `ProxyConfig::Direct` / `System`; `proxy_url` must be null |
 | `proxy_mode = explicit`, `proxy_url` | `ProxyConfig::Explicit { url }`; URL required |
-| `emulation` JSON / null | Deserialize `EmulationConfig` (`kind: preset` or `kind: custom`; the flat preset object of earlier releases still loads) / `None` |
+| `emulation` JSON / null | Deserialize `EmulationConfig` (`kind: preset`, `kind: custom` or `kind: rustls`; the flat preset object of earlier releases still loads) / `None` |
 | `gzip`, `brotli`, `deflate`, `zstd` | Independent automatic decompression switches, default false |
 | `redirect_max_hops` | 0 disables following; positive values limit redirect hops |
 | `retry` | `never` (default) or `default` (native backend retry policy) |
@@ -179,8 +178,39 @@ is built from source (`openssl-src`, so `perl` and `make` are build
 requirements) and, when `wreq` is also enabled, BoringSSL is built with
 prefixed symbols (`nm`/`objcopy`): the two TLS libraries share archive and
 symbol names, and the system `libssl.so` cannot be linked next to wreq's
-static BoringSSL. The CLI itself links the system OpenSSL on glibc; the
-ClientHello of a from-source OpenSSL 3 is the same. The feature is native only.
+static BoringSSL. The ClientHello depends on the linked OpenSSL version.
+The feature is native only.
+
+The CLI presets pair a backend with an emulation. Claude Code, Antigravity
+and Gemini CLI use custom wreq fingerprints. Kiro and Copilot use rustls
+with the platform certificate verifier. The Codex rustls profile applies
+only to WebSocket upgrades on the native backend.
+
+### CLI ClientHello checks (2026-12-29)
+
+A temporary Linux gateway received downstream requests for all six channels,
+including a Codex WebSocket upgrade. An HTTP CONNECT listener recorded the
+outbound ClientHello and closed the tunnel before authentication. Selecting
+the Claude profile on the Antigravity provider changed the observed handshake
+to Claude's. The checks covered cipher suites, extension IDs, supported
+groups, signature algorithms, ALPN, supported versions and key share groups.
+For rustls, compare extension sets because it randomizes their order.
+
+| Official client and reference traffic | Comparison with Linux gateway |
+| --- | --- |
+| Claude Code 2.1.358, Linux and Windows x64, Messages | All seven fields matched in order |
+| Antigravity 1.6.4, Linux x64, recorded Code Assist request | All seven fields matched in order |
+| Kiro 3.7.0, Linux x64, OIDC login | Seven fields matched allowing for extension order |
+| Codex 0.180.0, Linux and Windows x64, Responses WebSocket | Seven fields matched allowing for extension order |
+| Codex 0.180.0, Linux x64, ChatGPT HTTP | Group and signature lists and extension order differed with the linked OpenSSL version |
+| Gemini CLI 0.58.0, Node 22 on Linux x64, Code Assist | ALPN, versions and key share groups matched. The cipher, extension, group and signature lists differed |
+| Copilot 1.0.77, Linux x64, GitHub account request | The gateway offered additional signature schemes and a second key share |
+
+These checks cover initial handshake fields only. They do not establish
+identical bytes, HTTP/2 settings, session resumption or acceptance by the
+upstream. Windows Codex HTTP used a different platform TLS stack. The macOS
+Antigravity samples covered updates and telemetry only. Neither Windows nor
+macOS ran the gateway in this comparison.
 
 ## Reuse and lifetime
 

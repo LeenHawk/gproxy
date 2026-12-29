@@ -42,11 +42,18 @@ function ProfileForm({ original, presets, onSubmit, pending, error }: Props) {
   const { t } = useTranslation()
   const initial: Record<string, string | boolean> = { name: "", backend: "reqwest", retry: "never", gzip: false, brotli: false, deflate: false, zstd: false, redirectMaxHops: "0", connectTimeoutMs: "30000", poolIdleTimeoutMs: "90000", poolMaxIdlePerHost: "32" }
   const [values, setValues] = useState(() => Object.fromEntries(Object.entries(initial).map(([key, fallback]) => [key, original ? (original[key as keyof ConnectionProfileDto] == null ? fallback : typeof fallback === "boolean" ? Boolean(original[key as keyof ConnectionProfileDto]) : String(original[key as keyof ConnectionProfileDto])) : fallback])))
-  const [identity, setIdentity] = useState(() => original?.emulation ? presets.find((p) => JSON.stringify(p.emulation) === JSON.stringify(original.emulation))?.id ?? "__custom" : "__none")
+  const [identity, setIdentity] = useState(() => original?.emulation ? presets.find((p) => p.backend === original.backend && JSON.stringify(p.emulation) === JSON.stringify(original.emulation))?.id ?? "__custom" : "__none")
   const [custom, setCustom] = useState(JSON.stringify(original?.emulation ?? { kind: "custom", headers: [] }, null, 2))
   const [parseError, setParseError] = useState<Error | null>(null)
+  const selected = presets.find((p) => p.id === identity)
+  const selectIdentity = (next: string) => {
+    if (next === "__custom" && selected) setCustom(JSON.stringify(selected.emulation, null, 2))
+    const preset = presets.find((p) => p.id === next)
+    if (preset) setValues((current) => ({ ...current, backend: preset.backend }))
+    setIdentity(next)
+  }
   const change = (key: string, value: string | boolean) => {
-    if (key === "backend" && value !== "wreq" && identity.startsWith("wreq:")) setIdentity("__none")
+    if (key === "backend" && selected && value !== selected.backend) setIdentity("__none")
     setValues((current) => ({ ...current, [key]: value }))
   }
   const submit = (e: FormEvent) => {
@@ -64,7 +71,7 @@ function ProfileForm({ original, presets, onSubmit, pending, error }: Props) {
   return <form onSubmit={submit} className="flex min-h-0 flex-col"><DialogBody className="flex flex-col gap-5">
     {parseError || error ? <ErrorNotice error={parseError ?? error} /> : null}
     <FieldGroup>{text("name", "text", true)}{choice("backend")}</FieldGroup>
-      <FieldGroup className="sm:grid-cols-1"><Field><FieldLabel className="sr-only" htmlFor="profile-identity">{t("clientProfile.emulation")}</FieldLabel><EmulationPicker value={identity} disabled={pending} presets={presets} onChange={(next) => { if (next === "__custom") { const preset = presets.find((p) => p.id === identity); if (preset) setCustom(JSON.stringify(preset.emulation, null, 2)) } if (next.startsWith("wreq:")) change("backend", "wreq"); setIdentity(next) }} /></Field>{identity === "__custom" ? <Field><FieldLabel htmlFor="profile-custom">{t("clientProfile.custom")}</FieldLabel><Textarea id="profile-custom" rows={12} value={custom} disabled={pending} onChange={(e) => setCustom(e.target.value)} className="font-mono" /></Field> : null}</FieldGroup>
+      <FieldGroup className="sm:grid-cols-1"><Field><FieldLabel className="sr-only" htmlFor="profile-identity">{t("clientProfile.emulation")}</FieldLabel><EmulationPicker value={identity} disabled={pending} presets={presets} onChange={selectIdentity} /></Field>{identity === "__custom" ? <Field><FieldLabel htmlFor="profile-custom">{t("clientProfile.custom")}</FieldLabel><Textarea id="profile-custom" rows={12} value={custom} disabled={pending} onChange={(e) => setCustom(e.target.value)} className="font-mono" /></Field> : null}</FieldGroup>
     <Collapsible><CollapsibleTrigger asChild><Button type="button" variant="outline" className="group w-full justify-between">{t("clientProfile.advanced")}<ChevronDown className="transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" /></Button></CollapsibleTrigger><CollapsibleContent className="pt-4"><FieldGroup>{choice("retry")}{numbers.map((key) => text(key, "number", true))}{decoders.map((key) => <Field key={key} orientation="horizontal"><FieldLabel htmlFor={`profile-${key}`}>{key}</FieldLabel><Switch id={`profile-${key}`} checked={Boolean(values[key])} disabled={pending} onCheckedChange={(v) => change(key, v)} /></Field>)}</FieldGroup></CollapsibleContent></Collapsible>
   </DialogBody><DialogFooter><Button type="submit" disabled={pending || !String(values.name).trim()}>{t(original ? "actions.save" : "actions.create")}</Button></DialogFooter></form>
 }

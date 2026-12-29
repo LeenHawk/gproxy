@@ -381,10 +381,8 @@ impl UpstreamKind for GeminiCli {
         ID
     }
 
-    /// No client fingerprint by default; the CLI's captured TLS identity is
-    /// a public TLS preset an operator selects in a connection profile.
     fn default_connection(&self) -> Option<ConnectionConfig> {
-        None
+        Some(gproxy_client::cli::gemini())
     }
 
     fn credential_refresh(&self) -> Option<&dyn CredentialRefresh> {

@@ -34,7 +34,7 @@ use crate::channel::{
 };
 pub use crate::channels::shared::claude_fallback::FallbackMode;
 use crate::channels::shared::{cache, claude_fallback, claude_images};
-use gproxy_client::{Backend, ConnectionConfig};
+use gproxy_client::ConnectionConfig;
 use gproxy_protocol::{
     Dialect, HttpBody, Operation, OperationKey, WireRequest, WireResponse, capability::StateWrite,
     connection::Bytes,
@@ -231,16 +231,14 @@ impl ClaudecodeConfig {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Claudecode;
 
-/// Ordinary API requests use wreq without an emulation profile.
+/// The CLI transport with the channel's response decoders.
 pub fn default_connection() -> ConnectionConfig {
     ConnectionConfig {
-        backend: Backend::Wreq,
-        emulation: None,
         gzip: true,
         brotli: true,
         deflate: true,
         zstd: true,
-        ..ConnectionConfig::default()
+        ..gproxy_client::cli::claude()
     }
 }
 

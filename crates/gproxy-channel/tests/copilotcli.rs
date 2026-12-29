@@ -541,7 +541,7 @@ async fn a_credential_with_no_github_token_cannot_be_refreshed() {
 }
 
 #[test]
-fn the_descriptor_states_the_one_way_in_and_no_default_fingerprint() {
+fn the_descriptor_and_default_transport_follow_copilot_cli() {
     let descriptor = CopilotCli.descriptor();
     assert_eq!(descriptor.id, "copilotcli");
     assert_eq!(descriptor.login_modes, [LoginMode::DeviceCode]);
@@ -550,7 +550,7 @@ fn the_descriptor_states_the_one_way_in_and_no_default_fingerprint() {
     for key in ["account_type", "github_api_url", "scope"] {
         assert!(descriptor.config_key(key).is_some(), "{key}");
     }
-    assert!(CopilotCli.default_connection().is_none());
+    assert_eq!(CopilotCli.default_connection(), Some(gproxy_client::cli::copilot()));
 }
 
 // ------------------------------------------------ a two-step scripted client

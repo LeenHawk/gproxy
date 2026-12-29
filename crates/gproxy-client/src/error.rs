@@ -9,6 +9,9 @@ pub enum Error {
     #[error("backend {0:?} is not available in this build")]
     BackendUnavailable(Backend),
     #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
+    #[error("rustls client construction failed")]
+    Rustls(#[from] rustls::Error),
+    #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
     #[error("reqwest client construction failed")]
     Reqwest(#[source] reqwest::Error),
     #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]

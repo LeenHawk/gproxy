@@ -148,11 +148,11 @@ fn messages_request(headers: HeaderMap, body: Value) -> WireRequest {
 }
 
 #[test]
-fn default_connection_uses_wreq_without_emulation() {
+fn default_connection_uses_the_claude_cli_transport() {
     use gproxy_client::Backend;
     let api = Claudecode.default_connection().expect("channel default");
     assert_eq!(api.backend, Backend::Wreq);
-    assert!(api.emulation.is_none());
+    assert_eq!(api.emulation, gproxy_client::cli::claude().emulation);
 }
 
 // Billing assertions compare attribution separately from the final-body checksum.

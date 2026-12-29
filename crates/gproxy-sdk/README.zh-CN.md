@@ -354,8 +354,7 @@ publish  Invalidation::ConfigurationChanged { revision, scopes }
   `*fragment*` 通配与 priority，一条规则就给该模型在所有供应商上定价；给了
   供应商则用字面模型名作 pattern、priority 为 0。`overwrite: false` 正是重复应用
   目录也安全的原因——运维改过的规则保留其修改，并报为 `skipped`。
-- `tls_presets()`——六种客户端身份，形式就是 `gproxy_client::EmulationConfig` 对
-  象，可直接存进连接配置的 `emulation`。只有 `wreq` 后端会呈现它。
+- `tls_presets()` 返回各 CLI 和浏览器预设的 `backend` 与 `emulation`。连接配置应同时保存这两个字段。CLI 预设与各自渠道共用同一份传输设置。
 - `rule_presets()` / `apply_rule_preset({ ruleSetId, presetId })`——让某个客户端应用
   看起来像个通用客户端的改写规则集。应用预设是**替换**规则集而不是合并：一个预设是
   一份有序的完整答案，掐一半跟别的交织在一起，改出来的文本没人预料得到。想保留既有

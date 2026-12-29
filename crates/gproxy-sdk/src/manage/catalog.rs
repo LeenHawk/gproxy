@@ -457,195 +457,24 @@ fn tier_model(rule_id: &str, tier: &DefaultModelTierDto) -> SdkResult<price_tier
 /// by the compiled wreq backend. Browser profiles come from wreq-util itself
 /// rather than a separate version list that can drift from the client.
 fn tls_presets() -> Vec<TlsPresetDto> {
-    // The CLI stacks of the channels that once applied them by default; now
-    // only a connection profile that selects one of these sends it.
-    let cli = |id: &str, label: &str, emulation: Value| TlsPresetDto {
+    use gproxy_client::cli;
+
+    let mut presets: Vec<_> = [
+        ("claude", "Claude CLI", cli::claude()),
+        ("codex", "Codex CLI", cli::codex()),
+        ("gemini", "Gemini CLI", cli::gemini()),
+        ("antigravity", "Antigravity", cli::antigravity()),
+        ("kiro", "Kiro CLI", cli::kiro()),
+        ("copilot", "GitHub Copilot CLI", cli::copilot()),
+    ]
+    .into_iter()
+    .map(|(id, label, config)| TlsPresetDto {
         id: id.to_owned(),
         label: label.to_owned(),
-        emulation,
-    };
-    let mut presets = vec![
-        TlsPresetDto {
-            id: "claude".to_owned(),
-            label: "Claude CLI".to_owned(),
-            emulation: json!({
-                "kind": "custom",
-                "alpn": ["http1"],
-                "min_tls": "tls12",
-                "max_tls": "tls13",
-                "grease": false,
-                "cipher_list": "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256",
-                "curves_list": "X25519:P-256:P-384",
-                "headers": [["user-agent", "claude-cli/2.1.112 (external, cli)"]],
-            }),
-        },
-        TlsPresetDto {
-            id: "codex".to_owned(),
-            label: "Codex CLI".to_owned(),
-            emulation: json!({
-                "kind": "custom",
-                "alpn": ["http2"],
-                "min_tls": "tls12",
-                "max_tls": "tls13",
-                "grease": false,
-                "cipher_list": "TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:ECDHE-ECDSA-AES256-GCM-SHA384",
-                "curves_list": "X25519:P-256:P-384",
-                "http2": {
-                    "enable_push": false,
-                    "initial_window_size": 2097152,
-                    "initial_connection_window_size": 5242880,
-                    "max_frame_size": 16384,
-                    "max_header_list_size": 16384,
-                    "pseudo_header_order": ["method", "scheme", "authority", "path"],
-                    // The wire ids v3 listed, by name: 2, 4, 5, 6.
-                    "settings_order": [
-                        "enable_push",
-                        "initial_window_size",
-                        "max_frame_size",
-                        "max_header_list_size",
-                    ],
-                },
-                "headers": [
-                    ["user-agent", "codex_exec/0.144.0 (Debian 13.0.0; x86_64) xterm-256color"],
-                    ["originator", "codex_exec"],
-                ],
-            }),
-        },
-        // Node 22 over OpenSSL: TLS 1.2 floor, X25519MLKEM768 first, no
-        // GREASE and no ALPN list of its own.
-        cli(
-            "gemini",
-            "Gemini CLI",
-            json!({
-                "kind": "custom",
-                "alpn": [],
-                "min_tls": "tls12",
-                "max_tls": "tls13",
-                "grease": false,
-                "preserve_tls13_cipher_list": false,
-                "cipher_list": concat!(
-                    "TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256:",
-                    "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:",
-                    "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:",
-                    "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305"
-                ),
-                "curves_list": "X25519MLKEM768:X25519:P-256:P-384:P-521",
-                "headers": [["user-agent", "google-api-nodejs-client/9.15.1"]],
-            }),
-        ),
-        TlsPresetDto {
-            id: "antigravity".to_owned(),
-            label: "Antigravity".to_owned(),
-            // The Code Assist transport captured from CLI 1.5.12 / hub 2.33.0
-            // on 2026-11-19: no GREASE, TLS 1.2 floor, Go's cipher order with
-            // the TLS 1.3 suites last, and the captured extension order.
-            // `newCloudCodeTransport` now disables HTTP/2 and strips `h2`
-            // from ALPN; telemetry still uses Go's separate HTTP/2 transport.
-            // CLI 1.5.18 (hub 2.35.2) and 1.5.20 (hub 2.36.0) have the same
-            // transport code; only the user agent changed. CLI 1.5.30 (hub
-            // 2.40.0, changelist 1042669935; captured offline 2026-12-12) is
-            // built with a newer Go toolchain: it adds a GREASE
-            // encrypted_client_hello extension after
-            // signed_certificate_timestamp, drops signature_algorithms_cert,
-            // prefers P-384 and P-521 to X25519 and P-256 among the classical
-            // groups, and sends key shares for X25519MLKEM768 and P-384.
-            // CLI 1.6.4 (hub 2.43.0, changelist 1051926885; captured offline
-            // 2026-12-28) sends the same ClientHello; only the user agent
-            // changed.
-            emulation: json!({
-                "kind": "custom",
-                "alpn": ["http1"],
-                "min_tls": "tls12",
-                "max_tls": "tls13",
-                "grease": false,
-                "ech_grease": true,
-                "cipher_list": concat!(
-                    "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:",
-                    "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:",
-                    "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
-                    "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:",
-                    "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:",
-                    "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
-                ),
-                "curves_list": "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:P-384:P-521:X25519:P-256",
-                "sigalgs_list": concat!(
-                    "mldsa44:mldsa65:mldsa87:",
-                    "rsa_pss_rsae_sha256:ecdsa_secp256r1_sha256:ed25519:",
-                    "rsa_pss_rsae_sha384:rsa_pss_rsae_sha512:rsa_pkcs1_sha256:",
-                    "rsa_pkcs1_sha384:rsa_pkcs1_sha512:ecdsa_secp384r1_sha384:",
-                    "ecdsa_secp521r1_sha512"
-                ),
-                "preserve_tls13_cipher_list": true,
-                "extension_permutation": [0, 11, 65281, 23, 18, 65037, 5, 10, 13, 16, 43, 51],
-                "ocsp_stapling": true,
-                "signed_cert_timestamps": true,
-                "session_ticket": false,
-                "psk_dhe_ke": false,
-                "headers": [[
-                    "user-agent",
-                    "antigravity/cli/1.6.4 (aidev_client; os_type=linux; arch=amd64; cl=1051926885; auth_method=consumer; datacollection_opt_in=false; telemetry_force_disabled=true)"
-                ]],
-            }),
-        },
-        // kiro-cli 3.7.0 (captured 2026-11-28): reqwest over rustls 0.23 with
-        // aws-lc-rs. TLS 1.2 floor, TLS 1.3 suites first, no GREASE, no ALPN
-        // extension, X25519MLKEM768 and X25519 key shares, OCSP and session
-        // tickets offered. rustls shuffles its extension order per
-        // connection, so no order is pinned; it signals renegotiation with
-        // the SCSV where BoringSSL sends the extension.
-        cli(
-            "kiro",
-            "Kiro CLI",
-            json!({
-                "kind": "custom",
-                "disable_alpn": true,
-                "min_tls": "tls12",
-                "max_tls": "tls13",
-                "grease": false,
-                "preserve_tls13_cipher_list": true,
-                "cipher_list": concat!(
-                    "TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256:",
-                    "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:",
-                    "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-AES256-GCM-SHA384:",
-                    "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305"
-                ),
-                "curves_list": "X25519MLKEM768:X25519:P-256:P-384",
-                "sigalgs_list": concat!(
-                    "ecdsa_secp384r1_sha384:ecdsa_secp256r1_sha256:ecdsa_secp521r1_sha512:",
-                    "ed25519:rsa_pss_rsae_sha512:rsa_pss_rsae_sha384:rsa_pss_rsae_sha256:",
-                    "rsa_pkcs1_sha512:rsa_pkcs1_sha384:rsa_pkcs1_sha256:",
-                    "mldsa44:mldsa65:mldsa87"
-                ),
-                "ocsp_stapling": true,
-                "signed_cert_timestamps": false,
-                "session_ticket": true,
-                "psk_dhe_ke": true,
-                "headers": [["user-agent", "aws-sdk-rust/1.6.0 ua/2.1 api/codewhispererstreaming/0.1.19636 os/linux lang/rust/1.94.1 md/appVersion-3.7.0 app/AmazonQ-For-CLI"]],
-            }),
-        ),
-        // HTTP/1.1 only, TLS 1.2 floor, the CLI's cipher and curve order and
-        // no GREASE.
-        cli(
-            "copilot",
-            "GitHub Copilot CLI",
-            json!({
-                "kind": "custom",
-                "alpn": ["http1"],
-                "min_tls": "tls12",
-                "max_tls": "tls13",
-                "grease": false,
-                "preserve_tls13_cipher_list": false,
-                "cipher_list": concat!(
-                    "TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256:",
-                    "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:",
-                    "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-AES256-GCM-SHA384:",
-                    "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305"
-                ),
-                "curves_list": "X25519:P-256:P-384",
-                "headers": [["user-agent", "copilot/1.0.77 (linux v24.16.0) term/unknown"]],
-            }),
-        ),
-    ];
+        backend: config.backend,
+        emulation: json!(config.emulation),
+    })
+    .collect();
     for profile in gproxy_client::emulation_profiles() {
         let (family, version) = profile.split_once('_').unwrap_or((&profile, ""));
         let family = match family {
@@ -671,6 +500,7 @@ fn tls_presets() -> Vec<TlsPresetDto> {
             }
         };
         presets.push(TlsPresetDto {
+            backend: gproxy_client::Backend::Wreq,
             id: format!("wreq:{profile}"), label: format!("{family} {}", version.replace('_', " ")),
             emulation: json!({"kind":"preset", "profile":profile, "platform":platform, "http2":true, "headers":true}),
         });

@@ -191,8 +191,7 @@ fn descriptor_declares_the_login_and_the_keys_it_reads() {
         GeminiCli.native_dialects(provider(&Value::Null, None), Operation::GenerateContent),
         vec![Dialect::Gemini]
     );
-    // The CLI's ClientHello is an opt-in TLS preset, not a channel default.
-    assert!(GeminiCli.default_connection().is_none());
+    assert_eq!(GeminiCli.default_connection(), Some(gproxy_client::cli::gemini()));
 }
 
 // ----------------------------------------------------------------- prepare

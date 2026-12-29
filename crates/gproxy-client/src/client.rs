@@ -229,6 +229,11 @@ fn reqwest_builder(
             .proxy(reqwest::Proxy::all(url).map_err(Error::Reqwest)?),
     };
     portable_fingerprint!(builder, config, reqwest, false, http1_only);
+    if let Some(crate::EmulationConfig::Rustls { profile }) = &config.emulation {
+        builder = builder
+            .http1_only()
+            .tls_backend_preconfigured(profile.tls()?);
+    }
     Ok(builder)
 }
 

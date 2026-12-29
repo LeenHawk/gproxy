@@ -68,9 +68,8 @@ RFC 6455 WS／WSS 使用 `pool.get_websocket(&config).await?` 获取句柄。保
 
 ## 配置选择
 
-store 保存具名的 `ConnectionProfile`；宿主按凭证 → 供应商顺序选择第一个非空
-`connection_profile_id`，都没有时用渠道自带的 `default_connection()`，再退到全局
-默认 profile，加载整份配置，再构造 `ConnectionConfig`。
+宿主按凭证 → 供应商 → 实例设置的顺序选择第一个非空 `connection_profile_id`，
+都没有时使用渠道自带的 `default_connection()`。
 全部未选时使用默认 reqwest／直连；引用的记录不存在时报错，不回退。
 整份替换，不按字段合并，连接配置之间没有继承。
 
@@ -79,7 +78,7 @@ store 保存具名的 `ConnectionProfile`；宿主按凭证 → 供应商顺序�
 | `backend` | `Backend::Reqwest`／`Backend::Wreq`／`Backend::ReqwestNative`（`reqwest_native`） |
 | `proxy_mode = direct/system` | `ProxyConfig::Direct`／`System`，`proxy_url` 必须为空 |
 | `proxy_mode = explicit`、`proxy_url` | `ProxyConfig::Explicit { url }`，必须提供 URL |
-| `emulation` JSON／空 | 反序列化成 `EmulationConfig`（`kind: preset` 或 `kind: custom`；旧版本的扁平预设对象仍可加载）／`None` |
+| `emulation` JSON／空 | 反序列化成 `EmulationConfig`（`kind: preset`、`kind: custom` 或 `kind: rustls`；旧版本的扁平预设对象仍可加载）／`None` |
 | `gzip`、`brotli`、`deflate`、`zstd` | 独立自动解压开关，默认 false |
 | `redirect_max_hops` | 0 不跟随；正数限制最大重定向跳数 |
 | `retry` | `never`（默认）或 `default`（后端原生重试策略） |
@@ -152,8 +151,25 @@ WebSocket 变体（池的 `get_websocket`）是 rustls 的 `reqwest` client，�
 WebSocket 走 rustls 一致，所以该 feature 隐含 `reqwest`。Linux 上 OpenSSL 从源码构建
 （`openssl-src`，构建需要 `perl` 与 `make`），同时启用 `wreq` 时 BoringSSL 以符号前缀方式
 构建（需要 `nm`／`objcopy`）：两套 TLS 库的归档名与符号名相同，系统 `libssl.so` 无法与
-wreq 的静态 BoringSSL 一起链接。CLI 自己在 glibc 上链接系统 OpenSSL，从源码构建的
-OpenSSL 3 的 ClientHello 与之相同。该 feature 仅原生目标可用。
+wreq 的静态 BoringSSL 一起链接。ClientHello 可能随链接的 OpenSSL 版本变化。该 feature 仅原生目标可用。
+
+### CLI 握手核对（2026-12-29）
+
+实际启动 Linux 版 gproxy，从下游请求六个渠道，包括 Codex WebSocket 升级。在本地 CONNECT 代理中记录出站 ClientHello，随即断开。给 Antigravity 供应商指定 Claude 连接配置后，出站握手也切换为 Claude 的配置。
+
+核对了密码套件、扩展 ID、支持组、签名算法、ALPN、TLS 版本和密钥共享组。rustls 会随机排列扩展，所以按集合比较扩展 ID。
+
+| 官方客户端与样本 | 对比 Linux 版 gproxy 的结果 |
+| --- | --- |
+| Claude Code 2.1.358，Linux 和 Windows x64，Messages | 七项及顺序一致 |
+| Antigravity 1.6.4，Linux x64，已有 Code Assist 抓包 | 七项及顺序一致 |
+| Kiro 3.7.0，Linux x64，OIDC 登录 | 忽略扩展顺序后七项一致 |
+| Codex 0.180.0，Linux 和 Windows x64，Responses WebSocket | 忽略扩展顺序后七项一致 |
+| Codex 0.180.0，Linux x64，ChatGPT HTTP | 支持组、签名算法列表和扩展顺序有差异 |
+| Gemini CLI 0.58.0，Linux x64 的 Node 22，Code Assist | ALPN、版本和密钥共享组一致，其余四项有差异 |
+| Copilot 1.0.77，Linux x64，GitHub 账号请求 | 网关多发了签名算法和第二个密钥共享组 |
+
+这里只核对首次握手的七项字段，未验证逐字节一致、HTTP/2 设置、会话恢复或上游业务请求。Windows 上的 Codex HTTP 使用系统 TLS。现有 macOS 的 Antigravity 样本只覆盖更新和遥测。Windows 和 macOS 均未运行网关。
 
 ## 缓存与生命周期
 

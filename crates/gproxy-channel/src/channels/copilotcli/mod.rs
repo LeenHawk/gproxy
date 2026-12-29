@@ -75,10 +75,8 @@ impl UpstreamKind for CopilotCli {
         ID
     }
 
-    /// No client fingerprint by default; the CLI's captured TLS identity is
-    /// a public TLS preset an operator selects in a connection profile.
     fn default_connection(&self) -> Option<ConnectionConfig> {
-        None
+        Some(gproxy_client::cli::copilot())
     }
 
     /// A credential from the channel's earlier design cannot be used: its

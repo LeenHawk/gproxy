@@ -171,9 +171,8 @@ pub struct ApplyDefaultPricesReportDto {
 // TLS presets.
 // ---------------------------------------------------------------------------
 
-/// One client identity, ready to be stored as a connection profile's
-/// `emulation`. The object is a `gproxy_client::EmulationConfig`, so a caller
-/// copies it across unchanged rather than translating anything.
+/// Copy both `backend` and `emulation` into a connection profile. The
+/// emulation object uses the gproxy_client::EmulationConfig wire format.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -182,7 +181,9 @@ pub struct ApplyDefaultPricesReportDto {
 pub struct TlsPresetDto {
     pub id: String,
     pub label: String,
-    /// Only meaningful with the `wreq` backend; the others reject an emulation.
+    #[cfg_attr(feature = "ts", ts(type = "string"))]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub backend: gproxy_client::Backend,
     #[cfg_attr(feature = "ts", ts(type = "unknown"))]
     pub emulation: Value,
 }

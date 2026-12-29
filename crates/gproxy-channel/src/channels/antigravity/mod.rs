@@ -102,7 +102,7 @@ use crate::channel::{
     forwardable,
 };
 use crate::channels::shared::{code_assist, tool_delivery};
-use gproxy_client::{Alpn, ConnectionConfig, EmulationConfig, Fingerprint};
+use gproxy_client::ConnectionConfig;
 use gproxy_protocol::{
     Dialect, HttpBody, Operation, OperationKey, WireRequest, WireResponse, connection::Bytes,
 };
@@ -227,19 +227,11 @@ const CHANNEL_HEADERS: &[&str] = &[
     "x-goog-user-project",
 ];
 
-/// HTTP/1.1 with gzip: CLI 1.5.18 `newCloudCodeTransport` disables HTTP/2
-/// and strips `h2` from ALPN. The Go transport negotiates and decodes gzip; the
-/// downstream client's encoding preferences cannot describe this channel's
-/// parser. The captured CLI fingerprint is the public `antigravity` TLS
-/// preset, applied only when a connection profile selects it.
+/// The CLI transport with the channel's response decoders.
 pub fn default_connection() -> ConnectionConfig {
     ConnectionConfig {
-        emulation: Some(EmulationConfig::Custom(Fingerprint {
-            alpn: vec![Alpn::Http1],
-            ..Fingerprint::default()
-        })),
         gzip: true,
-        ..ConnectionConfig::default()
+        ..gproxy_client::cli::antigravity()
     }
 }
 

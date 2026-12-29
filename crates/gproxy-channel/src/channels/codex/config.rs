@@ -1,6 +1,5 @@
 //! Provider configuration and the default Codex transport.
 
-use gproxy_client::{Backend, ConnectionConfig};
 use gproxy_upstream::{ProviderView, UpstreamError};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -46,13 +45,4 @@ impl CodexConfig {
     }
 }
 
-/// Default Codex transport: reqwest without an emulation profile.
-/// Explicit host profiles override the whole configuration.
-pub fn default_connection() -> ConnectionConfig {
-    ConnectionConfig {
-        backend: Backend::Reqwest,
-        emulation: None,
-        redirect_max_hops: 10,
-        ..ConnectionConfig::default()
-    }
-}
+pub use gproxy_client::cli::codex as default_connection;

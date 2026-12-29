@@ -15,6 +15,7 @@
 // shared ownership still goes through Arc so the API is the same on every target.
 #![cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
 
+pub mod cli;
 mod config;
 mod error;
 mod outbound;

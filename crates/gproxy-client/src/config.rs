@@ -68,9 +68,8 @@ impl fmt::Debug for ProxyConfig {
     }
 }
 
-/// The TLS/HTTP identity a wreq client presents: either a wreq-util preset or a
-/// custom [`Fingerprint`]. Serialized internally tagged by `kind` (`preset` /
-/// `custom`); the untagged preset object stored by earlier releases
+/// TLS/HTTP identity tagged by `kind` (`preset`, `custom`, or `rustls`).
+/// The untagged preset object stored by earlier releases
 /// (`profile`, `platform`, `http2`, `headers`) still deserializes.
 ///
 /// The custom variant is much larger than the preset; it is configuration,
@@ -89,6 +88,8 @@ pub enum EmulationConfig {
         http2: bool,
         headers: bool,
     },
+    /// A CLI using reqwest with a preconfigured rustls transport.
+    Rustls { profile: crate::cli::RustlsProfile },
     /// Explicit TLS, HTTP/2 and default-header settings (a captured client).
     Custom(Fingerprint),
 }
@@ -104,6 +105,9 @@ impl<'de> Deserialize<'de> for EmulationConfig {
                 platform: String,
                 http2: bool,
                 headers: bool,
+            },
+            Rustls {
+                profile: crate::cli::RustlsProfile,
             },
             Custom(Fingerprint),
         }
@@ -142,6 +146,7 @@ impl<'de> Deserialize<'de> for EmulationConfig {
                 http2,
                 headers,
             },
+            Wire::Tagged(Tagged::Rustls { profile }) => Self::Rustls { profile },
             Wire::Tagged(Tagged::Custom(fingerprint)) => Self::Custom(fingerprint),
         })
     }
@@ -340,6 +345,9 @@ impl EmulationConfig {
                         .build(),
                 ))
             }
+            Self::Rustls { .. } => Err(Error::InvalidConfig(
+                "rustls profile requires a reqwest backend",
+            )),
             Self::Custom(fingerprint) => fingerprint.apply(builder),
         }
     }
