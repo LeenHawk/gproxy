@@ -17,6 +17,7 @@ mod prices;
 mod report;
 mod rewrites;
 mod schema;
+mod server;
 mod source;
 mod upgrade;
 mod usage;
@@ -197,7 +198,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
     let master = MasterKey(options.given.master_key.of_v4());
     let now = bootstrap::now_ms();
     let (source, mut data, accounts) =
-        if postgres::is_url(&options.from) || export::is_database(Path::new(&options.from))? {
+        if server::is_url(&options.from) || export::is_database(Path::new(&options.from))? {
             let source = Source::open(&options.from, dir).await?;
             report.source = "v4 database";
             source.count(&mut report).await?;
@@ -309,7 +310,7 @@ async fn build(options: &Options, dir: &Path, database: Option<&str>) -> Result<
         let beside = Path::new(&options.from).with_file_name("files");
         let files = match &options.files {
             Some(files) => Some(files),
-            None => (!postgres::is_url(&options.from)).then_some(&beside),
+            None => (!server::is_url(&options.from)).then_some(&beside),
         };
         let manager = TokenizerManager::sealed(
             Default::default(),

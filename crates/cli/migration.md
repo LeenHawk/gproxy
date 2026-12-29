@@ -3,7 +3,8 @@
 v5 upgrades a v4 database in SQLite or PostgreSQL when it is started on it.
 `gproxy migrate` builds a new data directory from one instead and only reads it.
 
-With MySQL, or without access to the database, use a
+v5 does not run on MySQL. Copy such a database to [a new place](#migrate-to-a-new-place).
+Without access to the database, use a
 [configuration export](#from-a-configuration-export). It has no accounts and no
 usage.
 
@@ -61,8 +62,13 @@ database is written to PostgreSQL too. Either side can be SQLite or PostgreSQL:
     gproxy migrate --from postgres://gproxy@db.example/gproxy \
         --database postgres://gproxy@db.example/gproxy5 --to v5-data
 
+With MySQL, `--from` takes the URL that v4 used. Then remove `GPROXY_PERSISTENCE` and
+`GPROXY_DSN` of v4 from the environment and `.env` before starting v5:
+
+    gproxy migrate --from mysql://gproxy:PASSWORD@db.example/gproxy --to v5-data
+
 - A password in the URL is visible to other users of the machine while the command
-  runs. Leave it out and set `PGPASSWORD` or use `~/.pgpass`.
+  runs. With PostgreSQL leave it out and set `PGPASSWORD` or use `~/.pgpass`.
 - The tables of v4 are first copied to a temporary SQLite file in the directory of
   the result, without captured requests and audit events. It needs space there.
 - `--database` must not contain v5 tables, and its user needs the right to create
@@ -284,8 +290,6 @@ The report has a warning for each case it finds.
 Password hashes other than Argon2id, keys issued to OAuth clients, sessions,
 captured requests, audit events, files other than tokenizer
 vocabularies, and other instance settings.
-
-MySQL databases are not read, only their configuration export.
 
 ## Duration
 

@@ -47,7 +47,11 @@ fn run() -> Result<()> {
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
         Command::Update(_) => return Err("this platform has no updates".into()),
-        Command::Migrate(args) => return migrate::main(args, Config::load(options)?),
+        Command::Migrate(args) => {
+            // They still name the v4 database.
+            (options.dsn, options.persistence) = (None, None);
+            return migrate::main(args, Config::load(options)?);
+        }
         Command::Export(args) => return transfer::export(args, Config::load(options)?),
         Command::Import(args) => return transfer::import(args, Config::load(options)?),
         Command::Completions { shell } => {

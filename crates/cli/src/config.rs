@@ -182,9 +182,17 @@ impl Default for Config {
     }
 }
 
+const MYSQL: &str = "v5 does not run on MySQL. Copy the v4 database to SQLite with \
+    `gproxy migrate --from mysql://... --to DIR`, or to PostgreSQL with --database as well. \
+    Then remove the MySQL settings and start `gproxy serve -c DIR/gproxy.toml`";
+
 /// `--persistence` can only confirm what the DSN names.
 fn backend(persistence: Option<&str>, dsn: Option<&str>) -> Result<()> {
     let scheme = dsn.and_then(|dsn| Some(dsn.split_once("://")?.0));
+    if scheme == Some("mysql") || persistence.is_some_and(|name| name.eq_ignore_ascii_case("mysql"))
+    {
+        return Err(MYSQL.into());
+    }
     let postgres = matches!(scheme, Some("postgres" | "postgresql"));
     if !postgres && !matches!(scheme, None | Some("sqlite")) {
         return Err("dsn must name a PostgreSQL or SQLite database".into());

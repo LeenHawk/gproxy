@@ -24,7 +24,7 @@ clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 clap_complete = "4"
 clap_mangen = "0.3"
 dotenvy = "0.15"
-sea-orm.workspace = true
+sea-orm = { workspace = true, features = ["sqlx-mysql", "stream"] }
 sha2.workspace = true
 getrandom.workspace = true
 futures-util.workspace = true

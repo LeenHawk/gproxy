@@ -1,5 +1,5 @@
 //! Read-only access to a v4 database.
-use super::{export, postgres, report::Report, schema};
+use super::{export, report::Report, schema, server};
 use crate::{Result, context, secrets};
 use aes_gcm::{Aes256Gcm, KeyInit, aead::AeadInOut};
 use sea_orm::{
@@ -547,10 +547,10 @@ impl Source {
     /// is first copied to `dir`.
     pub async fn open(from: &str, dir: &Path) -> Result<Self> {
         let copy = dir.join("v4.db");
-        if postgres::is_url(from) {
+        if server::is_url(from) {
             secrets::create(&copy).map_err(context("copy the v4 database"))?;
             let db = connect(&sqlite_path(&copy)?).await?;
-            let counts = postgres::copy(from, &db).await?;
+            let counts = server::copy(from, &db).await?;
             schema::complete(&db).await?;
             return Ok(Self {
                 db,

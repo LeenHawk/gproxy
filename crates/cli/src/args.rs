@@ -65,8 +65,8 @@ pub enum Service {
 /// usage. Stop v4 first.
 #[derive(Args)]
 pub struct Migrate {
-    /// A v4 SQLite file, postgres://USER@HOST/DATABASE or an export. It is
-    /// only read
+    /// A v4 SQLite file, the postgres:// or mysql:// URL of v4 or an export. It
+    /// is only read
     #[arg(long, value_name = "SOURCE")]
     pub from: String,
     /// Must not exist or must be empty
