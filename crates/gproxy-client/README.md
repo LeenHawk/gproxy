@@ -35,19 +35,16 @@ println!("{}", response.status);
 
 | Feature | Target | Transport |
 |---|---|---|
-| `reqwest` (default) | native | reqwest 0.13 over rustls |
-| `wreq` | native | wreq over BoringSSL, with TLS and HTTP/2 emulation |
-| `reqwest-native` | native | reqwest 0.12 over the platform's TLS library, as the Codex CLI uses; implies `reqwest` |
+| `wreq` (default) | native | wreq over BoringSSL, with TLS and HTTP/2 emulation |
 | `fetch` | wasm32 | the JS host's global `fetch` |
 | `workers` | wasm32 | `fetch` plus Cloudflare Workers WebSocket upgrades |
 
-Features can be combined. A feature has no effect on the other target. A
-configuration naming a backend that was not compiled returns
-`Error::BackendUnavailable`.
+Features can be combined. A feature has no effect on the other target. Without a
+transport for the target, building a client returns `Error::Unavailable`.
 
 On Linux and Android, `wreq` prefixes BoringSSL's symbols, which needs `go`, `nm`
-and `objcopy` at build time. `reqwest-native` builds OpenSSL from source there,
-which needs `perl` and `make`.
+and `objcopy` at build time. On Linux it also builds OpenSSL from source, for the
+Node.js profiles, which needs `perl` and `make`.
 
 ## Requests
 
@@ -61,15 +58,13 @@ arrives. Later failures appear on the body as `StreamError::Upstream`.
 handshake headers, so `Upgrade`, `Connection` and `Sec-WebSocket-Key`, `-Version` and
 `-Extensions` from the caller are dropped, and `Sec-WebSocket-Protocol` becomes the
 list of offered subprotocols. The transport handles ping and pong; they do not appear
-as frames. With wreq, a rejected handshake has no response body.
+as frames.
 
 Obtain the client for a WebSocket with `pool.get_websocket(&config)`. It keeps the
-configuration but forces HTTP/1.1, including in ALPN, and is cached separately. For
-`reqwest-native` it returns the rustls reqwest client.
+configuration but forces HTTP/1.1, including in ALPN, and is cached separately.
 
-The variants of `Client` expose the backend handles, for example for multipart forms.
-The backend crates are re-exported. `Client::pinned` builds an uncached reqwest client
-that connects a host name only to the given addresses.
+The variants of `Client` expose the wreq handle, for example for multipart forms. `wreq`
+and `wreq_util` are re-exported.
 
 ## Configuration
 
@@ -78,7 +73,6 @@ unknown fields are errors.
 
 ```json
 {
-  "backend": "wreq",
   "proxy": { "mode": "explicit", "url": "socks5h://127.0.0.1:1080" },
   "emulation": {
     "kind": "preset",
@@ -99,24 +93,25 @@ unknown fields are errors.
 }
 ```
 
-- `backend`: `reqwest` (default), `wreq` or `reqwest_native`.
 - `proxy.mode`: `direct` (default), `system` or `explicit`. Proxy URLs may contain
   credentials. `Debug` output redacts them; serialized configurations do not.
 - `gzip`, `brotli`, `deflate`, `zstd`: automatic decompression, off by default.
 - `redirect_max_hops`: 0 (default) returns redirects as responses.
-- `retry`: `never` (default), or `default` for the backend's own protocol-level retries.
+- `retry`: `never` (default), or `default` for wreq's own protocol-level retries.
   Neither retries on HTTP status codes.
 - `connect_timeout_ms`: 30 seconds by default. There is no total response timeout.
 
-A `preset` emulation names a wreq-util profile and platform and applies to wreq only.
+A `preset` emulation names a wreq-util profile and platform.
 `http2` and `headers` select whether the
 preset's HTTP/2 settings and headers are applied.
 
-A `custom` emulation is a `Fingerprint`. Unset fields keep the backend's defaults, and
-request headers replace fingerprint headers of the same name. wreq applies every field.
-The reqwest backends apply the headers, TLS versions, HTTP/1-only or HTTP/2-only ALPN,
-HTTP/2 window sizes, maximum frame size and maximum header list size, and skip the rest.
-`reqwest_native` also skips TLS 1.3 version bounds, decompression and `retry`.
+A `custom` emulation is a `Fingerprint`. Unset fields keep wreq's defaults, and request
+headers replace fingerprint headers of the same name.
+
+A `cli` emulation names a CLI whose HTTP and WebSocket handshakes differ, or whose TLS
+library a `Fingerprint` cannot describe: `codex`, `kiro`, `copilot`, `devin_grok`,
+`gemini`, `command_code` or `kimi_code`. The last three are Node.js clients. On Linux they
+use OpenSSL; elsewhere BoringSSL approximates them.
 
 ## Pool
 

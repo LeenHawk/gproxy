@@ -119,7 +119,7 @@ The radar button next to a proxy or client selector connects through that proxy
 and shows the IPv4 and IPv6 address, region and latency seen by
 `icanhazip.com`, a Cloudflare service.
 
-A client profile can set the HTTP backend, connection timeout, idle socket
+A client profile can set the connection timeout, idle socket
 retention, decompression, safe transport retries and TLS or HTTP/2 identity.
 Upstream redirects remain disabled. WebSocket upgrades use their own HTTP/1.1
 client. The client cache defaults to 256 entries and ten minutes idle. Eviction

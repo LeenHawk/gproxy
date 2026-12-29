@@ -6,7 +6,7 @@ mod native {
 
     use crate::{Client, ConnectionConfig, Error, OutboundClient};
 
-    /// A bounded cache of clients, each owning its backend's connection pool.
+    /// A bounded cache of clients, each owning its connection pool.
     /// Concurrent misses for the same parameters coalesce into one construction.
     /// Capacity and idle eviction drop cache ownership, never cancel in-flight work.
     #[derive(Clone)]

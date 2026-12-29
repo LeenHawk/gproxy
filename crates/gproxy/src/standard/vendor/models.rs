@@ -203,7 +203,7 @@ impl Channels {
                 channel,
                 &snapshot.network.clients,
                 &snapshot.connection(
-                    &profile.connection,
+                    &self.client_of(profile, id).await,
                     &profile.provider_id,
                     id,
                     profile.setup_network.as_ref(),

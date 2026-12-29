@@ -1,8 +1,8 @@
 //! Notices of the publisher: a signed feed next to the releases. Without it the
 //! console shows nothing, so a failed read is not an error.
 use crate::update;
+use futures_util::StreamExt;
 use gproxy_axum::operator::maintenance::{Announcement, AnnouncementSeverity, AnnouncementText};
-use reqwest::Client;
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 use std::{
@@ -11,6 +11,7 @@ use std::{
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::sync::Mutex;
+use wreq::Client;
 
 /// Feed and signature always come from the same place.
 const SOURCES: [&str; 3] = [
@@ -68,6 +69,7 @@ impl Announcements {
 
 async fn fetch() -> Option<Feed> {
     let client = Client::builder()
+        .redirect(wreq::redirect::Policy::limited(10))
         .user_agent(concat!("gproxy/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .timeout(Duration::from_secs(10))
@@ -93,9 +95,11 @@ async fn fetch() -> Option<Feed> {
 }
 
 async fn get(client: &Client, url: &str) -> Option<Vec<u8>> {
-    let mut reply = client.get(url).send().await.ok()?.error_for_status().ok()?;
+    let reply = client.get(url).send().await.ok()?.error_for_status().ok()?;
     let mut bytes = Vec::new();
-    while let Some(chunk) = reply.chunk().await.ok()? {
+    let mut stream = std::pin::pin!(reply.bytes_stream());
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.ok()?;
         if bytes.len() + chunk.len() > MAX_BYTES {
             return None;
         }

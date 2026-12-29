@@ -34,17 +34,15 @@ println!("{}", response.status);
 
 | 特性 | 目标 | 传输 |
 |---|---|---|
-| `reqwest`（默认） | 原生 | reqwest 0.13，使用 rustls |
-| `wreq` | 原生 | wreq，使用 BoringSSL，可模拟 TLS 与 HTTP/2 指纹 |
-| `reqwest-native` | 原生 | reqwest 0.12，使用平台 TLS 库，与 Codex CLI 相同；隐含 `reqwest` |
+| `wreq`（默认） | 原生 | wreq，使用 BoringSSL，可模拟 TLS 与 HTTP/2 指纹 |
 | `fetch` | wasm32 | JS 宿主的全局 `fetch` |
 | `workers` | wasm32 | `fetch`，另加 Cloudflare Workers 的 WebSocket 升级 |
 
-特性可以同时启用，在另一类目标上不起作用。配置指定了未编译的后端时返回
-`Error::BackendUnavailable`。
+特性可以同时启用，在另一类目标上不起作用。没有编译目标可用的传输时，构造客户端返回
+`Error::Unavailable`。
 
 在 Linux 和 Android 上，`wreq` 会给 BoringSSL 符号加前缀，构建时需要 `go`、`nm` 和
-`objcopy`；`reqwest-native` 从源码构建 OpenSSL，需要 `perl` 和 `make`。
+`objcopy`。在 Linux 上还会从源码构建 OpenSSL，供 Node.js 指纹使用，需要 `perl` 和 `make`。
 
 ## 请求
 
@@ -55,14 +53,13 @@ println!("{}", response.status);
 `OutboundClient::connect` 执行 WebSocket 握手，返回 `Connection::Connected` 或
 `Connection::Rejected`。握手头由升级层生成，调用方传入的 `Upgrade`、`Connection` 以及
 `Sec-WebSocket-Key`、`-Version`、`-Extensions` 会被丢弃，`Sec-WebSocket-Protocol` 转为
-子协议列表。ping 和 pong 由传输层处理，不会作为帧出现。使用 wreq 时，被拒绝的握手没有
-响应体。
+子协议列表。ping 和 pong 由传输层处理，不会作为帧出现。
 
 WebSocket 使用 `pool.get_websocket(&config)` 取得的客户端。它沿用同一配置，但强制
-HTTP/1.1（包括 ALPN），并单独缓存。`reqwest-native` 在这里返回 rustls 的 reqwest 客户端。
+HTTP/1.1（包括 ALPN），并单独缓存。
 
-`Client` 的各个变体公开后端句柄，可用于 multipart 表单等场景，后端 crate 也一并重导出。
-`Client::pinned` 构造一个不进缓存的 reqwest 客户端，只把指定主机名连接到给定地址。
+`Client` 的各个变体公开 wreq 句柄，可用于 multipart 表单等场景。`wreq` 和 `wreq_util`
+也一并重导出。
 
 ## 配置
 
@@ -70,7 +67,6 @@ HTTP/1.1（包括 ALPN），并单独缓存。`reqwest-native` 在这里返回 r
 
 ```json
 {
-  "backend": "wreq",
   "proxy": { "mode": "explicit", "url": "socks5h://127.0.0.1:1080" },
   "emulation": {
     "kind": "preset",
@@ -91,21 +87,22 @@ HTTP/1.1（包括 ALPN），并单独缓存。`reqwest-native` 在这里返回 r
 }
 ```
 
-- `backend`：`reqwest`（默认）、`wreq` 或 `reqwest_native`。
 - `proxy.mode`：`direct`（默认）、`system` 或 `explicit`。代理 URL 可能含有认证信息，
   `Debug` 输出会隐去，序列化结果不会。
 - `gzip`、`brotli`、`deflate`、`zstd`：自动解压，默认关闭。
 - `redirect_max_hops`：默认为 0，重定向作为响应返回。
-- `retry`：`never`（默认），或 `default`，即后端自带的协议层重试。两者都不按 HTTP 状态码
+- `retry`：`never`（默认），或 `default`，即 wreq 自带的协议层重试。两者都不按 HTTP 状态码
   重试。
 - `connect_timeout_ms`：默认 30 秒。没有整个响应的总超时。
 
-`preset` 指纹指定 wreq-util 的 profile 和 platform，仅对 wreq 生效。`http2` 和 `headers` 决定是否应用预设的 HTTP/2 参数和请求头。
+`preset` 指纹指定 wreq-util 的 profile 和 platform。`http2` 和 `headers` 决定是否应用预设的 HTTP/2 参数和请求头。
 
-`custom` 指纹是一份 `Fingerprint`。未设置的字段保持后端默认值，同名的请求头会替换指纹中的
-请求头。wreq 应用全部字段。reqwest 的两个后端应用请求头、TLS 版本、仅 HTTP/1 或仅 HTTP/2
-的 ALPN、HTTP/2 窗口大小、最大帧和最大头列表，其余跳过。`reqwest_native` 还会跳过 TLS 1.3
-的版本上下限、解压和 `retry`。
+`custom` 指纹是一份 `Fingerprint`。未设置的字段保持 wreq 的默认值，同名的请求头会替换指纹中
+的请求头。
+
+`cli` 指纹指定一个 CLI，用于 HTTP 与 WebSocket 握手不同，或 TLS 库无法用 `Fingerprint` 描述的
+客户端：`codex`、`kiro`、`copilot`、`devin_grok`、`gemini`、`command_code` 或 `kimi_code`。后三个是
+Node.js 客户端，在 Linux 上使用 OpenSSL，其他平台用 BoringSSL 近似。
 
 ## 连接池
 

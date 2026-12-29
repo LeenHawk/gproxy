@@ -111,20 +111,14 @@ tower = { version = "0.5", features = ["util"] }
 tauri = { version = "2", default-features = false }
 
 # Outbound HTTP and WebSocket clients.
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
-reqwest-websocket = { version = "0.6", default-features = false }
-# reqwest 0.12 is the Codex CLI's HTTP client.
-reqwest_native = { package = "reqwest", version = "0.12", default-features = false }
 wreq = "0.16"
 wreq-util = "0.2"
-openssl-sys = "0.9"
 
 # WebAssembly.
 js-sys = "0.3"
 send_wrapper = "0.6"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-# The version reqwest uses on wasm32; two versions export colliding JS symbols.
 wasm-streams = "0.5"
 web-sys = "0.3"
 
@@ -137,7 +131,6 @@ sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "
 # Object storage.
 opendal-core = { version = "0.60", default-features = false }
 opendal-executor-tokio = { version = "0.60", default-features = false }
-opendal-http-transport-reqwest = { version = "0.60", default-features = false }
 opendal-service-fs = { version = "0.60", default-features = false }
 opendal-service-s3 = { version = "0.60", default-features = false }
 
@@ -156,5 +149,9 @@ thiserror = "2"
 tracing = "0.1"
 
 [patch.crates-io]
-# Fixes BoringSSL symbol prefixing on macOS, Windows and cross-compiled targets.
-btls-sys = { git = "https://github.com/0x676e67/btls", rev = "609f955e6de4df4a215ee9b273d327af1c0771db" }
+# Branch `gproxy` of the fork: wreq 0.16.5 plus our open pull requests, #1539 (OpenSSL for the
+# Node.js profiles on Linux) and #1537 (no ALPN where a profile offers none).
+wreq = { git = "https://github.com/LeenHawk/wreq", rev = "accf2c232d19b44317c9072429a561653b5ca03c" }
+# BoringSSL symbol prefixing on macOS, Windows and cross-compiled targets, and what the
+# ClientHello of the Antigravity CLI needs: two more ML-KEM groups and Go's suite order.
+btls-sys = { git = "https://github.com/LeenHawk/btls", rev = "bb360016d56a30aef052ac7e180b336b7e17259c" }

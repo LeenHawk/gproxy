@@ -9,7 +9,7 @@ import { ErrorText } from "@/ui/states"
 import { Dialog, useSubmit } from "@/ui/dialog"
 import { useExits } from "./exit"
 import { CUSTOM, identityProblem, PRESET, pretty, prettySource } from "./identity"
-import { BACKENDS, CHANNEL, defined, editNetwork, ENCODINGS, nameProblem } from "./model"
+import { CHANNEL, defined, editNetwork, ENCODINGS, nameProblem } from "./model"
 import { useSay, type Say } from "./text"
 
 interface EntryDialogProps {
@@ -94,9 +94,6 @@ export function ProfileDialog({ name: stored, onSaved, onClose }: EntryDialogPro
       <details className="fold" open={jsonError && checked ? true : undefined}>
         <summary>{t("advanced.mode")}</summary>
         <Group title={say("transport")}>
-          <SelectField label={say("backend")} hint={profile.backend === "reqwest_native" ? say("backend_native") : undefined}
-            value={profile.backend ?? ""} options={[unset, ...Object.entries(BACKENDS).map(([value, label]) => ({ value, label }))]}
-            onChange={(value) => set({ backend: (value || undefined) as ClientProfile["backend"] })} />
           <SelectField label={say("retry")} hint={profile.retry === "default" ? say("retry_hint") : undefined} value={profile.retry ?? ""}
             options={[unset, { value: "never", label: say("retry_never") }, { value: "default", label: say("retry_default") }]}
             onChange={(value) => set({ retry: (value || undefined) as ClientProfile["retry"] })} />
@@ -106,8 +103,7 @@ export function ProfileDialog({ name: stored, onSaved, onClose }: EntryDialogPro
             { value: "json", label: say("identity_custom") },
           ]} />
         </Group>
-        {identity === "json" && <IdentityEditor value={json} onChange={setJson} error={checked ? jsonError : undefined}
-          hint={profile.backend && profile.backend !== "wreq" ? say("identity_backend") : undefined} />}
+        {identity === "json" && <IdentityEditor value={json} onChange={setJson} error={checked ? jsonError : undefined} />}
         <Group title={say("pool")}>
           <NumberField min={1} label={say("connect_timeout")} {...number("connect_timeout_ms")} />
           <NumberField label={say("idle_timeout")} hint={say("reuse_hint")} {...number("pool_idle_timeout_ms")} />
@@ -144,7 +140,7 @@ function useJsonError(source: string, say: Say): string | undefined {
   }
 }
 
-function IdentityEditor({ value, onChange, error, hint }: { value: string; onChange: (value: string) => void; error?: string; hint?: string }) {
+function IdentityEditor({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
   const say = useSay()
   const area = useRef<HTMLTextAreaElement>(null)
   const insert = (example: object) => {
@@ -153,7 +149,7 @@ function IdentityEditor({ value, onChange, error, hint }: { value: string; onCha
   }
   return (
     <div className="editor-small">
-      <Field label={say("identity_json")} hint={hint} error={error}>
+      <Field label={say("identity_json")} error={error}>
         {(field) => <textarea {...field} ref={area} className="code" rows={Math.min(18, Math.max(6, value.split("\n").length + 1))}
           spellCheck={false} autoCapitalize="none" value={value} onChange={(event) => onChange(event.target.value)} />}
       </Field>

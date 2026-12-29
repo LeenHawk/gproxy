@@ -37,14 +37,8 @@ pub trait OutboundClient: Send + Sync {
 impl OutboundClient for Client {
     fn send<'a>(&'a self, endpoint: &'a str, request: Request) -> ClientFuture<'a, Response> {
         match self {
-            #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-            Self::Reqwest(client) => Box::pin(native::reqwest_send(client, endpoint, request)),
             #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
             Self::Wreq(client) => Box::pin(native::wreq_send(client, endpoint, request)),
-            #[cfg(all(feature = "reqwest-native", not(target_arch = "wasm32")))]
-            Self::ReqwestNative(client) => {
-                Box::pin(native::reqwest_native_send(client, endpoint, request))
-            }
             #[cfg(all(feature = "fetch", target_arch = "wasm32"))]
             Self::Fetch(client) => client.send(endpoint, request),
             Self::Host(client) => client.send(endpoint, request),
@@ -57,16 +51,8 @@ impl OutboundClient for Client {
         handshake: Handshake,
     ) -> ClientFuture<'a, Connection> {
         match self {
-            #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-            Self::Reqwest(client) => Box::pin(native::reqwest_connect(client, endpoint, handshake)),
             #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
             Self::Wreq(client) => Box::pin(native::wreq_connect(client, endpoint, handshake)),
-            #[cfg(all(feature = "reqwest-native", not(target_arch = "wasm32")))]
-            Self::ReqwestNative(_) => Box::pin(async {
-                Err(Error::Unsupported(
-                    "WebSocket over reqwest_native; use ClientPool::get_websocket",
-                ))
-            }),
             #[cfg(all(feature = "fetch", target_arch = "wasm32"))]
             Self::Fetch(client) => client.connect(endpoint, handshake),
             Self::Host(client) => client.connect(endpoint, handshake),
@@ -75,10 +61,7 @@ impl OutboundClient for Client {
 }
 
 #[cfg(any(
-    all(
-        any(feature = "reqwest", feature = "wreq"),
-        not(target_arch = "wasm32")
-    ),
+    all(feature = "wreq", not(target_arch = "wasm32")),
     all(feature = "fetch", target_arch = "wasm32")
 ))]
 pub(crate) fn url<B>(endpoint: &str, request: &Request<B>) -> String {
@@ -93,10 +76,7 @@ pub(crate) fn url<B>(endpoint: &str, request: &Request<B>) -> String {
 /// Remove the headers the upgrade layer generates and return the offered
 /// subprotocols, which it takes separately.
 #[cfg(any(
-    all(
-        any(feature = "reqwest", feature = "wreq"),
-        not(target_arch = "wasm32")
-    ),
+    all(feature = "wreq", not(target_arch = "wasm32")),
     all(feature = "workers", target_arch = "wasm32")
 ))]
 pub(crate) fn split_handshake_headers(headers: &mut http::HeaderMap) -> Vec<String> {
@@ -122,10 +102,7 @@ pub(crate) fn split_handshake_headers(headers: &mut http::HeaderMap) -> Vec<Stri
     protocols
 }
 
-#[cfg(all(
-    any(feature = "reqwest", feature = "wreq"),
-    not(target_arch = "wasm32")
-))]
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
 mod native {
     use std::future::ready;
 
@@ -155,119 +132,38 @@ mod native {
         StreamError::Upstream(message)
     }
 
-    // The three backends share this API shape but no types.
-    macro_rules! response {
-        ($response:expr) => {{
-            let mut response = $response;
-            Response {
-                status: response.status(),
-                headers: std::mem::take(response.headers_mut()),
-                body: Body::Stream(Box::pin(
-                    response
-                        .bytes_stream()
-                        .map(|chunk| chunk.map_err(stream_error)),
-                )),
-            }
-        }};
+    fn wire(mut response: wreq::Response) -> Response {
+        Response {
+            status: response.status(),
+            headers: std::mem::take(response.headers_mut()),
+            body: Body::Stream(Box::pin(
+                response
+                    .bytes_stream()
+                    .map(|chunk| chunk.map_err(stream_error)),
+            )),
+        }
     }
 
-    macro_rules! send {
-        ($name:ident, $backend:ident) => {
-            pub(super) async fn $name(
-                client: &$backend::Client,
-                endpoint: &str,
-                request: Request,
-            ) -> Result<Response, Error> {
-                let url = url(endpoint, &request);
-                let body = match request.body {
-                    Body::Complete(bytes) => $backend::Body::from(bytes),
-                    Body::Stream(stream) => $backend::Body::wrap_stream(stream),
-                };
-                let response = client
-                    .request(request.method, url)
-                    .headers(request.headers)
-                    .body(body)
-                    .send()
-                    .await
-                    .map_err(start_error)?;
-                Ok(response!(response))
-            }
-        };
-    }
-
-    #[cfg(feature = "reqwest")]
-    send!(reqwest_send, reqwest);
-    #[cfg(feature = "reqwest-native")]
-    send!(reqwest_native_send, reqwest_native);
-    #[cfg(feature = "wreq")]
-    send!(wreq_send, wreq);
-
-    #[cfg(feature = "reqwest")]
-    pub(super) async fn reqwest_connect(
-        client: &reqwest::Client,
+    pub(super) async fn wreq_send(
+        client: &wreq::Client,
         endpoint: &str,
-        mut request: Handshake,
-    ) -> Result<Connection, Error> {
-        use reqwest_websocket::{CloseCode, Message, Upgrade};
+        request: Request,
+    ) -> Result<Response, Error> {
         let url = url(endpoint, &request);
-        let protocols = split_handshake_headers(&mut request.headers);
-        let response = client
+        let body = match request.body {
+            Body::Complete(bytes) => wreq::Body::from(bytes),
+            Body::Stream(stream) => wreq::Body::wrap_stream(stream),
+        };
+        client
             .request(request.method, url)
             .headers(request.headers)
-            .upgrade()
-            .protocols(protocols)
+            .body(body)
             .send()
             .await
-            .map_err(start_error)?;
-        if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-            return Ok(Connection::Rejected(response!(response.into_inner())));
-        }
-        let handshake = Response {
-            status: response.status(),
-            headers: response.headers().clone(),
-            body: (),
-        };
-        let (sink, stream) = response
-            .into_websocket()
-            .await
-            .map_err(start_error)?
-            .split();
-        let incoming = stream.filter_map(|message| {
-            ready(match message {
-                Ok(Message::Text(text)) => Some(Ok(Frame::Data(Data::Text(text)))),
-                Ok(Message::Binary(bytes)) => Some(Ok(Frame::Data(Data::Binary(bytes)))),
-                Ok(Message::Ping(_) | Message::Pong(_)) => None,
-                Ok(Message::Close { code, reason }) => Some(Ok(Frame::Close(Some(Close {
-                    code: code.into(),
-                    reason,
-                })))),
-                Err(error) => Some(Err(stream_error(error))),
-            })
-        });
-        let outgoing = sink.sink_map_err(stream_error).with(|frame: Frame| {
-            ready(Ok::<_, StreamError>(match frame {
-                Frame::Data(Data::Text(text)) => Message::Text(text),
-                Frame::Data(Data::Binary(bytes)) => Message::Binary(bytes),
-                Frame::Close(Some(close)) => Message::Close {
-                    code: CloseCode::from(close.code),
-                    reason: close.reason,
-                },
-                Frame::Close(None) => Message::Close {
-                    code: CloseCode::Normal,
-                    reason: String::new(),
-                },
-            }))
-        });
-        Ok(Connection::Connected {
-            handshake,
-            socket: Socket {
-                incoming: Box::pin(incoming),
-                outgoing: Box::pin(outgoing),
-            },
-        })
+            .map(wire)
+            .map_err(start_error)
     }
 
-    #[cfg(feature = "wreq")]
     pub(super) async fn wreq_connect(
         client: &wreq::Client,
         endpoint: &str,
@@ -276,7 +172,7 @@ mod native {
         use wreq::ws::message::{CloseCode, CloseFrame, Message};
         let url = url(endpoint, &request);
         let protocols = split_handshake_headers(&mut request.headers);
-        let response = client
+        let mut response = client
             .websocket(url)
             .headers(request.headers)
             .protocols(protocols)
@@ -284,15 +180,15 @@ mod native {
             .await
             .map_err(start_error)?;
         let status = response.status();
-        let headers = response.headers().clone();
         if status != StatusCode::SWITCHING_PROTOCOLS {
-            // wreq's WebSocketResponse never releases the rejected body.
-            return Ok(Connection::Rejected(Response {
-                status,
-                headers,
-                body: Body::Complete(bytes::Bytes::new()),
-            }));
+            // The HTTP response is only reachable by reference, so move it out.
+            let refusal = std::mem::replace(
+                &mut *response,
+                http::Response::new(wreq::Body::from(Vec::new())).into(),
+            );
+            return Ok(Connection::Rejected(wire(refusal)));
         }
+        let headers = response.headers().clone();
         let (sink, stream) = response
             .into_websocket()
             .await

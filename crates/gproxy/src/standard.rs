@@ -185,13 +185,31 @@ impl Channels {
             return Err(ManagementError::Forbidden);
         }
         let connection = snapshot.connection(
-            &profile.connection,
+            &self.client_of(&profile, id).await,
             &profile.provider_id,
             id,
             profile.setup_network.as_ref(),
         )?;
         self.vendor_profile(name, &profile, &snapshot.network, &connection)
             .await
+    }
+
+    /// The client settings to start from for this credential. One that is not
+    /// stored yet, or cannot be read, has those of its channel.
+    async fn client_of(&self, profile: &Bound, id: &str) -> ConnectionConfig {
+        if let Some(settings) = &profile.vendor
+            && let Ok(account) = self.credentials.account(id).await
+            && let Ok(connection) = builtin::credential_connection(
+                &profile.channel,
+                &profile.provider_id,
+                (!profile.base.is_empty()).then_some(profile.base.as_str()),
+                settings,
+                &account,
+            )
+        {
+            return connection;
+        }
+        profile.connection.clone()
     }
 
     /// Whether credentials of this profile may need `refresh_due` on a timer.

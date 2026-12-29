@@ -106,20 +106,53 @@ fn refresher<'a>(
         .filter(|refresh| refresh.supports(view))
 }
 
-/// Both transport contracts serialize the same connection settings. Resolve
-/// channel defaults once when constructing a host profile.
-pub fn connection_config(channel: &str) -> Result<gproxy_client::ConnectionConfig, &'static str> {
-    let Some(config) = CHANNELS
-        .get(channel)
-        .and_then(|vendor| vendor.default_connection())
-    else {
+/// Both transport contracts serialize the same connection settings, except that
+/// v5 has a single backend.
+fn connection(
+    config: Option<v4_client::ConnectionConfig>,
+) -> Result<gproxy_client::ConnectionConfig, &'static str> {
+    let Some(config) = config else {
         return Ok(Default::default());
     };
-    let mut config: gproxy_client::ConnectionConfig = serde_json::to_value(config)
-        .and_then(serde_json::from_value)
-        .map_err(|_| "invalid channel connection defaults")?;
+    let invalid = |_| "invalid channel connection defaults";
+    let mut value = serde_json::to_value(config).map_err(invalid)?;
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("backend");
+    }
+    let mut config: gproxy_client::ConnectionConfig =
+        serde_json::from_value(value).map_err(invalid)?;
     config.redirect_max_hops = 0;
     Ok(config)
+}
+
+/// The client a channel presents without a credential, as while signing in.
+pub fn connection_config(channel: &str) -> Result<gproxy_client::ConnectionConfig, &'static str> {
+    connection(
+        CHANNELS
+            .get(channel)
+            .and_then(|vendor| vendor.default_connection()),
+    )
+}
+
+/// Some channels accept credentials of different clients.
+pub fn credential_connection(
+    channel: &str,
+    provider_id: &str,
+    base_url: Option<&str>,
+    config: &Value,
+    account: &Account,
+) -> Result<gproxy_client::ConnectionConfig, &'static str> {
+    connection(CHANNELS.get(channel).and_then(|vendor| {
+        vendor.credential_connection(
+            ProviderView {
+                id: provider_id,
+                channel: vendor.id(),
+                base_url,
+                config,
+            },
+            account.view(provider_id),
+        )
+    }))
 }
 
 #[derive(Deserialize, Serialize)]

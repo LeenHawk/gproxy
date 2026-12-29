@@ -30,7 +30,7 @@ gproxy-protocol.workspace = true
 gproxy-ir.workspace = true
 gproxy-convert.workspace = true
 gproxy-channel.workspace = true
-gproxy-client = { workspace = true, features = ["reqwest", "fetch"] }
+gproxy-client = { workspace = true, features = ["wreq", "fetch"] }
 gproxy-expression.workspace = true
 gproxy-rewrite.workspace = true
 gproxy-scheduler.workspace = true
@@ -55,7 +55,6 @@ arc-swap.workspace = true
 ts-rs = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-gproxy-client = { workspace = true, features = ["reqwest-native"] }
 gproxy-cache = { workspace = true, features = ["memory"] }
 gproxy-store.workspace = true
 gproxy-mcp.workspace = true
@@ -63,7 +62,7 @@ base64.workspace = true
 sha2.workspace = true
 gproxy-observability = { workspace = true, features = ["full"] }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
-reqwest.workspace = true
+wreq = { workspace = true, features = ["system-proxy"] }
 url.workspace = true
 getrandom.workspace = true
 blake3.workspace = true

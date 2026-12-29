@@ -3,7 +3,7 @@
 use crate::Result;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
-use reqwest::{Client, StatusCode};
+use futures_util::StreamExt;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -13,6 +13,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+use wreq::{Client, StatusCode};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -127,6 +128,7 @@ pub struct Update {
 
 pub async fn check(channel: Channel) -> Result<Option<Update>> {
     let client = Client::builder()
+        .redirect(wreq::redirect::Policy::limited(10))
         .user_agent(concat!("gproxy/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .connect_timeout(Duration::from_secs(12))
@@ -140,9 +142,11 @@ pub async fn check(channel: Channel) -> Result<Option<Update>> {
     if reply.status() == StatusCode::NOT_FOUND {
         return Ok(None);
     }
-    let mut reply = reply.error_for_status()?;
+    let reply = reply.error_for_status()?;
     let mut bytes = Vec::new();
-    while let Some(chunk) = reply.chunk().await? {
+    let mut stream = std::pin::pin!(reply.bytes_stream());
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
         if bytes.len() + chunk.len() > 1024 * 1024 {
             return Err("update manifest exceeds 1 MiB".into());
         }
@@ -203,7 +207,7 @@ impl Update {
             .iter()
             .find(|f| f.name == name)
             .ok_or_else(|| format!("no update package for {name}"))?;
-        let mut response = self
+        let response = self
             .client
             .get(format!("{}/{name}", self.channel.base()))
             .send()
@@ -216,7 +220,9 @@ impl Update {
         let mut writer = tokio::fs::File::from_std(handle);
         let mut hash = Sha256::new();
         let mut remaining = file.size;
-        while let Some(chunk) = response.chunk().await? {
+        let mut stream = std::pin::pin!(response.bytes_stream());
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk?;
             remaining = remaining
                 .checked_sub(chunk.len() as u64)
                 .ok_or("oversized update")?;

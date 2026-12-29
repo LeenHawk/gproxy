@@ -85,7 +85,6 @@ fn enabled() -> bool {
 pub struct ConnectionProfile {
     pub id: String,
     pub name: String,
-    pub backend: String,
     #[serde(default, deserialize_with = "export::optional_json")]
     pub emulation: Option<String>,
     pub gzip: bool,

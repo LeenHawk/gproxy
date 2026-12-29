@@ -6,6 +6,7 @@ use super::{
 };
 use arc_swap::ArcSwapOption;
 use bytes::Bytes;
+use futures_util::StreamExt;
 use gproxy_file::{ErrorKind, Operator};
 use gproxy_tokenizer::{Tokenizer, Vocabulary};
 use http::{
@@ -74,7 +75,7 @@ pub(super) struct Cache {
     pub storage: Operator,
     pub seal: Option<Arc<dyn Seal>>,
     transfers: Arc<Mutex<BTreeMap<String, Transfer>>>,
-    client: reqwest::Client,
+    client: wreq::Client,
     runtime: Handle,
     slots: Arc<Semaphore>,
     start: Instant,
@@ -86,7 +87,8 @@ impl Cache {
             storage,
             seal,
             transfers: Default::default(),
-            client: reqwest::Client::builder()
+            client: wreq::Client::builder()
+                .redirect(wreq::redirect::Policy::limited(10))
                 .timeout(Duration::from_secs(60))
                 .build()
                 .map_err(io::Error::other)?,
@@ -185,22 +187,20 @@ impl Cache {
         {
             request = request.header(IF_NONE_MATCH, etag);
         }
-        let mut response = request
+        let response = request
             .send()
             .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(reqwest::Error::without_url)?;
+            .and_then(wreq::Response::error_for_status)
+            .map_err(wreq::Error::without_uri)?;
         if response.status() == StatusCode::NOT_MODIFIED {
             return Ok(());
         }
         let total = response.content_length();
         let etag = response.headers().get(ETAG).cloned();
         let mut bytes = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(reqwest::Error::without_url)?
-        {
+        let mut stream = std::pin::pin!(response.bytes_stream());
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(wreq::Error::without_uri)?;
             if bytes.len() + chunk.len() > MAX_BYTES {
                 return Err("vocabulary exceeds size limit".into());
             }

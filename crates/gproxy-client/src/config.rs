@@ -4,20 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub enum Backend {
-    #[default]
-    Reqwest,
-    Wreq,
-    /// reqwest 0.12 over the platform's native TLS (feature `reqwest-native`,
-    /// native targets only): the Codex CLI's HTTP stack. WebSocket upgrades
-    /// for this backend use the rustls `Reqwest` client, as the CLI does.
-    ReqwestNative,
-}
-
-/// Native transport retries. Default restores each backend's safe protocol-NACK
+/// Native transport retries. Default restores wreq's safe protocol-NACK
 /// retries (currently at most two); it does not add status-code/business retries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,7 +15,7 @@ pub enum RetryPolicy {
     Default,
 }
 
-/// Direct explicitly disables system proxy discovery. System uses the backend's
+/// Direct explicitly disables system proxy discovery. System uses wreq's
 /// environment/OS discovery at construction; clear the pool after host proxy changes.
 #[derive(Clone, Default, PartialEq, Eq, Hash, Serialize)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
@@ -91,6 +78,8 @@ pub enum EmulationConfig {
         http2: bool,
         headers: bool,
     },
+    /// A CLI whose HTTP and WebSocket handshakes can differ.
+    Cli { profile: crate::CliProfile },
     /// Explicit TLS, HTTP/2 and default-header settings (a captured client).
     Custom(Fingerprint),
 }
@@ -106,6 +95,9 @@ impl<'de> Deserialize<'de> for EmulationConfig {
                 platform: String,
                 http2: bool,
                 headers: bool,
+            },
+            Cli {
+                profile: crate::CliProfile,
             },
             Custom(Fingerprint),
         }
@@ -144,6 +136,7 @@ impl<'de> Deserialize<'de> for EmulationConfig {
                 http2,
                 headers,
             },
+            Wire::Tagged(Tagged::Cli { profile }) => Self::Cli { profile },
             Wire::Tagged(Tagged::Custom(fingerprint)) => Self::Custom(fingerprint),
         })
     }
@@ -223,7 +216,7 @@ pub struct Http2Settings {
 pub struct Fingerprint {
     /// ALPN protocols offered, in order. Empty keeps wreq's default offer.
     pub alpn: Vec<Alpn>,
-    /// Omit the ALPN extension instead of using the backend's default offer.
+    /// Omit the ALPN extension instead of using wreq's default offer.
     pub disable_alpn: Option<bool>,
     pub min_tls: Option<TlsVersion>,
     pub max_tls: Option<TlsVersion>,
@@ -260,10 +253,8 @@ pub struct Fingerprint {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConnectionConfig {
-    pub backend: Backend,
     pub proxy: ProxyConfig,
-    /// wreq applies the full identity. Other backends apply the supported
-    /// subset of custom fingerprints; wreq-only preset identities are skipped.
+    /// Fetch applies only the headers of a custom fingerprint.
     pub emulation: Option<EmulationConfig>,
     /// Enable automatic response decompression for each content encoding.
     /// Defaults preserve encoded response bytes and headers.
@@ -284,7 +275,6 @@ pub struct ConnectionConfig {
 impl Default for ConnectionConfig {
     fn default() -> Self {
         Self {
-            backend: Backend::Reqwest,
             proxy: ProxyConfig::Direct,
             emulation: None,
             gzip: false,
@@ -318,7 +308,11 @@ impl ConnectionConfig {
 
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
 impl EmulationConfig {
-    pub(crate) fn apply(&self, builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, Error> {
+    pub(crate) fn apply(
+        &self,
+        builder: wreq::ClientBuilder,
+        websocket: bool,
+    ) -> Result<wreq::ClientBuilder, Error> {
         match self {
             Self::Preset {
                 profile,
@@ -342,7 +336,10 @@ impl EmulationConfig {
                         .build(),
                 ))
             }
-            Self::Custom(fingerprint) => fingerprint.apply(builder),
+            Self::Cli { profile } => profile.apply(builder, websocket),
+            Self::Custom(fingerprint) => {
+                fingerprint.apply(builder, wreq::tls::TlsOptions::builder())
+            }
         }
     }
 }
@@ -400,14 +397,17 @@ fn extension_types(ids: &[u16]) -> Result<Vec<wreq::tls::ExtensionType>, Error> 
 
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
 impl Fingerprint {
-    fn apply(&self, mut builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, Error> {
+    pub(crate) fn apply(
+        &self,
+        mut builder: wreq::ClientBuilder,
+        mut tls: wreq::tls::TlsOptionsBuilder,
+    ) -> Result<wreq::ClientBuilder, Error> {
         use wreq::http2::{
             Http2Options, PseudoId, PseudoOrder, SettingId, SettingsOrder, StreamDependency,
             StreamId,
         };
-        use wreq::tls::{AlpnProtocol, TlsOptions, TlsVersion as WreqTlsVersion};
+        use wreq::tls::{AlpnProtocol, TlsVersion as WreqTlsVersion};
 
-        let mut tls = TlsOptions::builder();
         if self.disable_alpn == Some(true) {
             tls = tls.alpn_protocols(std::iter::empty::<AlpnProtocol>());
         } else if !self.alpn.is_empty() {
@@ -531,15 +531,9 @@ impl ConnectionConfig {
     /// The portable part of a custom fingerprint. Explicit request headers
     /// retain precedence, just as they do with wreq's default headers.
     ///
-    /// Only the reqwest and fetch backends read it; wreq takes the whole
-    /// fingerprint, headers included, through its own emulation above.
-    #[cfg(any(
-        all(
-            any(feature = "reqwest", feature = "reqwest-native"),
-            not(target_arch = "wasm32")
-        ),
-        all(target_arch = "wasm32", feature = "fetch")
-    ))]
+    /// Only fetch reads it; wreq takes the whole fingerprint, headers included,
+    /// through its own emulation above.
+    #[cfg(all(target_arch = "wasm32", feature = "fetch"))]
     pub(crate) fn default_headers(&self) -> Result<http::HeaderMap, Error> {
         let mut headers = http::HeaderMap::new();
         if let Some(EmulationConfig::Custom(fingerprint)) = &self.emulation {

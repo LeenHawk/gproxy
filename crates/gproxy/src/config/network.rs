@@ -2,7 +2,7 @@
 //! references and public addresses may enter a document or its history.
 use super::{Document, Provider, Result, Snapshot};
 use crate::{
-    client::{Backend, ClientPool, ConnectionConfig, EmulationConfig, ProxyConfig, RetryPolicy},
+    client::{ClientPool, ConnectionConfig, EmulationConfig, ProxyConfig, RetryPolicy},
     management::ManagementError,
     standard::Credentials,
 };
@@ -130,8 +130,6 @@ pub struct ClientProfile {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy: Option<ClientProxy>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub backend: Option<Backend>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub retry: Option<RetryPolicy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connect_timeout_ms: Option<NonZeroU32>,
@@ -150,6 +148,14 @@ pub struct ClientProfile {
     /// JSON null disables the channel identity. An absent field inherits it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emulation: Option<String>,
+    /// Older revisions chose between HTTP clients. Read and left out.
+    #[serde(rename = "backend", skip_serializing, deserialize_with = "retired")]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub retired_backend: (),
+}
+
+fn retired<'de, D: serde::Deserializer<'de>>(value: D) -> std::result::Result<(), D::Error> {
+    serde::de::IgnoredAny::deserialize(value).map(drop)
 }
 
 pub(super) fn invalid(field: impl Into<String>, reason: &str) -> ManagementError {
@@ -161,7 +167,6 @@ pub(super) fn invalid(field: impl Into<String>, reason: &str) -> ManagementError
 
 impl ClientProfile {
     fn apply(&self, config: &mut ConnectionConfig) -> Result<()> {
-        config.backend = self.backend.unwrap_or(config.backend);
         config.retry = self.retry.unwrap_or(config.retry);
         config.connect_timeout_ms = self
             .connect_timeout_ms

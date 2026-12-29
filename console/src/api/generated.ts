@@ -152,8 +152,10 @@ export interface Channels {
       "token_url"?: string
       /** Static headers added to every Code Assist request. */
       "headers"?: Record<string, string>
-      /** Hub agent to present as: custom_agent (default; the client's system prompt in <System Prompt> tags, no Antigravity identity) or antigravity (the built-in agent with Antigravity's identity block). User turns get <USER_REQUEST> tags either way. */
+      /** CLI agent to present as: custom_agent (default; the client's system prompt in <System Prompt> tags, no Antigravity identity) or antigravity (the built-in agent with Antigravity's identity block). User turns get <USER_REQUEST> tags either way. */
       "agent_kind"?: "custom_agent" | "antigravity"
+      /** Declare the CLI manage_task tool for custom agents and hide calls to it (default on). A client-supplied manage_task is passed through. */
+      "inject_manage_task"?: boolean
       /** Deliver the reply through a function call when a client embeds a magic tool delivery string in a Gemini generateContent body, and wrap the text between the wrap strings into the function's description. The strings are stripped either way. */
       "enable_gemini_magic_tool_delivery"?: boolean
       /** Additional client headers to forward, unioned with the global allow-list and channel defaults. */
@@ -1341,9 +1343,6 @@ export type Authorization = { id: string, client_id: string, client_name: string
  */
 expires_at_ms: number, };
 
-export type Backend = "reqwest" | "wreq" | "reqwest_native";
-export const BackendValues = ["reqwest", "wreq", "reqwest_native"] as const
-
 export type BillingIdentity = { user_id: string, organization_id: string | null, access: Access, };
 
 export type BillingReport = { from_ms: number, until_ms: number, by?: Dimension | null, all_members?: boolean, };
@@ -1483,7 +1482,7 @@ loginVariants: Array<LoginVariant>,
  */
 credentialKinds: Array<string>, capabilities: ChannelCapabilities, configKeys: Array<ConfigKey>, };
 
-export type ClientProfile = { proxy?: ClientProxy, backend?: Backend, retry?: RetryPolicy, connect_timeout_ms?: number, pool_idle_timeout_ms?: number, pool_max_idle_per_host?: number, gzip?: boolean, brotli?: boolean, deflate?: boolean, zstd?: boolean,
+export type ClientProfile = { proxy?: ClientProxy, retry?: RetryPolicy, connect_timeout_ms?: number, pool_idle_timeout_ms?: number, pool_max_idle_per_host?: number, gzip?: boolean, brotli?: boolean, deflate?: boolean, zstd?: boolean,
 /**
  * JSON null disables the channel identity. An absent field inherits it.
  */
@@ -2621,7 +2620,7 @@ export type Retention = { bodies_secs: number | null, records_secs: number | nul
 abandoned_after_secs: number | null, };
 
 /**
- * Native transport retries. Default restores each backend's safe protocol-NACK
+ * Native transport retries. Default restores wreq's safe protocol-NACK
  * retries (currently at most two); it does not add status-code/business retries.
  */
 export type RetryPolicy = "never" | "default";

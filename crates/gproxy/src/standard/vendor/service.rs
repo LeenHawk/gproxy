@@ -74,7 +74,12 @@ impl Channels {
                 break;
             }
             let connection = snapshot
-                .connection(&target.profile.connection, &target.provider.id, id, None)
+                .connection(
+                    &self.client_of(&target.profile, id).await,
+                    &target.provider.id,
+                    id,
+                    None,
+                )
                 .map_err(|_| Error::Unavailable)?;
             let bound = Arc::new(
                 self.vendor_profile(

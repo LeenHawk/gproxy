@@ -1,5 +1,3 @@
-use crate::Backend;
-
 /// Failures before a response head arrives. Later ones stay on the body or
 /// socket as a `StreamError`.
 #[derive(Debug, thiserror::Error)]
@@ -8,17 +6,11 @@ pub enum Error {
     InvalidConfig(&'static str),
     #[error("failed to parse proxy URL")]
     InvalidProxy(#[source] url::ParseError),
-    #[error("backend {0:?} is not available in this build")]
-    BackendUnavailable(Backend),
-    #[cfg(all(feature = "reqwest", not(target_arch = "wasm32")))]
-    #[error("reqwest client construction failed")]
-    Reqwest(#[source] reqwest::Error),
+    #[error("no HTTP client is compiled into this build")]
+    Unavailable,
     #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
     #[error("wreq client construction failed")]
     Wreq(#[source] wreq::Error),
-    #[cfg(all(feature = "reqwest-native", not(target_arch = "wasm32")))]
-    #[error("reqwest (native TLS) client construction failed")]
-    ReqwestNative(#[source] reqwest_native::Error),
     #[cfg(not(target_arch = "wasm32"))]
     #[error("client construction task failed")]
     BuildTask(#[source] tokio::task::JoinError),

@@ -43,6 +43,11 @@ const preset = object(
   ["profile", "platform", "http2", "headers"],
 )
 
+const cli = object({
+  kind: one("cli"),
+  profile: one("codex", "kiro", "copilot", "devin_grok", "gemini", "command_code", "kimi_code"),
+}, ["profile"])
+
 const custom = object({
   kind: one("custom"),
   alpn: list(one("http1", "http2", "http3")),
@@ -73,7 +78,7 @@ export function identityProblem(source: string): string | null {
   const { kind, headers } = value as Record<string, unknown>
   const named = kind === "custom"
   if (named ? headers !== undefined : headers === true) return "headers"
-  return named ? custom(value, "") : preset(value, "")
+  return (named ? custom : kind === "cli" ? cli : preset)(value, "")
 }
 
 export const PRESET = { kind: "preset", profile: "chrome_133", platform: "linux", http2: true, headers: false }

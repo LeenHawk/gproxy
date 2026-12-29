@@ -5,7 +5,6 @@ import { to } from "@/lib/router"
 import { identityName } from "./identity"
 import type { Say } from "./text"
 
-export const BACKENDS = { reqwest: "reqwest · Rustls", wreq: "wreq · BoringSSL", reqwest_native: "reqwest · native TLS" } as const
 export const ENCODINGS = ["gzip", "brotli", "deflate", "zstd"] as const
 
 /** The client without another selection. It is not stored while everything is left to the channel. */
@@ -59,10 +58,9 @@ export function nameProblem(name: string, entries: object, say: Say): string | u
 export function describeProfile(profile: ClientProfile, say: Say, format: Format): string {
   const on = ENCODINGS.filter((name) => profile[name])
   const off = ENCODINGS.filter((name) => profile[name] === false)
-  const { backend, retry, emulation, connect_timeout_ms: connect, pool_idle_timeout_ms: idle, pool_max_idle_per_host: perHost } = profile
+  const { retry, emulation, connect_timeout_ms: connect, pool_idle_timeout_ms: idle, pool_max_idle_per_host: perHost } = profile
   return [
     !profile.proxy ? null : typeof profile.proxy === "string" ? say(profile.proxy) : profile.proxy.explicit.address,
-    backend && BACKENDS[backend],
     emulation !== undefined && identityName(emulation, say),
     retry && say(`retry_${retry}`),
     on.join(", "),

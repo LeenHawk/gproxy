@@ -35,7 +35,7 @@ url.workspace = true
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
 ed25519-dalek = "3"
 hex = "0.4"
-reqwest.workspace = true
+wreq = { workspace = true, features = ["system-proxy"] }
 semver = "1"
 tempfile = "3"
 time = { version = "0.3", default-features = false, features = ["parsing", "std"] }

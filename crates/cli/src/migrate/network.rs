@@ -9,7 +9,7 @@ use super::{
 };
 use crate::Result;
 use gproxy::{
-    client::{Backend, ClientPool, ConnectionConfig, EmulationConfig, ProxyConfig, RetryPolicy},
+    client::{ClientPool, ConnectionConfig, EmulationConfig, ProxyConfig, RetryPolicy},
     config::{ClientProfile, Document, NetworkBinding, NetworkSettings, carries_secret},
     management::ManagementError,
     standard::Credentials,
@@ -178,8 +178,6 @@ async fn client_profile(
     clients: &ClientPool,
     report: &mut Report,
 ) -> Converted<ClientProfile> {
-    let backend: Backend = serde_json::from_value(row.backend.as_str().into())
-        .map_err(|_| "its backend is unknown")?;
     let retry: RetryPolicy = serde_json::from_value(row.retry.as_str().into())
         .map_err(|_| "its retry policy is unknown")?;
     let connect_timeout_ms =
@@ -207,7 +205,6 @@ async fn client_profile(
         ));
     }
     let config = ConnectionConfig {
-        backend,
         emulation,
         gzip: row.gzip,
         brotli: row.brotli,
@@ -225,7 +222,6 @@ async fn client_profile(
         .map_err(|_| "v5 cannot build a client from it")?;
     Ok(ClientProfile {
         proxy: None,
-        backend: Some(backend),
         retry: Some(retry),
         connect_timeout_ms: Some(connect_timeout_ms),
         pool_idle_timeout_ms: Some(row.pool_idle_timeout_ms),
@@ -236,5 +232,6 @@ async fn client_profile(
         zstd: Some(row.zstd),
         // The text "null" turns the channel's own fingerprint off.
         emulation: Some(serde_json::to_string(&config.emulation).map_err(|_| malformed)?),
+        retired_backend: (),
     })
 }

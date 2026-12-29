@@ -15,10 +15,9 @@ impl Channels {
         let base = network.connection(&profile.connection, Some(provider), None)?;
         let default = self.endpoint(provider, &profile, network, &base).await?;
         for credential in &provider.credentials {
-            let Some(binding) = &credential.network else {
-                continue;
-            };
-            let config = network.connection(&profile.connection, Some(provider), Some(binding))?;
+            let client = self.client_of(&profile, &credential.id).await;
+            let config =
+                network.connection(&client, Some(provider), credential.network.as_ref())?;
             if config == base {
                 continue;
             }
