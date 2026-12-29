@@ -162,6 +162,10 @@ impl Binding {
     }
 }
 
+pub(super) fn paths() -> impl Iterator<Item = &'static str> {
+    ROUTES.iter().map(|(_, path, _)| *path)
+}
+
 /// The protocol to answer in before the operation is known.
 pub(super) fn dialect(request: &Request) -> Dialect {
     let path = request.extensions().get::<MatchedPath>();

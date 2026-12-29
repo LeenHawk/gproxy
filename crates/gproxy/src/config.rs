@@ -27,7 +27,7 @@ use crate::{
     engine::{
         Maintenance,
         accounting::Accounting,
-        execution::{Entrance, Runtime},
+        execution::{Entrance, Mount, Runtime},
     },
     management::{ManagementError, accounts::SignIn},
     store::{self, ConfigSnapshot, Store},
@@ -230,6 +230,7 @@ impl Manager {
             manager: self.clone(),
             entrance: Arc::new(entrance),
             client_ip: None,
+            mount: None,
         }
     }
 
@@ -310,6 +311,7 @@ pub struct Session {
     manager: Manager,
     entrance: Arc<Entrance>,
     client_ip: Option<std::net::IpAddr>,
+    mount: Option<Arc<Mount>>,
 }
 
 impl Session {
@@ -319,13 +321,18 @@ impl Session {
         self
     }
 
+    /// Only this provider serves the session.
+    pub fn at(mut self, mount: Option<Arc<Mount>>) -> Self {
+        self.mount = mount;
+        self
+    }
+
     fn current(&self) -> crate::engine::execution::Session {
-        self.manager
-            .instance
-            .active
-            .load()
-            .runtime
-            .bind(self.entrance.clone(), self.client_ip)
+        self.manager.instance.active.load().runtime.bind(
+            self.entrance.clone(),
+            self.client_ip,
+            self.mount.clone(),
+        )
     }
 }
 

@@ -3,7 +3,7 @@
 //! Only a provider with its own route for the operation is asked instead.
 mod facts;
 
-use super::{Runtime, records::json};
+use super::{Runtime, Session, records::json};
 use crate::{
     Error, Route,
     api::invalid,
@@ -17,7 +17,7 @@ use crate::{
 };
 use facts::Known;
 use http::StatusCode;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 /// The largest page of Claude and Gemini.
 const PAGE: usize = 1000;
@@ -31,15 +31,19 @@ pub(super) fn answers(kind: OperationKind) -> bool {
 /// model for a list, so permissions are checked for each listed model instead
 /// of the request as a whole.
 pub(super) async fn reply(
-    rt: &Runtime,
+    session: &Session,
     caller: &Caller<'_>,
     route: &Route,
     query: Option<&str>,
 ) -> Result<Option<Response>, Error> {
+    let rt = &*session.runtime;
+    let short = |product| match &session.mount {
+        Some(mount) => mount.short(product),
+        None => product,
+    };
     let operation = route.operation;
     let dialect = operation.dialect();
-    let providers: Vec<_> = rt
-        .router
+    let providers: Vec<_> = session
         .providers()
         .filter(|provider| serves(rt, provider, operation))
         .collect();
@@ -58,6 +62,7 @@ pub(super) async fn reply(
             .ok_or(Error::Resource(crate::resource::Error::NotFound))?;
         let known = Known::load(rt, &providers).await?;
         let facts = known.of(&providers, name);
+        let name = short(name);
         return match dialect {
             Dialect::Claude => json(StatusCode::OK, &facts::claude(name, facts)),
             Dialect::Gemini => json(StatusCode::OK, &facts::gemini(name, facts)),
@@ -67,13 +72,18 @@ pub(super) async fn reply(
     }
 
     let page = Page::read(dialect, query)?;
-    let names: BTreeSet<&str> = providers
+    // A full name replaces the bare one that it hides on a mount.
+    let mut products = BTreeMap::new();
+    for product in providers.iter().flat_map(|provider| provider.models.keys()) {
+        let name = short(product);
+        if name != product || !products.contains_key(name) {
+            products.insert(name, product.as_str());
+        }
+    }
+    let mut names: Vec<_> = products
         .iter()
-        .flat_map(|provider| provider.models.keys().map(String::as_str))
-        .collect();
-    let mut names: Vec<_> = names
-        .into_iter()
-        .filter(|name| page.active && visible(rt, caller, operation, &providers, name))
+        .filter(|(_, product)| page.active && visible(rt, caller, operation, &providers, product))
+        .map(|(name, _)| *name)
         .collect();
     if page.descending {
         names.reverse();
@@ -82,7 +92,7 @@ pub(super) async fn reply(
     let first = names.first().map(|name| (*name).to_owned());
     let last = names.last().map(|name| (*name).to_owned());
     let known = Known::load(rt, &providers).await?;
-    let known = |name: &str| known.of(&providers, name);
+    let known = |name: &str| known.of(&providers, products[name]);
     match dialect {
         Dialect::Claude => json(
             StatusCode::OK,

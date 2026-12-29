@@ -14,7 +14,10 @@ use std::{pin::Pin, sync::Arc};
 use tokio::time::{Instant, timeout_at};
 
 mod live;
+mod mount;
 mod socket;
+
+pub use mount::Mount;
 
 type GrantCeiling = dyn Fn(&Grant) -> Option<Ceiling> + Send + Sync;
 
@@ -80,6 +83,7 @@ pub struct Session {
     pub(super) runtime: Arc<Runtime>,
     pub(super) entrance: Arc<Entrance>,
     pub(super) client_ip: Option<std::net::IpAddr>,
+    pub(super) mount: Option<Arc<Mount>>,
 }
 
 impl Runtime {
@@ -87,11 +91,13 @@ impl Runtime {
         self: &Arc<Self>,
         entrance: Arc<Entrance>,
         client_ip: Option<std::net::IpAddr>,
+        mount: Option<Arc<Mount>>,
     ) -> Session {
         Session {
             runtime: self.clone(),
             entrance,
             client_ip,
+            mount,
         }
     }
     pub fn session(self: &Arc<Self>, entrance: Entrance) -> Session {
@@ -99,6 +105,7 @@ impl Runtime {
             runtime: self.clone(),
             entrance: Arc::new(entrance),
             client_ip: None,
+            mount: None,
         }
     }
 }

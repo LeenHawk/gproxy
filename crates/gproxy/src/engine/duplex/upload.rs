@@ -196,7 +196,10 @@ impl Context {
         if same(&self.target.model) {
             Some(false)
         } else {
-            same(&self.product).then_some(self.target.model.is_some())
+            let short = self.mount.as_ref().zip(self.product.as_deref());
+            let short = short.map(|(mount, product)| mount.short(product));
+            (same(&self.product) || short == Some(self.bare(model)))
+                .then_some(self.target.model.is_some())
         }
     }
 

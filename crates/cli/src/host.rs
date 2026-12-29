@@ -651,7 +651,10 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         operator = operator.with_issuer(oauth.issuer());
         api = oauth.install(api);
     }
-    let api = api.with_issuers(&operator).with_cors(manager.clone());
+    let api = api
+        .with_issuers(&operator)
+        .with_cors(manager.clone())
+        .with_mounts(manager.clone());
     let store = manager.store().clone();
     let management = operator.management();
     let server = crate::server(listener, api, management.clone(), console).with_health(move || {

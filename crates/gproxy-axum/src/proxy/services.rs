@@ -19,6 +19,16 @@ use gproxy::{
 };
 use std::sync::Arc;
 
+pub(super) const PATHS: &[&str] = &[
+    "/api/{*path}",
+    "/backend-api/{*path}",
+    "/codex/{*path}",
+    "/ps/{*path}",
+    "/mcp-registry/v0/servers",
+    "/v1/mcp_servers",
+    "/v1/user-auth-credential/whoami",
+];
+
 #[derive(Clone)]
 struct Services {
     manager: Manager,
@@ -26,16 +36,11 @@ struct Services {
 }
 
 pub(super) fn router(manager: Manager, channels: Arc<Channels>) -> Router {
-    Router::new()
-        .route("/providers/{provider}/{*path}", any(scoped))
-        .route("/api/{*path}", any(unscoped))
-        .route("/backend-api/{*path}", any(unscoped))
-        .route("/codex/{*path}", any(unscoped))
-        .route("/ps/{*path}", any(unscoped))
-        .route("/mcp-registry/v0/servers", any(unscoped))
-        .route("/v1/mcp_servers", any(unscoped))
-        .route("/v1/user-auth-credential/whoami", any(unscoped))
-        .with_state(Services { manager, channels })
+    let mut router = Router::new().route("/providers/{provider}/{*path}", any(scoped));
+    for path in PATHS {
+        router = router.route(path, any(unscoped));
+    }
+    router.with_state(Services { manager, channels })
 }
 
 async fn unscoped(

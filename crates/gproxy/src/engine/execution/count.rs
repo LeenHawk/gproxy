@@ -1,5 +1,5 @@
 //! Count tokens on the gateway where no upstream of the model does.
-use super::{Runtime, records::json};
+use super::{Runtime, Session, records::json};
 use crate::{
     Error, Route,
     api::invalid,
@@ -12,12 +12,17 @@ use http::StatusCode;
 use serde_json::value::RawValue;
 
 /// The native model whose tokenizer counts for this caller.
-pub(super) fn model<'a>(rt: &'a Runtime, access: &Access<'_>, route: &Route) -> Option<&'a str> {
+pub(super) fn model<'a>(
+    session: &'a Session,
+    access: &Access<'_>,
+    route: &Route,
+) -> Option<&'a str> {
     if route.operation.kind() != OperationKind::CountTokens {
         return None;
     }
     let product = route.model.as_deref()?;
-    rt.router.providers().find_map(|provider| {
+    let rt = &session.runtime;
+    session.providers().find_map(|provider| {
         let table = rt.routes.get(&provider.id)?;
         provider
             .natives(product)

@@ -1,6 +1,7 @@
 //! Native proxy endpoints for both hosts. The engine authorizes each dispatch.
 mod errors;
 mod mcp;
+mod mount;
 mod request;
 mod routes;
 mod services;
@@ -14,7 +15,7 @@ use axum::{
 };
 use errors::Failure;
 use gproxy::{
-    Call, Connect, Gateway,
+    Call, Connect, Gateway, Mount,
     config::{self, Manager},
     engine::execution::Entrance,
     protocol::{Operation, Transport},
@@ -62,8 +63,9 @@ async fn key_session(State(manager): State<Manager>, mut request: Request, next:
         Some(oauth) if bearer => oauth.entrance(key),
         _ => Entrance::Key(key),
     };
+    let mount = request.extensions().get::<Arc<Mount>>().cloned();
     let address = client_ip(&manager.snapshot().document.clients, &request);
-    let session = manager.session(entrance).from_client(address);
+    let session = manager.session(entrance).from_client(address).at(mount);
     request.extensions_mut().insert(Arc::new(session));
     next.run(request).await
 }

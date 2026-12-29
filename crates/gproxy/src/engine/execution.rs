@@ -27,7 +27,7 @@ mod vault;
 pub use endpoint::Endpoint;
 pub(crate) use operations::{Table, excluding, rows};
 pub use probe::ModelTest;
-pub use session::{Entrance, Session};
+pub use session::{Entrance, Mount, Session};
 
 use super::{Capture, LogWriter, Target, accounting::Accounting, capture::now_ms, routing::Router};
 use crate::{

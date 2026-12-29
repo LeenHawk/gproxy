@@ -106,6 +106,8 @@ impl Session {
     /// A connection-local warm-up never dispatches to a provider.
     pub(super) async fn check_local(&self, route: &Route) -> Result<Verified, Error> {
         let rt = &self.runtime;
+        let route = &mut route.clone();
+        self.expand_model(route);
         let verified = self.entrance.verify(&rt.store).await?;
         let caller = rt
             .accounting

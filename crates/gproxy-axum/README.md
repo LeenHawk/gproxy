@@ -101,6 +101,14 @@ Wait for the terminal event before continuing a stored turn with
 to carry signed history. See [continuation](../gproxy-convert/continuation.md)
 for storage, credentials, steering and injection.
 
+### One provider
+
+Put the name or ID of a provider in front of a path, such as
+`/{provider}/v1/messages`, to use only that provider. Clients set
+`https://<gateway>/{provider}` as their base URL. A public model
+`{provider}/{model}` can be named `{model}` there, and the model list shows it
+that way. Without a provider of that name the path is used as it stands.
+
 ### Other proxy routes
 
 | Family | Methods and paths |

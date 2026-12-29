@@ -43,6 +43,7 @@ pub(super) struct Duplex {
     pub cache: Arc<dyn Cache>,
     pub accounting: Arc<Accounting>,
     pub(crate) entrance: Arc<crate::engine::execution::Entrance>,
+    pub(crate) mount: Option<Arc<crate::engine::execution::Mount>>,
     pub(crate) ttl: std::time::Duration,
     pub(crate) edits: crate::rewrite::Rules,
     pub(crate) headers: crate::rewrite::CallerHeaders,

@@ -138,6 +138,10 @@ impl Session {
         let plan = rt
             .router
             .plan(route, access, rt.cache.as_ref(), |target| {
+                let mount = self.mount.as_ref();
+                if mount.is_some_and(|mount| !mount.admits(&target.provider)) {
+                    return None;
+                }
                 let table = rt.routes.get(&target.provider)?;
                 if catalog::answers(target.operation.kind())
                     && !table.routed(target.operation, target.model.as_deref())
@@ -242,6 +246,7 @@ impl Session {
         } else {
             Metadata::read(&request, route.model.as_deref(), kind)?
         };
+        self.expand_model(&mut route);
         let background = metadata.background
             && (kind == OperationKind::CreateInteraction || route.operation == super::bridge::HTTP);
         let input = HttpInput {
@@ -300,7 +305,7 @@ impl Session {
             .map_err(Error::Accounting)?;
         if catalog::answers(kind)
             && let Some(response) =
-                catalog::reply(rt, &caller, &route, request.query.as_deref()).await?
+                catalog::reply(self, &caller, &route, request.query.as_deref()).await?
         {
             return Ok(Reply {
                 target: None,
@@ -492,7 +497,7 @@ impl Session {
                 });
             }
 
-            Err(Error::NoTarget) if let Some(model) = count::model(rt, &access, &route) => {
+            Err(Error::NoTarget) if let Some(model) = count::model(self, &access, &route) => {
                 let saved = history.thread.iter().flat_map(Thread::saved_items);
                 let text = count::text(route.operation, &request, saved)?;
                 let counted = count::reply(rt, route.operation, model, text);
@@ -614,9 +619,10 @@ impl Session {
         deadline: Instant,
     ) -> Result<Connection, Error> {
         let Connect {
-            route,
+            mut route,
             mut handshake,
         } = connect;
+        self.expand_model(&mut route);
         if route.operation.transport() != Transport::WebSocket {
             return Err(Error::NoTarget);
         }
@@ -693,6 +699,8 @@ impl Session {
     /// sending anything.
     pub(super) async fn check(&self, route: &Route, deadline: Instant) -> Result<Verified, Error> {
         let rt = &self.runtime;
+        let route = &mut route.clone();
+        self.expand_model(route);
         let verified = self.entrance.verify(&rt.store).await?;
         {
             let caller = rt
@@ -1081,7 +1089,9 @@ impl Steps<'_, '_> {
         let channel = self.choice.channel.as_str();
         let native = self.choice.path.preserves_protocol();
         // A conversion already wrote the native name.
-        let named = if native {
+        let named = if native && run.session.mount.is_some() {
+            None
+        } else if native {
             run.route.model.clone()
         } else {
             target.model.clone()
@@ -1853,6 +1863,7 @@ impl Run<'_> {
             };
             let bridge = matches!(choice.path, Path::Convert(_));
             let public = self.route.model.as_deref().unwrap_or_default();
+            let short = self.session.mount.as_ref().map(|mount| mount.short(public));
             let native = target.model.as_deref().unwrap_or(public);
             if bridge {
                 head = convert::duplex::handshake(
@@ -1871,6 +1882,7 @@ impl Run<'_> {
                     if name == "model" {
                         if Some(value.as_ref()) != target.model.as_deref()
                             && Some(value.as_ref()) != self.route.model.as_deref()
+                            && Some(value.as_ref()) != short
                         {
                             return Err(crate::api::invalid(
                                 "model",
@@ -1942,6 +1954,7 @@ impl Run<'_> {
                 headers: caller.clone(),
                 ttl: rt.config.resource_ttl,
                 entrance: self.session.entrance.clone(),
+                mount: self.session.mount.clone(),
                 store: rt.store.clone(),
                 cache: rt.cache.clone(),
                 accounting: rt.accounting.clone(),
