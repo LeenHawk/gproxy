@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build gproxy packages for the host platform. See distribution/README.md."""
+"""Build gproxy packages. See distribution/README.md."""
 
 import argparse
 import base64
@@ -57,13 +57,20 @@ def host_target():
 
 
 def build_cli(out, version, target, name, features):
-    run("cargo", "build", "--locked", "--release", "-p", "cli", *features, "--bin", "gproxy")
-    archive_cli(out, version, target, name)
+    folder = RELEASE
+    command = ["cargo", "build"]
+    if target != host_target():
+        folder = RELEASE.parent / target / "release"
+        command = ["cargo", "zigbuild", "--target", target]
+    # The clang of zig needs it for the AVX-512 code of OpenSSL.
+    os.environ.setdefault("CFLAGS_x86_64_unknown_linux_musl", "-mevex512")
+    run(*command, "--locked", "--release", "-p", "cli", *features, "--bin", "gproxy")
+    archive_cli(out, version, target, name, folder)
 
 
-def archive_cli(out, version, target, name):
+def archive_cli(out, version, target, name, folder):
     windows = "windows" in target
-    binary = RELEASE / ("gproxy.exe" if windows else "gproxy")
+    binary = folder / ("gproxy.exe" if windows else "gproxy")
     reported = output(str(binary), "--version")
     if reported != f"gproxy {version}":
         sys.exit(f"{binary} reports {reported!r}, expected version {version}")
@@ -206,6 +213,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("steps", nargs="+", choices=["console", "headless", "desktop", "manifest"])
     parser.add_argument("--out", type=Path, default=ROOT / "target/packages")
+    parser.add_argument("--target", default=host_target(),
+                        help="cross-compile the server with cargo-zigbuild")
     parser.add_argument("--channel", choices=["release", "beta", "dev", "alpha"],
                         help="sign the manifest for this channel (Linux release runner)")
     parser.add_argument("--tag", help="the release that holds the packages")
@@ -215,9 +224,9 @@ def main():
     version = workspace_version()
     for step in args.steps:
         if step == "console":
-            build_cli(out, version, host_target(), "gproxy", ["--features", "console"])
+            build_cli(out, version, args.target, "gproxy", ["--features", "console"])
         elif step == "headless":
-            build_cli(out, version, host_target(), "gproxy-headless", [])
+            build_cli(out, version, args.target, "gproxy-headless", [])
         elif step == "desktop":
             build_desktop(out, version, host_target())
         else:

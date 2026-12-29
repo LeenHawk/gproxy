@@ -1,7 +1,7 @@
 # Building packages
 
 Run all commands from the repository root. Packages are built for the platform
-they are built on; cross-compilation is not set up.
+they are built on, except for the [cross-compiled servers](#other-targets).
 
 | Package | Content |
 | --- | --- |
@@ -50,6 +50,27 @@ cargo build --locked --release -p cli --bin gproxy
 
 Both commands write `target/release/gproxy`. A Linux executable needs a glibc
 at least as new as the one it was built against.
+
+### Other targets
+
+`--target` builds the server for another target on Linux:
+
+```sh
+rustup target add riscv64gc-unknown-linux-gnu
+python3 scripts/gproxy-package.py console --target riscv64gc-unknown-linux-gnu
+```
+
+| Target | Needs |
+| --- | --- |
+| `x86_64-`, `aarch64-` and `riscv64gc-unknown-linux-musl` | cargo-zigbuild 0.23.0 and Zig 0.16.0 |
+| `riscv64gc-unknown-linux-gnu` | the same |
+
+`pip install cargo-zigbuild==0.23.0 ziglang==0.16.0` installs the first two. Install
+them outside of the repository. The script starts the result to check its version,
+which needs QEMU for a foreign processor. For riscv64 with glibc, `QEMU_LD_PREFIX`
+names the directory of its libraries.
+
+The musl executables are static. There is no desktop application for these targets.
 
 ## Desktop
 
