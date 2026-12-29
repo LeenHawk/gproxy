@@ -165,6 +165,8 @@ jobs:
           - aarch64-unknown-linux-musl
           - riscv64gc-unknown-linux-gnu
           - riscv64gc-unknown-linux-musl
+          - aarch64-linux-android
+          - x86_64-linux-android
     steps:
       - name: Free runner disk space
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -183,7 +185,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-user-static libc6-riscv64-cross
           echo QEMU_LD_PREFIX=/usr/riscv64-linux-gnu >> "$GITHUB_ENV"
       - run: rustup toolchain install && rustup target add ${{ matrix.target }}
-      - run: pip install cargo-zigbuild==0.23.0 ziglang==0.16.0
+      - name: Install cargo-zigbuild
+        if: ${{ !endsWith(matrix.target, 'android') }}
+        run: pip install cargo-zigbuild==0.23.0 ziglang==0.16.0
+      - name: Install cargo-ndk
+        if: endsWith(matrix.target, 'android')
+        run: |
+          cargo install cargo-ndk --locked --version 4.1.2
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - run: python scripts/gproxy-package.py headless console --target ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -11,6 +11,10 @@ fn main() {
         "cargo:rustc-env=GPROXY_TARGET={}",
         env::var("TARGET").unwrap()
     );
+    if env::var("CARGO_CFG_TARGET_OS").unwrap() == "android" {
+        // The second half of the static C++ library.
+        println!("cargo:rustc-link-arg-bins=-lc++abi");
+    }
     if env::var_os("CARGO_FEATURE_CONSOLE").is_none() {
         return;
     }

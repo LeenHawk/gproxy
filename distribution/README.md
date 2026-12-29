@@ -64,13 +64,15 @@ python3 scripts/gproxy-package.py console --target riscv64gc-unknown-linux-gnu
 | --- | --- |
 | `x86_64-`, `aarch64-` and `riscv64gc-unknown-linux-musl` | cargo-zigbuild 0.23.0 and Zig 0.16.0 |
 | `riscv64gc-unknown-linux-gnu` | the same |
+| `aarch64-` and `x86_64-linux-android` | cargo-ndk, and `ANDROID_NDK_HOME` |
 
 `pip install cargo-zigbuild==0.23.0 ziglang==0.16.0` installs the first two. Install
 them outside of the repository. The script starts the result to check its version,
 which needs QEMU for a foreign processor. For riscv64 with glibc, `QEMU_LD_PREFIX`
-names the directory of its libraries.
+names the directory of its libraries. Android programs are not started.
 
-The musl executables are static. There is no desktop application for these targets.
+The musl executables are static. The Android ones are for a terminal such as Termux
+on Android 7 or later. There is no desktop application for these targets.
 
 ## Desktop
 

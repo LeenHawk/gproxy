@@ -38,12 +38,9 @@ x509-parser.workspace = true
 rcgen.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "json", "std"] }
 url.workspace = true
-wreq.workspace = true
-
-[target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
+wreq = { workspace = true, features = ["system-proxy"] }
 ed25519-dalek = "3"
 hex = "0.4"
-wreq = { workspace = true, features = ["system-proxy"] }
 semver = "1"
 tempfile.workspace = true
 time = { version = "0.3", default-features = false, features = ["parsing", "std"] }

@@ -590,7 +590,6 @@ async fn sync_models(manager: &Manager, channels: &Channels) {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub async fn serve(config: Config) -> Result<()> {
     let executable = crate::maintenance::Executable::gateway(&config)?;
     let instance = start(config, Some(executable.hook())).await?;
@@ -607,13 +606,6 @@ pub async fn serve(config: Config) -> Result<()> {
         true => executable.run_again(),
         false => Ok(()),
     }
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-pub async fn serve(config: Config) -> Result<()> {
-    let instance = start(config, None).await?;
-    let signal = stop_signal().map_err(context("listen for stop signals"))?;
-    instance.serve(signal).await
 }
 
 /// Both hosts own the same gateway, refresh jobs and shutdown sequence.

@@ -40,13 +40,10 @@ fn run() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&catalog)?);
             return Ok(());
         }
-        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         Command::Update(update) => {
             let url = args::text(options.update_manifest_url);
             return cli::update::run(update, args::text(options.update_channel), url);
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-        Command::Update(_) => return Err("this platform has no updates".into()),
         Command::Migrate(args) => {
             // They still name the v4 database.
             (options.dsn, options.persistence) = (None, None);

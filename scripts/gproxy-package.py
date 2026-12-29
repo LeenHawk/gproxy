@@ -62,6 +62,13 @@ def build_cli(out, version, target, name, features):
     if target != host_target():
         folder = RELEASE.parent / target / "release"
         command = ["cargo", "zigbuild", "--target", target]
+    if "android" in target:
+        # Android has no C++ library for programs outside of an application.
+        os.environ["TARGET_BORING_BSSL_RUST_CPPLIB"] = "c++_static"
+        # bindgen reads this name first. cargo-ndk leaves the API level out of the other one.
+        sysroot = Path(os.environ["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+        os.environ[f"BINDGEN_EXTRA_CLANG_ARGS_{target}"] = f"--target={target}24 --sysroot={sysroot}"
+        command = ["cargo", "ndk", "--target", target, "--platform", "24", "build"]
     # The clang of zig needs it for the AVX-512 code of OpenSSL.
     os.environ.setdefault("CFLAGS_x86_64_unknown_linux_musl", "-mevex512")
     run(*command, "--locked", "--release", "-p", "cli", *features, "--bin", "gproxy")
@@ -71,9 +78,10 @@ def build_cli(out, version, target, name, features):
 def archive_cli(out, version, target, name, folder):
     windows = "windows" in target
     binary = folder / ("gproxy.exe" if windows else "gproxy")
-    reported = output(str(binary), "--version")
-    if reported != f"gproxy {version}":
-        sys.exit(f"{binary} reports {reported!r}, expected version {version}")
+    if "android" not in target:
+        reported = output(str(binary), "--version")
+        if reported != f"gproxy {version}":
+            sys.exit(f"{binary} reports {reported!r}, expected version {version}")
 
     stem = f"{name}-{version}-{target}"
     files = [binary, ROOT / "LICENSE", ROOT / "crates/cli/README.md", ROOT / "crates/cli/migration.md"]
@@ -214,7 +222,7 @@ def main():
     parser.add_argument("steps", nargs="+", choices=["console", "headless", "desktop", "manifest"])
     parser.add_argument("--out", type=Path, default=ROOT / "target/packages")
     parser.add_argument("--target", default=host_target(),
-                        help="cross-compile the server with cargo-zigbuild")
+                        help="cross-compile the server with cargo-zigbuild or cargo-ndk")
     parser.add_argument("--channel", choices=["release", "beta", "dev", "alpha"],
                         help="sign the manifest for this channel (Linux release runner)")
     parser.add_argument("--tag", help="the release that holds the packages")
