@@ -23,7 +23,7 @@ is enabled, the OAuth routes answer 404.
 
 ```sh
 OPERATOR=http://127.0.0.1:8787/admin/api/operator
-ADMIN=$(cat gproxy-data/admin.token)
+ADMIN=$(cat data/admin.token)
 curl -X POST "$OPERATOR/oauth/clients" -H "Authorization: Bearer $ADMIN" \
   -H 'Content-Type: application/json' -d '{
     "id": "desktop",
@@ -86,7 +86,7 @@ A browser that opens either URL is sent to the console, which asks the user.
 
 ```sh
 BASE=http://127.0.0.1:8787/v1
-ADMIN=$(cat gproxy-data/admin.token)
+ADMIN=$(cat data/admin.token)
 VERIFIER=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
 CHALLENGE=$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
 QUERY="response_type=code&client_id=desktop&redirect_uri=http%3A%2F%2F127.0.0.1%3A9000%2Fcallback&scope=inference&state=xyz&code_challenge=$CHALLENGE&code_challenge_method=S256"

@@ -99,7 +99,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             listen: (Ipv4Addr::LOCALHOST, 8787).into(),
-            data_dir: "gproxy-data".into(),
+            data_dir: "data".into(),
             public_url: None,
             database_url: None,
             redis_url: None,
@@ -146,7 +146,7 @@ impl Config {
         Self::resolve(
             path,
             Self {
-                data_dir: dir.join("gproxy-data"),
+                data_dir: dir.join("data"),
                 ..Default::default()
             },
         )

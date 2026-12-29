@@ -7,7 +7,7 @@ cargo run -p cli --bin gproxy
 ```
 
 This listens on `127.0.0.1:8787` with no providers. The first start creates
-`gproxy-data/` with these owner-only files:
+`data/` with these owner-only files:
 
 | File | Content |
 | --- | --- |
@@ -32,7 +32,7 @@ cargo build --locked --release -p cli --features console --bin gproxy
 ```
 
 Open [the console](http://127.0.0.1:8787/console/), choose **Set up admin**
-and use the administrator key in `gproxy-data/admin.token` to set the initial
+and use the administrator key in `data/admin.token` to set the initial
 password. Sign in with username `admin` and that password. Under **Users**,
 create accounts, set new passwords or suspend access. A personal API key
 authorizes model calls. It does not grant administrative access.
@@ -237,12 +237,12 @@ cargo run -p cli --bin gproxy -- serve
 
 ```sh
 curl http://127.0.0.1:8787/v1/chat/completions \
-  -H "Authorization: Bearer $(cat gproxy-data/api.key)" \
+  -H "Authorization: Bearer $(cat data/api.key)" \
   -H "Content-Type: application/json" \
   -d '{"model":"my-gpt","messages":[{"role":"user","content":"hi"}]}'
 ```
 
-Management requests send `Authorization: Bearer $(cat gproxy-data/admin.token)`.
+Management requests send `Authorization: Bearer $(cat data/admin.token)`.
 
 `check` validates the file, profile URLs and OAuth clients against a scratch
 in-memory database. It does not open the data directory, the database or Redis,
@@ -361,7 +361,7 @@ Variables override the file.
 | Field | Variable | Default |
 | --- | --- | --- |
 | `listen` | `GPROXY_LISTEN` | `127.0.0.1:8787` |
-| `data_dir` | `GPROXY_DATA_DIR` | `gproxy-data` |
+| `data_dir` | `GPROXY_DATA_DIR` | `data` |
 | `public_url` | `GPROXY_PUBLIC_URL` | **Settings → Instance** in the console, then the listen address; required beyond loopback |
 | `database_url` | `GPROXY_DATABASE_URL` | SQLite in `data_dir`; or `postgres://...` |
 | `redis_url` | `GPROXY_REDIS_URL` | in-process cache |

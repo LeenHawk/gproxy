@@ -60,7 +60,7 @@ Configuration and data are in the configuration directory of the user:
 | Windows | `%APPDATA%\com.aetherhan.gproxy.desktop` |
 
 An optional `gproxy.toml` there takes the same settings as the command, and the
-`GPROXY_*` variables apply. The data directory is `gproxy-data`. It holds the
+`GPROXY_*` variables apply. The data directory is `data`. It holds the
 gateway key for clients in `api.key`. The settings of the tray menu are in
 `desktop.json`. Start at login is an entry of the system instead.
 

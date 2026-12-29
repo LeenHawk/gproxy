@@ -26,7 +26,7 @@ cargo run --release -p cli --features console --bin gproxy
 ```
 
 Open <http://127.0.0.1:8787/console/> and choose **Set up admin**. Use
-`gproxy-data/admin.token` once to set a password for `admin`. Sign in with your
+`data/admin.token` once to set a password for `admin`. Sign in with your
 username and password after that. Choose **Providers → Add provider**, select the
 vendor, fill in the connection and credential fields, and map your models.
 The console also supports Simplified

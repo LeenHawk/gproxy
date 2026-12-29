@@ -37,18 +37,18 @@ The commands below do the same into a new place, and can try it first.
 2. Try it. This does all the work and checks, prints the counts and warnings, and
    keeps nothing:
 
-       GPROXY_MASTER_KEY=... gproxy migrate --from v4.db --to gproxy-data --dry-run
+       GPROXY_MASTER_KEY=... gproxy migrate --from v4.db --to v5-data --dry-run
 
-3. Run it without `--dry-run`, then read `gproxy-data/migration-report.json`.
+3. Run it without `--dry-run`, then read `v5-data/migration-report.json`.
 4. Start v5:
 
-       gproxy serve -c gproxy-data/gproxy.toml
+       gproxy serve -c v5-data/gproxy.toml
 
 With PostgreSQL, `--from` takes the URL that v4 used. With `--database` the new
 database is written to PostgreSQL too. Either side can be SQLite or PostgreSQL:
 
     gproxy migrate --from postgres://gproxy@db.example/gproxy \
-        --database postgres://gproxy@db.example/gproxy5 --to gproxy-data
+        --database postgres://gproxy@db.example/gproxy5 --to v5-data
 
 - A password in the URL is visible to other users of the machine while the command
   runs. Leave it out and set `PGPASSWORD` or use `~/.pgpass`.
@@ -82,7 +82,7 @@ Export with the latest v4 release, on any of its databases, and pass the file to
 `--from`:
 
     gproxy export --include-secrets --out v4.json
-    GPROXY_MASTER_KEY=... gproxy migrate --from v4.json --to gproxy-data --dry-run
+    GPROXY_MASTER_KEY=... gproxy migrate --from v4.json --to v5-data --dry-run
 
 Only format version 6 is read. With `--include-secrets` the file is as sensitive
 as the database. If v4 did not encrypt its secrets, they are readable in it.

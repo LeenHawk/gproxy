@@ -42,6 +42,5 @@ probe-out/
 # Local Alpine release signing material
 
 # local gproxy state and settings
-gproxy-data/
 gproxy.toml
 gproxy.json
