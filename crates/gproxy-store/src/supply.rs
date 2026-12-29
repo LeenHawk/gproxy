@@ -30,7 +30,7 @@ ON CONFLICT (credential_id) DO UPDATE SET
 const CLAIM_CHECKS: &str = "
 UPDATE gproxy_supply_readings SET
     check_at_ms = $1 + check_delay_ms,
-    check_delay_ms = CASE WHEN check_delay_ms < 1800000 THEN check_delay_ms * 2 ELSE 3600000 END
+    check_delay_ms = CASE WHEN check_delay_ms < 900000 THEN check_delay_ms * 2 ELSE 1800000 END
 WHERE check_at_ms <= $1
 RETURNING subject";
 

@@ -157,7 +157,7 @@ impl Channels {
     }
 
     /// Queries the accounts whose exhausted limit has no known end, such as a
-    /// spent balance. The store spaces the attempts.
+    /// spent balance, or a distant one that may come early. The store spaces the attempts.
     pub async fn recheck(&self, manager: &Manager) {
         let Some(store) = &self.observer.store else {
             return;

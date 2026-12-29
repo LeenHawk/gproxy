@@ -6,6 +6,8 @@ pub const FULL: u32 = 1_000_000;
 const HEARTBEAT_MS: i64 = 300_000;
 const THROTTLE_MS: i64 = 30_000;
 const CHECK_DELAY_MS: i64 = 30_000;
+/// Providers can reopen an allowance before the reset they announced.
+const EARLY_RESET_MS: i64 = 1_800_000;
 /// Failures count per credential, operation and upstream model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -391,9 +393,18 @@ impl State {
         let stuck = reading.kind == Kind::Allowance
             && reading.exhausted() == Some(true)
             && (reading.resets_at_ms().is_none() || reading.overage && !reading.payable());
+        let distant = reading.kind == Kind::Allowance
+            && reading.exhausted() == Some(true)
+            && reading
+                .resets_at_ms()
+                .is_some_and(|at| at - reading.received_at_ms > 2 * EARLY_RESET_MS);
         if !stuck && !self.conflict {
-            self.check_at_ms = None;
-            self.check_delay_ms = CHECK_DELAY_MS;
+            self.check_delay_ms = if distant {
+                EARLY_RESET_MS
+            } else {
+                CHECK_DELAY_MS
+            };
+            self.check_at_ms = distant.then_some(reading.received_at_ms + EARLY_RESET_MS);
         } else if self.check_at_ms.is_none() {
             let delay = if self.conflict { 0 } else { CHECK_DELAY_MS };
             self.check_at_ms = Some(reading.received_at_ms + delay);
