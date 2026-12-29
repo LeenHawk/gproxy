@@ -36,7 +36,7 @@ use crate::{
     },
     transport::{Body, Handshake, Request, Response},
 };
-use http::{Method, StatusCode};
+use http::StatusCode;
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, atomic::Ordering},
@@ -1546,10 +1546,6 @@ impl Run<'_> {
         let fallback = self.policy.on_failure;
         let mut ordinal = 0;
         let mut input = Some(request);
-        let safe = matches!(
-            input.as_ref().unwrap().method,
-            Method::GET | Method::HEAD | Method::OPTIONS
-        );
         let mut held: Option<(Target, Response)> = None;
         loop {
             let (id, supply) = match self.choose(&mut state).await {
@@ -1747,7 +1743,7 @@ impl Run<'_> {
                     state.excluded.insert(id.0);
                     continue;
                 }
-                Err(Error::Upstream(failure)) if retry && can_replay(safe, &failure) => {
+                Err(Error::Upstream(failure)) if retry && can_replay(&failure) => {
                     held = None;
                     state.remaining -= 1;
                     self.retry(&mut state, id, failure);
@@ -1764,7 +1760,7 @@ impl Run<'_> {
                 }
             }
             let movable = refusal.map_or_else(
-                || can_replay(safe, &Failure::Rejected(status)),
+                || can_replay(&Failure::Rejected(status)),
                 |refusal| refusal.movable(),
             );
             if renewed || retry && movable {
@@ -1914,7 +1910,7 @@ impl Run<'_> {
             {
                 Ok(c) => c,
                 Err(failure) => {
-                    let movable = can_replay(true, &failure);
+                    let movable = can_replay(&failure);
                     let failure = match failure {
                         Failure::Refused(refusal, reply) => {
                             let status = reply.status;
@@ -2023,18 +2019,17 @@ async fn keep(
         .ok()?
 }
 
-fn can_replay(safe: bool, failure: &Failure) -> bool {
+fn can_replay(failure: &Failure) -> bool {
     match failure {
-        Failure::Unavailable(_) => true,
+        Failure::Unavailable(_) | Failure::Transport(_) => true,
         Failure::Refused(refusal, _) => refusal.movable(),
-        Failure::Transport(_) => safe,
         Failure::Rejected(status) => {
             matches!(
                 *status,
                 StatusCode::TOO_MANY_REQUESTS
                     | StatusCode::UNAUTHORIZED
                     | StatusCode::PAYMENT_REQUIRED
-            ) || safe && status.is_server_error()
+            ) || status.is_server_error()
         }
         Failure::InvalidResponse(_) => false,
     }
