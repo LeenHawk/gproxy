@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "name",
+      "value": "GPROXY"
+    },
+    {
+      "name": "open",
+      "value": "Open GPROXY"
+    },
+    {
+      "name": "login",
+      "value": "Start at login…"
+    },
+    {
+      "name": "quit",
+      "value": "Quit GPROXY"
+    },
+    {
+      "name": "failed",
+      "value": "The gateway did not start"
+    }
+  ]
+}

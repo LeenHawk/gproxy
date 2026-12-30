@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings">設定</string>
+    <string name="start_at_boot">開機時自動啟動</string>
+    <string name="background">不受電池最佳化限制</string>
+    <string name="background_summary">否則部分裝置會停止閘道。</string>
+    <string name="notifications">通知</string>
+    <string name="notifications_summary">顯示閘道正在執行，並可從通知停止閘道。</string>
+    <string name="starting">正在啟動…</string>
+    <string name="serving">正在監聽 %1$s</string>
+    <string name="stop">停止</string>
+    <string name="failed">閘道啟動失敗</string>
+    <string name="install">版本 %1$s 已可安裝。</string>
+    <string name="checking">正在檢查更新…</string>
+    <string name="saved">已儲存</string>
+    <string name="old_webview">本機的 WebView 版本為 %1$s，控制台需要 %2$d 或更新版本。請更新 Android System WebView。</string>
+    <string name="channel">更新通道</string>
+    <string name="check">檢查更新…</string>
+    <string name="up_to_date">已是最新版本。</string>
+    <string name="update_failed">更新失敗</string>
+    <string name="save_failed">無法儲存檔案</string>
+    <string-array name="channels">
+        <item>正式版 (Release)</item>
+        <item>測試版 (Beta)</item>
+        <item>開發版 (Dev)</item>
+        <item>預覽版 (Alpha)</item>
+    </string-array>
+</resources>

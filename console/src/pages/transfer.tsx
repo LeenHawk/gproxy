@@ -14,7 +14,15 @@ import { ErrorText } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { toast } from "@/ui/toast"
 
+declare global {
+  interface Window {
+    /** Added by the Android application, whose WebView ignores downloads. */
+    GproxyFiles?: { save(name: string, type: string, text: string): void }
+  }
+}
+
 function save(name: string, text: string) {
+  if (window.GproxyFiles) return window.GproxyFiles.save(name, "application/json", text)
   const link = document.createElement("a")
   link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }))
   link.download = name

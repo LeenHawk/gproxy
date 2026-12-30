@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="settings"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.leenhawk.gproxy.desktop.SettingsActivity"
+            android:targetPackage="com.leenhawk.gproxy.desktop" />
+    </shortcut>
+</shortcuts>

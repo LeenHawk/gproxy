@@ -13,7 +13,9 @@ import sys
 import tempfile
 import zipfile
 
+import android_app
 import linux_desktop
+import ohos_app
 
 ROOT = Path(__file__).resolve().parent.parent
 RELEASE = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
@@ -66,12 +68,7 @@ def build_cli(out, version, target, name, features):
         folder = RELEASE.parent / target / "release"
         command = ["cargo", "zigbuild", "--target", target]
     if "android" in target:
-        # Android has no C++ library for programs outside of an application.
-        os.environ["TARGET_BORING_BSSL_RUST_CPPLIB"] = "c++_static"
-        # bindgen reads this name first. cargo-ndk leaves the API level out of the other one.
-        sysroot = Path(os.environ["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-        os.environ[f"BINDGEN_EXTRA_CLANG_ARGS_{target}"] = f"--target={target}24 --sysroot={sysroot}"
-        command = ["cargo", "ndk", "--target", target, "--platform", "24", "build"]
+        command = [*android_app.cargo(target, 24), "build"]
     # The clang of zig needs it for the AVX-512 code of OpenSSL.
     os.environ.setdefault("CFLAGS_x86_64_unknown_linux_musl", "-mevex512")
     run(*command, "--locked", "--release", "-p", "cli", *features, "--bin", "gproxy")
@@ -95,6 +92,10 @@ def archive_cli(out, version, target, name, folder):
 
 def build_desktop(out, version, target):
     stem = f"gproxy-desktop-{version}-{target}"
+    if target == ohos_app.TARGET:
+        return ohos_app.build(out / f"{stem}.hap", version, RELEASE.parent / "ohos")
+    if target.endswith("-android"):
+        return android_app.build(out / f"{stem}.apk", version, target, RELEASE.parent / target / "release")
     folder = RELEASE
     options = []
     if target != host_target():

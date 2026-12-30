@@ -41,7 +41,7 @@
     "phase_downloading": "Downloading the update",
     "phase_installing": "Replacing the executable",
     "refusal_container": "The gateway runs in a container. Update it by starting a newer image.",
-    "refusal_desktop": "Update the desktop app from its tray or application menu.",
+    "refusal_desktop": "Update the app from its menu, or on Android from its settings.",
     "refusal_host": "The program that embeds the gateway manages its version.",
     "refusal_package": "The gateway was installed by a package manager. Update it there.",
     "refusal_read_only": "The gateway may not write to the directory of its executable. Replace the file by hand, or change the permissions.",

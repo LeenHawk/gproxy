@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "name",
+      "value": "GPROXY"
+    },
+    {
+      "name": "open",
+      "value": "開啟 GPROXY"
+    },
+    {
+      "name": "login",
+      "value": "開機時自動啟動…"
+    },
+    {
+      "name": "quit",
+      "value": "結束 GPROXY"
+    },
+    {
+      "name": "failed",
+      "value": "閘道啟動失敗"
+    }
+  ]
+}

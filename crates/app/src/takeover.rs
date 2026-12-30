@@ -1,6 +1,5 @@
 //! The first start takes over the data of the v4 application. Its files are
 //! only read.
-use crate::desktop;
 use cli::{Result, args::Options, config::Config, migrate};
 use serde::Deserialize;
 use std::{
@@ -9,12 +8,14 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tauri::{AppHandle, Manager, async_runtime};
+use tauri::async_runtime;
 use tokio::net::TcpListener;
 
+#[cfg(not(phone))]
 pub const V4: &str = "com.leenhawk.gproxy.desktop";
 /// Some releases of v4 had another name, and later ones still use its files.
-const RENAMED: &str = "com.aetherhan.gpmux.desktop";
+#[cfg(not(phone))]
+pub const IDS: [&str; 2] = [V4, "com.aetherhan.gpmux.desktop"];
 const SETUP: &str = "desktop-setup.json";
 
 #[derive(Deserialize)]
@@ -107,15 +108,12 @@ fn present(dir: &Path, name: &str) -> PathBuf {
     }
 }
 
-fn data_dir(app_data: &Path) -> Result<Option<PathBuf>> {
-    let root = [V4, RENAMED]
-        .map(|id| app_data.join(id))
-        .into_iter()
-        .find(|root| {
-            [SETUP, "gproxy.db", "gpmux.db"]
-                .iter()
-                .any(|name| root.join(name).is_file())
-        });
+fn data_dir(roots: impl IntoIterator<Item = PathBuf>) -> Result<Option<PathBuf>> {
+    let root = roots.into_iter().find(|root| {
+        [SETUP, "gproxy.db", "gpmux.db"]
+            .iter()
+            .any(|name| root.join(name).is_file())
+    });
     let Some(root) = root else {
         return Ok(None);
     };
@@ -141,6 +139,13 @@ fn master_key(data_dir: &Path) -> Result<Option<String>> {
     if placement.as_deref() == Some("local") {
         return Ok(None);
     }
+    // Phones have no store that v4 could use.
+    #[cfg(phone)]
+    return match placement {
+        Some(_) => Err("its master key is not on this device".into()),
+        None => Ok(None),
+    };
+    #[cfg(not(phone))]
     match keyring::Entry::new(V4, "master-key").and_then(|entry| entry.get_password()) {
         Ok(key) => Ok(Some(key)),
         Err(_) if placement.is_none() => Ok(None),
@@ -162,13 +167,14 @@ async fn stopped(address: SocketAddr) -> Result<()> {
     Err(format!("it still runs on {address}, quit it first").into())
 }
 
-pub async fn run(app: &AppHandle, dir: &Path) -> Result<()> {
+/// Whether one of `roots` had data to take over.
+pub async fn run(roots: impl IntoIterator<Item = PathBuf>, dir: &Path) -> Result<bool> {
     let config = Config::desktop(Options::from_env()?, dir)?;
     if config.data_dir.exists() || config.dsn.is_some() {
-        return Ok(());
+        return Ok(false);
     }
-    let Some(old) = data_dir(&app.path().data_dir()?)? else {
-        return Ok(());
+    let Some(old) = data_dir(roots)? else {
+        return Ok(false);
     };
     take_over(&old, dir, &config.data_dir)
         .await
@@ -180,8 +186,7 @@ pub async fn run(app: &AppHandle, dir: &Path) -> Result<()> {
                 config.data_dir.display()
             )
         })?;
-    desktop::take_over_login(app);
-    Ok(())
+    Ok(true)
 }
 
 async fn take_over(old: &Path, dir: &Path, to: &Path) -> Result<()> {

@@ -41,7 +41,7 @@
     "phase_downloading": "正在下載更新",
     "phase_installing": "正在取代程式檔案",
     "refusal_container": "閘道執行在容器中，請改用新版映像檔啟動。",
-    "refusal_desktop": "請從桌面應用程式的系統匣或應用程式選單更新。",
+    "refusal_desktop": "請從應用程式的選單更新，Android 上請從應用程式的設定更新。",
     "refusal_host": "版本由內嵌閘道的程式管理。",
     "refusal_package": "閘道由套件管理員安裝，請在那裡更新。",
     "refusal_read_only": "閘道無權寫入程式檔案所在的目錄。請手動取代檔案，或調整權限。",

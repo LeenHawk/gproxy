@@ -1,0 +1,5 @@
+{
+  "startWindowType": "REQUIRED_HIDE",
+  "startWindowAppIcon": "$media:startIcon",
+  "startWindowBackgroundColor": "$color:start_window_background"
+}

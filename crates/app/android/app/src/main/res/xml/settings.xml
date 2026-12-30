@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <SwitchPreferenceCompat
+        app:iconSpaceReserved="false"
+        app:key="auto_start"
+        app:title="@string/start_at_boot" />
+    <Preference
+        app:iconSpaceReserved="false"
+        app:key="background"
+        app:summary="@string/background_summary"
+        app:title="@string/background" />
+    <Preference
+        app:iconSpaceReserved="false"
+        app:key="notifications"
+        app:summary="@string/notifications_summary"
+        app:title="@string/notifications" />
+    <ListPreference
+        app:entries="@array/channels"
+        app:entryValues="@array/channel_names"
+        app:iconSpaceReserved="false"
+        app:key="channel"
+        app:title="@string/channel"
+        app:useSimpleSummaryProvider="true" />
+    <Preference
+        app:iconSpaceReserved="false"
+        app:key="update"
+        app:title="@string/check" />
+</PreferenceScreen>

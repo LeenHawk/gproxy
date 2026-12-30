@@ -1,0 +1,8 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "dependencies": {
+    "@ohos-rs/ability": "file:../ability.har",
+    "libgproxy_app.so": "file:./src/main/cpp/types/libgproxy_app"
+  }
+}

@@ -41,7 +41,7 @@
     "phase_downloading": "正在下载更新",
     "phase_installing": "正在替换程序文件",
     "refusal_container": "网关运行在容器中，请改用新版镜像启动。",
-    "refusal_desktop": "请从桌面应用的托盘或应用菜单更新。",
+    "refusal_desktop": "请从应用的菜单更新，Android 上请从应用的设置更新。",
     "refusal_host": "版本由内嵌网关的程序管理。",
     "refusal_package": "网关由软件包管理器安装，请在那里更新。",
     "refusal_read_only": "网关无权写入程序文件所在的目录。请手动替换文件，或调整权限。",

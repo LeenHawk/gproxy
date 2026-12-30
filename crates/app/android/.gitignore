@@ -1,0 +1,8 @@
+.gradle
+build
+/local.properties
+/tauri.settings.gradle
+/app/tauri.build.gradle.kts
+/app/proguard-*.pro
+/app/src/main/jniLibs
+/app/src/main/java/com/leenhawk/gproxy/desktop/generated

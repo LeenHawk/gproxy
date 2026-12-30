@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings">Настройки</string>
+    <string name="start_at_boot">Запускать вместе с устройством</string>
+    <string name="background">Работать без ограничений батареи</string>
+    <string name="background_summary">Иначе некоторые устройства останавливают шлюз.</string>
+    <string name="notifications">Уведомления</string>
+    <string name="notifications_summary">Показывают, что шлюз работает, и позволяют его остановить.</string>
+    <string name="starting">Запуск…</string>
+    <string name="serving">Работает на %1$s</string>
+    <string name="stop">Остановить</string>
+    <string name="failed">Не удалось запустить шлюз</string>
+    <string name="install">Версия %1$s готова к установке.</string>
+    <string name="checking">Проверка обновлений…</string>
+    <string name="saved">Сохранено</string>
+    <string name="old_webview">Версия WebView на этом устройстве — %1$s. Консоли нужна версия %2$d или новее. Обновите Android System WebView.</string>
+    <string name="channel">Канал обновлений</string>
+    <string name="check">Проверить обновления…</string>
+    <string name="up_to_date">Новых версий нет.</string>
+    <string name="update_failed">Ошибка обновления</string>
+    <string name="save_failed">Не удалось сохранить файл</string>
+    <string-array name="channels">
+        <item>Стабильный (Release)</item>
+        <item>Бета (Beta)</item>
+        <item>Разработка (Dev)</item>
+        <item>Альфа (Alpha)</item>
+    </string-array>
+</resources>

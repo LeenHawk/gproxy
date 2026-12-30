@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings">设置</string>
+    <string name="start_at_boot">开机自动启动</string>
+    <string name="background">不受电池优化限制</string>
+    <string name="background_summary">否则部分设备会停止网关。</string>
+    <string name="notifications">通知</string>
+    <string name="notifications_summary">显示网关正在运行，并可从通知停止网关。</string>
+    <string name="starting">正在启动…</string>
+    <string name="serving">正在监听 %1$s</string>
+    <string name="stop">停止</string>
+    <string name="failed">网关启动失败</string>
+    <string name="install">版本 %1$s 已可安装。</string>
+    <string name="checking">正在检查更新…</string>
+    <string name="saved">已保存</string>
+    <string name="old_webview">本机的 WebView 版本为 %1$s，控制台需要 %2$d 或更高版本。请更新 Android System WebView。</string>
+    <string name="channel">更新渠道</string>
+    <string name="check">检查更新…</string>
+    <string name="up_to_date">已是最新版本。</string>
+    <string name="update_failed">更新失败</string>
+    <string name="save_failed">无法保存文件</string>
+    <string-array name="channels">
+        <item>正式版 (Release)</item>
+        <item>测试版 (Beta)</item>
+        <item>开发版 (Dev)</item>
+        <item>预览版 (Alpha)</item>
+    </string-array>
+</resources>

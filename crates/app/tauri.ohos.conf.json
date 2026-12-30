@@ -1,0 +1,14 @@
+{
+  "identifier": "com.leenhawk.gproxy.desktop",
+  "app": {
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "console",
+          "windows": ["main"],
+          "permissions": ["allow-desktop-console-request", "allow-save-file"]
+        }
+      ]
+    }
+  }
+}

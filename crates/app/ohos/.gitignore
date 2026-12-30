@@ -1,0 +1,13 @@
+/oh_modules
+/entry/oh_modules
+/entry/libs
+/entry/src/main/resources/base/media/foreground.png
+/entry/src/main/resources/base/media/startIcon.png
+/entry/src/main/resources/rawfile
+/AppScope/resources/base/media/foreground.png
+/AppScope/app.json5
+/ability.har
+/local.properties
+oh-package-lock.json5
+build
+.hvigor
