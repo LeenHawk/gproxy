@@ -103,8 +103,12 @@ HTTP/1.1（包括 ALPN），并单独缓存。
 `cli` 指纹指定一个 CLI，用于握手随请求变化，或 TLS 库无法用 `Fingerprint` 描述的客户端：
 `claude`、`codex`、`kiro`、`copilot`、`devin_grok`、`gemini`、`command_code` 或 `kimi_code`。`claude` 发送
 消息、模型列表和遥测时使用一种握手，登录、账号和用量请求使用另一种。后三个是 Node.js 客户端。
-它们和 Codex 的 HTTP 请求在 Linux 上使用 OpenSSL 3，其他平台用 BoringSSL 近似。OpenSSL 4 的
-ClientHello 不同，因此固定了 `openssl-sys` 的版本。
+它们、Copilot 和 Codex 的 HTTP 请求在 Linux 上使用 OpenSSL 3，其他平台用 BoringSSL 近似。
+OpenSSL 4 的 ClientHello 不同，因此固定了 `openssl-sys` 的版本，并使用一个带证书压缩的 fork，
+因为 Copilot CLI 声明支持证书压缩。
+
+`copilot` 还会像 CLI 一样用 zstd 压缩生成请求。服务器返回 400 或 415 时，改为不压缩重发一次，
+成功后不再压缩。
 
 ## 连接池
 

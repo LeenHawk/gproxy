@@ -112,9 +112,14 @@ A `cli` emulation names a CLI whose handshake depends on the request, or whose T
 library a `Fingerprint` cannot describe: `claude`, `codex`, `kiro`, `copilot`,
 `devin_grok`, `gemini`, `command_code` or `kimi_code`. `claude` sends messages, models and
 telemetry with one handshake, and sign-in, account and usage requests with another. The
-last three are Node.js clients. On Linux, they and Codex HTTP requests use OpenSSL 3;
-elsewhere BoringSSL approximates them. `openssl-sys` is pinned because OpenSSL 4 sends a
-different ClientHello.
+last three are Node.js clients. On Linux, they, Copilot and Codex HTTP requests use
+OpenSSL 3; elsewhere BoringSSL approximates them. `openssl-sys` is pinned because OpenSSL 4
+sends a different ClientHello, and comes from a fork that builds in the certificate
+compression Copilot CLI advertises.
+
+`copilot` also compresses generation requests with zstd, as the CLI does. When the server
+answers 400 or 415, it sends the request again uncompressed, and stops compressing once
+that succeeds.
 
 ## Pool
 

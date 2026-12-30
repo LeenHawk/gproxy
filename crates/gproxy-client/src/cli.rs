@@ -4,7 +4,7 @@
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
 use crate::{Alpn, Fingerprint, TlsVersion};
 #[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
-use gproxy_protocol::transport::{Handshake, Request, Response};
+use gproxy_protocol::transport::{Body, Handshake, Request, Response};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -26,26 +26,23 @@ impl CliProfile {
         builder: wreq::ClientBuilder,
         websocket: bool,
     ) -> Result<wreq::ClientBuilder, crate::Error> {
-        use wreq::tls::{KeyShare, TlsOptions};
+        use wreq::tls::TlsOptions;
         match self {
             Self::Claude => return claude(!websocket).apply(builder, TlsOptions::builder()),
             Self::Gemini => return node(builder, &[]),
             Self::CommandCode => return node(builder, &[Alpn::Http1, Alpn::Http2]),
             Self::KimiCode => return node(builder, &[Alpn::Http1]),
+            Self::Copilot => return openssl(builder, &[Alpn::Http1], true),
             _ => {}
         }
         let mut tls = TlsOptions::builder();
         if self == Self::Codex && !websocket {
-            return codex(builder);
+            return openssl(builder, &[], false);
         }
 
         // rustls randomizes the extension order and signals secure renegotiation
         // with a cipher suite value.
         tls = tls.permute_extensions(true).renegotiation_scsv(true);
-        let copilot = self == Self::Copilot;
-        if copilot {
-            tls = tls.key_shares(vec![KeyShare::X25519]);
-        }
         let mut sigs = String::from(concat!(
             "ecdsa_secp384r1_sha384:ecdsa_secp256r1_sha256:ecdsa_secp521r1_sha512:",
             "ed25519:rsa_pss_rsae_sha512:rsa_pss_rsae_sha384:rsa_pss_rsae_sha256:",
@@ -57,19 +54,11 @@ impl CliProfile {
         Fingerprint {
             alpn: match self {
                 Self::DevinGrok => vec![Alpn::Http2, Alpn::Http1],
-                Self::Copilot => vec![Alpn::Http1],
                 _ => vec![],
             },
             disable_alpn: Some(matches!(self, Self::Codex | Self::Kiro)),
             ocsp_stapling: Some(true),
-            curves_list: Some(
-                if copilot {
-                    "X25519:P-256:P-384:X25519MLKEM768"
-                } else {
-                    "X25519MLKEM768:X25519:P-256:P-384"
-                }
-                .into(),
-            ),
+            curves_list: Some("X25519MLKEM768:X25519:P-256:P-384".into()),
             sigalgs_list: Some(sigs),
             cipher_list: Some(
                 concat!(
@@ -100,14 +89,23 @@ fn http1() -> Fingerprint {
     }
 }
 
-/// Codex 0.180.0 sends HTTP through native-tls, which uses OpenSSL's defaults on Linux.
+/// Codex 0.180.0 HTTP and Copilot CLI 1.0.129 use OpenSSL's defaults on Linux. Only
+/// Copilot's build can decompress certificates.
 #[cfg(all(feature = "wreq", target_os = "linux"))]
-fn codex(builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, crate::Error> {
+fn openssl(
+    builder: wreq::ClientBuilder,
+    alpn: &[Alpn],
+    certificate_compression: bool,
+) -> Result<wreq::ClientBuilder, crate::Error> {
     use wreq::tls::{TlsBackend, TlsOptions};
 
-    let tls = TlsOptions::builder().certificate_compressors(vec![]);
+    let mut tls = TlsOptions::builder();
+    if !certificate_compression {
+        tls = tls.certificate_compressors(vec![]);
+    }
     Fingerprint {
-        disable_alpn: Some(true),
+        alpn: alpn.to_vec(),
+        disable_alpn: Some(alpn.is_empty()),
         min_tls: Some(TlsVersion::Tls12),
         max_tls: Some(TlsVersion::Tls13),
         ..Default::default()
@@ -119,7 +117,11 @@ fn codex(builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, crate::Err
     feature = "wreq",
     not(any(target_os = "linux", target_arch = "wasm32"))
 ))]
-fn codex(builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, crate::Error> {
+fn openssl(
+    builder: wreq::ClientBuilder,
+    alpn: &[Alpn],
+    _certificate_compression: bool,
+) -> Result<wreq::ClientBuilder, crate::Error> {
     Fingerprint {
         cipher_list: Some(
             concat!(
@@ -135,7 +137,7 @@ fn codex(builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, crate::Err
             )
             .into(),
         ),
-        ..openssl_profile()
+        ..openssl_profile(alpn)
     }
     .apply(builder, wreq::tls::TlsOptions::builder())
 }
@@ -171,12 +173,6 @@ fn node(builder: wreq::ClientBuilder, alpn: &[Alpn]) -> Result<wreq::ClientBuild
     not(any(target_os = "linux", target_arch = "wasm32"))
 ))]
 fn node(builder: wreq::ClientBuilder, alpn: &[Alpn]) -> Result<wreq::ClientBuilder, crate::Error> {
-    let mut fp = openssl_profile();
-    if !alpn.is_empty() {
-        fp.disable_alpn = None;
-        fp.alpn = alpn.to_vec();
-        fp.extension_permutation = Some(vec![65281, 0, 11, 10, 35, 16, 23, 13, 43, 45, 51]);
-    }
     Fingerprint {
         cipher_list: Some(concat!(
             "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:",
@@ -190,7 +186,7 @@ fn node(builder: wreq::ClientBuilder, alpn: &[Alpn]) -> Result<wreq::ClientBuild
             "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:DHE-RSA-AES128-SHA:",
             "AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA"
         ).into()),
-        ..fp
+        ..openssl_profile(alpn)
     }.apply(builder, wreq::tls::TlsOptions::builder())
 }
 
@@ -198,10 +194,14 @@ fn node(builder: wreq::ClientBuilder, alpn: &[Alpn]) -> Result<wreq::ClientBuild
     feature = "wreq",
     not(any(target_os = "linux", target_arch = "wasm32"))
 ))]
-fn openssl_profile() -> Fingerprint {
+fn openssl_profile(alpn: &[Alpn]) -> Fingerprint {
+    let mut extensions = vec![65281, 0, 11, 10, 35, 23, 13, 43, 45, 51];
+    if !alpn.is_empty() {
+        extensions.insert(5, 16);
+    }
     Fingerprint {
-        alpn: vec![],
-        disable_alpn: Some(true),
+        alpn: alpn.to_vec(),
+        disable_alpn: Some(alpn.is_empty()),
         curves_list: Some("X25519MLKEM768:X25519:P-256:P-384:P-521:ffdhe2048:ffdhe3072".into()),
         sigalgs_list: Some(
             concat!(
@@ -211,7 +211,7 @@ fn openssl_profile() -> Fingerprint {
             )
             .into(),
         ),
-        extension_permutation: Some(vec![65281, 0, 11, 10, 35, 23, 13, 43, 45, 51]),
+        extension_permutation: Some(extensions),
         ..http1()
     }
 }
@@ -304,5 +304,108 @@ impl crate::OutboundClient for ClaudeClient {
         handshake: Handshake,
     ) -> crate::ClientFuture<'a, crate::Connection> {
         self.other.connect(endpoint, handshake)
+    }
+}
+
+/// Copilot CLI compresses generation requests. When one is refused, it sends the plain body
+/// and stops compressing once that works.
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+pub(crate) struct CopilotClient {
+    inner: crate::Client,
+    plain: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+impl CopilotClient {
+    pub(crate) fn new(inner: crate::Client) -> Self {
+        Self {
+            inner,
+            plain: false.into(),
+        }
+    }
+
+    /// The body as the CLI's streaming encoder writes it, or None to send it unchanged.
+    fn compress(
+        &self,
+        method: &http::Method,
+        path: &str,
+        headers: &http::HeaderMap,
+        body: &[u8],
+    ) -> Option<Vec<u8>> {
+        let generation = ["/chat/completions", "/responses", "/v1/messages"]
+            .iter()
+            .any(|route| path.ends_with(route));
+        if method != http::Method::POST
+            || !generation
+            || headers.contains_key(http::header::CONTENT_ENCODING)
+            || self.plain.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return None;
+        }
+        // `encode_all` would record the length in the frame, which the CLI does not.
+        let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 1).ok()?;
+        std::io::Write::write_all(&mut encoder, body).ok()?;
+        encoder.finish().ok()
+    }
+
+    fn refused(status: http::StatusCode) -> bool {
+        matches!(
+            status,
+            http::StatusCode::BAD_REQUEST | http::StatusCode::UNSUPPORTED_MEDIA_TYPE
+        )
+    }
+
+    fn retried(&self, status: http::StatusCode) {
+        if status.is_success() {
+            self.plain.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+impl crate::OutboundClient for CopilotClient {
+    fn send<'a>(
+        &'a self,
+        endpoint: &'a str,
+        request: Request,
+    ) -> crate::ClientFuture<'a, Response> {
+        Box::pin(async move {
+            let Body::Complete(body) = &request.body else {
+                return self.inner.send(endpoint, request).await;
+            };
+            let compressed = self.compress(&request.method, &request.path, &request.headers, body);
+            let compressing = compressed.is_some();
+            if let Some(compressed) = compressed {
+                let mut headers = request.headers.clone();
+                headers.insert(
+                    http::header::CONTENT_ENCODING,
+                    http::HeaderValue::from_static("zstd"),
+                );
+                let request = Request {
+                    method: request.method.clone(),
+                    headers,
+                    path: request.path.clone(),
+                    query: request.query.clone(),
+                    body: Body::Complete(compressed.into()),
+                };
+                let response = self.inner.send(endpoint, request).await?;
+                if !Self::refused(response.status) {
+                    return Ok(response);
+                }
+            }
+            let response = self.inner.send(endpoint, request).await?;
+            if compressing {
+                self.retried(response.status);
+            }
+            Ok(response)
+        })
+    }
+
+    fn connect<'a>(
+        &'a self,
+        endpoint: &'a str,
+        handshake: Handshake,
+    ) -> crate::ClientFuture<'a, crate::Connection> {
+        self.inner.connect(endpoint, handshake)
     }
 }

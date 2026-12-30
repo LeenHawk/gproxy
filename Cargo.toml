@@ -160,6 +160,9 @@ thiserror = "2"
 tracing = "0.1"
 
 [patch.crates-io]
+# Branch `certificate-compression` of the fork: openssl-sys 0.9.118 plus the option to build
+# the vendored OpenSSL with zlib and zstd, which Copilot CLI's ClientHello advertises.
+openssl-sys = { git = "https://github.com/LeenHawk/rust-openssl", rev = "f5ebf3cbb713f73275b65b3b4ac84f25ece2f19c" }
 # Branches `gproxy` of our forks.
 wreq = { git = "https://github.com/LeenHawk/wreq", rev = "5179fb8ec9acbd1997339c697abca464e66c6f16" }
 btls = { git = "https://github.com/LeenHawk/btls", rev = "43624bd729aa4ecba9902603ad498df2e8a9a47d" }
