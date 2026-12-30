@@ -3,6 +3,7 @@ pub(super) mod channels;
 mod cleanup;
 mod console;
 mod facts;
+mod https;
 mod maintenance;
 mod mcp;
 mod models;
@@ -61,6 +62,7 @@ pub(super) fn routes(operator: Operator) -> Router {
         .merge(transfer::routes().layer(DefaultBodyLimit::max(MAX_IMPORT)))
         .merge(users::routes())
         .merge(maintenance::routes())
+        .merge(https::routes())
         .merge(console::routes().layer(DefaultBodyLimit::max(console::MAX_UPLOAD)))
         .merge(tokenizers::routes().layer(DefaultBodyLimit::max(tokenizers::MAX_UPLOAD)))
         .merge(operations())
@@ -84,6 +86,7 @@ pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
     transfer::describe(contract);
     users::describe(contract);
     maintenance::describe(contract);
+    https::describe(contract);
     console::describe(contract);
     tokenizers::describe(contract);
 }

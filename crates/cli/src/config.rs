@@ -39,7 +39,7 @@ pub struct Config {
     pub s3: Option<S3>,
     /// Serve HTTPS with a certificate of Let's Encrypt.
     #[cfg(feature = "tls")]
-    pub tls: Option<crate::tls::Settings>,
+    pub tls: crate::tls::Settings,
     /// Published once, when the database is new.
     pub providers: Vec<Provider>,
     /// Each OAuth client is imported once. The database owns it afterwards.
@@ -169,7 +169,7 @@ impl Default for Config {
             trusted_proxies: Vec::new(),
             s3: None,
             #[cfg(feature = "tls")]
-            tls: None,
+            tls: Default::default(),
             providers: Vec::new(),
             oauth_clients: Vec::new(),
             master_key: Default::default(),
@@ -292,7 +292,7 @@ impl Config {
     /// The address clients use if nothing else is configured.
     pub fn tls_url(&self) -> Option<String> {
         #[cfg(feature = "tls")]
-        return self.tls.as_ref()?.url(self.port);
+        return self.tls.url(self.port);
         #[cfg(not(feature = "tls"))]
         None
     }
@@ -324,10 +324,11 @@ impl Config {
         if let Some(parent) = path.parent() {
             config.data_dir = parent.join(&config.data_dir);
             #[cfg(feature = "tls")]
-            if let Some(tls) = &mut config.tls {
-                for path in [&mut tls.cert, &mut tls.key].into_iter().flatten() {
-                    *path = parent.join(&path);
-                }
+            for path in [&mut config.tls.cert, &mut config.tls.key]
+                .into_iter()
+                .flatten()
+            {
+                *path = parent.join(&path);
             }
         }
         Ok(config)

@@ -57,6 +57,8 @@ export const OPERATIONS = {
   "POST /operator/maintenance/restart": "op_restart",
   "POST /operator/maintenance/rollback": "op_rollback",
   "POST /operator/maintenance/master-key": "op_masterKey",
+  "PUT /operator/https": "op_https",
+  "POST /operator/https/retry": "op_httpsRetry",
   "PUT /operator/console": "op_consoleInstall",
   "DELETE /operator/console": "op_consoleRemove",
   "POST /operator/tokenizers/download": "op_vocabularyDownload",

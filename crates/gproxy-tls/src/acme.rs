@@ -2,7 +2,8 @@
 use crate::{
     Result, Settings, context,
     dns::Records,
-    listener::{Certificate, Challenges},
+    listener::Challenges,
+    shared::{Plan, Shared},
 };
 use instant_acme::{
     Account, AccountCredentials, AuthorizationStatus, CertificateIdentifier, ChallengeType, Error,
@@ -11,11 +12,8 @@ use instant_acme::{
 use rcgen::{CertificateParams, CustomExtension, KeyPair};
 use serde::{Deserialize, Serialize};
 use std::{
-    convert::Infallible,
-    fs,
-    io::{self, Write},
     net::{IpAddr, SocketAddr},
-    path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{net::TcpListener, time};
@@ -26,17 +24,11 @@ const FIRST_RETRY: Duration = Duration::from_secs(15 * 60);
 const LAST_RETRY: Duration = Duration::from_secs(6 * 3600);
 const CHECK: Duration = Duration::from_secs(6 * 3600);
 const ISSUE: Duration = Duration::from_secs(10 * 60);
+/// Longer than an order with the requests around it.
+const LOCK: Duration = Duration::from_secs(15 * 60);
+const STATE: &str = "tls.state";
 
-/// Creates a new owner-only file.
-fn create(path: &Path) -> io::Result<fs::File> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
-}
-
-/// One file, so that the certificate and its key are replaced together.
+/// One document, so that the certificate and its key are replaced together.
 #[derive(Default, Serialize, Deserialize)]
 struct Stored {
     directory: String,
@@ -52,13 +44,10 @@ struct Issued {
 }
 
 impl Stored {
-    fn read(path: &Path, directory: &str) -> Result<Self> {
-        let failed = |error: String| format!("{}: {error}", path.display());
-        let stored: Self = match fs::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|error| failed(format!("invalid at line {}", error.line())))?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Self::default(),
-            Err(error) => return Err(failed(error.to_string()).into()),
+    async fn load(shared: &Shared, directory: &str) -> Result<Self> {
+        let stored: Self = match shared.storage.load(STATE).await? {
+            Some(text) => serde_json::from_str(&text)?,
+            None => Self::default(),
         };
         if stored.directory == directory {
             return Ok(stored);
@@ -69,17 +58,11 @@ impl Stored {
         })
     }
 
-    fn write(&self, path: &Path) -> Result<()> {
-        let draft = path.with_extension("draft");
-        match fs::remove_file(&draft) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-            _ => {}
-        }
-        let mut file = create(&draft)?;
-        file.write_all(&serde_json::to_vec_pretty(self)?)?;
-        file.sync_all()?;
-        drop(file);
-        Ok(fs::rename(draft, path)?)
+    async fn save(&self, shared: &Shared) -> Result<()> {
+        shared
+            .storage
+            .save(STATE, serde_json::to_string(self)?)
+            .await
     }
 }
 
@@ -123,55 +106,44 @@ fn now() -> i64 {
 }
 
 pub struct Acme {
+    shared: Arc<Shared>,
     settings: Settings,
-    path: PathBuf,
     stored: Stored,
-    certificate: Certificate,
     challenges: Challenges,
     listener: Option<TcpListener>,
-    /// Where plain HTTP is redirected to.
-    port: u16,
 }
 
 impl Acme {
-    /// `data_dir` has to exist.
-    pub async fn open(
-        settings: Settings,
-        data_dir: &Path,
-        host: IpAddr,
-        port: u16,
-        certificate: Certificate,
-    ) -> Result<Self> {
-        let path = data_dir.join("tls.json");
-        let stored = Stored::read(&path, settings.directory())?;
+    pub async fn open(shared: Arc<Shared>, settings: Settings) -> Result<Self> {
+        let stored = Stored::load(&shared, settings.directory()).await?;
         if let Some(issued) = &stored.issued {
-            certificate
+            shared
+                .certificate
                 .replace(&issued.chain, &issued.key)
                 .map_err(context("load the stored certificate"))?;
         }
         let listener = match settings.uses_http() {
             true => {
-                let address = SocketAddr::new(host, settings.http_port);
+                let address = SocketAddr::new(shared.host, settings.http_port);
                 let bound = TcpListener::bind(address).await;
                 Some(bound.map_err(|e| format!("cannot listen on {address} for tls: {e}"))?)
             }
             false => None,
         };
         Ok(Self {
+            shared,
             settings,
-            path,
             stored,
-            certificate,
             challenges: Challenges::default(),
             listener,
-            port,
         })
     }
 
-    pub async fn run(mut self) -> Result<()> {
+    /// Ends when the settings change, but never within an order.
+    pub async fn run(mut self, seen: &Plan) -> Result<()> {
         let answers = self.challenges.clone();
         let listener = self.listener.take();
-        let port = self.port;
+        let port = self.shared.port;
         let plain = async move {
             match listener {
                 Some(listener) => answers.serve(listener, port).await,
@@ -180,53 +152,86 @@ impl Acme {
         };
         tokio::select! {
             result = plain => Ok(result.map_err(context("serve HTTP for tls"))?),
-            never = self.renew() => match never {},
+            () = self.renew(seen) => Ok(()),
         }
     }
 
-    async fn renew(&mut self) -> Infallible {
+    async fn renew(&mut self, seen: &Plan) {
         let mut retry = FIRST_RETRY;
         loop {
-            let wait = match self.step().await {
-                Ok(wait) => {
-                    retry = FIRST_RETRY;
-                    wait
-                }
-                Err(error) => {
-                    let wait = retry;
-                    retry = (retry * 2).min(LAST_RETRY);
-                    tracing::error!(%error, retry_secs = wait.as_secs(), "no new certificate");
-                    wait
+            let result = self.step().await;
+            let failed = result.is_err();
+            let wait = result.unwrap_or_else(|error| {
+                tracing::error!(%error, retry_secs = retry.as_secs(), "no new certificate");
+                self.shared.failed(error.to_string(), Some(retry));
+                retry
+            });
+            retry = match failed {
+                true => (retry * 2).min(LAST_RETRY),
+                false => {
+                    self.shared.settled();
+                    FIRST_RETRY
                 }
             };
-            time::sleep(wait).await;
+            let shared = self.shared.clone();
+            tokio::select! {
+                () = time::sleep(wait) => {}
+                () = shared.changed(seen) => return,
+            }
         }
     }
 
     /// Returns when to look again.
     async fn step(&mut self) -> Result<Duration> {
+        if let Some(wait) = self.current().await? {
+            return Ok(wait);
+        }
+        // Another instance is asking. Its certificate is stored soon.
+        if !self.shared.storage.lock(LOCK).await? {
+            return Ok(Duration::from_secs(60));
+        }
+        self.shared.requesting();
+        let result = self.request().await;
+        self.shared.storage.unlock().await;
+        result
+    }
+
+    /// Use what is stored. None if it is time for another certificate.
+    async fn current(&mut self) -> Result<Option<Duration>> {
+        let known = self.stored.issued.take().map(|issued| issued.chain);
+        self.stored = Stored::load(&self.shared, self.settings.directory()).await?;
         let current = self.stored.issued.as_ref();
-        if let Some(issued) = current.filter(|issued| issued.names == self.settings.names) {
-            let validity = Validity::of(&issued.chain)?;
-            let left = self.renewal(&validity).await - now();
-            if left > 0 {
-                return Ok(CHECK.min(Duration::from_secs(left as u64)));
-            }
+        let Some(issued) = current.filter(|issued| issued.names == self.settings.names) else {
+            return Ok(None);
+        };
+        if known.as_ref() != Some(&issued.chain) {
+            self.shared
+                .certificate
+                .replace(&issued.chain, &issued.key)?;
+        }
+        let validity = Validity::of(&issued.chain)?;
+        let left = self.renewal(&validity).await - now();
+        Ok((left > 0).then(|| CHECK.min(Duration::from_secs(left as u64))))
+    }
+
+    async fn request(&mut self) -> Result<Duration> {
+        // It may have changed since the lock was taken elsewhere.
+        if let Some(wait) = self.current().await? {
+            return Ok(wait);
         }
         let account = self.account().await?;
         let issued = time::timeout(ISSUE, self.issue(&account)).await;
         // The answers are of no use once the order ended either way.
         self.challenges.clear();
-        self.certificate.clear_proofs();
+        self.shared.certificate.clear_proofs();
         let issued = issued.map_err(|_| "the order took too long")??;
-        self.certificate.replace(&issued.chain, &issued.key)?;
+        self.shared
+            .certificate
+            .replace(&issued.chain, &issued.key)?;
         let days = (Validity::of(&issued.chain)?.end - now()) / 86400;
         tracing::info!(names = ?issued.names, days, "new certificate");
         self.stored.issued = Some(issued);
-        // It is in use already. Asking for another one would not help the disk.
-        if let Err(error) = self.stored.write(&self.path) {
-            tracing::error!(%error, "the certificate could not be stored");
-        }
+        self.stored.save(&self.shared).await?;
         Ok(Duration::from_secs(60))
     }
 
@@ -271,7 +276,7 @@ impl Acme {
             .create(&request, directory, None)
             .await?;
         self.stored.account = Some(serde_json::to_value(credentials)?);
-        self.stored.write(&self.path)?;
+        self.stored.save(&self.shared).await?;
         Ok(account)
     }
 
@@ -353,7 +358,8 @@ impl Acme {
         params.custom_extensions = vec![CustomExtension::new_acme_identifier(digest)];
         let key = KeyPair::generate()?;
         let certificate = params.self_signed(&key)?.pem();
-        self.certificate
+        self.shared
+            .certificate
             .prove(server_name, &certificate, &key.serialize_pem())?;
         Ok(())
     }

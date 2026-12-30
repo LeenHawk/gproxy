@@ -1,5 +1,6 @@
 //! Interactive password sessions and the local bootstrap administrator.
 //! See `operator.md` for the routes and the security boundary.
+pub mod https;
 mod issuers;
 pub mod maintenance;
 mod passwords;
@@ -48,6 +49,7 @@ pub struct Operator {
     issuer: Option<Arc<str>>,
     maintenance: Option<Arc<dyn maintenance::Maintenance>>,
     console: Option<Arc<crate::CustomConsole>>,
+    https: Option<Arc<dyn https::Https>>,
     public_url: Option<Arc<str>>,
     user_id: Arc<str>,
     bootstrap: Option<TokenDigest>,
@@ -102,6 +104,7 @@ impl Operator {
             issuer: None,
             maintenance: None,
             console: None,
+            https: None,
             public_url: None,
             user_id: user_id.into(),
             bootstrap,
@@ -135,6 +138,11 @@ impl Operator {
     /// Without it no console can be uploaded.
     pub fn with_console(mut self, console: Arc<crate::CustomConsole>) -> Self {
         self.console = Some(console);
+        self
+    }
+
+    pub fn with_https(mut self, hook: Arc<dyn https::Https>) -> Self {
+        self.https = Some(hook);
         self
     }
 

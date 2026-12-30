@@ -9,9 +9,10 @@ import { Confirm } from "@/ui/dialog"
 import { Section } from "@/ui/page"
 import { ErrorText, Loaded } from "@/ui/states"
 import { toast } from "@/ui/toast"
+import { Https } from "./https"
 
 /** Take effect at once, unlike the settings of the configuration. */
-export const HostSettings = () => <><CustomConsole /><MasterKey /></>
+export const HostSettings = () => <><Https /><CustomConsole /><MasterKey /></>
 
 function base64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {

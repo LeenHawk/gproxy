@@ -3218,6 +3218,7 @@ version = "5.0.0-alpha.0"
 dependencies = [
  "arc-swap",
  "axum",
+ "futures-util",
  "getrandom 0.4.4",
  "instant-acme",
  "rcgen",
@@ -3225,6 +3226,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-rustls",
+ "tokio-util",
  "tracing",
  "url",
  "wreq",

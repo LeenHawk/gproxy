@@ -24,6 +24,10 @@ fn key_scope(id: &str) -> String {
     format!("gproxy:api-key:v1:{id}")
 }
 
+fn document_scope(name: &str) -> String {
+    format!("gproxy:document:v1:{name}")
+}
+
 pub fn seal_key(seal: &dyn Seal, id: &str, secret: &str) -> Option<Vec<u8>> {
     seal.seal(&key_scope(id), secret.as_bytes())
 }
@@ -33,6 +37,21 @@ pub(crate) fn open_key(seal: &dyn Seal, id: &str, sealed: &[u8]) -> Option<Strin
 }
 
 impl Credentials {
+    /// An encrypted value that the host keeps in the database.
+    pub async fn document(&self, name: &str) -> Result<Option<String>, CredentialError> {
+        let Some(sealed) = self.store().document(name).await? else {
+            return Ok(None);
+        };
+        let plain = self.open_bytes(document_scope(name).as_bytes(), &sealed)?;
+        let text = String::from_utf8(plain);
+        text.map(Some).map_err(|_| CredentialError::Invalid)
+    }
+
+    pub async fn save_document(&self, name: &str, text: &str) -> Result<(), CredentialError> {
+        let sealed = Credentials::seal(self, document_scope(name).as_bytes(), text.as_bytes())?;
+        Ok(self.store().put_document(name, sealed).await?)
+    }
+
     /// Encrypt everything in the database that `previous` still opens with
     /// this key. Changes nothing if a value opens with neither key.
     pub async fn take_over(&self, previous: &Self) -> Result<u64, ResealError> {
@@ -43,6 +62,7 @@ impl Credentials {
                     Sealed::Profile(revision) => profile_scope(revision).into_bytes(),
                     Sealed::Proxy(revision) => proxy_scope(revision).into_bytes(),
                     Sealed::Key(id) => key_scope(id).into_bytes(),
+                    Sealed::Document(name) => document_scope(name).into_bytes(),
                 };
                 if self.open_bytes(&scope, sealed).is_ok() {
                     return Ok(None);

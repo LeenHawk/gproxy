@@ -45,6 +45,7 @@ const NO_PUBLIC_URL: &str =
     "public_base_url is not set. Sign-in with OAuth is off until it is set and gproxy restarts";
 
 struct Opened {
+    cache: Arc<dyn Cache>,
     channels: Arc<Channels>,
     manager: Manager,
     credentials: Credentials,
@@ -222,7 +223,7 @@ async fn open(config: &Config) -> Result<Opened> {
         8 << 20,
     );
     let channels = Arc::new(channels.with_cache(cache.clone()).with_store(store.clone()));
-    let mut host = Host::new(store, cache, channels.clone());
+    let mut host = Host::new(store, cache.clone(), channels.clone());
     host.logs = Some(Logs {
         store: logs.clone(),
         writer,
@@ -236,6 +237,7 @@ async fn open(config: &Config) -> Result<Opened> {
         .await
         .map_err(context("load configuration"))?;
     Ok(Opened {
+        cache,
         channels,
         manager,
         credentials,
@@ -293,13 +295,18 @@ async fn oauth(
 
 /// The host configuration wins over what is stored. None if only the clients
 /// know the address.
-fn base_url(config: &Config, stored: Option<&str>, address: SocketAddr) -> Option<String> {
+fn base_url(
+    config: &Config,
+    stored: Option<&str>,
+    secured: Option<String>,
+    address: SocketAddr,
+) -> Option<String> {
     let local = address.ip().is_loopback();
     config
         .public_base_url
         .clone()
         .or(stored.map(without_version))
-        .or(config.tls_url())
+        .or(secured)
         .or(local.then(|| format!("http://{address}")))
 }
 
@@ -342,7 +349,7 @@ pub async fn init(config: Config) -> Result<()> {
 
 /// Validate without touching the data directory or the configured services.
 pub async fn check(config: Config) -> Result<()> {
-    let base = base_url(&config, None, config.listen());
+    let base = base_url(&config, None, config.tls_url(), config.listen());
     if base.is_none() {
         eprintln!("note: {NO_PUBLIC_URL}");
     }
@@ -619,7 +626,7 @@ pub struct Instance {
     manager: Manager,
     memory: Option<MemoryCache>,
     log_writer: JoinHandle<()>,
-    tls: Option<Tls>,
+    tls: Tls,
 }
 
 pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) -> Result<Instance> {
@@ -628,6 +635,7 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         .map_err(|e| format!("cannot listen on {}: {e}", config.listen()))?;
     let address = listener.local_addr().map_err(context("read address"))?;
     let Opened {
+        cache,
         channels,
         manager,
         credentials,
@@ -637,11 +645,13 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         log_writer,
     } = open(&config).await?;
     let stored = manager.snapshot().document.instance.public_url.clone();
-    let base = base_url(&config, stored.as_deref(), address);
+    let tls = tls::Host::new(credentials.clone(), cache);
+    let secured = tls.url(&config).await?;
+    let base = base_url(&config, stored.as_deref(), secured.clone(), address);
     if base.is_none() {
         tracing::warn!("{NO_PUBLIC_URL}");
     }
-    let tls = tls::open(&config, base.as_deref(), address).await?;
+    let tls = tls.open(&config, base.as_deref(), address).await?;
 
     let console = CustomConsole::open(config.data_dir.join("console"));
     let authorization = format!("Bearer {admin_token}");
@@ -655,10 +665,11 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
     .with_logs(logs);
     operator = operator
         .with_public_url(match (&config.public_base_url, stored) {
-            (None, None) => config.tls_url(),
+            (None, None) => secured,
             (url, _) => url.clone(),
         })
         .with_console(console.clone());
+    operator = tls::manage(operator, &tls, address);
     if let Some(hook) = maintenance {
         operator = operator.with_maintenance(hook);
     }
@@ -723,7 +734,7 @@ impl Instance {
         } = self;
         drop((management, authorization));
         let (stop, stopped) = oneshot::channel::<()>();
-        let serving = tls::serve(server, tls.as_ref(), async move {
+        let serving = tls::serve(server, &tls, async move {
             let _ = stopped.await;
         });
         let shutdown = async {
@@ -734,12 +745,6 @@ impl Instance {
         tracing::info!(%address, "gproxy is serving");
         let (halt, halted) = oneshot::channel();
         let mut refresher = tokio::spawn(refresh(manager.clone(), channels.clone(), halted));
-        let certificates = async {
-            match tls {
-                Some(tls) => tls.run().await,
-                None => std::future::pending().await,
-            }
-        };
         let result = tokio::select! {
             result = serving => result.map_err(context("serve")),
             () = shutdown => {
@@ -747,7 +752,7 @@ impl Instance {
                 Ok(())
             }
             () = upkeep(manager.store().clone(), memory) => Ok(()),
-            result = certificates => result,
+            never = tls.run() => match never {},
             () = recheck(&manager, &channels) => Ok(()),
             () = sync_models(&manager, &channels) => Ok(()),
         };

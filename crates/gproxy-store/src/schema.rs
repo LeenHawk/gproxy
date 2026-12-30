@@ -23,6 +23,7 @@ impl Store {
             .register(credential::Entity)
             .register(crate::entity::channel_profile::Entity)
             .register(crate::entity::proxy_revision::Entity)
+            .register(crate::entity::document::Entity)
             .register(sealing_key::Entity)
             .register(user::Entity)
             .register(client::Entity)

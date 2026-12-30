@@ -12,10 +12,14 @@ use std::{
     collections::HashMap,
     io,
     net::SocketAddr,
-    sync::{Arc, PoisonError, RwLock},
+    sync::{
+        Arc, PoisonError, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     task::JoinSet,
     time,
@@ -31,19 +35,27 @@ use tokio_rustls::{
     },
     server::TlsStream,
 };
+use tokio_util::either::Either;
 
 const HANDSHAKE: Duration = Duration::from_secs(10);
 const HANDSHAKES: usize = 1024;
 /// Offered only by a server that validates a TLS-ALPN-01 challenge.
 const ACME: &[u8] = b"acme-tls/1";
+/// The first byte of every TLS connection. No HTTP request begins with it.
+const HANDSHAKE_RECORD: u8 = 22;
+const REFUSAL: &[u8] = b"HTTP/1.1 400 Bad Request\r\ncontent-type: text/plain\r\n\
+    content-length: 31\r\nconnection: close\r\n\r\nThis port speaks HTTPS. Use it\n";
 
-/// The certificate in use. Replacing it affects new connections only. Without
-/// one every handshake fails.
+/// The certificate in use and whether the listener speaks TLS at all. Changes
+/// affect new connections only.
 #[derive(Clone, Debug, Default)]
 pub struct Certificate(Arc<Certificates>);
 
 #[derive(Debug, Default)]
 struct Certificates {
+    enabled: AtomicBool,
+    /// Refuse plain HTTP even without a certificate.
+    strict: AtomicBool,
     current: ArcSwapOption<CertifiedKey>,
     /// Answers of the TLS-ALPN-01 challenge by server name.
     proofs: RwLock<HashMap<String, Arc<CertifiedKey>>>,
@@ -51,15 +63,53 @@ struct Certificates {
 
 type Parsed = (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>);
 
+fn invalid(what: &str, error: impl std::fmt::Display) -> io::Error {
+    io::Error::other(format!("{what} is not valid PEM: {error}"))
+}
+
 fn parse(chain: &str, key: &str) -> io::Result<Parsed> {
     let chain = CertificateDer::pem_slice_iter(chain.as_bytes())
         .collect::<Result<Vec<_>, _>>()
-        .map_err(io::Error::other)?;
-    let key = PrivateKeyDer::from_pem_slice(key.as_bytes()).map_err(io::Error::other)?;
+        .map_err(|e| invalid("the certificate", e))?;
+    let key =
+        PrivateKeyDer::from_pem_slice(key.as_bytes()).map_err(|e| invalid("the private key", e))?;
+    if chain.is_empty() {
+        return Err(io::Error::other("there is no certificate in the PEM text"));
+    }
     Ok((chain, key))
 }
 
+/// Whether the listener could serve this.
+pub(crate) fn check(chain: &str, key: &str) -> io::Result<()> {
+    Certificate::default().replace(chain, key)
+}
+
 impl Certificate {
+    pub fn enable(&self, strict: bool) {
+        self.0.strict.store(strict, Ordering::Relaxed);
+        self.0.enabled.store(true, Ordering::Relaxed);
+    }
+
+    /// Back to plain HTTP.
+    pub fn disable(&self) {
+        self.0.enabled.store(false, Ordering::Relaxed);
+        self.0.current.store(None);
+    }
+
+    /// The server certificate itself in DER.
+    pub fn leaf(&self) -> Option<Vec<u8>> {
+        let current = self.0.current.load_full()?;
+        Some(current.cert.first()?.to_vec())
+    }
+
+    fn enabled(&self) -> bool {
+        self.0.enabled.load(Ordering::Relaxed)
+    }
+
+    fn accepts_plain(&self) -> bool {
+        !self.0.strict.load(Ordering::Relaxed) && self.0.current.load().is_none()
+    }
+
     pub fn replace(&self, chain: &str, key: &str) -> io::Result<()> {
         let (chain, key) = parse(chain, key)?;
         let current = CertifiedKey::from_der(chain, key, &provider()).map_err(io::Error::other)?;
@@ -122,18 +172,22 @@ impl ResolvesServerCert for Certificate {
     }
 }
 
+type Accepted = (Either<TcpStream, TlsStream<TcpStream>>, SocketAddr);
+
 /// Handshakes run beside each other, so a slow client delays nobody.
 pub struct TlsListener {
     listener: TcpListener,
+    certificate: Certificate,
     acceptor: TlsAcceptor,
-    handshakes: JoinSet<Option<(TlsStream<TcpStream>, SocketAddr)>>,
+    handshakes: JoinSet<Option<Accepted>>,
 }
 
 impl TlsListener {
     pub(crate) fn new(listener: TcpListener, certificate: Certificate) -> io::Result<Self> {
         Ok(Self {
             listener,
-            acceptor: certificate.acceptor()?,
+            acceptor: certificate.clone().acceptor()?,
+            certificate,
             handshakes: JoinSet::new(),
         })
     }
@@ -141,23 +195,33 @@ impl TlsListener {
 
 async fn handshake(
     acceptor: TlsAcceptor,
-    stream: TcpStream,
-    peer: SocketAddr,
-) -> Option<(TlsStream<TcpStream>, SocketAddr)> {
-    match time::timeout(HANDSHAKE, acceptor.accept(stream)).await {
-        // The handshake was all that the validation needs.
-        Ok(Ok(stream)) if stream.get_ref().1.alpn_protocol() == Some(ACME) => None,
-        Ok(Ok(stream)) => Some((stream, peer)),
-        Ok(Err(error)) => {
-            tracing::debug!(%peer, %error, "TLS handshake failed");
-            None
-        }
-        Err(_) => None,
+    certificate: Certificate,
+    mut stream: TcpStream,
+) -> io::Result<Option<Either<TcpStream, TlsStream<TcpStream>>>> {
+    let mut first = [0];
+    if stream.peek(&mut first).await? == 0 {
+        return Ok(None);
     }
+    if first[0] != HANDSHAKE_RECORD {
+        if certificate.accepts_plain() {
+            return Ok(Some(Either::Left(stream)));
+        }
+        stream.write_all(REFUSAL).await?;
+        stream.shutdown().await?;
+        // Closing with unread data would reset the connection before the
+        // client reads the answer.
+        let mut rest = [0; 1024];
+        while stream.read(&mut rest).await? > 0 {}
+        return Ok(None);
+    }
+    let stream = acceptor.accept(stream).await?;
+    // The handshake was all that the validation needs.
+    let validated = stream.get_ref().1.alpn_protocol() == Some(ACME);
+    Ok((!validated).then_some(Either::Right(stream)))
 }
 
 impl axum::serve::Listener for TlsListener {
-    type Io = TlsStream<TcpStream>;
+    type Io = Either<TcpStream, TlsStream<TcpStream>>;
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
@@ -171,7 +235,20 @@ impl axum::serve::Listener for TlsListener {
                 (stream, peer) = axum::serve::Listener::accept(&mut self.listener),
                     if self.handshakes.len() < HANDSHAKES =>
                 {
-                    self.handshakes.spawn(handshake(self.acceptor.clone(), stream, peer));
+                    if !self.certificate.enabled() {
+                        return (Either::Left(stream), peer);
+                    }
+                    let work = handshake(self.acceptor.clone(), self.certificate.clone(), stream);
+                    self.handshakes.spawn(async move {
+                        match time::timeout(HANDSHAKE, work).await {
+                            Ok(Ok(stream)) => stream.map(|stream| (stream, peer)),
+                            Ok(Err(error)) => {
+                                tracing::debug!(%peer, %error, "TLS handshake failed");
+                                None
+                            }
+                            Err(_) => None,
+                        }
+                    });
                 }
             }
         }

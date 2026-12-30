@@ -414,7 +414,7 @@ variable counts as unset. `gproxy --help` lists all flags.
 | `[s3]` `prefix` | `GPROXY_S3_PREFIX` | the root of the bucket |
 | `[s3]` `access_key_id` | `GPROXY_S3_ACCESS_KEY_ID` | the usual AWS variables, files and roles |
 | `[s3]` `secret_access_key` | `GPROXY_S3_SECRET_ACCESS_KEY` | as above |
-| `[tls]` `names` | `GPROXY_TLS_NAMES` | plain HTTP; separated by commas in the variable |
+| `[tls]` `names` | `GPROXY_TLS_NAMES` | **Settings → General → HTTPS** in the console; separated by commas in the variable |
 | `[tls]` `cert`, `key` | `GPROXY_TLS_CERT`, `GPROXY_TLS_KEY` | requested from Let's Encrypt |
 | `[tls]` `challenge` | `GPROXY_TLS_CHALLENGE` | `http`; or `tls` |
 | `[tls]` `http_port` | `GPROXY_TLS_HTTP_PORT` | `80` |
@@ -467,57 +467,62 @@ which can be deleted. Going back to `data_dir` copies nothing.
 
 Instances sharing PostgreSQL need the same master key, admin token, Redis and
 bucket. Without a bucket they need the same `data_dir` content. Initialize a new database with
-one instance before starting others. Put a TLS proxy in front
-of them. A single instance can serve HTTPS itself.
+one instance before starting others. Serve [HTTPS](#https)
+or put a TLS proxy in front before exposing them.
 
 ## HTTPS
 
-With `[tls]` the listener speaks HTTPS only. By default the certificate comes from Let's
-Encrypt, whose terms of service you accept by this, and is renewed without a restart:
+**Settings → General → HTTPS** in the console requests a certificate of Let's Encrypt for domains
+and public IP addresses, or takes one of your own. Changes take effect without a
+restart, and so do renewals. Until the first certificate arrives the port still accepts
+plain HTTP, so that a mistake does not lock you out. Afterwards it only accepts HTTPS.
+Requesting a certificate accepts the terms of service of Let's Encrypt.
+
+All names share one certificate, so one name that fails holds up all of them.
+Certificates with an IP address are valid for six days, others for months. If no public
+URL is set, the first name is used from the next start.
+
+Let's Encrypt has to reach the gateway to validate the names:
+
+- **Port 80** of every name has to lead to `http_port`. Other requests there are
+  redirected to HTTPS.
+- **Port 443** of every name has to lead to `port`. Port 80 is not used then. This does
+  not work behind a proxy or CDN that terminates TLS.
+- **DNS records** need no open port and allow wildcards such as `*.example.com`. IP
+  addresses still need one of the ports. For Cloudflare enter an API token with the
+  permissions Zone Read and DNS Edit. For other services set `dns_command` in the host
+  configuration to a program. It is called with `add` or `remove`, the name of the TXT
+  record and its value, and must exit with 0. Two records of the same name can be needed
+  at once. Validation starts `dns_wait_secs` after the last one was added.
+
+On Linux a user other than root needs `CAP_NET_BIND_SERVICE` for ports below 1024. After
+a failure the next attempt follows after 15 minutes, later after up to 6 hours. Let's
+Encrypt limits failed attempts, so try a new setup with the test environment first.
+
+The settings, the account, the certificate and its key are encrypted in the database.
+Instances sharing it use the same certificate, and one of them requests it. With several
+behind one address use DNS records, because a validation over a port may reach another
+instance.
+
+The host configuration can set all of this instead. The console then shows it, but
+cannot change it, and the port never accepts plain HTTP:
 
     host = "0.0.0.0"
     port = 443
 
     [tls]
     names = ["gateway.example.com", "203.0.113.7"]
+    challenge = "tls"
 
-`names` takes domains and public IP addresses. They share one certificate, so one
-name that fails holds up all of them. Certificates with an IP address are valid for
-six days, others for months. If no public URL is set, the first name is used.
-
-Let's Encrypt connects to port 80 of every name, which has to lead to `http_port`.
-Other requests there are redirected to HTTPS. On Linux a user other than root needs
-`CAP_NET_BIND_SERVICE` for ports below 1024.
-
-With `challenge = "tls"` Let's Encrypt connects to port 443 of every name instead,
-which has to lead to `port`. Port 80 is not used then, and nothing redirects from it.
-This works for domains and IP addresses, but not behind a proxy or CDN that
-terminates TLS.
-
-DNS records can prove control of the domains instead. This needs no open port and
-allows wildcards such as `*.example.com`. IP addresses still use `challenge`. For
-Cloudflare set `cloudflare_token` to an API token with the permissions Zone Read and
-DNS Edit. For other services set `dns_command` to a program. It is called with
-`add` or `remove`, the name of the TXT record and its value, and must exit with 0.
-Two records of the same name can be needed at once. Validation starts
-`dns_wait_secs` after the last one was added.
-
-Until the first certificate arrives, HTTPS connections fail. The log has the reason, and
-the next attempt follows after 15 minutes, later after up to 6 hours. A restart tries
-at once, but Let's Encrypt limits failed attempts. Try a new setup with `staging`
-first. The account, the certificate and its key are kept in `tls.json` of
-`data_dir`.
-
-To use a certificate of your own, name its PEM files. Paths in the configuration file
-are relative to it:
+Or with files, whose paths are relative to the configuration file:
 
     [tls]
     cert = "fullchain.pem"
     key = "privkey.pem"
 
-The first file has the intermediate certificates too. Both are checked every minute
-and loaded again after a change. If they do not fit together, the previous certificate
-stays in use. Nothing is requested then, and `names` is only used for the public URL.
+The first one has the intermediate certificates too. Both are checked every minute and
+loaded again after a change. If they do not fit together, the previous certificate stays
+in use. `names` is only used for the public URL then.
 
 HTTPS is the feature `tls` of the `cli` crate and on by default. A build with
 `--no-default-features` ignores the variables and refuses `[tls]`.

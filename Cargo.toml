@@ -117,6 +117,7 @@ tauri = { version = "2", default-features = false }
 # HTTPS and its certificates. Only one crypto backend may be enabled for rustls.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 instant-acme = { version = "0.8.6", default-features = false, features = ["hyper-rustls", "rcgen", "ring", "time", "x509-parser"] }
+tokio-util = { version = "0.7", default-features = false }
 x509-parser = { version = "0.18", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
 

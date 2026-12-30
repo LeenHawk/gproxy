@@ -53,6 +53,9 @@ export interface Api {
   "POST /operator/credentials/{id}/unblock": { path: { id: string }; status: 204; response: void }
   "GET /operator/cycles": { query: CyclesPage; status: 200; response: Array<AllowanceCycle> }
   "POST /operator/export": { body: ExportConfiguration; status: 200; response: string }
+  "GET /operator/https": { status: 200; response: HttpsState | null }
+  "PUT /operator/https": { body: HttpsChange; status: 204; response: void }
+  "POST /operator/https/retry": { status: 204; response: void }
   "POST /operator/import": { body: Import; status: 200; response: ImportResult }
   "POST /operator/import/preview": { body: ImportConfiguration; status: 200; response: ImportPreview }
   "GET /operator/instance": { status: 200; response: InstanceSettings }
@@ -1801,6 +1804,48 @@ id: string, name: string, description: string, members: Array<M>, };
 export type GroupConfig = { users: Array<Group<string>>, providers: Array<Group<ProviderMember>>, public_models: Array<Group<ModelMember>>, upstream_models: Array<Group<UpstreamMember>>, };
 
 export type HttpExchange = { method: string, url: Redacted, request_headers: Array<[string, Redacted]>, status: number | null, response_headers: Array<[string, Redacted]>, };
+
+export type HttpsCertificate = { names: Array<string>, issuer: string, not_before_ms: number, not_after_ms: number, };
+
+/**
+ * The public port that Let's Encrypt connects to.
+ */
+export type HttpsChallenge = "http" | "tls";
+export const HttpsChallengeValues = ["http", "tls"] as const
+
+export type HttpsChange = { "source": "off" } | { "source": "request", names: Array<string>, challenge: HttpsChallenge,
+/**
+ * None keeps the token, an empty one removes it.
+ */
+cloudflare_token: string | null, staging: boolean, } | { "source": "upload", chain: string, key: string, };
+
+export type HttpsSettings = { "source": "off" } | { "source": "request", names: Array<string>, challenge: HttpsChallenge,
+/**
+ * Whether there is a token.
+ */
+cloudflare: boolean, staging: boolean, } | { "source": "upload" } | { "source": "files" };
+
+export type HttpsState = {
+/**
+ * The configuration of the host decides, so nothing can be changed here.
+ */
+fixed: boolean,
+/**
+ * Where the gateway listens.
+ */
+port: number,
+/**
+ * Where it listens for the `http` challenge.
+ */
+http_port: number,
+/**
+ * The host has a command for DNS records.
+ */
+dns_command: boolean, settings: HttpsSettings,
+/**
+ * The one in use.
+ */
+certificate: HttpsCertificate | null, requesting: boolean, error: string | null, retry_at_ms: number | null, };
 
 export type HubVocabulary = { repo: string, revision: string | null, filename: string | null, };
 

@@ -4,6 +4,7 @@
 mod audit;
 mod config;
 mod credential;
+mod document;
 mod entity;
 mod facts;
 pub mod identity;

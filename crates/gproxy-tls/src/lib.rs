@@ -6,22 +6,23 @@ mod acme;
 mod dns;
 mod files;
 mod listener;
+mod shared;
 
 pub use listener::TlsListener;
+pub use shared::{Details, Handle, Managed, Status, Storage, stored_url};
 
 use acme::Acme;
 use files::Files;
 use instant_acme::{ChallengeType, Identifier, LetsEncrypt};
-use listener::Certificate;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use shared::{Plan, Shared};
 use std::{
-    error,
-    fmt::Display,
-    io,
-    net::IpAddr,
-    path::{Path, PathBuf},
+    convert::Infallible, error, fmt::Display, io, net::IpAddr, path::PathBuf, sync::Arc,
+    time::Duration,
 };
 use tokio::net::TcpListener;
+
+const RETRY: Duration = Duration::from_secs(60);
 
 pub type Result<T> = std::result::Result<T, Box<dyn error::Error + Send + Sync>>;
 
@@ -30,7 +31,7 @@ fn context<E: Display>(what: &'static str) -> impl FnOnce(E) -> String {
 }
 
 /// How names are validated that DNS does not cover.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Challenge {
     #[default]
@@ -38,7 +39,7 @@ pub enum Challenge {
     Tls,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     /// Domains, `*.` before one for its subdomains, and public IP addresses.
@@ -84,8 +85,8 @@ impl Settings {
         if self.cert.is_some() != self.key.is_some() {
             return Err("tls needs both cert and key, or neither".into());
         }
-        if self.names.is_empty() && self.cert.is_none() {
-            return Err("tls needs names, or cert and key".into());
+        if self.cloudflare_token.is_some() && !self.decides() {
+            return Err("tls needs names for cloudflare_token".into());
         }
         if self.cloudflare_token.is_some() && self.dns_command.is_some() {
             return Err("tls takes cloudflare_token or dns_command, not both".into());
@@ -99,6 +100,11 @@ impl Settings {
         }
         self.names = names;
         Ok(self)
+    }
+
+    /// Whether they ask for HTTPS, instead of only saying how to get there.
+    pub fn decides(&self) -> bool {
+        !self.names.is_empty() || self.cert.is_some()
     }
 
     fn name(&self, name: &str) -> Result<String> {
@@ -193,50 +199,110 @@ fn is_public(address: IpAddr) -> bool {
 }
 
 enum Source {
+    /// Nothing happens until the settings change.
+    Idle,
     Files(Files),
     Acme(Box<Acme>),
 }
 
-pub struct Tls {
-    certificate: Certificate,
+struct Started {
+    plan: Plan,
     source: Source,
 }
 
+pub struct Tls {
+    shared: Arc<Shared>,
+    started: Result<Started>,
+}
+
 impl Tls {
-    /// `data_dir` has to exist. Plain HTTP is redirected to `port`.
+    /// `settings` of the host win over those in the storage if they name a
+    /// certificate. An error in them is fatal. Plain HTTP is redirected to `port`.
     pub async fn open(
         settings: Settings,
-        data_dir: &Path,
+        storage: Arc<dyn Storage>,
         host: IpAddr,
         port: u16,
     ) -> Result<Self> {
-        let certificate = Certificate::default();
-        let source = match (&settings.cert, &settings.key) {
-            (Some(cert), Some(key)) => {
-                Source::Files(Files::open(cert, key, certificate.clone()).await?)
-            }
-            _ => {
-                let acme = Acme::open(settings, data_dir, host, port, certificate.clone());
-                Source::Acme(Box::new(acme.await?))
-            }
-        };
-        Ok(Self {
-            certificate,
-            source,
-        })
+        let shared = Arc::new(Shared::new(settings, storage, host, port));
+        let started = start(&shared).await;
+        if shared.fixed() {
+            return Ok(Self {
+                started: Ok(started?),
+                shared,
+            });
+        }
+        Ok(Self { shared, started })
     }
 
-    /// Turns a TCP listener into one that serves the current certificate.
+    pub fn handle(&self) -> Handle {
+        Handle(self.shared.clone())
+    }
+
+    /// Turns a TCP listener into one that serves the current certificate, or
+    /// plain HTTP while HTTPS is off.
     pub fn wrap(&self) -> impl FnOnce(TcpListener) -> io::Result<TlsListener> + Send + use<> {
-        let certificate = self.certificate.clone();
+        let certificate = self.shared.certificate.clone();
         move |listener| TlsListener::new(listener, certificate)
     }
 
-    /// Keeps the certificate current.
-    pub async fn run(self) -> Result<()> {
-        match self.source {
-            Source::Files(files) => match files.run().await {},
-            Source::Acme(acme) => acme.run().await,
+    /// Keeps the certificate current and follows the settings.
+    pub async fn run(self) -> Infallible {
+        let Self {
+            shared,
+            mut started,
+        } = self;
+        loop {
+            let result = match started {
+                Ok(Started { plan, source }) => work(&shared, plan, source).await,
+                Err(error) => Err(error),
+            };
+            if let Err(error) = result {
+                tracing::error!(%error, "HTTPS is not ready");
+                shared.failed(error.to_string(), Some(RETRY));
+                shared.pause(RETRY).await;
+            }
+            started = start(&shared).await;
         }
     }
+}
+
+async fn start(shared: &Arc<Shared>) -> Result<Started> {
+    let plan = shared.plan().await?;
+    let certificate = &shared.certificate;
+    if matches!(plan, Plan::Off) {
+        certificate.disable();
+        shared.settled();
+        return Ok(Started {
+            plan,
+            source: Source::Idle,
+        });
+    }
+    certificate.enable(shared.fixed());
+    let source = match &plan {
+        Plan::Off => Source::Idle,
+        Plan::Upload { chain, key } => {
+            certificate.replace(chain, key)?;
+            shared.settled();
+            Source::Idle
+        }
+        Plan::Files { cert, key } => {
+            Source::Files(Files::open(cert, key, certificate.clone()).await?)
+        }
+        Plan::Request(settings) => {
+            let acme = Acme::open(shared.clone(), settings.clone()).await?;
+            Source::Acme(Box::new(acme))
+        }
+    };
+    Ok(Started { plan, source })
+}
+
+/// Until the settings change.
+async fn work(shared: &Shared, plan: Plan, source: Source) -> Result<()> {
+    match source {
+        Source::Idle => shared.changed(&plan).await,
+        Source::Files(files) => match files.run().await {},
+        Source::Acme(acme) => acme.run(&plan).await?,
+    }
+    Ok(())
 }

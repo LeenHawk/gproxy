@@ -1,6 +1,6 @@
 use crate::{
     Error, Result, Store, database,
-    entity::{channel_profile, credential, proxy_revision, sealing_key},
+    entity::{channel_profile, credential, document, proxy_revision, sealing_key},
     identity::entity::key,
     insert_new,
 };
@@ -15,6 +15,7 @@ pub enum Sealed<'a> {
     Profile(i64),
     Proxy(i64),
     Key(&'a str),
+    Document(&'a str),
 }
 
 impl Store {
@@ -96,6 +97,20 @@ impl Store {
                     ..Default::default()
                 };
                 key::Entity::update(row).exec(&tx).await.map_err(database)?;
+                changed += 1;
+            }
+        }
+        let rows = document::Entity::find().all(&tx).await.map_err(database)?;
+        for row in rows {
+            if let Some(next) = change(Sealed::Document(&row.name), &row.ciphertext)? {
+                let row = document::ActiveModel {
+                    name: Set(row.name),
+                    ciphertext: Set(next),
+                };
+                document::Entity::update(row)
+                    .exec(&tx)
+                    .await
+                    .map_err(database)?;
                 changed += 1;
             }
         }
