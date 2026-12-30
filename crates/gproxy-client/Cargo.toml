@@ -9,7 +9,7 @@ repository.workspace = true
 
 [features]
 default = ["wreq"]
-wreq = ["dep:wreq", "dep:wreq-util", "dep:btls"]
+wreq = ["dep:wreq", "dep:wreq-util", "dep:btls", "dep:openssl-sys"]
 # wasm32: the JS host's global `fetch` through web-sys, with streaming bodies
 # in both directions. Works wherever a JS runtime exposes fetch: Cloudflare
 # Workers, Netlify Edge, browsers.
@@ -44,6 +44,7 @@ wreq-util = { workspace = true, optional = true, features = ["emulation-serde"] 
 btls = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+openssl-sys = { workspace = true, optional = true }
 wreq = { workspace = true, optional = true, features = ["openssl-vendored"] }
 
 # Prefix symbols when another library in the final executable uses OpenSSL.

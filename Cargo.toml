@@ -219,6 +219,9 @@ web-sys = "0.3"
 web-time = "1"
 windows = "0.101"
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_System_Threading"] }
+# 0.9.119 moves to OpenSSL 4, whose default ClientHello differs from that of the
+# OpenSSL 3.5 in Node.js and Codex.
+openssl-sys = "=0.9.118"
 wreq = { version = "0.16", features = ["stream", "ws", "gzip", "brotli", "zstd", "deflate", "socks"] }
 btls = "0.5.6"
 wreq-util = { version = "0.2", features = ["emulation"] }

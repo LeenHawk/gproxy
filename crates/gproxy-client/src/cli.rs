@@ -2,6 +2,11 @@
 //! catalogue. Request headers and representation decoders belong to channels.
 //! Measurements are of first handshakes, without session resumption.
 use crate::{Alpn, Backend, ConnectionConfig, EmulationConfig, Fingerprint, TlsVersion};
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+use gproxy_protocol::{
+    HttpBody, WireResponse,
+    capability::{CapabilityError, CapabilityFuture, UpstreamConnection},
+};
 
 fn http1() -> Fingerprint {
     Fingerprint {
@@ -24,26 +29,8 @@ fn wreq(fingerprint: Fingerprint) -> ConnectionConfig {
     }
 }
 
-/// Claude Code 2.1.358, Linux and Windows x64, api.anthropic.com.
 pub fn claude() -> ConnectionConfig {
-    wreq(Fingerprint {
-        cipher_list: Some(concat!(
-            "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:",
-            "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:",
-            "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-SHA256:",
-            "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
-            "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:",
-            "AES128-GCM-SHA256:AES256-GCM-SHA384:AES128-SHA:AES256-SHA"
-        ).into()),
-        curves_list: Some("X25519MLKEM768:X25519:P-256:P-384".into()),
-        sigalgs_list: Some(concat!(
-            "mldsa65:mldsa87:mldsa44:ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:",
-            "rsa_pkcs1_sha256:ecdsa_secp384r1_sha384:rsa_pss_rsae_sha384:rsa_pkcs1_sha384:",
-            "rsa_pss_rsae_sha512:rsa_pkcs1_sha512:ed25519:ecdsa_secp521r1_sha512:rsa_pkcs1_sha1"
-        ).into()),
-        extension_permutation: Some(vec![0,23,65281,10,11,35,16,13,51,45,43]),
-        ..http1()
-    })
+    profile(CliProfile::Claude)
 }
 
 /// AGY 1.6.4 Code Assist, Linux amd64. The workspace
@@ -158,6 +145,7 @@ fn profile(profile: CliProfile) -> ConnectionConfig {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CliProfile {
+    Claude,
     Codex,
     Kiro,
     Copilot,
@@ -176,6 +164,9 @@ impl CliProfile {
     ) -> Result<wreq::ClientBuilder, crate::Error> {
         use wreq::tls::{KeyShare, TlsOptions};
         match self {
+            Self::Claude => {
+                return claude_fingerprint(!websocket).apply(builder, TlsOptions::builder());
+            }
             Self::Gemini => return node(builder, &[]),
             Self::CommandCode => return node(builder, &[Alpn::Http1, Alpn::Http2]),
             Self::KimiCode => return node(builder, &[Alpn::Http1]),
@@ -183,19 +174,7 @@ impl CliProfile {
         }
         let mut tls = TlsOptions::builder();
         if self == Self::Codex && !websocket {
-            let mut fp = openssl_profile();
-            fp.cipher_list = Some(concat!(
-                "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:",
-                "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384:",
-                "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
-                "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES128-GCM-SHA256:",
-                "ECDHE-ECDSA-AES256-SHA384:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA256:",
-                "ECDHE-ECDSA-AES128-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:",
-                "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:DHE-RSA-AES256-SHA:",
-                "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:DHE-RSA-AES128-SHA:",
-                "AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA"
-            ).into());
-            return fp.apply(builder, tls);
+            return codex_http(builder);
         }
 
         // rustls randomizes the extension order and signals secure renegotiation
@@ -259,6 +238,46 @@ pub fn kimi_code() -> ConnectionConfig {
     profile(CliProfile::KimiCode)
 }
 
+/// Codex 0.180.0 sends HTTP through native-tls, which uses OpenSSL's defaults on Linux.
+#[cfg(all(feature = "wreq", target_os = "linux"))]
+fn codex_http(builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, crate::Error> {
+    use wreq::tls::{TlsBackend, TlsOptions};
+
+    let tls = TlsOptions::builder().certificate_compressors(vec![]);
+    Fingerprint {
+        disable_alpn: Some(true),
+        min_tls: Some(TlsVersion::Tls12),
+        max_tls: Some(TlsVersion::Tls13),
+        ..Default::default()
+    }
+    .apply(builder.tls_backend(TlsBackend::OpenSsl), tls)
+}
+
+#[cfg(all(
+    feature = "wreq",
+    not(any(target_os = "linux", target_arch = "wasm32"))
+))]
+fn codex_http(builder: wreq::ClientBuilder) -> Result<wreq::ClientBuilder, crate::Error> {
+    Fingerprint {
+        cipher_list: Some(
+            concat!(
+                "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:",
+                "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384:",
+                "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
+                "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES128-GCM-SHA256:",
+                "ECDHE-ECDSA-AES256-SHA384:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA256:",
+                "ECDHE-ECDSA-AES128-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:",
+                "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:DHE-RSA-AES256-SHA:",
+                "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:DHE-RSA-AES128-SHA:",
+                "AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA"
+            )
+            .into(),
+        ),
+        ..openssl_profile()
+    }
+    .apply(builder, wreq::tls::TlsOptions::builder())
+}
+
 #[cfg(all(feature = "wreq", target_os = "linux"))]
 fn node(builder: wreq::ClientBuilder, alpn: &[Alpn]) -> Result<wreq::ClientBuilder, crate::Error> {
     use wreq::tls::{TlsBackend, TlsOptions};
@@ -313,7 +332,10 @@ fn node(builder: wreq::ClientBuilder, alpn: &[Alpn]) -> Result<wreq::ClientBuild
     }.apply(builder, wreq::tls::TlsOptions::builder())
 }
 
-#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "wreq",
+    not(any(target_os = "linux", target_arch = "wasm32"))
+))]
 fn openssl_profile() -> Fingerprint {
     Fingerprint {
         alpn: vec![],
@@ -329,5 +351,94 @@ fn openssl_profile() -> Fingerprint {
         ),
         extension_permutation: Some(vec![65281, 0, 11, 10, 35, 23, 13, 43, 45, 51]),
         ..http1()
+    }
+}
+
+/// Claude Code 2.1.358. Its SDK requests go through Bun's `fetch`, the others through axios.
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+fn claude_fingerprint(sdk: bool) -> Fingerprint {
+    let (ciphers, extensions) = if sdk {
+        (
+            concat!(
+                "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:",
+                "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:",
+                "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:",
+                "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
+                "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:",
+                "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:",
+                "AES128-GCM-SHA256:AES256-GCM-SHA384:AES128-SHA:AES256-SHA"
+            ),
+            vec![0, 23, 65281, 10, 11, 35, 16, 5, 13, 18, 51, 45, 43],
+        )
+    } else {
+        (
+            concat!(
+                "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:",
+                "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:",
+                "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:",
+                "ECDHE-RSA-AES128-SHA256:",
+                "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:",
+                "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:",
+                "ECDHE-ECDSA-AES256-SHA:ECDHE-RSA-AES256-SHA:",
+                "AES128-GCM-SHA256:AES256-GCM-SHA384:AES128-SHA:AES256-SHA"
+            ),
+            vec![0, 23, 65281, 10, 11, 35, 16, 13, 51, 45, 43],
+        )
+    };
+    Fingerprint {
+        cipher_list: Some(ciphers.into()),
+        curves_list: Some("X25519MLKEM768:X25519:P-256:P-384".into()),
+        sigalgs_list: Some(
+            concat!(
+                "mldsa65:mldsa87:mldsa44:ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:",
+                "rsa_pkcs1_sha256:ecdsa_secp384r1_sha384:rsa_pss_rsae_sha384:rsa_pkcs1_sha384:",
+                "rsa_pss_rsae_sha512:rsa_pkcs1_sha512:ed25519:ecdsa_secp521r1_sha512:rsa_pkcs1_sha1"
+            )
+            .into(),
+        ),
+        extension_permutation: Some(extensions),
+        ocsp_stapling: Some(sdk),
+        signed_cert_timestamps: Some(sdk),
+        ..http1()
+    }
+}
+
+/// Picks the handshake Claude Code uses for each path.
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+pub(crate) struct ClaudeClient {
+    pub(crate) sdk: crate::Client,
+    pub(crate) other: crate::Client,
+}
+
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+impl ClaudeClient {
+    fn select(&self, path: &str) -> &crate::Client {
+        // A custom base URL can put a prefix before these.
+        let sdk = [
+            "/v1/messages",
+            "/v1/models",
+            "/api/eval/",
+            "/api/event_logging/",
+        ]
+        .iter()
+        .any(|route| path.contains(route));
+        if sdk { &self.sdk } else { &self.other }
+    }
+}
+
+#[cfg(all(feature = "wreq", not(target_arch = "wasm32")))]
+impl crate::OutboundClient for ClaudeClient {
+    fn send<'a>(
+        &'a self,
+        request: http::Request<HttpBody>,
+    ) -> CapabilityFuture<'a, Result<WireResponse<HttpBody>, CapabilityError>> {
+        self.select(request.uri().path()).send(request)
+    }
+
+    fn connect<'a>(
+        &'a self,
+        request: http::Request<()>,
+    ) -> CapabilityFuture<'a, Result<UpstreamConnection, CapabilityError>> {
+        self.other.connect(request)
     }
 }

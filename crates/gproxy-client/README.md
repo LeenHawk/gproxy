@@ -149,12 +149,14 @@ ordered list of `[name, value]` default headers sent with their original casing.
 
 Legacy `reqwest` and `reqwest_native` profiles resolve to wreq. The old
 `kind: rustls` name is accepted as an alias for `kind: cli`. Codex uses
-distinct TLS options for HTTP and WebSocket connections. On WebAssembly,
-the host controls TLS.
+distinct TLS options for HTTP and WebSocket connections. The `claude` preset
+sends messages, models and telemetry with one handshake, and sign-in, account
+and usage requests with another. On WebAssembly, the host controls TLS.
 
 On Linux the `gemini`, `commandcode` and `kimi` presets use the OpenSSL
-backend of wreq with session resumption enabled. Linux builds compile
-OpenSSL from source. Other native targets use the existing BoringSSL
+backend of wreq with session resumption enabled. `codex` uses it for HTTP,
+without resumption. Linux builds compile OpenSSL 3 from source; `openssl-sys` is
+pinned because OpenSSL 4 sends a different ClientHello. Other native targets use the existing BoringSSL
 approximation. Saved custom fingerprints keep their explicit settings.
 To opt into the new backend on Linux, select the corresponding CLI preset
 again if a profile was saved as a custom fingerprint.
@@ -165,10 +167,12 @@ Three initial handshakes per profile were captured with a local CONNECT
 listener on Linux. Comparisons covered cipher suites, extensions, groups,
 signature schemes, ALPN, TLS versions and key share groups.
 
-- Claude Code 2.1.358 and Antigravity 1.6.4 matched all seven fields in order.
-- The original BoringSSL profiles for Codex 0.180.0 HTTP and Gemini CLI 0.58.0 retained 29 of 30 and 29 of 52
-  reference suites respectively. X448, extension 22 and some signature
-  schemes were absent.
+- Antigravity 1.6.4 matched all seven fields in order.
+- Claude Code 2.1.358 and Codex 0.180.0 HTTP were compared again on 2026-12-30.
+  Both Claude Code handshakes and Codex HTTP matched all seven fields in order.
+- Outside Linux, Codex HTTP and the Node.js presets still use BoringSSL and
+  retain 29 of 30 and 29 of 52 reference suites. X448, extension 22 and some
+  signature schemes are absent.
 - Kiro 3.7.0, Copilot 1.0.77 and Codex WebSocket send SCSV instead of the
   renegotiation extension, and so do their profiles. Copilot may add padding.
   WebSocket upgrades force HTTP/1.1 ALPN, except for Codex and Kiro, which

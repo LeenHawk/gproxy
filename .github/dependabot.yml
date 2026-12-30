@@ -12,6 +12,8 @@ updates:
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
+      # Pinned in Cargo.toml to stay on OpenSSL 3.
+      - dependency-name: openssl-sys
 
   - package-ecosystem: npm
     directories:

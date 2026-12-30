@@ -127,16 +127,17 @@ wreq-util 的 serde 名称，未知名称在构造 wreq Client 时报错。
 }
 ```
 
-旧配置中的 `reqwest` 和 `reqwest_native` 均映射到 wreq。`kind: rustls` 可作为 `kind: cli` 的旧名称读取。Codex 的 HTTP 与 WebSocket 分别选用不同的 TLS 参数。WebAssembly 由宿主控制 TLS。
+旧配置中的 `reqwest` 和 `reqwest_native` 均映射到 wreq。`kind: rustls` 可作为 `kind: cli` 的旧名称读取。Codex 的 HTTP 与 WebSocket 分别选用不同的 TLS 参数。`claude` 预设发送消息、模型列表和遥测时使用一种握手，登录、账号和用量请求使用另一种。WebAssembly 由宿主控制 TLS。
 
-Linux 上的 `gemini`、`commandcode` 和 `kimi` 预设使用 wreq 的 OpenSSL 后端并启用会话恢复。构建时从源码编译 OpenSSL。其他原生平台沿用 BoringSSL 近似配置。已保存的自定义指纹保持原配置。如果之前把预设保存为自定义指纹，可重新选择对应 CLI 预设来启用 Linux 上的 OpenSSL 后端。
+Linux 上的 `gemini`、`commandcode` 和 `kimi` 预设使用 wreq 的 OpenSSL 后端并启用会话恢复。`codex` 的 HTTP 也使用该后端，但不恢复会话。构建时从源码编译 OpenSSL 3。OpenSSL 4 的 ClientHello 不同，因此固定了 `openssl-sys` 的版本。其他原生平台沿用 BoringSSL 近似配置。已保存的自定义指纹保持原配置。如果之前把预设保存为自定义指纹，可重新选择对应 CLI 预设来启用 Linux 上的 OpenSSL 后端。
 
 ### CLI 握手核对（2026-12-29）
 
 在 Linux 本地 CONNECT 代理中对每种配置采集了三次首次 ClientHello。比较密码套件、扩展、支持组、签名算法、ALPN、TLS 版本和密钥共享组。均未发往模型服务。
 
-- Claude Code 2.1.358 和 Antigravity 1.6.4 与参考样本的七项及顺序一致。
-- 原先的 BoringSSL 配置下，Codex 0.180.0 HTTP 和 Gemini CLI 0.58.0 分别保留参考列表中的 29/30 和 29/52 个密码套件。依然缺少 X448、扩展 22 和部分签名算法。
+- Antigravity 1.6.4 与参考样本的七项及顺序一致。
+- 2026-12-30 重新比对了 Claude Code 2.1.358 和 Codex 0.180.0 HTTP。Claude Code 的两种握手和 Codex HTTP 的七项及顺序均一致。
+- 在 Linux 以外的平台，Codex HTTP 和 Node.js 预设仍使用 BoringSSL，分别保留参考列表中的 29/30 和 29/52 个密码套件，缺少 X448、扩展 22 和部分签名算法。
 - Kiro 3.7.0、Copilot 1.0.77 和 Codex WebSocket 的原始客户端使用 SCSV 而不是重协商扩展，对应预设与之一致。Copilot 可能增加填充。WebSocket 强制 HTTP/1.1 ALPN，Codex 和 Kiro 除外，两者不发送 ALPN。Kiro 和 Copilot 的参考流量分别来自登录和账号请求。
 
 以上结果只覆盖本地首次握手，未验证会话恢复、HTTP/2 设置或上游业务响应。
