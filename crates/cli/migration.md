@@ -88,7 +88,8 @@ Refresh tokens rotate, and the older copy stops working.
 
 ## The desktop application
 
-The updater of the v4 application installs v5. The first start of v5 builds its own
+The updater of the v4 application installs v5. On HarmonyOS, install the package over
+v4. The first start of v5 builds its own
 data directory from the data of v4, and leaves that as it is. The window opens when
 this is done. It happens only while v5 has no data directory.
 
@@ -98,8 +99,10 @@ this is done. It happens only while v5 has no data directory.
   macOS asks for permission.
 - A database on a server is copied to SQLite. libSQL is not supported.
 - Quit v4 first if v5 was installed next to it.
+- On Android and HarmonyOS v5 is an update of the v4 application, and its notification
+  or window shows a failure.
 
-If it fails, a dialog names the reason and the program ends. The next start tries
+If it fails on a computer, a dialog names the reason and the program ends. The next start tries
 again. [The files of v5](../app/README.md#files) are in a different directory.
 
 ## Older v4 releases

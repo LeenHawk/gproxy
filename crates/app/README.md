@@ -1,8 +1,10 @@
-# GPROXY desktop
+# GPROXY application
 
-`gproxy-desktop` runs the same gateway as the `gproxy` command and shows the
-console in a native window. The gateway keeps running in the tray when the
-window is closed. Quitting waits for requests in progress, for at most 30 seconds.
+This package is the application for desktops, [Android](#android) and
+[OpenHarmony](#openharmony). `gproxy-desktop` runs the same gateway as the `gproxy`
+command and shows the console in a native window. The gateway keeps running in the
+tray when the window is closed. Quitting waits for requests in progress, for at most
+30 seconds.
 
 ## Tray menu
 
@@ -22,9 +24,9 @@ the gateway.
 
 The preferences file is `desktop.json` in the configuration directory. Login
 registration is stored by the OS. Only the native menu starts an update.
-The desktop updater supports AppImage, DEB and RPM on Linux, the installed
-application bundle on macOS, and the NSIS installer on Windows. DEB and RPM
-installation uses the system authorization prompt through `pkexec`. An executable
+The desktop updater supports AppImage, DEB, RPM and the Alpine package on Linux, the
+installed application bundle on macOS, and the NSIS installer on Windows. For DEB, RPM
+and Alpine it uses the system authorization prompt through `pkexec`. An executable
 that no installer placed is replaced where it is.
 
 Some Linux desktops have no tray, such as GNOME without an AppIndicator
@@ -85,6 +87,39 @@ D-Bus session. An error at startup is shown in a dialog and ends the program.
 - The window stays on the embedded page. HTTP links that open a new window, such
   as vendor sign-in, go to the system browser.
 
+## Android
+
+The application needs Android 9 and a WebView of version 108 or later. A foreground
+service starts the gateway and keeps it running after the window is closed. Its
+notification shows the address and has a **Stop** button, which ends the process.
+Other applications on the device use the gateway at that address.
+
+The settings open from the notification, from a long press on the icon, or from the
+page of the application in the system settings. They contain the start with the device,
+the exemption from battery restrictions, the update channel and the update check. The
+application downloads and verifies the package, and Android asks before installing it.
+
+The files are in the private directory of the application, which other applications
+cannot read. The first start takes over the data of the gproxy 4 application.
+
+`src/android.rs` has the native functions, and `android` the Gradle project. Tauri
+writes some of its files during the build.
+
+## OpenHarmony
+
+The application needs HarmonyOS 6.0 (API 20) on arm64, and runs on phones, tablets and
+computers. It asks the system for a continuous task, so that the gateway runs in the
+background. The system decides whether to allow it. On a computer it has an icon in the
+status bar, and closing the window keeps the gateway running. The menu of the icon opens
+the page of the system settings that allows the start at login.
+
+There is no update check. Install the new package over the old one. The data is taken
+over from gproxy 4 as on Android.
+
+`src/ohos.rs` has the native functions, and `ohos` the ArkTS project. The published
+Tauri does not support this system, so the build uses a branch.
+
 ## Icon
 
-The files in `icons` are drawn from `console/public/icon.svg`.
+The files in `icons`, `logo.xml` of Android and the background of the OpenHarmony icon
+are drawn from `console/public/icon.svg`.
