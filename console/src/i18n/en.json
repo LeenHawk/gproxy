@@ -251,6 +251,14 @@
     "playground_cookie": "From the browser in which you are signed in to AI Studio."
   },
   "credentials": {
+    "owner": "Owner",
+    "owner_user": "User {{id}}",
+    "owner_organization": "Organization {{id}}",
+    "own": "Own credentials",
+    "ownNote": "Only your own requests use them, before any shared credential.",
+    "ownNoteOrganization": "Only requests of this organization use them, before any shared credential.",
+    "ownDisable": "New requests use another available credential.",
+    "refused": "Refused by the provider. Delete it and add it again",
     "add": "Add credential", "bind": "Provider",
     "empty": "No credentials yet",
     "id": "Credential ID", "notStored": "No secret stored",

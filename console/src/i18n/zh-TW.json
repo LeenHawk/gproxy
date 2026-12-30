@@ -225,6 +225,14 @@
     "orcaterm_oauth": "已登入 OrcaTerm 工作階段的 Cookie。", "playground_cookie": "來自已登入 AI Studio 的瀏覽器。"
   },
   "credentials": {
+    "owner": "歸屬",
+    "owner_user": "使用者 {{id}}",
+    "owner_organization": "組織 {{id}}",
+    "own": "自己的憑證",
+    "ownNote": "只有自己的請求會使用，並且優先於共用的憑證。",
+    "ownNoteOrganization": "只有此組織的請求會使用，並且優先於共用的憑證。",
+    "ownDisable": "新請求會改用其他可用的憑證。",
+    "refused": "供應商已拒絕，請刪除後重新新增",
     "add": "新增憑證", "bind": "供應商", "empty": "還沒有憑證",
     "id": "憑證 ID", "notStored": "缺少內容",
     "state": "狀態", "store": "儲存憑證",

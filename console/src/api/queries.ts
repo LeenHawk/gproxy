@@ -62,6 +62,14 @@ export const useCredentials = () =>
 export const useUpstreams = () =>
   useQuery({ queryKey: ["upstreams"], queryFn: ({ signal }: Context) => call("GET /operator/upstreams", { signal }), refetchInterval: 30_000 })
 
+/** Those of the chosen account itself. */
+export const useOwnCredentials = (organization: string | null) =>
+  useQuery({ queryKey: ["credentials", "own", organization], queryFn: ({ signal }: Context) => call("GET /account/credentials", { organization, signal }) })
+
+/** The providers that take credentials of the chosen account. */
+export const useOpenProviders = (organization: string | null) =>
+  useQuery({ queryKey: ["providers", "own", organization], queryFn: ({ signal }: Context) => call("GET /account/credentials/providers", { organization, signal }) })
+
 // Accounts
 
 export const useAccount = () =>

@@ -5,15 +5,18 @@ import { useStore } from "@/lib/store"
 import { AccountSelect } from "@/ui/account-select"
 import { Budgets, CallableModels } from "@/ui/account-access"
 import { Page } from "@/ui/page"
+import { OwnCredentials } from "./own-credentials"
 
 /** The start page of users who do not manage the platform. */
 export function PersonalPage() {
   const { t } = useTranslation()
-  const access = useOwnAccess(useStore(organization))
+  const chosen = useStore(organization)
+  const access = useOwnAccess(chosen)
   return (
     <Page title={t("nav.overview")}>
       <div className="filter-bar"><AccountSelect /></div>
       <Budgets result={access} />
+      <OwnCredentials key={chosen} organization={chosen} />
       <CallableModels result={access} />
     </Page>
   )

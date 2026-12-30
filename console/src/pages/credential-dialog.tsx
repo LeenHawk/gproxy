@@ -105,7 +105,7 @@ function Form({ title, provider, picker, view, stored, channels, taken: known, o
     if (!signingIn.current) done()
   })
 
-  if (login) return <SignInDialog login={login} flow={ready && "flow" in ready ? ready.flow : ""} version={stored?.version ?? null} onDone={done} onClose={onClose} />
+  if (login) return <SignInDialog login={login} onDone={done} onClose={onClose} />
   if (blocked) {
     return (
       <Dialog title={title} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t("action.close")}</Button>}>

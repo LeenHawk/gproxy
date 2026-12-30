@@ -52,6 +52,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
   const item = credentials.data?.find((credential) => credential.id === id)
   const upstream = upstreams.data?.find((state) => state.credential_id === id)
   const provider = config.data?.value.providers.find((entry) => entry.credentials.some((credential) => credential.id === id))
+  const owner = provider?.credentials.find((credential) => credential.id === id)?.owner
   const channel = channels.data?.find((entry) => entry.id === provider?.channel)
 
   const enable = useAction((enabled: boolean) => call("PUT /operator/credentials/{id}/enabled", { path: { id }, body: { enabled } }),
@@ -95,6 +96,7 @@ export function CredentialPage({ id, onClose }: { id: string; onClose?: () => vo
             [t("nav.providers"), item.providers.length
               ? <span key="p" className="list">{item.providers.map((name) => <Link key={name} onClick={onClose} to={to("providers", name)}>{names.provider(name)}</Link>)}</span>
               : "–"],
+            ...(owner ? [[t("credentials.owner"), t(`credentials.owner_${"user" in owner ? "user" : "organization"}`, { id: "user" in owner ? owner.user : owner.organization })] as [string, string]] : []),
             ...(channel ? [[t("providers.channel"), channel.displayName] as [string, string]] : []),
             ...(title === id ? [] : [[t("filter.credential_id"), id] as [string, string]]),
             [t("credentials.version"), String(item.version ?? "–")],

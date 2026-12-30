@@ -9,7 +9,12 @@ export interface Target {
   credential: string
 }
 
-export type Login = LoginStarted & { target: Target }
+export type Login = LoginStarted & {
+  /** What the console calls the credential. */
+  name: string
+  finish: (callback_url?: string) => Promise<LoginProgress>
+  restart: () => Promise<Login>
+}
 
 /** For the account endpoints, which all name both. */
 export const accountPath = ({ profile, credential }: Target) => ({ name: profile, id: credential })
@@ -24,19 +29,37 @@ export function useFlows(channel: Channel | null): { value: string; label: strin
   return (channel?.loginModes ?? []).filter((mode) => mode !== "api_key").map((mode) => ({ value: `${mode}/`, label: t(`loginMode.${mode}`) }))
 }
 
-export async function startLogin(target: Target, flow: string, version: number | null): Promise<Login> {
+function requested(flow: string): LoginRequest {
   const [mode, variant] = flow.split("/", 2)
-  const started = await call("POST /operator/profiles/{name}/credentials/{id}/login", {
-    path: accountPath(target),
-    body: { flow: { mode, ...(variant ? { variant } : {}) } as LoginRequest, expected_version: version },
-  })
-  return { ...started, target }
+  return { mode, ...(variant ? { variant } : {}) } as LoginRequest
 }
 
-export async function finishLogin(target: Target, session: string, callback_url?: string): Promise<LoginProgress> {
-  const progress = await call("POST /operator/profiles/{name}/credentials/{id}/finish", {
-    path: accountPath(target), body: { session, ...(callback_url ? { callback_url } : {}) },
-  })
-  if (progress.status === "ready") refreshCredentials()
-  return progress
+export async function startLogin(target: Target, flow: string, version: number | null): Promise<Login> {
+  const path = accountPath(target)
+  const started = await call("POST /operator/profiles/{name}/credentials/{id}/login", { path, body: { flow: requested(flow), expected_version: version } })
+  return {
+    ...started,
+    name: target.credential,
+    restart: () => startLogin(target, flow, version),
+    finish: async (callback_url) => {
+      const progress = await call("POST /operator/profiles/{name}/credentials/{id}/finish", { path, body: { session: started.session, callback_url } })
+      if (progress.status === "ready") refreshCredentials()
+      return progress
+    },
+  }
+}
+
+/** Adds a credential to the chosen account once it is finished. */
+export async function startOwnLogin(organization: string | null, provider: string, label: string, flow: string): Promise<Login> {
+  const started = await call("POST /account/credentials/login", { organization, body: { provider, label, flow: requested(flow) } })
+  return {
+    ...started,
+    name: label || provider,
+    restart: () => startOwnLogin(organization, provider, label, flow),
+    finish: async (callback_url) => {
+      const progress = await call("POST /account/credentials/finish", { organization, body: { session: started.session, callback_url } })
+      if (progress.status === "ready") refreshCredentials()
+      return progress
+    },
+  }
 }

@@ -15,6 +15,7 @@ import { Empty, ErrorText, Loaded, Loading } from "@/ui/states"
 import { Status } from "@/ui/status"
 import { Table, type Column } from "@/ui/table"
 import { toast } from "@/ui/toast"
+import { OwnCredentials } from "./own-credentials"
 
 const Rules = lazy(() => import("@/policies").then(({ OrganizationRules }) => ({ default: OrganizationRules })))
 
@@ -142,6 +143,7 @@ export function OwnOrganizationPage() {
               options={administered.map(({ id, name }) => ({ value: id, label: name || id }))} />
           </div>}
           <Members key={current.id} id={current.id} own />
+          <OwnCredentials key={`credentials ${current.id}`} organization={current.id} />
           <OwnBudgets id={current.id} />
           <Suspense fallback={<Loading rows={6} />}><Rules id={current.id} own /></Suspense>
         </> : <Empty title={t("organizations.empty")} />}

@@ -146,7 +146,7 @@ function Form({ channel, document, edit, stored, taken }: {
   const [checked, setChecked] = useState(false)
   const [signedIn, setSignedIn] = useState<string | null>(null)
   /** `adding` if the provider is complete once the sign-in is. */
-  const [login, setLogin] = useState<{ login: Login; flow: string; version: number | null; adding: boolean } | null>(null)
+  const [login, setLogin] = useState<{ login: Login; flow: string; adding: boolean } | null>(null)
   const flows = useFlows(channel)
   const id = state.saved?.provider_id ?? (state.id ?? freeProviderId(channel.id, others)).trim()
   const idIssue = !id ? t("issue.required") : others.includes(id) ? t("providers.taken") : undefined
@@ -180,8 +180,7 @@ function Form({ channel, document, edit, stored, taken }: {
     return { profile: profile.name, credential }
   }
   const signIn = async (target: { profile: string; credential: string }, chosen: string, adding: boolean) => {
-    const at = version()
-    setLogin({ login: await startLogin(target, chosen, at), flow: chosen, version: at, adding })
+    setLogin({ login: await startLogin(target, chosen, version()), flow: chosen, adding })
   }
 
   const finish = () => {
@@ -293,7 +292,7 @@ function Form({ channel, document, edit, stored, taken }: {
           </div>
         </div>
       </form>
-      {login && <SignInDialog login={login.login} flow={login.flow} version={login.version}
+      {login && <SignInDialog login={login.login}
         onClose={login.adding ? finish : () => {
           setLogin(null)
           signInEnded.current?.(false)

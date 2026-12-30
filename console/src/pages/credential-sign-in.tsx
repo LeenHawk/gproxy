@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { ApiError } from "@/api/client"
 import type { Challenge } from "@/api/types"
 import { useFormat } from "@/lib/format"
-import { finishLogin, startLogin, type Login } from "@/lib/login"
+import type { Login } from "@/lib/login"
 import { Button, CopyButton, Field } from "@/ui/controls"
 import { Dialog, useSubmit } from "@/ui/dialog"
 import { ErrorText } from "@/ui/states"
@@ -18,26 +18,24 @@ interface StepProps<C extends Challenge> {
   onClose: () => void
 }
 
-/** What the person does at the vendor, after `startLogin`. */
-export function SignInDialog({ login, flow, version, onDone, onClose }: {
+/** What the person does at the vendor once the login started. */
+export function SignInDialog({ login, onDone, onClose }: {
   login: Login
-  flow: string
-  version: number | null
   onDone: () => void
   onClose: () => void
 }) {
   const [current, setCurrent] = useState(login)
-  const restart = () => void startLogin(login.target, flow, version).then(setCurrent, (error: Error) => toast(error.message, "fault"))
+  const restart = () => void current.restart().then(setCurrent, (error: Error) => toast(error.message, "fault"))
   const props = { login: current, onDone, onClose, onRestart: restart }
   return current.challenge.mode === "device_code"
     ? <Device key={current.session} {...props} challenge={current.challenge} />
     : <Browser key={current.session} {...props} challenge={current.challenge} />
 }
 
-function Browser({ login: { session, target }, challenge, onDone, onRestart, onClose }: StepProps<Extract<Challenge, { mode: "authorization_code" }>>) {
+function Browser({ login, challenge, onDone, onRestart, onClose }: StepProps<Extract<Challenge, { mode: "authorization_code" }>>) {
   const { t } = useTranslation()
   const [callback, setCallback] = useState("")
-  const { busy, error, submit } = useSubmit(() => finishLogin(target, session, callback.trim()), onDone)
+  const { busy, error, submit } = useSubmit(() => login.finish(callback.trim()), onDone)
   const restart = error !== null && !(error instanceof ApiError && error.field === "callback_url")
   return (
     <Dialog title={t("login.title")} onClose={onClose} onSubmit={submit} footer={restart
@@ -68,7 +66,7 @@ function Browser({ login: { session, target }, challenge, onDone, onRestart, onC
   )
 }
 
-function Device({ login: { session, target }, challenge, onDone, onRestart, onClose }: StepProps<Extract<Challenge, { mode: "device_code" }>>) {
+function Device({ login, challenge, onDone, onRestart, onClose }: StepProps<Extract<Challenge, { mode: "device_code" }>>) {
   const { t } = useTranslation()
   const format = useFormat()
   const [error, setError] = useState<unknown>(null)
@@ -79,7 +77,7 @@ function Device({ login: { session, target }, challenge, onDone, onRestart, onCl
     let timer = 0
     const poll = async () => {
       try {
-        const progress = await finishLogin(target, session)
+        const progress = await login.finish()
         if (stopped) return
         if (progress.status === "ready") setDone(true)
         else wait(progress.interval_secs)
@@ -95,7 +93,7 @@ function Device({ login: { session, target }, challenge, onDone, onRestart, onCl
       stopped = true
       clearTimeout(timer)
     }
-  }, [target, session, challenge])
+  }, [login, challenge])
   const uri = challenge.verification_uri_complete ?? challenge.verification_uri
   return (
     <Dialog title={t("login.title")} onClose={done ? onDone : onClose} footer={
@@ -111,7 +109,7 @@ function Device({ login: { session, target }, challenge, onDone, onRestart, onCl
       </div>
       <p className="wrap"><code>{challenge.verification_uri}</code></p>
       <div aria-live="polite">
-        {done ? <Status tone="clear">{t("login.done", { id: target.credential })}</Status>
+        {done ? <Status tone="clear">{t("login.done", { id: login.name })}</Status>
           : !error && <Status tone="idle">
               {t("login.waiting")} {challenge.expires_at_ms && t("login.expires", { time: format.relative(challenge.expires_at_ms) })}
             </Status>}
