@@ -114,7 +114,7 @@ model operations. `Provider::serve` answers them in the caller's own view:
 | Catalog reads | By the vendor |
 | Resource reads | By the vendor, with the credential that created the resource |
 | Uploads, tasks, installations | By the vendor, only with `services = "full"` and permission for `vendor_service_change` |
-| Account, billing, key creation, remote control | 403 |
+| Account, billing, key creation | 403 |
 | Telemetry | Empty success, nothing is forwarded |
 | Unknown paths | 404 |
 

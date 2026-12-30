@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
 use v4_channel::channel::{
-    ResourceAccess, ServiceClass, ServiceContext, ServiceRoute, ServiceTransport, ServiceView,
+    ResourceAccess, ServiceClass, ServiceContext, ServiceRoute, ServiceView,
 };
 use v4_upstream::{
     CallerIdentity, CallerRole, CallerUsage, CredentialContext, ResourceBindingRecord,
@@ -66,8 +66,9 @@ pub fn service(channel: &str, method: &Method, path: &str) -> Option<Reach> {
 }
 
 fn reach(route: &ServiceRoute) -> Option<Reach> {
-    if route.transport == ServiceTransport::WebSocket {
-        return Some(Reach::Local);
+    // It would pair a device with the shared account.
+    if route.path_template.starts_with("/backend-api/wham/remote/") {
+        return None;
     }
     Some(match route.class {
         ServiceClass::Prefix => return None,
