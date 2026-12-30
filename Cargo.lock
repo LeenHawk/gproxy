@@ -1233,9 +1233,8 @@ dependencies = [
  "getrandom 0.4.4",
  "gproxy",
  "gproxy-axum",
+ "gproxy-tls",
  "hex",
- "instant-acme",
- "rcgen",
  "sea-orm",
  "self-replace",
  "semver",
@@ -1250,7 +1249,6 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "wreq",
- "x509-parser",
  "zip",
 ]
 
@@ -2846,7 +2844,6 @@ dependencies = [
 name = "gproxy-axum"
 version = "5.0.0-alpha.0"
 dependencies = [
- "arc-swap",
  "argon2",
  "axum",
  "base64 0.22.1",
@@ -2861,7 +2858,6 @@ dependencies = [
  "sha2",
  "subtle",
  "tokio",
- "tokio-rustls",
  "tower",
  "tower-http",
  "tracing",
@@ -3214,6 +3210,25 @@ dependencies = [
  "thiserror 2.0.21",
  "ts-rs",
  "url",
+]
+
+[[package]]
+name = "gproxy-tls"
+version = "5.0.0-alpha.0"
+dependencies = [
+ "arc-swap",
+ "axum",
+ "getrandom 0.4.4",
+ "instant-acme",
+ "rcgen",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "url",
+ "wreq",
+ "x509-parser",
 ]
 
 [[package]]

@@ -1,6 +1,5 @@
 //! HTTPS on the shared listener, and the plain listener that proves control of
 //! the names in the certificate.
-use crate::Listener;
 use arc_swap::ArcSwapOption;
 use axum::{
     Router,
@@ -16,7 +15,11 @@ use std::{
     sync::{Arc, PoisonError, RwLock},
     time::Duration,
 };
-use tokio::{net::TcpStream, task::JoinSet, time};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    task::JoinSet,
+    time,
+};
 use tokio_rustls::{
     TlsAcceptor,
     rustls::{
@@ -120,14 +123,14 @@ impl ResolvesServerCert for Certificate {
 }
 
 /// Handshakes run beside each other, so a slow client delays nobody.
-pub(crate) struct TlsListener {
-    listener: Listener,
+pub struct TlsListener {
+    listener: TcpListener,
     acceptor: TlsAcceptor,
     handshakes: JoinSet<Option<(TlsStream<TcpStream>, SocketAddr)>>,
 }
 
 impl TlsListener {
-    pub(crate) fn new(listener: Listener, certificate: Certificate) -> io::Result<Self> {
+    pub(crate) fn new(listener: TcpListener, certificate: Certificate) -> io::Result<Self> {
         Ok(Self {
             listener,
             acceptor: certificate.acceptor()?,
@@ -200,7 +203,7 @@ impl Challenges {
     }
 
     /// Everything else is sent to HTTPS on `port`.
-    pub async fn serve(self, listener: Listener, port: u16) -> io::Result<()> {
+    pub async fn serve(self, listener: TcpListener, port: u16) -> io::Result<()> {
         let router = Router::new()
             .route("/.well-known/acme-challenge/{token}", get(answer))
             .with_state(self)

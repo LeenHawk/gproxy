@@ -86,6 +86,7 @@ jobs:
       - run: cargo clippy --locked --workspace --features cli/console,app/desktop -- -D warnings
       # Built alone, the headless server gets no features from its neighbours.
       - run: cargo check --locked -p cli
+      - run: cargo check --locked -p cli --no-default-features
 
   packages:
     name: Packages (${{ matrix.name }})

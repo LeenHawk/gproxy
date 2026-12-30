@@ -12,10 +12,14 @@ name = "gproxy"
 path = "src/main.rs"
 
 [features]
+default = ["tls"]
 console = []
+# HTTPS with certificates of Let's Encrypt.
+tls = ["dep:gproxy-tls"]
 
 [dependencies]
 gproxy-axum.workspace = true
+gproxy-tls = { workspace = true, optional = true }
 gproxy = { workspace = true, features = ["redis", "s3"] }
 
 aes-gcm.workspace = true
@@ -30,12 +34,9 @@ getrandom.workspace = true
 futures-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "fs", "io-util", "macros", "net", "process", "signal", "sync", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "fs", "io-util", "macros", "net", "signal", "sync", "time"] }
 toml = "1"
 tracing.workspace = true
-instant-acme.workspace = true
-x509-parser.workspace = true
-rcgen.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "json", "std"] }
 url.workspace = true
 wreq = { workspace = true, features = ["system-proxy"] }

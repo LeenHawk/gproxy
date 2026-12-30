@@ -3,7 +3,7 @@ use crate::{
     Result, bootstrap,
     config::{Config, without_version},
     context, migrate, secrets, storage,
-    tls::Tls,
+    tls::{self, Tls},
 };
 use gproxy::{
     cache::{Cache, MemoryCache, RedisCache, RedisOptions},
@@ -641,19 +641,7 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
     if base.is_none() {
         tracing::warn!("{NO_PUBLIC_URL}");
     }
-    let tls = match config.tls.clone() {
-        Some(settings) => {
-            // Behind a port mapping only the public address has the right port.
-            let port = base
-                .as_deref()
-                .and_then(|base| url::Url::parse(base).ok())
-                .filter(|url| url.scheme() == "https");
-            let port = port.and_then(|url| url.port_or_known_default());
-            let port = port.unwrap_or(address.port());
-            Some(Tls::open(settings, &config.data_dir, config.host, port).await?)
-        }
-        None => None,
-    };
+    let tls = tls::open(&config, base.as_deref(), address).await?;
 
     let console = CustomConsole::open(config.data_dir.join("console"));
     let authorization = format!("Bearer {admin_token}");
@@ -687,24 +675,16 @@ pub async fn start(config: Config, maintenance: Option<Arc<dyn Maintenance>>) ->
         .with_mounts(manager.clone());
     let store = manager.store().clone();
     let management = operator.management();
-    let certificate = tls.as_ref().map(Tls::certificate);
-    let server = crate::server(
-        listener,
-        api,
-        management.clone(),
-        console,
-        config.console,
-        certificate,
-    )
-    .with_health(move || {
-        let store = store.clone();
-        async move {
-            matches!(
-                time::timeout(Duration::from_secs(2), store.config_revision()).await,
-                Ok(Ok(_))
-            )
-        }
-    });
+    let server = crate::server(listener, api, management.clone(), console, config.console)
+        .with_health(move || {
+            let store = store.clone();
+            async move {
+                matches!(
+                    time::timeout(Duration::from_secs(2), store.config_revision()).await,
+                    Ok(Ok(_))
+                )
+            }
+        });
     announce(&config);
     Ok(Instance {
         server,
@@ -743,7 +723,7 @@ impl Instance {
         } = self;
         drop((management, authorization));
         let (stop, stopped) = oneshot::channel::<()>();
-        let serving = server.serve(async move {
+        let serving = tls::serve(server, tls.as_ref(), async move {
             let _ = stopped.await;
         });
         let shutdown = async {

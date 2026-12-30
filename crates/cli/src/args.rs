@@ -301,10 +301,12 @@ pub struct Options {
     pub update_restart: Option<String>,
     #[command(flatten)]
     pub s3: S3,
+    #[cfg(feature = "tls")]
     #[command(flatten)]
     pub tls: Tls,
 }
 
+#[cfg(feature = "tls")]
 #[derive(Args)]
 pub struct Tls {
     /// Serve HTTPS with a certificate of Let's Encrypt for these domains and
@@ -312,6 +314,12 @@ pub struct Tls {
     /// service
     #[arg(long, global = true, env = "GPROXY_TLS_NAMES", value_name = "NAMES")]
     pub tls_names: Option<String>,
+    /// Use the certificate chain in this PEM file instead of requesting one
+    #[arg(long, global = true, env = "GPROXY_TLS_CERT", value_name = "PATH")]
+    pub tls_cert: Option<String>,
+    /// The private key of --tls-cert
+    #[arg(long, global = true, env = "GPROXY_TLS_KEY", value_name = "PATH")]
+    pub tls_key: Option<String>,
     /// `http` proves control of the names on port 80, `tls` on port 443
     /// [default: http]
     #[arg(long, global = true, env = "GPROXY_TLS_CHALLENGE", value_name = "KIND")]

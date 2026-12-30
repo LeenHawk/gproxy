@@ -2,7 +2,7 @@
 use crate::{
     Result,
     args::{self, Options, flag, interval, list, text},
-    secrets, tls,
+    secrets,
 };
 use gproxy::{
     oauth::Client,
@@ -38,7 +38,8 @@ pub struct Config {
     /// Holds files, logged media and vocabularies instead of `data_dir`.
     pub s3: Option<S3>,
     /// Serve HTTPS with a certificate of Let's Encrypt.
-    pub tls: Option<tls::Settings>,
+    #[cfg(feature = "tls")]
+    pub tls: Option<crate::tls::Settings>,
     /// Published once, when the database is new.
     pub providers: Vec<Provider>,
     /// Each OAuth client is imported once. The database owns it afterwards.
@@ -167,6 +168,7 @@ impl Default for Config {
             cors_origins: Vec::new(),
             trusted_proxies: Vec::new(),
             s3: None,
+            #[cfg(feature = "tls")]
             tls: None,
             providers: Vec::new(),
             oauth_clients: Vec::new(),
@@ -255,7 +257,10 @@ impl Config {
         let files = text(options.file_storage_dir).map(PathBuf::from);
         config.file_storage_dir = files.or(config.file_storage_dir);
         config.s3 = S3::merge(config.s3, options.s3)?;
-        config.tls = tls::Settings::merge(config.tls, options.tls)?;
+        #[cfg(feature = "tls")]
+        {
+            config.tls = crate::tls::merge(config.tls, options.tls)?;
+        }
         config.cors_origins = list(options.cors_origins).unwrap_or(config.cors_origins);
         config.trusted_proxies = list(options.trusted_proxies).unwrap_or(config.trusted_proxies);
         config.master_key = secrets::Given::new(
@@ -286,7 +291,10 @@ impl Config {
 
     /// The address clients use if nothing else is configured.
     pub fn tls_url(&self) -> Option<String> {
-        self.tls.as_ref()?.url(self.port)
+        #[cfg(feature = "tls")]
+        return self.tls.as_ref()?.url(self.port);
+        #[cfg(not(feature = "tls"))]
+        None
     }
 
     pub fn listen(&self) -> SocketAddr {
@@ -315,6 +323,12 @@ impl Config {
         };
         if let Some(parent) = path.parent() {
             config.data_dir = parent.join(&config.data_dir);
+            #[cfg(feature = "tls")]
+            if let Some(tls) = &mut config.tls {
+                for path in [&mut tls.cert, &mut tls.key].into_iter().flatten() {
+                    *path = parent.join(&path);
+                }
+            }
         }
         Ok(config)
     }

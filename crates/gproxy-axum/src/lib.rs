@@ -8,13 +8,11 @@ mod console;
 pub mod contract;
 mod management;
 mod proxy;
-mod tls;
 pub mod wire;
 
 pub use clients::client_ip;
 pub use console::{ConsoleRequest, ConsoleResponse, CustomConsole};
 pub use management::{Management, ORGANIZATION_HEADER};
-pub use tls::{Certificate, Challenges};
 pub use tokio::net::TcpListener as Listener;
 
 use axum::{
@@ -83,7 +81,6 @@ impl Api {
 pub struct Server {
     listener: Listener,
     router: Router,
-    certificate: Option<Certificate>,
 }
 
 impl Server {
@@ -94,14 +91,7 @@ impl Server {
         Self {
             listener,
             router: api.0.merge(management.0).layer(decoded),
-            certificate: None,
         }
-    }
-
-    /// Serve HTTPS instead of plain HTTP.
-    pub fn with_tls(mut self, certificate: Certificate) -> Self {
-        self.certificate = Some(certificate);
-        self
     }
 
     /// Adds `/healthz` and `/readyz`. They need no credential and say nothing
@@ -138,13 +128,22 @@ impl Server {
         let service = self
             .router
             .into_make_service_with_connect_info::<SocketAddr>();
-        let Some(certificate) = self.certificate else {
-            return axum::serve(self.listener, service)
-                .with_graceful_shutdown(shutdown)
-                .await;
-        };
+        axum::serve(self.listener, service)
+            .with_graceful_shutdown(shutdown)
+            .await
+    }
+
+    /// Serve on what `wrap` makes of the listener, such as one for TLS.
+    pub async fn serve_on<L: axum::serve::Listener<Addr = SocketAddr>>(
+        self,
+        wrap: impl FnOnce(Listener) -> io::Result<L>,
+        shutdown: impl Future<Output = ()> + Send + 'static,
+    ) -> io::Result<()> {
+        let service = self
+            .router
+            .into_make_service_with_connect_info::<SocketAddr>();
         // Axum passes on the peer address of its own listener types only.
-        let listener = tls::TlsListener::new(self.listener, certificate)?.tap_io(|_| {});
+        let listener = wrap(self.listener)?.tap_io(|_| {});
         axum::serve(listener, service)
             .with_graceful_shutdown(shutdown)
             .await

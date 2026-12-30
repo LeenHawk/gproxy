@@ -415,6 +415,7 @@ variable counts as unset. `gproxy --help` lists all flags.
 | `[s3]` `access_key_id` | `GPROXY_S3_ACCESS_KEY_ID` | the usual AWS variables, files and roles |
 | `[s3]` `secret_access_key` | `GPROXY_S3_SECRET_ACCESS_KEY` | as above |
 | `[tls]` `names` | `GPROXY_TLS_NAMES` | plain HTTP; separated by commas in the variable |
+| `[tls]` `cert`, `key` | `GPROXY_TLS_CERT`, `GPROXY_TLS_KEY` | requested from Let's Encrypt |
 | `[tls]` `challenge` | `GPROXY_TLS_CHALLENGE` | `http`; or `tls` |
 | `[tls]` `http_port` | `GPROXY_TLS_HTTP_PORT` | `80` |
 | `[tls]` `cloudflare_token` | `GPROXY_TLS_CLOUDFLARE_TOKEN` | none |
@@ -471,7 +472,7 @@ of them. A single instance can serve HTTPS itself.
 
 ## HTTPS
 
-With `[tls]` the listener speaks HTTPS only. The certificate comes from Let's
+With `[tls]` the listener speaks HTTPS only. By default the certificate comes from Let's
 Encrypt, whose terms of service you accept by this, and is renewed without a restart:
 
     host = "0.0.0.0"
@@ -506,6 +507,20 @@ the next attempt follows after 15 minutes, later after up to 6 hours. A restart 
 at once, but Let's Encrypt limits failed attempts. Try a new setup with `staging`
 first. The account, the certificate and its key are kept in `tls.json` of
 `data_dir`.
+
+To use a certificate of your own, name its PEM files. Paths in the configuration file
+are relative to it:
+
+    [tls]
+    cert = "fullchain.pem"
+    key = "privkey.pem"
+
+The first file has the intermediate certificates too. Both are checked every minute
+and loaded again after a change. If they do not fit together, the previous certificate
+stays in use. Nothing is requested then, and `names` is only used for the public URL.
+
+HTTPS is the feature `tls` of the `cli` crate and on by default. A build with
+`--no-default-features` ignores the variables and refuses `[tls]`.
 
 ## Custom console
 
