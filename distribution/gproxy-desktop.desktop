@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GPROXY
+Comment=LLM gateway
+Exec=gproxy-desktop
+Icon=gproxy-desktop
+Terminal=false
+Categories=Development;

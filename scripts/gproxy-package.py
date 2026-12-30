@@ -13,6 +13,8 @@ import sys
 import tempfile
 import zipfile
 
+import linux_desktop
+
 ROOT = Path(__file__).resolve().parent.parent
 RELEASE = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
 # The oldest data layout this version upgrades. 4 is gproxy 4.
@@ -31,6 +33,7 @@ DESKTOP = {
     ".deb": "-tauri-deb",
     ".rpm": "-tauri-rpm",
     ".AppImage": "-tauri-appimage",
+    ".apk": "-tauri-apk",
     "-setup.exe": "-tauri-setup",
 }
 
@@ -91,7 +94,16 @@ def archive_cli(out, version, target, name, folder):
 
 
 def build_desktop(out, version, target):
-    bundles = RELEASE / "bundle"
+    stem = f"gproxy-desktop-{version}-{target}"
+    folder = RELEASE
+    options = []
+    if target != host_target():
+        folder = RELEASE.parent / target / "release"
+        linux_desktop.prepare(target, RELEASE.parent / "desktop-cross" / target)
+        # The AppImage tools do not know riscv64, and Tauri has no Alpine packages.
+        options = ["--target", target]
+        options += ["--no-bundle"] if target.endswith("-musl") else ["--bundles", "deb,rpm"]
+    bundles = folder / "bundle"
     # Preserve earlier artifacts in a shared target directory. Only copy
     # installers the current run actually wrote.
     def installers():
@@ -106,28 +118,31 @@ def build_desktop(out, version, target):
     config = {"bundle": {"macOS": {"signingIdentity": "-"}}}
     # tauri runs `cargo build --release --features desktop` in the app crate.
     run(
-        "pnpm", "dlx", TAURI_CLI, "build", "--ci", "--config", json.dumps(config), "--", "--locked",
+        "pnpm", "dlx", TAURI_CLI, "build", "--ci", "--config", json.dumps(config), *options, "--", "--locked",
         cwd=ROOT / "crates/app",
     )
+    archive_desktop(out / f"{stem}.zip", target, folder)
+    if target.endswith("-musl"):
+        linux_desktop.alpine_package(out / f"{stem}.apk", version, target, folder / "gproxy-desktop")
+        return
     built = [file for file, stamp in installers().items() if previous.get(file) != stamp]
     if not built:
         sys.exit(f"tauri left no installer in {bundles}")
-    archive_desktop(out / f"gproxy-desktop-{version}-{target}.zip", target)
     for file in built:
-        shutil.copy2(file, out / f"gproxy-desktop-{version}-{target}{INSTALLERS[file.suffix]}")
+        shutil.copy2(file, out / f"{stem}{INSTALLERS[file.suffix]}")
 
 
-def archive_desktop(out, target):
+def archive_desktop(out, target, folder):
     """The layout of gproxy 4, whose updater installs these archives."""
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         if target.endswith("apple-darwin"):
-            app, = (RELEASE / "bundle/macos").glob("*.app")
+            app, = (folder / "bundle/macos").glob("*.app")
             for file in sorted(app.rglob("*")):
                 archive.write(file, Path("GPROXY.app") / file.relative_to(app))
         elif "windows" in target:
-            archive.write(RELEASE / "gproxy-desktop.exe", "gproxy-desktop.exe")
+            archive.write(folder / "gproxy-desktop.exe", "gproxy-desktop.exe")
         else:
-            archive.write(RELEASE / "gproxy-desktop", "usr/bin/gproxy-desktop")
+            archive.write(folder / "gproxy-desktop", "usr/bin/gproxy-desktop")
 
 
 def sha256(file):
@@ -222,7 +237,7 @@ def main():
     parser.add_argument("steps", nargs="+", choices=["console", "headless", "desktop", "manifest"])
     parser.add_argument("--out", type=Path, default=ROOT / "target/packages")
     parser.add_argument("--target", default=host_target(),
-                        help="cross-compile the server with cargo-zigbuild or cargo-ndk")
+                        help="cross-compile on Linux for this target")
     parser.add_argument("--channel", choices=["release", "beta", "dev", "alpha"],
                         help="sign the manifest for this channel (Linux release runner)")
     parser.add_argument("--tag", help="the release that holds the packages")
@@ -236,7 +251,7 @@ def main():
         elif step == "headless":
             build_cli(out, version, args.target, "gproxy-headless", [])
         elif step == "desktop":
-            build_desktop(out, version, host_target())
+            build_desktop(out, version, args.target)
         else:
             write_manifest(out, version, args.channel, args.tag)
     print(f"packages are in {out}")

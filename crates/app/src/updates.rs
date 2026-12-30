@@ -50,6 +50,10 @@ async fn install(app: &AppHandle, channel: Channel) -> cli::Result<()> {
         Some(BundleType::App) => ("-tauri", ".zip"),
         #[cfg(windows)]
         Some(BundleType::Nsis) => ("-tauri-setup", ".exe"),
+        #[cfg(target_env = "musl")]
+        None if std::env::current_exe()? == std::path::Path::new("/usr/bin/gproxy-desktop") => {
+            ("-tauri-apk", ".apk")
+        }
         // The executable alone, as in the archives of gproxy 4.
         #[cfg(not(target_os = "macos"))]
         None => ("-tauri", ".zip"),
@@ -110,6 +114,8 @@ fn replace(suffix: &str, file: &std::path::Path) -> cli::Result<()> {
     let mut command = Command::new("pkexec");
     match suffix {
         ".deb" => command.args(["/usr/bin/dpkg", "-i"]),
+        // The signed manifest vouches for the file, not the keys of the system.
+        ".apk" => command.args(["/sbin/apk", "add", "--allow-untrusted"]),
         ".rpm" => command.args(["/usr/bin/rpm", "-U", "--oldpackage", "--replacepkgs"]),
         _ => return Err("unsupported package format".into()),
     };
