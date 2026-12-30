@@ -57,6 +57,11 @@ let management = operator.management();
 - Users read their own request records with `GET /admin/api/account/requests`
   (`view_usage` on their own account) and manage the applications they
   authorized with `/admin/api/account/authorizations`.
+- Users manage their own upstream credentials with
+  `/admin/api/account/credentials` (`manage_credentials` on their own account).
+  With `gproxy-organization` the routes act for the organization, which takes the
+  owner or administrator role. The address in `token_uri` of a service account has
+  to be one of Google.
 - Only the routes that end in `/secret` return a stored secret, and the export if
   asked. They are `POST` requests, so the audit log has them. Users read their own
   gateway keys. Reading a key of another user takes the rights to issue one for

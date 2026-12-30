@@ -1,6 +1,7 @@
 //! Accounts of the console, seen by the platform and by their owners.
 use super::*;
 use crate::management::Replacement;
+use gproxy::management::accounts::Owner;
 use gproxy::{
     management::{
         Page,
@@ -157,6 +158,7 @@ async fn delete_user(State(op): State<Operator>, user: User, Path(id): Path<Stri
         }));
     }
     op.store().delete_user(&id).await?;
+    user.release_credentials(&Owner::User(id)).await?;
     Ok(NoContent)
 }
 

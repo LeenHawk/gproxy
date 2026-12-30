@@ -179,7 +179,9 @@ impl Operator {
         let operations = crate::authenticated(routes::routes(self.clone()), Scoped(self.clone()));
         let login = login_routes().with_state(self.clone());
         let activity = crate::authenticated(
-            crate::management::activity::routes().with_state(self.clone()),
+            crate::management::activity::routes()
+                .merge(routes::own::routes())
+                .with_state(self.clone()),
             self.clone(),
         );
         let routes = configured.0.merge(operations).merge(login).merge(activity);

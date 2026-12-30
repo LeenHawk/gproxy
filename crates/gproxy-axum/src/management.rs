@@ -114,7 +114,7 @@ async fn providers<S: Session + Send + Sync + 'static>(
     Ok(Json(session.providers(query).await?))
 }
 
-struct Selected(accounts::Session);
+pub(crate) struct Selected(pub(crate) accounts::Session);
 
 impl<S: Send + Sync> FromRequestParts<S> for Selected {
     type Rejection = Response;

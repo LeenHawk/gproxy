@@ -4,8 +4,10 @@ use super::*;
 use crate::operator::TokenDigest;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use gproxy::channel::builtin::{
-    self, Challenge, Login, LoginRequest, Material, Progress, QuotaReport, Redeem, Redeemed, Resets,
+    self, Callback, Challenge, Login, LoginRequest, Material, Progress, QuotaReport, Redeem,
+    Redeemed, Resets,
 };
+use gproxy::management::accounts::Owner;
 use std::time::{Duration, Instant};
 
 routes! {
@@ -20,9 +22,8 @@ routes! {
     post "/admin/api/operator/profiles/{name}/credentials/{id}/finish" => finish;
 }
 
-async fn catalog(user: User) -> Reply<Vec<builtin::ChannelInfo>> {
-    user.authorize(Action::ManageCredentials, None)
-        .or_else(|_| user.authorize(Action::ViewConfiguration, None))?;
+/// The same for every installation, so any signed-in user may read it.
+async fn catalog(_: User) -> Reply<Vec<builtin::ChannelInfo>> {
     Ok(Json(builtin::channel_info().collect()))
 }
 
@@ -137,12 +138,26 @@ async fn paid_usage(
 }
 
 pub(in crate::operator) struct Pending {
-    owner: TokenDigest,
-    profile: String,
-    credential: String,
-    expected: Option<i64>,
+    session: TokenDigest,
+    subject: Subject,
     expiry: Instant,
     login: Login,
+}
+
+/// What a sign-in is for.
+#[derive(Clone, PartialEq)]
+pub(super) enum Subject {
+    Credential {
+        profile: String,
+        id: String,
+        expected: Option<i64>,
+    },
+    /// A new credential of an account.
+    Own {
+        owner: Owner,
+        provider: String,
+        label: Option<String>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -155,16 +170,74 @@ struct Start {
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LoginStarted"))]
-struct Started {
+pub(super) struct Started {
     /// Names this login when it is finished.
     session: String,
     challenge: Challenge,
 }
 
-fn owner(headers: &HeaderMap) -> Result<TokenDigest, Failure> {
+fn token(headers: &HeaderMap) -> Result<TokenDigest, Failure> {
     Ok(digest(
         bearer(headers).map_err(|_| ManagementError::Forbidden)?,
     ))
+}
+
+fn check_redirect(flow: &LoginRequest) -> Result<(), Failure> {
+    let LoginRequest::AuthorizationCode { redirect_uri, .. } = flow else {
+        return Ok(());
+    };
+    if redirect_uri.is_empty() {
+        return Ok(());
+    }
+    let uri = url::Url::parse(redirect_uri)
+        .map_err(|_| invalid("redirect_uri", "expected a callback URL"))?;
+    if !(uri.scheme() == "https"
+        || uri.scheme() == "http"
+            && matches!(uri.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
+        || !uri.username().is_empty()
+        || uri.password().is_some()
+        || uri.fragment().is_some()
+    {
+        return Err(invalid(
+            "redirect_uri",
+            "use HTTPS or loopback HTTP without credentials or a fragment",
+        ));
+    }
+    Ok(())
+}
+
+/// Start a sign-in that only the same session can finish.
+pub(super) async fn begin(
+    op: &Operator,
+    headers: &HeaderMap,
+    provider: &builtin::Provider,
+    flow: LoginRequest,
+    subject: Subject,
+) -> Result<Started, Failure> {
+    check_redirect(&flow)?;
+    let (login, challenge) = provider.login(flow).await.map_err(|e| invalid("flow", e))?;
+    let session = random()?;
+    let now = Instant::now();
+    let pending = Pending {
+        session: token(headers)?,
+        subject,
+        expiry: now + Duration::from_secs(900),
+        login,
+    };
+    let mut logins = op.logins.lock().map_err(|_| ManagementError::Unavailable)?;
+    logins.retain(|_, v| v.expiry > now);
+    if logins.len() >= 1024 {
+        return Err(ManagementError::Unavailable.into());
+    }
+    logins.insert(session.clone(), pending);
+    Ok(Started { session, challenge })
+}
+
+/// 256 bits for an ID.
+pub(super) fn random() -> Result<String, Failure> {
+    let mut random = [0; 32];
+    getrandom::fill(&mut random).map_err(|_| ManagementError::Unavailable)?;
+    Ok(URL_SAFE_NO_PAD.encode(random))
 }
 
 async fn start(
@@ -176,24 +249,6 @@ async fn start(
 ) -> Reply<Started> {
     user.authorize(Action::ManageCredentials, Some(&id))?;
     let input = body(input)?;
-    if let LoginRequest::AuthorizationCode { redirect_uri, .. } = &input.flow
-        && !redirect_uri.is_empty()
-    {
-        let uri = url::Url::parse(redirect_uri)
-            .map_err(|_| invalid("redirect_uri", "expected a callback URL"))?;
-        if !(uri.scheme() == "https"
-            || uri.scheme() == "http"
-                && matches!(uri.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
-            || !uri.username().is_empty()
-            || uri.password().is_some()
-            || uri.fragment().is_some()
-        {
-            return Err(invalid(
-                "redirect_uri",
-                "use HTTPS or loopback HTTP without credentials or a fragment",
-            ));
-        }
-    }
     let provider = op
         .channels
         .as_ref()
@@ -206,35 +261,20 @@ async fn start(
         }
         .into());
     }
-    let (login, challenge) = provider
-        .login(input.flow)
-        .await
-        .map_err(|e| invalid("flow", e))?;
-    let mut random = [0; 32];
-    getrandom::fill(&mut random).map_err(|_| ManagementError::Unavailable)?;
-    let session = URL_SAFE_NO_PAD.encode(random);
-    let now = Instant::now();
-    let pending = Pending {
-        owner: owner(&headers)?,
+    let subject = Subject::Credential {
         profile: name,
-        credential: id,
+        id,
         expected: input.expected_version,
-        expiry: now + Duration::from_secs(900),
-        login,
     };
-    let mut logins = op.logins.lock().map_err(|_| ManagementError::Unavailable)?;
-    logins.retain(|_, v| v.expiry > now);
-    if logins.len() >= 1024 {
-        return Err(ManagementError::Unavailable.into());
-    }
-    logins.insert(session.clone(), pending);
-    Ok(Json(Started { session, challenge }))
+    begin(&op, &headers, &provider, input.flow, subject)
+        .await
+        .map(Json)
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "FinishLogin", optional_fields = nullable))]
-struct Finish {
+pub(super) struct Finish {
     session: String,
     callback_url: Option<String>,
 }
@@ -242,9 +282,70 @@ struct Finish {
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "LoginProgress"))]
-enum Finished {
+pub(super) enum Finished {
     Pending { interval_secs: u64 },
     Ready { credential: Version },
+}
+
+/// A sign-in taken from the list, so that nobody else finishes it meanwhile.
+pub(super) struct Taken {
+    id: String,
+    pending: Pending,
+    callback: Callback,
+}
+
+impl Taken {
+    pub fn take(
+        op: &Operator,
+        headers: &HeaderMap,
+        input: Finish,
+        accepts: impl FnOnce(&Subject) -> bool,
+    ) -> Result<Self, Failure> {
+        let session = token(headers)?;
+        let mut logins = op.logins.lock().map_err(|_| ManagementError::Unavailable)?;
+        let login = logins
+            .get(&input.session)
+            .ok_or(ManagementError::NotFound)?;
+        if login.session != session || login.expiry <= Instant::now() || !accepts(&login.subject) {
+            return Err(ManagementError::NotFound.into());
+        }
+        let callback = login
+            .login
+            .callback(input.callback_url.as_deref())
+            .map_err(|e| invalid("callback_url", e))?;
+        let pending = logins
+            .remove(&input.session)
+            .ok_or(ManagementError::NotFound)?;
+        Ok(Self {
+            id: input.session,
+            pending,
+            callback,
+        })
+    }
+
+    /// The material once the vendor hands it out, or how long to wait.
+    pub async fn finish(
+        mut self,
+        op: &Operator,
+        provider: &builtin::Provider,
+    ) -> Result<Result<String, u64>, Failure> {
+        let progress = provider
+            .finish(&mut self.pending.login, self.callback)
+            .await
+            .map_err(|e| invalid("login", e))?;
+        match progress {
+            Progress::Pending(interval) => {
+                op.logins
+                    .lock()
+                    .map_err(|_| ManagementError::Unavailable)?
+                    .insert(self.id, self.pending);
+                Ok(Err(interval))
+            }
+            Progress::Ready(material) => Ok(Ok(
+                serde_json::to_string(&material).map_err(|_| ManagementError::Unavailable)?
+            )),
+        }
+    }
 }
 
 async fn finish(
@@ -255,56 +356,29 @@ async fn finish(
     input: Body<Finish>,
 ) -> Reply<Finished> {
     user.authorize(Action::ManageCredentials, Some(&id))?;
-    let input = body(input)?;
-    let token = owner(&headers)?;
-    let (mut pending, callback) = {
-        let mut logins = op.logins.lock().map_err(|_| ManagementError::Unavailable)?;
-        let login = logins
-            .get(&input.session)
-            .ok_or(ManagementError::NotFound)?;
-        if login.owner != token
-            || login.profile != name
-            || login.credential != id
-            || login.expiry <= Instant::now()
-        {
-            return Err(ManagementError::NotFound.into());
+    let mut version = None;
+    let taken = Taken::take(&op, &headers, body(input)?, |subject| match subject {
+        Subject::Credential {
+            profile,
+            id: credential,
+            expected,
+        } => {
+            version = *expected;
+            *profile == name && *credential == id
         }
-        let callback = login
-            .login
-            .callback(input.callback_url.as_deref())
-            .map_err(|e| invalid("callback_url", e))?;
-        (
-            logins
-                .remove(&input.session)
-                .ok_or(ManagementError::NotFound)?,
-            callback,
-        )
-    };
+        Subject::Own { .. } => false,
+    })?;
     let provider = op
         .channels
         .as_ref()
         .ok_or(ManagementError::Unavailable)?
         .account_provider(&op.manager.snapshot(), &name, &id)
         .await?;
-    match provider
-        .finish(&mut pending.login, callback)
-        .await
-        .map_err(|e| invalid("login", e))?
-    {
-        Progress::Pending(interval) => {
-            op.logins
-                .lock()
-                .map_err(|_| ManagementError::Unavailable)?
-                .insert(input.session, pending);
-            Ok(Json(Finished::Pending {
-                interval_secs: interval,
-            }))
+    Ok(Json(match taken.finish(&op, &provider).await? {
+        Err(interval_secs) => Finished::Pending { interval_secs },
+        Ok(secret) => {
+            let Json(credential) = put_secret(&op, id, &secret, version).await?;
+            Finished::Ready { credential }
         }
-        Progress::Ready(material) => {
-            let secret =
-                serde_json::to_string(&material).map_err(|_| ManagementError::Unavailable)?;
-            let Json(credential) = put_secret(&op, id, &secret, pending.expected).await?;
-            Ok(Json(Finished::Ready { credential }))
-        }
-    }
+    }))
 }

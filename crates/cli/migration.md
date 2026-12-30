@@ -140,8 +140,8 @@ contain:
 The run prints this list and writes it to the report. As a result:
 
 - A credential that belonged to a user or an organization stays visible to that ID
-  only. One that belonged to a team is visible to nobody. Change
-  `accounting.rules.visibility` to share it.
+  only. One that belonged to a team is visible to nobody. Change the `owner` of
+  the credential or `accounting.rules.visibility` to share it.
 - Budgets of users and organizations are kept and apply once the owner exists with
   the same ID. Budgets of teams and API keys are left out.
 - Without `--include-secrets` no credential is stored, and providers that have
@@ -174,7 +174,7 @@ skipped. The run fails if they do not add up.
 | Proxies of the instance, providers and credentials | The proxy of the instance becomes the global proxy. Each proxy of a provider or credential, with its transport, becomes a client profile. The URL is encrypted |
 | Connection profiles | Client profiles with the same name, selected in the same places |
 | Timeouts of providers | Timeouts of the provider, in whole seconds |
-| Credential owners | Visible to the user, organization or team that owned them |
+| Credential owners | The same user or organization owns them and manages them in the console. Those of a team are visible to its user group |
 | Provider models | Public name `provider/model`, as in v4. Variants are public names of the same upstream model, and rewrites recognize them |
 | Model metadata | Kept per provider and upstream model. Model lists pass it on in the formats of OpenAI, Claude, Gemini and Codex |
 | Automatic model refresh | The hourly model sync of the provider |

@@ -5,6 +5,7 @@
 //! managing it also takes an owner or administrator role. Platform operations require a personal sign-in with platform-wide authority.
 mod activity;
 mod configuration;
+mod credentials;
 mod probe;
 mod users;
 use super::{ManagementError, Page};
@@ -23,6 +24,7 @@ use crate::{
 };
 use crate::{engine::accounting::Accounting, store::ledger};
 pub use configuration::*;
+pub use credentials::*;
 use serde::{Deserialize, Serialize};
 use std::{num::NonZeroU32, sync::Arc};
 pub use users::*;
@@ -433,7 +435,9 @@ impl Session {
 
     pub async fn delete_organization(&self, id: &str) -> Result<()> {
         self.require_platform(id)?;
-        Ok(self.store.delete_organization(id).await?)
+        self.store.delete_organization(id).await?;
+        self.release_credentials(&Owner::Organization(id.to_owned()))
+            .await
     }
 
     pub async fn members(&self, organization_id: &str) -> Result<Vec<Member>> {

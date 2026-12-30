@@ -57,7 +57,7 @@ fn rule<T, W>(id: &str, when: W, then: T) -> Rule<T, W> {
 }
 
 /// Only the initial administrator manages the platform. Users may issue
-/// personal API keys and view their own usage.
+/// personal API keys, add their own upstream credentials and view their usage.
 pub fn document(config: &Config) -> Document {
     let providers = config
         .providers
@@ -74,6 +74,7 @@ pub fn document(config: &Config) -> Document {
             credentials: vec![Credential {
                 id: p.id.clone(),
                 label: None,
+                owner: None,
                 weight: None,
                 slots: None,
                 network: None,
@@ -116,7 +117,11 @@ pub fn document(config: &Config) -> Document {
         ManagementCondition {
             scope: Default::default(),
             users: Default::default(),
-            actions: vec![Action::ManageKeys, Action::ViewUsage],
+            actions: vec![
+                Action::ManageKeys,
+                Action::ManageCredentials,
+                Action::ViewUsage,
+            ],
             resources: Resources::Own,
             ids: None,
         },

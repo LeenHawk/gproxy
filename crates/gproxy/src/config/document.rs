@@ -206,6 +206,15 @@ impl Document {
 
         let mut accounting = self.accounting.clone();
         accounting.rules.revision = revision as u64;
+        let credentials = self.providers.iter().flat_map(|p| &p.credentials);
+        accounting
+            .rules
+            .visibility
+            .credentials
+            .extend(credentials.filter_map(|credential| {
+                let owner = credential.owner.as_ref()?;
+                Some((credential.id.clone(), owner.audience()))
+            }));
         accounting
             .rules
             .rewrites

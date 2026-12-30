@@ -113,7 +113,7 @@ fn owners(data: &Data, report: &mut Report) {
         };
         report.warn(format!(
             "credential {}: belonged to {kind} {owner}, which is not in the export. It is \
-             visible to {reach}, change accounting.rules.visibility to share it",
+             visible to {reach}, change its owner or accounting.rules.visibility to share it",
             credential.id
         ));
     }

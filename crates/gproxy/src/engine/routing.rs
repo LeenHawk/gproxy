@@ -24,7 +24,7 @@ use crate::{
 use load::Live;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     num::NonZeroU32,
     ops::Range,
     sync::Arc,
@@ -152,6 +152,11 @@ pub struct Credential {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub label: Option<String>,
+    /// Only requests of the owner use it, before any shared credential.
+    /// Shared by the gateway if omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub owner: Option<Owner>,
     #[serde(default)]
     pub weight: Option<u64>,
     /// Requests this instance runs in parallel before the scheduler sees the
@@ -161,6 +166,32 @@ pub struct Credential {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub network: Option<crate::config::NetworkBinding>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "CredentialOwner"))]
+pub enum Owner {
+    User(String),
+    Organization(String),
+}
+
+impl Owner {
+    pub(crate) fn audience(&self) -> access_policy::Audience {
+        match self {
+            Self::User(id) => access_policy::Audience {
+                users: access_policy::Selector {
+                    ids: Some(vec![id.clone()]),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            Self::Organization(id) => access_policy::Audience {
+                scope: access_policy::Scope::Only(vec![id.clone()]),
+                ..Default::default()
+            },
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -419,6 +450,11 @@ impl Router {
                         forward_thinking: node.config.forward_thinking,
                     },
                     slot,
+                    rank: match credential.owner {
+                        Some(Owner::User(_)) => 0,
+                        Some(Owner::Organization(_)) => 1,
+                        None => 2,
+                    },
                     preferred: preferred.as_ref().is_some_and(|entry| {
                         binding::prefers(&entry.value, &credential.id, native.map(String::as_str))
                     }),
@@ -463,6 +499,8 @@ pub struct Choice {
 struct Entry {
     choice: Choice,
     slot: usize,
+    /// Lower ones serve first.
+    rank: u8,
     preferred: bool,
 }
 
@@ -588,75 +626,89 @@ impl Plan<'_> {
             now_ms,
         } = selection;
         let mut blocked = false;
-        let mut eligible = Vec::with_capacity(self.groups.len());
-        for group in &self.groups {
-            let mut candidates = Vec::with_capacity(group.options.len());
-            for index in group.options.clone() {
-                let option = &self.options[index];
-                let credential = option.choice.target.credential_id.as_str();
-                let id = index as u64;
-                if excluded.contains(&id) {
-                    continue;
-                }
-                let state = supply
-                    .target(supply::Target {
+        let mut found = false;
+        let mut busy = None;
+        let ranks: BTreeSet<u8> = self.options.iter().map(|option| option.rank).collect();
+        for rank in ranks {
+            let mut eligible = Vec::with_capacity(self.groups.len());
+            for group in &self.groups {
+                let mut candidates = Vec::with_capacity(group.options.len());
+                for index in group.options.clone() {
+                    let option = &self.options[index];
+                    let credential = option.choice.target.credential_id.as_str();
+                    let id = index as u64;
+                    if option.rank != rank || excluded.contains(&id) {
+                        continue;
+                    }
+                    let state = supply
+                        .target(supply::Target {
+                            credential_id: credential,
+                            model: option.choice.target.model.as_deref(),
+                            operation: option.choice.target.operation.kind().as_str(),
+                        })
+                        .filter(|state| {
+                            let limits = accounting.credential_policy(credential);
+                            state.block(limits, now_ms).is_none()
+                        });
+                    let Some(state) = state else {
+                        blocked = true;
+                        continue;
+                    };
+                    candidates.push(Candidate {
+                        id: CandidateId(id),
                         credential_id: credential,
-                        model: option.choice.target.model.as_deref(),
-                        operation: option.choice.target.operation.kind().as_str(),
-                    })
-                    .filter(|state| {
-                        let limits = accounting.credential_policy(credential);
-                        state.block(limits, now_ms).is_none()
+                        upstream_groups: &group.model_groups,
+                        session_affinity: option.preferred,
+                        metrics: group.node.metrics(option, &state, now_ms),
                     });
-                let Some(state) = state else {
-                    blocked = true;
-                    continue;
-                };
-                candidates.push(Candidate {
-                    id: CandidateId(id),
-                    credential_id: credential,
-                    upstream_groups: &group.model_groups,
-                    session_affinity: option.preferred,
-                    metrics: group.node.metrics(option, &state, now_ms),
-                });
+                }
+                if !candidates.is_empty() {
+                    eligible.push((group, candidates));
+                }
             }
-            if !candidates.is_empty() {
-                eligible.push((group, candidates));
+            if eligible.is_empty() {
+                continue;
+            }
+            found = true;
+            let providers: Vec<_> = eligible
+                .iter()
+                .map(|(group, candidates)| ProviderView {
+                    id: &group.node.config.id,
+                    model: self.options[group.options.start]
+                        .choice
+                        .target
+                        .model
+                        .as_deref(),
+                    tier: group.tier,
+                    groups: &group.provider_groups,
+                    metrics: pooled(group.weight, candidates),
+                    credential_strategy: group.node.config.credential_strategy,
+                    candidates,
+                })
+                .collect();
+            let action = scheduler.decide(
+                policy,
+                &View {
+                    request,
+                    session: self.session.as_ref().map(|(key, _)| key.as_str()),
+                    providers: &providers,
+                    failed,
+                    deadline,
+                },
+            );
+            match action {
+                Action::Select(_) => return Ok(action),
+                // Wait only if no later credential is free either.
+                Action::WaitUntil(_) => busy = busy.or(Some(action)),
+                Action::Stop => {}
             }
         }
-        if eligible.is_empty() {
-            return Err(if blocked {
-                Error::Unavailable
-            } else {
-                Error::NoTarget
-            });
+        match busy {
+            Some(action) => Ok(action),
+            None if found => Ok(Action::Stop),
+            None if blocked => Err(Error::Unavailable),
+            None => Err(Error::NoTarget),
         }
-        let providers: Vec<_> = eligible
-            .iter()
-            .map(|(group, candidates)| ProviderView {
-                id: &group.node.config.id,
-                model: self.options[group.options.start]
-                    .choice
-                    .target
-                    .model
-                    .as_deref(),
-                tier: group.tier,
-                groups: &group.provider_groups,
-                metrics: pooled(group.weight, candidates),
-                credential_strategy: group.node.config.credential_strategy,
-                candidates,
-            })
-            .collect();
-        Ok(scheduler.decide(
-            policy,
-            &View {
-                request,
-                session: self.session.as_ref().map(|(key, _)| key.as_str()),
-                providers: &providers,
-                failed,
-                deadline,
-            },
-        ))
     }
 }
 

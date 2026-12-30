@@ -95,7 +95,7 @@ struct Plan {
 }
 
 impl Bound {
-    fn profile(&self) -> Profile {
+    pub(super) fn profile(&self) -> Profile {
         let mut credential_ids: Vec<_> = self.credential_ids.iter().cloned().collect();
         credential_ids.sort();
         Profile {

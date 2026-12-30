@@ -182,6 +182,23 @@ choice unset follows the published scheduling strategy. Disabling forwarded
 thinking strips reasoning from explicit history on the outgoing attempt.
 It cannot change history that a vendor already holds behind a reference.
 
+## Own credentials
+
+Users can add credentials of their own to the enabled providers, on the overview
+page. Owners and administrators of an organization do the same for it on the page
+**My organization**. They choose a provider but cannot add one or change its
+settings.
+
+Only requests of the owner use such a credential. A request first uses the
+credentials of its user, then those of its organization, then the shared ones.
+It moves on when none of them is available or when they failed. Prices and limits
+apply as they do to shared credentials. Deleting the user or the organization
+deletes their credentials.
+
+This takes the management action `manage_credentials` on `own` resources, which
+the rule `personal-access` of a new installation allows. Remove the action from
+the rule to turn it off. In an older configuration, add it to that rule.
+
 ## Upstream limits
 
 Give credentials on the same channel the same upstream account ID if they

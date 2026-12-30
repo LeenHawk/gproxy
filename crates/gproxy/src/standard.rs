@@ -184,13 +184,38 @@ impl Channels {
         if !profile.credential_ids.contains(id) {
             return Err(ManagementError::Forbidden);
         }
+        self.connect(snapshot, name, &profile, id).await
+    }
+
+    /// For a sign-in whose credential does not exist yet.
+    pub async fn new_account(
+        &self,
+        snapshot: &Snapshot,
+        name: &str,
+    ) -> Result<builtin::Provider, ManagementError> {
+        let profile = self.profile(name).await?;
+        self.connect(snapshot, name, &profile, "").await
+    }
+
+    /// Whether credentials are plain keys or OAuth JSON instead of vendor accounts.
+    pub async fn generic(&self, name: &str) -> Result<bool, ManagementError> {
+        Ok(self.profile(name).await?.vendor.is_none())
+    }
+
+    async fn connect(
+        &self,
+        snapshot: &Snapshot,
+        name: &str,
+        profile: &Arc<Bound>,
+        id: &str,
+    ) -> Result<builtin::Provider, ManagementError> {
         let connection = snapshot.connection(
-            &self.client_of(&profile, id).await,
+            &self.client_of(profile, id).await,
             &profile.provider_id,
             id,
             profile.setup_network.as_ref(),
         )?;
-        self.vendor_profile(name, &profile, &snapshot.network, &connection)
+        self.vendor_profile(name, profile, &snapshot.network, &connection)
             .await
     }
 
@@ -524,12 +549,6 @@ impl EndpointFactory for Channels {
                 return Err(invalid(
                     "channel",
                     "connection belongs to a different provider or channel type",
-                ));
-            }
-            if provider.credentials.is_empty() {
-                return Err(invalid(
-                    "credentials",
-                    "at least one credential is required",
                 ));
             }
             if !provider

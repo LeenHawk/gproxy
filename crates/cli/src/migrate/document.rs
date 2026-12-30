@@ -542,6 +542,7 @@ impl<'a> Builder<'a> {
                         labels.insert(label.clone());
                         Some(label)
                     },
+                    owner: owner(credential),
                     weight: None,
                     slots: None,
                     network: None,
@@ -604,6 +605,10 @@ impl<'a> Builder<'a> {
                 report.warn(format!(
                     "credential {id}: imported as disabled, as it was in v4"
                 ));
+            }
+            let mut credentials = self.document.providers.iter().flat_map(|p| &p.credentials);
+            if credentials.any(|entry| entry.id == *id && entry.owner.is_some()) {
+                continue;
             }
             let audience = if let Some(user) = &credential.user_id {
                 Audience {
@@ -1260,6 +1265,16 @@ impl<'a> Builder<'a> {
         self.document.accounting.rules.prices = rules;
         Ok(())
     }
+}
+
+/// Teams have no counterpart. The audience of their credentials is a group.
+fn owner(credential: &Credential) -> Option<routing::Owner> {
+    let user = credential.user_id.clone().map(routing::Owner::User);
+    let organization = || match credential.team_id {
+        Some(_) => None,
+        None => credential.organization_id.clone(),
+    };
+    user.or_else(|| organization().map(routing::Owner::Organization))
 }
 
 fn team_group(index: usize) -> String {

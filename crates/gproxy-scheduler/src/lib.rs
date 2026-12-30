@@ -181,6 +181,7 @@ pub struct Metrics {
     pub quota_reset_millis: Option<u64>,
 }
 
+#[derive(Clone, Copy)]
 pub struct Request<'a> {
     pub user: &'a str,
     pub organization: Option<&'a str>,

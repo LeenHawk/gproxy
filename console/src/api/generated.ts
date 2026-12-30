@@ -10,6 +10,13 @@ export interface Api {
   "GET /account/authorizations": { organization: true; status: 200; response: Array<Authorization> }
   "DELETE /account/authorizations/{id}": { organization: true; path: { id: string }; status: 204; response: void }
   "GET /account/choices": { organization: true; status: 200; response: OrganizationChoices }
+  "GET /account/credentials": { organization: true; status: 200; response: Array<OwnCredential> }
+  "POST /account/credentials": { organization: true; body: AddCredential; status: 201; response: CredentialVersion }
+  "POST /account/credentials/finish": { organization: true; body: FinishLogin; status: 200; response: LoginProgress }
+  "POST /account/credentials/login": { organization: true; body: AddLogin; status: 200; response: LoginStarted }
+  "GET /account/credentials/providers": { organization: true; status: 200; response: Array<OpenProvider> }
+  "DELETE /account/credentials/{id}": { organization: true; path: { id: string }; status: 204; response: void }
+  "PUT /account/credentials/{id}/enabled": { organization: true; path: { id: string }; body: SetEnabled; status: 204; response: void }
   "GET /account/requests": { organization: true; query: OwnRequestFilter; status: 200; response: Array<OwnRequest> }
   "GET /account/rules": { organization: true; status: 200; response: Versioned<OrganizationRules> }
   "PUT /account/rules": { organization: true; body: Publish<OrganizationRules>; status: 200; response: number }
@@ -1244,6 +1251,10 @@ organizations: Array<Membership>, };
 
 export type Accounting = { rules: PolicyRules, constraints: { [key in string]: Constraint }, credentials: { [key in string]: CredentialPolicy }, books: Array<Priced<PriceBook>>, };
 
+export type AddCredential = { provider: string, label?: string | null, secret?: string | null, auth_kind?: string | null, fields?: { [key in string]: string } | null, };
+
+export type AddLogin = { provider: string, label?: string | null, flow: LoginRequest, };
+
 export type AllowanceCycle = { id: string,
 /**
  * The credential may have been deleted since.
@@ -1599,6 +1610,8 @@ export const CredentialFileValues = ["service_account", "tokens", "cookies"] as 
 
 export type CredentialForm = { id: string, parts: Array<CredentialField>, file?: CredentialFile, };
 
+export type CredentialOwner = { "user": string } | { "organization": string };
+
 /**
  * What the operator decides for one credential.
  */
@@ -1622,7 +1635,12 @@ export type CredentialRef = { id: string,
 /**
  * What people call it. Requests and records use the ID.
  */
-label?: string, weight: number | null,
+label?: string,
+/**
+ * Only requests of the owner use it, before any shared credential.
+ * Shared by the gateway if omitted.
+ */
+owner?: CredentialOwner, weight: number | null,
 /**
  * Requests this instance runs in parallel before the scheduler sees the
  * credential as full. Use a concurrent constraint for a shared hard limit.
@@ -2297,6 +2315,12 @@ export type Offers = {
  */
 before_rewrite: string | null, rewrites: Array<string>, };
 
+export type OpenProvider = {
+/**
+ * It takes a plain key instead of a vendor account.
+ */
+generic: boolean, id: string, name: string, channel: string, };
+
 /**
  * Applies to the operation the client calls. Without one the provider uses
  * its native operation, or else the converter's preferred target.
@@ -2364,6 +2388,14 @@ constraints: { [key in string]: Constraint }, };
 
 export type Outcome = "in_progress" | "succeeded" | "failed" | "cancelled";
 export const OutcomeValues = ["in_progress", "succeeded", "failed", "cancelled"] as const
+
+export type OwnCredential = { id: string, label: string | null, provider: OwnProvider, enabled: boolean,
+/**
+ * Why the vendor refuses it for good.
+ */
+invalid: string | null, };
+
+export type OwnProvider = { id: string, name: string, channel: string, };
 
 /**
  * Nothing about how the gateway served the request.

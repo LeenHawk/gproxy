@@ -7,6 +7,7 @@ mod maintenance;
 mod mcp;
 mod models;
 mod oauth;
+pub(super) mod own;
 mod probe;
 mod profiles;
 mod routing;
@@ -77,6 +78,7 @@ pub(super) fn describe_all(contract: &mut crate::contract::Contract) {
     mcp::describe(contract);
     facts::describe(contract);
     oauth::describe(contract);
+    own::describe(contract);
     probe::describe(contract);
     routing::describe(contract);
     transfer::describe(contract);

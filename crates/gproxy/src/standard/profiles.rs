@@ -264,6 +264,24 @@ impl Channels {
         .await
     }
 
+    /// A copy of the connection that may also use a new credential.
+    pub(crate) async fn admit(&self, name: &str, credential: &str) -> Result<String> {
+        let _guard = self.profiles.update.lock().await;
+        self.sync_profiles().await?;
+        let current = self.profiles.current.load_full();
+        let source = current.entries.get(name).ok_or(Error::NotFound)?;
+        let mut profile = source.profile();
+        profile.credential_ids.push(credential.to_owned());
+        let saved = self
+            .persist(Saved {
+                name: format!("managed-{}-{}", profile.channel, current.revision + 1),
+                provider_id: Some(source.provider_id.clone()),
+                profile,
+            })
+            .await?;
+        Ok(saved.name)
+    }
+
     pub(super) async fn discard_profiles(
         &self,
         previous: Option<&Document>,
