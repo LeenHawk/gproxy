@@ -15,10 +15,10 @@ ts-rs = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Pin the standalone vendor implementations together with their transport contracts.
-v4-channel = { package = "gproxy-channel", git = "https://github.com/LeenHawk/gproxy", rev = "2177e8c5eb48b20c85ce52cfb4780ab12fae5379", default-features = false }
-v4-upstream = { package = "gproxy-upstream", git = "https://github.com/LeenHawk/gproxy", rev = "2177e8c5eb48b20c85ce52cfb4780ab12fae5379", default-features = false }
-v4-protocol = { package = "gproxy-protocol", git = "https://github.com/LeenHawk/gproxy", rev = "2177e8c5eb48b20c85ce52cfb4780ab12fae5379", default-features = false }
-v4-client = { package = "gproxy-client", git = "https://github.com/LeenHawk/gproxy", rev = "2177e8c5eb48b20c85ce52cfb4780ab12fae5379", default-features = false }
+v4-channel = { package = "gproxy-channel", git = "https://github.com/LeenHawk/gproxy", rev = "9c673ad14713d9006ceab81abe4c936ff59f7acc", default-features = false }
+v4-upstream = { package = "gproxy-upstream", git = "https://github.com/LeenHawk/gproxy", rev = "9c673ad14713d9006ceab81abe4c936ff59f7acc", default-features = false }
+v4-protocol = { package = "gproxy-protocol", git = "https://github.com/LeenHawk/gproxy", rev = "9c673ad14713d9006ceab81abe4c936ff59f7acc", default-features = false }
+v4-client = { package = "gproxy-client", git = "https://github.com/LeenHawk/gproxy", rev = "9c673ad14713d9006ceab81abe4c936ff59f7acc", default-features = false }
 gproxy-client = { workspace = true, features = ["wreq"] }
 gproxy-cache.workspace = true
 gproxy-metering.workspace = true

@@ -2895,7 +2895,7 @@ dependencies = [
 [[package]]
 name = "gproxy-channel"
 version = "4.4.1"
-source = "git+https://github.com/LeenHawk/gproxy?rev=2177e8c5eb48b20c85ce52cfb4780ab12fae5379#2177e8c5eb48b20c85ce52cfb4780ab12fae5379"
+source = "git+https://github.com/LeenHawk/gproxy?rev=9c673ad14713d9006ceab81abe4c936ff59f7acc#9c673ad14713d9006ceab81abe4c936ff59f7acc"
 dependencies = [
  "base64 0.23.1",
  "crc32fast",
@@ -2952,7 +2952,7 @@ dependencies = [
 [[package]]
 name = "gproxy-client"
 version = "4.4.1"
-source = "git+https://github.com/LeenHawk/gproxy?rev=2177e8c5eb48b20c85ce52cfb4780ab12fae5379#2177e8c5eb48b20c85ce52cfb4780ab12fae5379"
+source = "git+https://github.com/LeenHawk/gproxy?rev=9c673ad14713d9006ceab81abe4c936ff59f7acc#9c673ad14713d9006ceab81abe4c936ff59f7acc"
 dependencies = [
  "futures-util",
  "gproxy-protocol 4.4.1",
@@ -3114,7 +3114,7 @@ dependencies = [
 [[package]]
 name = "gproxy-protocol"
 version = "4.4.1"
-source = "git+https://github.com/LeenHawk/gproxy?rev=2177e8c5eb48b20c85ce52cfb4780ab12fae5379#2177e8c5eb48b20c85ce52cfb4780ab12fae5379"
+source = "git+https://github.com/LeenHawk/gproxy?rev=9c673ad14713d9006ceab81abe4c936ff59f7acc#9c673ad14713d9006ceab81abe4c936ff59f7acc"
 dependencies = [
  "base64 0.23.1",
  "blake3",
@@ -3148,7 +3148,7 @@ dependencies = [
 [[package]]
 name = "gproxy-protocol-macros"
 version = "4.4.1"
-source = "git+https://github.com/LeenHawk/gproxy?rev=2177e8c5eb48b20c85ce52cfb4780ab12fae5379#2177e8c5eb48b20c85ce52cfb4780ab12fae5379"
+source = "git+https://github.com/LeenHawk/gproxy?rev=9c673ad14713d9006ceab81abe4c936ff59f7acc#9c673ad14713d9006ceab81abe4c936ff59f7acc"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3244,7 +3244,7 @@ dependencies = [
 [[package]]
 name = "gproxy-upstream"
 version = "4.4.1"
-source = "git+https://github.com/LeenHawk/gproxy?rev=2177e8c5eb48b20c85ce52cfb4780ab12fae5379#2177e8c5eb48b20c85ce52cfb4780ab12fae5379"
+source = "git+https://github.com/LeenHawk/gproxy?rev=9c673ad14713d9006ceab81abe4c936ff59f7acc#9c673ad14713d9006ceab81abe4c936ff59f7acc"
 dependencies = [
  "base64 0.23.1",
  "form_urlencoded",
