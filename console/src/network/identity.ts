@@ -45,7 +45,7 @@ const preset = object(
 
 const cli = object({
   kind: one("cli"),
-  profile: one("codex", "kiro", "copilot", "devin_grok", "gemini", "command_code", "kimi_code"),
+  profile: one("claude", "codex", "kiro", "copilot", "devin_grok", "gemini", "command_code", "kimi_code"),
 }, ["profile"])
 
 const custom = object({

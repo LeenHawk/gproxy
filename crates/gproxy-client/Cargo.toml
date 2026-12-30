@@ -13,7 +13,7 @@ publish.workspace = true
 ts = ["dep:ts-rs"]
 default = ["wreq"]
 # Native TLS and HTTP/2 emulation over BoringSSL, or OpenSSL for Node.js clients.
-wreq = ["dep:wreq", "dep:wreq-util", "dep:serde_json"]
+wreq = ["dep:wreq", "dep:wreq-util", "dep:serde_json", "dep:openssl-sys"]
 # wasm32: the JS host's global `fetch`, with streaming bodies.
 fetch = [
     "dep:js-sys",
@@ -50,6 +50,7 @@ wreq = { workspace = true, optional = true, features = ["prefix-symbols"] }
 
 # Node.js clients are matched with OpenSSL.
 [target.'cfg(target_os = "linux")'.dependencies]
+openssl-sys = { workspace = true, optional = true }
 wreq = { workspace = true, optional = true, features = ["openssl-vendored"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

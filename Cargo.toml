@@ -119,6 +119,9 @@ x509-parser = { version = "0.18", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
 
 # Outbound HTTP and WebSocket clients.
+# 0.9.119 moves to OpenSSL 4, whose default ClientHello differs from that of the
+# OpenSSL 3.5 in Node.js and Codex.
+openssl-sys = "=0.9.118"
 wreq = "0.16"
 wreq-util = "0.2"
 

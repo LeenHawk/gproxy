@@ -100,9 +100,11 @@ HTTP/1.1（包括 ALPN），并单独缓存。
 `custom` 指纹是一份 `Fingerprint`。未设置的字段保持 wreq 的默认值，同名的请求头会替换指纹中
 的请求头。
 
-`cli` 指纹指定一个 CLI，用于 HTTP 与 WebSocket 握手不同，或 TLS 库无法用 `Fingerprint` 描述的
-客户端：`codex`、`kiro`、`copilot`、`devin_grok`、`gemini`、`command_code` 或 `kimi_code`。后三个是
-Node.js 客户端，在 Linux 上使用 OpenSSL，其他平台用 BoringSSL 近似。
+`cli` 指纹指定一个 CLI，用于握手随请求变化，或 TLS 库无法用 `Fingerprint` 描述的客户端：
+`claude`、`codex`、`kiro`、`copilot`、`devin_grok`、`gemini`、`command_code` 或 `kimi_code`。`claude` 发送
+消息、模型列表和遥测时使用一种握手，登录、账号和用量请求使用另一种。后三个是 Node.js 客户端。
+它们和 Codex 的 HTTP 请求在 Linux 上使用 OpenSSL 3，其他平台用 BoringSSL 近似。OpenSSL 4 的
+ClientHello 不同，因此固定了 `openssl-sys` 的版本。
 
 ## 连接池
 

@@ -108,10 +108,13 @@ preset's HTTP/2 settings and headers are applied.
 A `custom` emulation is a `Fingerprint`. Unset fields keep wreq's defaults, and request
 headers replace fingerprint headers of the same name.
 
-A `cli` emulation names a CLI whose HTTP and WebSocket handshakes differ, or whose TLS
-library a `Fingerprint` cannot describe: `codex`, `kiro`, `copilot`, `devin_grok`,
-`gemini`, `command_code` or `kimi_code`. The last three are Node.js clients. On Linux they
-use OpenSSL; elsewhere BoringSSL approximates them.
+A `cli` emulation names a CLI whose handshake depends on the request, or whose TLS
+library a `Fingerprint` cannot describe: `claude`, `codex`, `kiro`, `copilot`,
+`devin_grok`, `gemini`, `command_code` or `kimi_code`. `claude` sends messages, models and
+telemetry with one handshake, and sign-in, account and usage requests with another. The
+last three are Node.js clients. On Linux, they and Codex HTTP requests use OpenSSL 3;
+elsewhere BoringSSL approximates them. `openssl-sys` is pinned because OpenSSL 4 sends a
+different ClientHello.
 
 ## Pool
 

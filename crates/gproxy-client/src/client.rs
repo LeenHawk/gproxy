@@ -52,10 +52,23 @@ impl Client {
     pub(crate) fn build(config: &ConnectionConfig, http1_only: bool) -> Result<Self, Error> {
         #[cfg(feature = "wreq")]
         {
-            wreq_builder(config, http1_only)?
-                .build()
-                .map(Self::Wreq)
-                .map_err(Error::Wreq)
+            let build = |http1_only| {
+                wreq_builder(config, http1_only)?
+                    .build()
+                    .map(Self::Wreq)
+                    .map_err(Error::Wreq)
+            };
+            if let Some(crate::EmulationConfig::Cli {
+                profile: crate::cli::CliProfile::Claude,
+            }) = &config.emulation
+                && !http1_only
+            {
+                return Ok(Self::Host(std::sync::Arc::new(crate::cli::ClaudeClient {
+                    sdk: build(false)?,
+                    other: build(true)?,
+                })));
+            }
+            build(http1_only)
         }
         #[cfg(not(feature = "wreq"))]
         {
