@@ -15,21 +15,29 @@ pub const BUSINESS_BASE_URL: &str = "https://api.business.githubcopilot.com";
 pub const ENTERPRISE_BASE_URL: &str = "https://api.enterprise.githubcopilot.com";
 /// Where the account probe `copilot_internal/user` lives.
 pub const DEFAULT_GITHUB_API_URL: &str = "https://api.github.com";
-/// The GitHub device flow the CLI uses (Copilot CLI 1.0.77 `runtime.node`).
+/// The GitHub device flow the CLI uses (Copilot CLI 1.0.129).
 pub const DEFAULT_DEVICE_AUTHORIZATION_URL: &str = "https://github.com/login/device/code";
 pub const DEFAULT_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 /// The OAuth app the Copilot CLI ships; an identifier, not a secret. The
 /// strings run `client_id Ov23ctDVkRmgkPke0Mmm
 /// read:user,read:org,repo,gist,codespace /login/device/code` in 1.0.77's
-/// `runtime.node`.
+/// `runtime.node`; 1.0.129 still sends it.
 pub const DEFAULT_CLIENT_ID: &str = "Ov23ctDVkRmgkPke0Mmm";
 /// The CLI's device-flow scope, comma-separated as it sends it.
-pub const DEFAULT_SCOPE: &str = "read:user,read:org,repo,gist,codespace";
+pub const DEFAULT_SCOPE: &str =
+    "read:user,read:org,repo,gist,codespace,write:plugin_gateway_connections";
 
-/// The banner the CLI sends on every call, to GitHub and to Copilot alike.
-pub const CLI_USER_AGENT: &str = "copilot/1.0.77 (linux v24.16.0) term/unknown";
-/// The media type the CLI's GitHub REST client asks for.
-pub const GITHUB_ACCEPT: &str = "application/vnd.github.v3+json";
+/// The CLI release whose requests the channel sends.
+pub const CLI_VERSION: &str = "1.0.129";
+/// The user agent of the sign-in and the account probe.
+pub const GITHUB_USER_AGENT: &str = "copilot/1.0.129 (linux v24.24.0) term/unknown";
+/// The user agent of calls to the Copilot origin.
+pub const CLI_USER_AGENT: &str =
+    "copilot/1.0.129 (linux v24.24.0) term/unknown client/github/cli";
+pub const EDITOR_VERSION: &str = "copilot-cli/1.0.129";
+pub const COPILOT_API_VERSION: &str = "2026-08-01";
+pub const HARNESS_ID: &str = "copilot-sdk";
+pub const ACCEPT_ENCODING: &str = "zstd,gzip,deflate,br";
 /// Which Copilot client the request is billed as.
 pub const INTEGRATION_ID: &str = "copilot-developer-cli";
 /// What the CLI says the completion is for.

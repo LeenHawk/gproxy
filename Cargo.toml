@@ -236,6 +236,9 @@ panic = "abort"
 strip = "symbols"
 
 [patch.crates-io]
+# Branch `certificate-compression` of the fork: openssl-sys 0.9.118 plus the option to build
+# the vendored OpenSSL with zlib and zstd, which Copilot CLI's ClientHello advertises.
+openssl-sys = { git = "https://github.com/LeenHawk/rust-openssl", rev = "f5ebf3cbb713f73275b65b3b4ac84f25ece2f19c" }
 # Branch `gproxy` of the fork: wreq 0.16.5 with an optional OpenSSL backend for Linux Node.js
 # profiles, WebSocket handshakes that respect a disabled ALPN, and the SCSV of rustls clients.
 wreq = { git = "https://github.com/LeenHawk/wreq", rev = "5179fb8ec9acbd1997339c697abca464e66c6f16" }

@@ -4,7 +4,7 @@
 //! Signing in is GitHub's ordinary device flow with the Copilot CLI's own
 //! OAuth app: `POST /login/device/code` with `client_id` and `scope`, then
 //! `POST /login/oauth/access_token` with the device-code grant, both
-//! form-encoded (Copilot CLI 1.0.77 `runtime.node`). What it grants is a
+//! form-encoded (Copilot CLI 1.0.129). What it grants is a
 //! GitHub OAuth token, and that token is the whole credential: the CLI reads
 //! only the reply's token (`app.js` `EMr`: `if (u.token) return u.token`),
 //! so no refresh token or expiry is kept.
@@ -17,7 +17,9 @@
 //! whether GitHub still honours the token.
 
 use super::auth;
-use super::config::{CLI_USER_AGENT, CopilotCliConfig, DEFAULT_CLIENT_ID, ID};
+use super::config::{
+    ACCEPT_ENCODING, CopilotCliConfig, DEFAULT_CLIENT_ID, GITHUB_USER_AGENT, ID,
+};
 use crate::OutboundClient;
 use crate::channels::shared::compatible::ability::send;
 use crate::channels::shared::compatible::http::invalid_response;
@@ -62,7 +64,14 @@ fn form_headers() -> HeaderMap {
         HeaderValue::from_static("application/x-www-form-urlencoded"),
     );
     headers.insert(header::ACCEPT, HeaderValue::from_static("application/json"));
-    headers.insert(header::USER_AGENT, HeaderValue::from_static(CLI_USER_AGENT));
+    headers.insert(
+        header::ACCEPT_ENCODING,
+        HeaderValue::from_static(ACCEPT_ENCODING),
+    );
+    headers.insert(
+        header::USER_AGENT,
+        HeaderValue::from_static(GITHUB_USER_AGENT),
+    );
     headers
 }
 

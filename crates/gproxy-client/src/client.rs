@@ -59,17 +59,21 @@ impl Client {
                     .map(Self::Wreq)
                     .map_err(Error::Wreq)
             };
-            if let Some(crate::EmulationConfig::Cli {
-                profile: crate::cli::CliProfile::Claude,
-            }) = &config.emulation
-                && !http1_only
-            {
-                return Ok(Self::Host(std::sync::Arc::new(crate::cli::ClaudeClient {
-                    sdk: build(false)?,
-                    other: build(true)?,
-                })));
-            }
-            build(http1_only)
+            let Some(crate::EmulationConfig::Cli { profile }) = &config.emulation else {
+                return build(http1_only);
+            };
+            Ok(match profile {
+                crate::cli::CliProfile::Claude if !http1_only => {
+                    Self::Host(std::sync::Arc::new(crate::cli::ClaudeClient {
+                        sdk: build(false)?,
+                        other: build(true)?,
+                    }))
+                }
+                crate::cli::CliProfile::Copilot if !http1_only => Self::Host(std::sync::Arc::new(
+                    crate::cli::CopilotClient::new(build(false)?),
+                )),
+                _ => build(http1_only)?,
+            })
         }
         #[cfg(not(feature = "wreq"))]
         {

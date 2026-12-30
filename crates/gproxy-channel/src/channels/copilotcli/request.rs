@@ -7,7 +7,7 @@ use crate::channel::{HeaderAllowlist, PrepareContext, forwardable};
 use crate::channels::shared::compatible::http::{insert_configured, strip_query_auth};
 use gproxy_protocol::{Dialect, HttpBody, Operation, OperationKey};
 use gproxy_upstream::UpstreamError;
-use http::{HeaderValue, Method, header};
+use http::Method;
 
 /// The Copilot backend answers the catalogue and the two generation routes,
 /// so the client's own path is never trusted (v3 `copilotcli/prepare.rs::target`).
@@ -46,20 +46,17 @@ pub(super) fn build(ctx: PrepareContext<'_>) -> Result<http::Request<HttpBody>, 
     };
     let allowlist = HeaderAllowlist::from_view_for(ctx.provider, CLI_HEADERS)?;
     let mut headers = forwardable(&ctx.request.headers, allowlist.as_ref(), CHANNEL_HEADERS);
-    // `x-initiator` is read from the conversation, which only a buffered
-    // body has; a streamed one is left to the safe answer.
+    // The turn is read from the conversation, which only a buffered body has.
     let body = ctx.request.body;
     let buffered = match &body {
         HttpBody::Bytes(bytes) => Some(bytes.clone()),
         HttpBody::Stream(_) => None,
     };
-    super::identity::apply(&mut headers, &ctx.credential, buffered.as_deref())?;
-    if method == Method::POST {
-        headers.insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("application/json"),
-        );
-    }
+    super::identity::apply(
+        &mut headers,
+        &ctx.credential,
+        (method == Method::POST).then_some(buffered.as_deref()),
+    )?;
     for (name, value) in &config.headers {
         insert_configured(&mut headers, name, value)?;
     }

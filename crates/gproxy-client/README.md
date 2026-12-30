@@ -154,12 +154,18 @@ sends messages, models and telemetry with one handshake, and sign-in, account
 and usage requests with another. On WebAssembly, the host controls TLS.
 
 On Linux the `gemini`, `commandcode` and `kimi` presets use the OpenSSL
-backend of wreq with session resumption enabled. `codex` uses it for HTTP,
-without resumption. Linux builds compile OpenSSL 3 from source; `openssl-sys` is
-pinned because OpenSSL 4 sends a different ClientHello. Other native targets use the existing BoringSSL
+backend of wreq with session resumption enabled. `codex` uses it for HTTP, and
+`copilot` for all requests, both without resumption. Linux builds compile
+OpenSSL 3 from source. `openssl-sys` is pinned because OpenSSL 4 sends a
+different ClientHello, and comes from a fork that builds in the certificate
+compression Copilot CLI advertises. Other native targets use the existing BoringSSL
 approximation. Saved custom fingerprints keep their explicit settings.
 To opt into the new backend on Linux, select the corresponding CLI preset
 again if a profile was saved as a custom fingerprint.
+
+`copilot` also compresses generation requests with zstd, as the CLI does. When
+the server answers 400 or 415, it sends the request again uncompressed, and
+stops compressing once that succeeds.
 
 ### CLI ClientHello checks (2026-12-29)
 
@@ -170,14 +176,15 @@ signature schemes, ALPN, TLS versions and key share groups.
 - Antigravity 1.6.4 matched all seven fields in order.
 - Claude Code 2.1.358 and Codex 0.180.0 HTTP were compared again on 2026-12-30.
   Both Claude Code handshakes and Codex HTTP matched all seven fields in order.
-- Outside Linux, Codex HTTP and the Node.js presets still use BoringSSL and
-  retain 29 of 30 and 29 of 52 reference suites. X448, extension 22 and some
+- Copilot 1.0.129 was compared on 2026-12-30. The handshake matched all seven
+  fields in order. Request headers and compressed bodies matched as well.
+- Outside Linux, Codex HTTP, Copilot and the Node.js presets still use BoringSSL and
+  retain 29 of 30, 29 of 30 and 29 of 52 reference suites. X448, extension 22 and some
   signature schemes are absent.
-- Kiro 3.7.0, Copilot 1.0.77 and Codex WebSocket send SCSV instead of the
-  renegotiation extension, and so do their profiles. Copilot may add padding.
+- Kiro 3.7.0 and Codex WebSocket send SCSV instead of the
+  renegotiation extension, and so do their profiles.
   WebSocket upgrades force HTTP/1.1 ALPN, except for Codex and Kiro, which
-  send none. Kiro and Copilot reference traffic came from login and account
-  requests respectively.
+  send none. Kiro reference traffic came from login requests.
 
 These checks did not cover resumption, HTTP/2 settings or upstream acceptance.
 

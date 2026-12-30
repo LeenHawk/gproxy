@@ -1,6 +1,6 @@
 //! The one token a Copilot credential holds and where it is spent.
 //!
-//! The Copilot CLI (1.0.77) signs in with GitHub's device flow and keeps the
+//! The Copilot CLI signs in with GitHub's device flow and keeps the
 //! GitHub OAuth token it is granted. That token is the bearer on every call:
 //! the account probe at `api.github.com/copilot_internal/user` and the
 //! Copilot inference origin alike (`app.js`: `Authorization: Bearer ${await
@@ -11,7 +11,7 @@
 //! The inference origin is the one the account probe reports in
 //! `endpoints.api`, recorded on the credential as `api_url`.
 
-use super::config::{AccountType, CopilotCliConfig, GITHUB_ACCEPT};
+use super::config::{ACCEPT_ENCODING, AccountType, CopilotCliConfig, GITHUB_USER_AGENT};
 use gproxy_upstream::{CredentialView, ProviderView, UpstreamError};
 use http::{HeaderMap, HeaderValue, header};
 use serde_json::Value;
@@ -88,7 +88,7 @@ pub(super) fn api_origin(value: &str) -> Option<String> {
 
 /// The headers a call to api.github.com carries: the GitHub token as a
 /// bearer (the CLI's `ZO` request builder: `Authorization: Bearer ${t}`),
-/// the REST media type and the CLI's banner.
+/// and the CLI's banner.
 pub(super) fn github_headers(github_token: &str) -> Result<HeaderMap, UpstreamError> {
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -96,10 +96,14 @@ pub(super) fn github_headers(github_token: &str) -> Result<HeaderMap, UpstreamEr
         HeaderValue::from_str(&format!("Bearer {github_token}"))
             .map_err(|_| UpstreamError::InvalidCredential)?,
     );
-    headers.insert(header::ACCEPT, HeaderValue::from_static(GITHUB_ACCEPT));
+    headers.insert(header::ACCEPT, HeaderValue::from_static("application/json"));
+    headers.insert(
+        header::ACCEPT_ENCODING,
+        HeaderValue::from_static(ACCEPT_ENCODING),
+    );
     headers.insert(
         header::USER_AGENT,
-        HeaderValue::from_static(super::config::CLI_USER_AGENT),
+        HeaderValue::from_static(GITHUB_USER_AGENT),
     );
     Ok(headers)
 }

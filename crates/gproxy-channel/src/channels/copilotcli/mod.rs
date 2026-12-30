@@ -1,7 +1,8 @@
 //! GitHub Copilot CLI: a GitHub account's Copilot seat, reached the way the
 //! `copilot` CLI reaches it.
 //!
-//! Wire facts follow Copilot CLI 1.0.77 (`@github/copilot-linux-x64`:
+//! Requests follow an offline capture of Copilot CLI 1.0.129 on Linux. File
+//! names in the comments refer to 1.0.77 (`@github/copilot-linux-x64`:
 //! `app.js` and the strings of its `runtime.node`). The credential a person
 //! acquires is a GitHub OAuth token from GitHub's device flow with the CLI's
 //! own OAuth app, and that token is what every call presents as its bearer:
@@ -16,11 +17,10 @@
 //! Copilot Chat app's GitHub token beside a minted Copilot token, under v4's
 //! or v3's names — is refused with a request to sign in again.
 //!
-//! Calls to the Copilot backend carry the CLI's identity — integration id,
-//! intent, a machine id derived from the credential and a fresh interaction
-//! id, plus `x-initiator`, which says whether a person or the agent itself
-//! is asking (`identity.rs`). The origin is the one the probe reported,
-//! unless the operator names one.
+//! Calls to the Copilot backend carry the CLI's identity and ids for the
+//! machine, session and turn, plus `x-initiator`, which says whether a person
+//! or the agent itself is asking (`identity.rs`). The origin is the one the
+//! probe reported, unless the operator names one.
 //!
 //! Generation goes to `/chat/completions` or `/responses`, whichever the
 //! model is served on (`endpoints.rs`); Copilot's Responses stream is relayed
@@ -76,7 +76,13 @@ impl UpstreamKind for CopilotCli {
     }
 
     fn default_connection(&self) -> Option<ConnectionConfig> {
-        Some(gproxy_client::cli::copilot())
+        Some(ConnectionConfig {
+            gzip: true,
+            brotli: true,
+            deflate: true,
+            zstd: true,
+            ..gproxy_client::cli::copilot()
+        })
     }
 
     /// A credential from the channel's earlier design cannot be used: its
@@ -140,7 +146,7 @@ impl BaseChannel for CopilotCli {
                 ConfigKey::optional(
                     "scope",
                     ConfigKeyKind::String,
-                    "Scope the device login asks for; defaults to the CLI's read:user,read:org,repo,gist,codespace.",
+                    "Scope the device login asks for; defaults to the CLI's own.",
                 ),
                 ConfigKey::optional(
                     "headers",

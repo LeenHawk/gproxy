@@ -9,7 +9,7 @@ repository.workspace = true
 
 [features]
 default = ["wreq"]
-wreq = ["dep:wreq", "dep:wreq-util", "dep:btls", "dep:openssl-sys"]
+wreq = ["dep:wreq", "dep:wreq-util", "dep:btls", "dep:openssl-sys", "dep:zstd"]
 # wasm32: the JS host's global `fetch` through web-sys, with streaming bodies
 # in both directions. Works wherever a JS runtime exposes fetch: Cloudflare
 # Workers, Netlify Edge, browsers.
@@ -41,10 +41,11 @@ moka = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time", "rt"] }
 wreq = { workspace = true, optional = true, features = ["system-proxy", "multipart", "ws"] }
 wreq-util = { workspace = true, optional = true, features = ["emulation-serde"] }
+zstd = { workspace = true, optional = true }
 btls = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-openssl-sys = { workspace = true, optional = true }
+openssl-sys = { workspace = true, optional = true, features = ["vendored-compression"] }
 wreq = { workspace = true, optional = true, features = ["openssl-vendored"] }
 
 # Prefix symbols when another library in the final executable uses OpenSSL.

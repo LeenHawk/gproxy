@@ -162,12 +162,12 @@ fn the_cli_identity_is_the_channels_and_a_client_cannot_forge_it() {
     }
     caller
         .headers
-        .insert("x-request-id", HeaderValue::from_static("caller-1"));
+        .insert("x-trace", HeaderValue::from_static("caller-1"));
     caller.body = HttpBody::Bytes(gproxy_protocol::connection::Bytes::from_static(
         br#"{"model":"gpt-5.4","messages":[{"role":"user","content":"hi"}]}"#,
     ));
     let prepared = prepare(
-        &json!({"allowed_headers": ["x-request-id"]}),
+        &json!({"allowed_headers": ["x-trace"]}),
         None,
         &secret,
         &Value::Null,
@@ -178,19 +178,18 @@ fn the_cli_identity_is_the_channels_and_a_client_cannot_forge_it() {
     let headers = prepared.headers();
     assert_eq!(headers["copilot-integration-id"], "copilot-developer-cli");
     assert_eq!(headers["openai-intent"], "conversation-agent");
-    for absent in ["editor-version", "x-github-api-version"] {
-        assert!(!headers.contains_key(absent), "the CLI sends no {absent}");
-    }
+    assert_eq!(headers["editor-version"], "copilot-cli/1.0.129");
+    assert_eq!(headers["x-github-api-version"], "2026-08-01");
     assert_eq!(
         headers["user-agent"],
-        "copilot/1.0.77 (linux v24.16.0) term/unknown"
+        "copilot/1.0.129 (linux v24.24.0) term/unknown client/github/cli"
     );
     assert_eq!(
         headers["x-initiator"], "user",
         "the conversation says a person is asking, not the client"
     );
     assert_eq!(
-        headers["x-request-id"], "caller-1",
+        headers["x-trace"], "caller-1",
         "an allow-listed client header survives"
     );
     let machine = headers["x-client-machine-id"].to_str().unwrap();
@@ -277,7 +276,7 @@ async fn the_seat_probe_presents_the_github_token_and_skips_unmetered_features()
     let (url, headers, _) = client.call(0);
     assert_eq!(url, "https://api.github.com/copilot_internal/user");
     assert_eq!(headers["authorization"], format!("Bearer {GITHUB}"));
-    assert_eq!(headers["accept"], "application/vnd.github.v3+json");
+    assert_eq!(headers["accept"], "application/json");
     for absent in [
         "editor-version",
         "editor-plugin-version",
@@ -394,7 +393,7 @@ async fn the_device_login_keeps_the_github_token_and_the_probed_origin() {
     assert_eq!(headers["accept"], "application/json");
     assert_eq!(
         String::from_utf8(body).unwrap(),
-        "client_id=Ov23ctDVkRmgkPke0Mmm&scope=read%3Auser%2Cread%3Aorg%2Crepo%2Cgist%2Ccodespace"
+        "client_id=Ov23ctDVkRmgkPke0Mmm&scope=read%3Auser%2Cread%3Aorg%2Crepo%2Cgist%2Ccodespace%2Cwrite%3Aplugin_gateway_connections"
     );
     assert_eq!(started.user_code, "ABCD-1234");
 
@@ -551,8 +550,8 @@ fn the_descriptor_and_default_transport_follow_copilot_cli() {
         assert!(descriptor.config_key(key).is_some(), "{key}");
     }
     assert_eq!(
-        CopilotCli.default_connection(),
-        Some(gproxy_client::cli::copilot())
+        CopilotCli.default_connection().unwrap().emulation,
+        gproxy_client::cli::copilot().emulation
     );
 }
 
