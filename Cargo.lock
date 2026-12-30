@@ -5277,7 +5277,7 @@ dependencies = [
 [[package]]
 name = "openssl-sys"
 version = "0.9.118"
-source = "git+https://github.com/LeenHawk/rust-openssl?rev=f5ebf3cbb713f73275b65b3b4ac84f25ece2f19c#f5ebf3cbb713f73275b65b3b4ac84f25ece2f19c"
+source = "git+https://github.com/LeenHawk/rust-openssl?rev=f4c486d963414d30fc94c2070c9dbb0b1348f64d#f4c486d963414d30fc94c2070c9dbb0b1348f64d"
 dependencies = [
  "cc",
  "libc",
