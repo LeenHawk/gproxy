@@ -179,6 +179,13 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: false
+      # Runs the Tauri bundler; the web console is already built.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: console/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - name: Install an emulator to run the packaged executables
         run: |
           sudo apt-get update
@@ -193,11 +200,47 @@ jobs:
         run: |
           cargo install cargo-ndk --locked --version 4.1.2
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-      - run: python scripts/gproxy-package.py headless console --target ${{ matrix.target }}
+      - run: python scripts/gproxy-package.py headless console desktop --target ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ matrix.target }}
           path: target/packages
+          if-no-files-found: error
+          retention-days: 7
+
+  ohos:
+    name: Packages (aarch64-unknown-linux-ohos)
+    if: github.event_name != 'pull_request'
+    needs: [web, rust]
+    runs-on: ubuntu-24.04
+    container: ghcr.io/leenhawk/tauri-harmony@sha256:da259a8031c7daabb638d4da2faf3589cf00f2801ef147eb7922cc933436d0ef
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: git config --global --add safe.directory "$PWD"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: console
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - run: rustup toolchain install && rustup target add aarch64-unknown-linux-ohos
+      - run: python3 scripts/gproxy-package.py desktop --target aarch64-unknown-linux-ohos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-aarch64-unknown-linux-ohos
+          path: target/packages
+          if-no-files-found: error
+          retention-days: 7
+      - run: cp "$OHOS_HOME/toolchains/lib/hap-sign-tool.jar" target/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ohos-signer
+          path: target/hap-sign-tool.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -231,7 +274,7 @@ jobs:
 
   manifest:
     name: Manifest
-    needs: [packages, cross, container]
+    needs: [packages, cross, ohos, container]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -276,7 +319,20 @@ jobs:
           pattern: packages-*
           path: target/packages
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ohos-signer
+          path: target/ohos-signer
       - run: rustup toolchain install
+      - run: scripts/sign-packages.sh
+        env:
+          ANDROID_SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
+          ANDROID_SIGNING_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+          ALPINE_SIGNING_PRIVATE_KEY_B64: ${{ secrets.ALPINE_SIGNING_PRIVATE_KEY_B64 }}
+          OHOS_SIGNING_MATERIAL: ${{ secrets.OHOS_SIGNING_MATERIAL }}
+          OHOS_SIGNING_PASSWORD: ${{ secrets.OHOS_SIGNING_PASSWORD }}
       - run: bash scripts/publish-updates.sh
         env:
           GH_TOKEN: ${{ github.token }}
